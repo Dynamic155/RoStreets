@@ -6,6 +6,9 @@
 local Rng = require("../Road/Rng")
 
 type View = { u: number, v: number, w: number, h: number } -- pixels
+-- A pattern on the paint, as tools/livery.py writes it. palette: opacity, red, green and blue of each shade.
+-- runs: a shade in one byte and a length in two, over and over.
+export type Livery = { size: number, palette: { number }, runs: buffer }
 export type Rect = { x0: number, y0: number, x1: number, y1: number }
 
 local Paintwork = {}
@@ -17,7 +20,7 @@ local METAL = { 176, 178, 182 }
 local DIRT = { 104, 86, 64 }
 
 -- low and high: the bounds of the body in m. axles: z of the wheels, for the dirt they throw up.
-function Paintwork.new(size: number, low: vector, high: vector, color: { number }, axles: { number }, seed: number)
+function Paintwork.new(size: number, low: vector, high: vector, color: { number }, axles: { number }, seed: number, livery: Livery?)
 	local span = high - low
 	local scale = math.min(size / span.z, size / (span.y * 3 + span.x), size / (span.x * 2)) * 0.985
 	local long, wide, tall = math.floor(span.z * scale), math.floor(span.x * scale), math.floor(span.y * scale)
@@ -35,7 +38,32 @@ function Paintwork.new(size: number, low: vector, high: vector, color: { number 
 	for i = 0, count - 1 do
 		buffer.writeu32(base, i * 4, pixel)
 	end
+	local fresh: buffer? = nil
+	if livery then
+		assert(livery.size == size, "the livery is drawn for another size of picture")
+		local palette, runs = livery.palette, livery.runs
+		local shades = table.create(#palette // 4) :: { number }
+		for s = 0, #palette // 4 - 1 do
+			local a = palette[s * 4 + 1] / 255
+			local function mix(c: number, k: number): number
+				return math.round(c + (palette[s * 4 + k] - c) * a)
+			end
+			shades[s + 1] = bit32.bor(mix(r, 2), bit32.lshift(mix(g, 3), 8), bit32.lshift(mix(b, 4), 16), bit32.lshift(255, 24))
+		end
+		local at = 0
+		for i = 0, buffer.len(runs) - 3, 3 do
+			local shade, length = shades[buffer.readu8(runs, i) + 1], buffer.readu16(runs, i + 1)
+			for k = at, math.min(at + length, count) - 1 do
+				buffer.writeu32(base, k * 4, shade)
+			end
+			at += length
+		end
+		local copy = buffer.create(count * 4)
+		buffer.copy(copy, 0, base)
+		fresh = copy
+	end
 	return setmetatable({
+		fresh = fresh, -- the livery without a scratch
 		size = size,
 		low = low,
 		high = high,
@@ -226,8 +254,12 @@ end
 
 function Paintwork.clean(self: Paintwork)
 	local c = self.color
+	local fresh = self.fresh
+	if fresh then
+		buffer.copy(self.base, 0, fresh)
+	end
 	local pixel = bit32.bor(c[1], bit32.lshift(c[2], 8), bit32.lshift(c[3], 16), bit32.lshift(255, 24))
-	for i = 0, self.size * self.size - 1 do
+	for i = 0, if fresh then -1 else self.size * self.size - 1 do
 		buffer.writeu32(self.base, i * 4, pixel)
 	end
 	self.dirt = 0

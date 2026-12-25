@@ -11,6 +11,9 @@ local BLINK_TIME = 0.38
 local POP_ANGLE = math.rad(38) -- as modelled in tools/car_model.py
 local POP_SPEED = 2.2 -- lamps up in just under half a second
 local DRIVER_X = 0.36 -- m from the centre line
+-- The dials: how far they lean back, and from where to where the needles swing. The marks are part of the model.
+local DIAL_TILT, DIAL_SWEEP = -0.20, math.rad(250)
+local DIAL_RPM, DIAL_SPEED = 8000, 280 -- at the last mark; the speed in km/h
 
 local CarVisuals = {}
 CarVisuals.__index = CarVisuals
@@ -90,10 +93,7 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any)
 		table.insert(glows, lamp(part, Enum.NormalId.Back, Color3.fromRGB(255, 30, 25), 18, 130))
 	end
 	local cabin = Instance.new("PointLight")
-	cabin.Color = Color3.fromRGB(255, 226, 180)
 	cabin.Range = 7
-	cabin.Brightness = 0.9
-	cabin.Enabled = false
 	local cabinPoint = Instance.new("Attachment")
 	cabinPoint.Position = Vector3.new(0, 0.62 / M, 0.35 / M)
 	cabinPoint.Parent = chassis
@@ -109,6 +109,8 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any)
 		glows = glows,
 		cabin = cabin,
 		pop = 0,
+		dials = { NeedleRpm = 0, NeedleSpeed = 0 } :: { [string]: number }, -- 0 to 1
+		isInside = false, -- the camera sits in the car
 		driverX = DRIVER_X * ((car:GetAttribute("DriverSide") :: number?) or 1) / M,
 		origin = CFrame.new(-com.x / M, -com.y / M, com.z / M),
 		headlights = false,
@@ -161,7 +163,16 @@ local function updateLights(self: any, dt: number)
 		glow.Brightness = if braking then 4 else 1
 	end
 	local doors = self.panels.list
-	self.cabin.Enabled = not doors.DoorLeft.isLatched or not doors.DoorRight.isLatched
+	-- A pink glow round the dash, and a white lamp with a door open.
+	local isOpen = not doors.DoorLeft.isLatched or not doors.DoorRight.isLatched
+	self.cabin.Color = if isOpen then Color3.fromRGB(255, 226, 180) else Color3.fromRGB(255, 120, 190)
+	self.cabin.Brightness = if isOpen then 0.9 else 0.45
+	-- The banner on the windscreen is film that can be seen through from behind.
+	for _, name in { "Banner", "Film" } do
+		for _, part in self.body.byMaterial[name] or {} do
+			part.LocalTransparencyModifier = if self.isInside then 1 else 0
+		end
+	end
 	local reversing = vehicle.drive.gear < 0
 	light(self, "ReverseLight", if reversing then Color3.fromRGB(255, 255, 250) else Color3.fromRGB(180, 180, 180), reversing)
 
@@ -228,8 +239,16 @@ function CarVisuals.update(self: any, dt: number)
 	-- The rim leans away from the driver at the top and turns about 14 times as far as the road wheels.
 	body:place(
 		"SteeringWheel",
-		origin * CFrame.new(self.driverX, 0.735 / M, -0.30 / M) * CFrame.Angles(-0.38, 0, 0) * CFrame.Angles(0, 0, -math.rad(steering * 14))
+		origin * CFrame.new(self.driverX, 0.68 / M, -0.30 / M) * CFrame.Angles(-0.38, 0, 0) * CFrame.Angles(0, 0, -math.rad(steering * 14))
 	)
+	local vehicle = self.vehicle
+	local shown: { [string]: number } = { NeedleRpm = vehicle.drive.rpm / DIAL_RPM, NeedleSpeed = math.abs(vehicle.speedForward) * 3.6 / DIAL_SPEED }
+	for name, value in shown do
+		local dial = self.dials[name]
+		dial += (math.clamp(value, 0, 1.02) - dial) * (1 - math.exp(-18 * dt))
+		self.dials[name] = dial
+		body:place(name, origin * CFrame.new(self.driverX, 0, 0) * body.pivots[name] * CFrame.Angles(DIAL_TILT, 0, 0) * CFrame.Angles(0, 0, (0.5 - dial) * DIAL_SWEEP))
+	end
 	body:flush()
 end
 

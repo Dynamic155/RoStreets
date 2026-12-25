@@ -8,326 +8,852 @@ Everything is in the car's own frame, in metres: x right, y up from the ground, 
 import math
 import sys
 
+from shapely.affinity import rotate, scale, translate
+from shapely.geometry import LineString, Point
+from shapely.ops import unary_union
+
+import shaping
 from shaping import *
 
 FRONT_AXLE, REAR_AXLE = 1.51, -1.26
-HALF_TRACK, WHEEL_RADIUS, TIRE_WIDTH = 0.74, 0.35, 0.215
+HALF_TRACK, WHEEL_RADIUS, TIRE_WIDTH = 0.74, 0.35, 0.225
 WHEEL_Y = 0.38  # wheel centre above the car's origin with the springs settled
-GAP = 0.005  # half of a panel gap
+GAP = 0.004  # half of a panel gap
 
 # --- Lower body --------------------------------------------------------------
+# Lines run along the whole car: the sill, a lower crease, the shoulder and the top edge. They carry on round the
+# bumpers, so the light breaks along clear edges instead of rolling over a soap bar.
 
-NOSE, TAIL = 2.34, -2.13
-top_center = curve((-2.13, 0.90), (-1.95, 0.945), (-1.5, 0.95), (-0.6, 0.93), (0.8, 0.93), (1.4, 0.855), (1.9, 0.755), (2.15, 0.685), (2.34, 0.61))
-top_edge = curve((-2.13, 0.85), (-1.95, 0.89), (-1.26, 0.915), (-0.5, 0.875), (0.6, 0.865), (1.1, 0.86), (1.51, 0.845), (1.9, 0.745), (2.15, 0.665), (2.34, 0.59))
-bottom = curve((-2.13, 0.32), (-1.9, 0.24), (-1.2, 0.18), (1.4, 0.17), (1.95, 0.17), (2.34, 0.20))
-width = curve((-2.13, 0.80), (-1.8, 0.85), (-1.26, 0.885), (-0.55, 0.862), (0.1, 0.852), (0.8, 0.860), (1.51, 0.885), (1.9, 0.855), (2.34, 0.77))
-b_profile = PchipInterpolator([0, 0.12, 0.35, 0.62, 0.85, 1.0], [0.92, 0.965, 0.985, 1.0, 0.965, 0.90])
+NOSE, TAIL = 2.33, -2.13
+top_center = curve((-2.13, 0.885), (-2.0, 0.925), (-1.75, 0.925), (-1.2, 0.93), (-0.6, 0.925), (0.85, 0.925), (1.3, 0.878), (1.75, 0.800), (2.05, 0.725), (2.20, 0.678), (2.33, 0.625))
+top_edge = curve((-2.13, 0.855), (-2.0, 0.89), (-1.26, 0.905), (-0.6, 0.875), (0.5, 0.868), (1.0, 0.872), (1.51, 0.845), (1.85, 0.770), (2.1, 0.700), (2.33, 0.615))
+shoulder = curve((-2.13, 0.605), (-1.9, 0.655), (-1.26, 0.725), (-0.5, 0.715), (0.6, 0.700), (1.51, 0.690), (1.95, 0.635), (2.33, 0.565))
+crease = curve((-2.13, 0.385), (-1.6, 0.40), (-0.5, 0.405), (0.8, 0.395), (1.6, 0.385), (2.33, 0.365))
+bottom = curve((-2.13, 0.27), (-1.9, 0.215), (-1.2, 0.18), (1.4, 0.17), (1.95, 0.17), (2.33, 0.185))
+width = curve((-2.13, 0.795), (-1.85, 0.855), (-1.26, 0.888), (-0.65, 0.853), (0.05, 0.842), (0.8, 0.854), (1.51, 0.888), (1.95, 0.862), (2.33, 0.80))
+B_LEVELS = [0, 0.10, 0.28, 0.50, 0.72, 0.87, 1.0]
+B_WIDE = [0.925, 0.958, 0.985, 0.974, 1.0, 0.982, 0.905]
 
 
 def body_shape(a, b, c):
     z = (c + 1) / 2 * (NOSE - TAIL) + TAIL
     side = abs(a)
-    # Bow the bumpers in plan, and lean the nose and tail in side view.
-    front = max(0.0, (z - 1.0) / (NOSE - 1.0)) ** 2.2
-    rear = max(0.0, (-1.1 - z) / (-1.1 - TAIL)) ** 2.2
-    plan = 0.21 * side ** 2.4
-    z_out = z - front * (plan + 0.17 * max(0, b - 0.45) ** 1.5 + 0.12 * max(0, 0.3 - b))
-    z_out += rear * (0.17 * side ** 2.6 + 0.02 * max(0, b - 0.6) + 0.22 * max(0, 0.35 - b))
-    x = a * width(z) * float(b_profile(b))
-    top = top_center(z) + (top_edge(z) - top_center(z)) * side ** 2.2
-    # Wings stand slightly proud of the hood.
-    wing = math.exp(-((side - 0.74) / 0.16) ** 2) * math.exp(-((z - 1.45) / 0.42) ** 2) * 0.030
-    low = bottom(z) + 0.02 * side ** 4
-    return x, low + (top + wing * b - low) * b, z_out
+    level = min(range(len(B_LEVELS)), key=lambda i: abs(B_LEVELS[i] - b))
+    low, cr, sh, edge = bottom(z), crease(z), shoulder(z), top_edge(z)
+    y = [low + 0.02 * side ** 4, low + 0.055, cr, (cr + sh) / 2, sh, sh + (edge - sh) * 0.62, 0][level]
+    if level == 6:
+        # Wings rise to a crisp edge beside a flatter hood.
+        y = top_center(z) + (edge - top_center(z)) * side ** 2.6
+        y += 0.022 * math.exp(-((side - 0.76) / 0.13) ** 2) * math.exp(-((z - 1.42) / 0.45) ** 2)
+    x = a * width(z) * B_WIDE[level]
+    # A blunt nose with round corners in plan, leaning back above the bumper line.
+    front = max(0.0, (z - 1.15) / (NOSE - 1.15)) ** 2.4
+    rear = max(0.0, (-1.25 - z) / (-1.25 - TAIL)) ** 2.4
+    lean_front = [0.050, 0.012, 0.0, 0.0, 0.004, 0.060, 0.120][level]
+    lean_rear = [0.120, 0.070, 0.0, 0.004, 0.012, 0.050, 0.060][level]
+    z_out = z - front * (0.215 * side ** 4 + lean_front) + rear * (0.17 * side ** 3.4 + lean_rear)
+    return x, y, z_out
 
 
 c_stations = [2 * (z - TAIL) / (NOSE - TAIL) - 1 for z in
-              (-2.13, -2.09, -1.98, -1.75, -1.5, -1.26, -1.0, -0.7, -0.35, 0.05, 0.45, 0.8, 1.05, 1.3, 1.51, 1.72, 1.95, 2.15, 2.29, 2.34)]
+              (-2.13, -2.10, -2.0, -1.78, -1.5, -1.26, -1.0, -0.7, -0.35, 0.05, 0.45, 0.8, 1.05, 1.3, 1.51, 1.72, 1.95, 2.13, 2.27, 2.33)]
 
 
 def body_crease(p, q, A, B, C):
-    # A soft shoulder line along the car, and a firm sill edge.
     along = p[2] != q[2]
-    if along and p[0] in (0, A - 1) and p[1] == B - 1 and q[1] == B - 1:
-        return 0.25
-    if along and p[0] in (0, A - 1) and p[1] == 0 and q[1] == 0:
-        return 0.7
+    across = p[0] != q[0]
+    if p[1] != q[1]:
+        return 0.0
+    if (along and p[0] in (0, A - 1)) or (across and p[2] in (0, C - 1)):
+        return {0: 0.8, 2: 0.6, 4: 0.8, 6: 0.5}.get(p[1], 0.0)
     return 0.0
 
 
-body_outer = cage("body", 11, [0, 0.12, 0.35, 0.6, 0.82, 1.0], c_stations, body_shape, 2, body_crease)
+body_outer = cage("body", 11, B_LEVELS, c_stations, body_shape, 2, body_crease)
 remember(body_outer)
+body_tree = references[0][0]
+
+
+def on_body(x, y, way):
+    """Where the outer surface is at x, y: the front for way 1, the back for way -1."""
+    hit = body_tree.ray_cast(Vector((x, y, 4 * way)), Vector((0, 0, -way)))
+    return hit[0].z
+
+
+def beside(y, z):
+    """Half the width of the body at a height and place along it."""
+    return body_tree.ray_cast(Vector((2, y, z)), Vector((-1, 0, 0)))[0].x
+
 
 # --- Cabin -------------------------------------------------------------------
+# A short hardtop: a raked screen, a flat roof and thick rear pillars.
 
-ROOF = 1.285
+ROOF = 1.275
+BASE_FRONT, BASE_REAR, TOP_FRONT, TOP_REAR = 0.93, -1.24, 0.17, -0.62
 
 
 def cabin_shape(a, b, c):
     side = abs(a)
-    base_front, base_rear, top_front, top_rear = 0.90, -1.66, 0.20, -0.78
-    front = base_front + (top_front - base_front) * b
-    rear = base_rear + (top_rear - base_rear) * b ** 0.92
+    front = BASE_FRONT + (TOP_FRONT - BASE_FRONT) * b
+    rear = BASE_REAR + (TOP_REAR - BASE_REAR) * b ** 0.85
     t = (c + 1) / 2
     z = rear + (front - rear) * t
-    z -= 0.16 * side ** 2.2 * max(0, c) ** 3 * (1 - 0.35 * b)
-    z += 0.12 * side ** 2.2 * max(0, -c) ** 3
-    half = 0.735 + (0.545 - 0.735) * b ** 1.15
-    half *= 1 - 0.10 * max(0, -c) ** 2 - 0.05 * max(0, c) ** 2
-    y = 0.80 + (ROOF - 0.80) * b - 0.028 * side ** 2.5 * b - 0.02 * c * c * b
+    z -= 0.15 * side ** 2.8 * max(0, c) ** 3 * (1 - 0.30 * b)
+    z += 0.13 * side ** 2.4 * max(0, -c) ** 3
+    half = 0.750 + (0.575 - 0.750) * b ** 1.2
+    half *= 1 - 0.07 * max(0, -c) ** 2 - 0.045 * max(0, c) ** 2
+    y = 0.80 + (ROOF - 0.80) * b - 0.022 * side ** 3 * b - 0.018 * c * c * b
     return a * half, y, z
 
 
-cabin_outer = cage("cabin", 9, [0, 0.3, 0.62, 0.88, 1.0], [-1, -0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9, 1], cabin_shape, 2)
+def cabin_crease(p, q, A, B, C):
+    # The gutter along the roof and the edges of the screen.
+    if p[1] == q[1] == B - 1 and (p[2] != q[2] and p[0] in (0, A - 1) or p[0] != q[0] and p[2] in (0, C - 1)):
+        return 0.38
+    if p[1] != q[1] and p[0] in (0, A - 1) and p[2] == C - 1:
+        return 0.42
+    return 0.0
+
+
+cabin_outer = cage("cabin", 9, [0, 0.3, 0.62, 0.88, 1.0], [-1, -0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9, 1], cabin_shape, 2, cabin_crease)
 remember(cabin_outer)
 
 # --- Cut the shell into panels -------------------------------------------------
 
 shell = apply(copy(body_outer, "shell"), "SOLIDIFY", thickness=0.022, offset=-1)
-
-wheel_wells = []
+WELL = 0.388
 for z in (FRONT_AXLE, REAR_AXLE):
     for side in (-1, 1):
         low, high = (0.50, 1.1) if side > 0 else (-1.1, -0.50)
-        well = cylinder("well", 0.392, low, high, "x", (0, WHEEL_Y + 0.005, z), 56)
-        wheel_wells.append(well)
-cut(shell, *wheel_wells)
+        cut(shell, cylinder("well", WELL, low, high, "x", (0, WHEEL_Y + 0.005, z), 56))
 
 # Everything under the glass is open to the interior.
-opening = rounded([(-0.665, 0.80), (0.665, 0.80), (0.665, -0.95), (0.56, -1.50), (-0.56, -1.50), (-0.665, -0.95)], 0.06)
+opening = rounded([(-0.680, 0.82), (0.680, 0.82), (0.680, -0.80), (0.60, -1.12), (-0.60, -1.12), (-0.680, -0.80)], 0.06)
 cut(shell, prism(opening, "y", 0.70, 1.2))
 
 
-def split(solid, poly, axis, low, high, name):
+def flipped(poly):
+    return Polygon([(-x, y) for x, y in poly.exterior.coords])
+
+
+def split(solid, poly, axis, low, high, name, gap=None):
     """Takes a panel out of the solid and leaves an even gap around it."""
-    panel = common(solid, prism(poly.buffer(-GAP), axis, low, high), name)
-    cut(solid, prism(poly.buffer(GAP), axis, low, high))
+    gap = GAP if gap is None else gap
+    panel = common(solid, prism(poly.buffer(-gap), axis, low, high), name)
+    cut(solid, prism(poly.buffer(gap), axis, low, high))
     return panel
 
 
-hood_outline = rounded([(-0.655, 0.80), (0.655, 0.80), (0.645, 1.50), (0.405, 1.63), (0.395, 2.10), (-0.395, 2.10), (-0.405, 1.63), (-0.645, 1.50)], 0.035)
+hood_outline = rounded([(-0.672, 0.845), (0.672, 0.845), (0.668, 1.52), (0.415, 1.66), (0.405, 2.085), (-0.405, 2.085), (-0.415, 1.66), (-0.668, 1.52)], 0.028)
 hood = split(shell, hood_outline, "y", 0.60, 1.2, "Hood")
-
-boot_outline = rounded([(-0.60, -1.60), (0.60, -1.60), (0.62, -2.4), (-0.62, -2.4)], 0.04)
-boot = split(shell, boot_outline, "y", 0.80, 1.2, "Boot")
+boot_outline = rounded([(-0.625, -1.33), (0.625, -1.33), (0.645, -2.4), (-0.645, -2.4)], 0.035)
+boot = split(shell, boot_outline, "y", 0.795, 1.2, "Boot")
 
 DOOR_FRONT, DOOR_REAR = 0.70, -0.60
-door_outline = rounded([(DOOR_FRONT, 1.0), (DOOR_FRONT, 0.40), (DOOR_FRONT - 0.07, 0.285), (DOOR_REAR + 0.16, 0.285), (DOOR_REAR, 0.47), (DOOR_REAR - 0.02, 1.0)], 0.06)
+door_outline = rounded([(DOOR_FRONT, 1.0), (DOOR_FRONT + 0.005, 0.40), (DOOR_FRONT - 0.045, 0.265), (DOOR_REAR + 0.10, 0.265), (DOOR_REAR, 0.42), (DOOR_REAR - 0.02, 1.0)], 0.045)
 door_right = split(shell, door_outline, "x", 0.60, 1.2, "DoorRight")
 door_left = split(shell, door_outline, "x", -1.2, -0.60, "DoorLeft")
 
-lid_outline = rounded([(0.455, 1.70), (0.735, 1.70), (0.735, 1.955), (0.455, 2.01)], 0.03)
-lid_mirror = Polygon([(-x, z) for x, z in lid_outline.exterior.coords])
+lid_outline = rounded([(0.450, 1.70), (0.735, 1.70), (0.735, 1.965), (0.450, 2.01)], 0.022)
 lid_right = split(shell, lid_outline, "y", 0.60, 1.0, "LidRight")
-lid_left = split(shell, lid_mirror, "y", 0.60, 1.0, "LidLeft")
+lid_left = split(shell, flipped(lid_outline), "y", 0.60, 1.0, "LidLeft")
 
 
-def lamps(poly, low, high, name, has_sides=False):
-    other = Polygon([(-x, y) for x, y in poly.exterior.coords])
-    keep(split(shell, poly, "z", low, high, name + "Right"), "Body", "IndicatorRight" if has_sides else name)
-    keep(split(shell, other, "z", low, high, name + "Left"), "Body", "IndicatorLeft" if has_sides else name)
+def lamps(poly, axis, low, high, name, has_sides=False):
+    """A lamp on each side, set in a dark surround."""
+    for side in ("Right", "Left"):
+        p = poly if side == "Right" or axis == "x" else flipped(poly)
+        lo, hi = (low, high) if side == "Right" or axis != "x" else (-high, -low)
+        ring = split(shell, p.buffer(0.007), axis, lo, hi, "Bezel" + side, 0.0012)
+        keep(split(ring, p, axis, lo, hi, name + side, 0.0012), "Body", "Indicator" + side if has_sides else name)
+        keep(ring, "Body", "Plastic")
 
 
-GAP_BODY, GAP = GAP, 0.002
-lamps(rounded([(0.42, 0.655), (0.668, 0.655), (0.668, 0.755), (0.42, 0.755)], 0.02), -2.4, -1.70, "TailLight")
-lamps(rounded([(0.678, 0.655), (0.95, 0.655), (0.95, 0.755), (0.678, 0.755)], 0.02), -2.4, -1.86, "Indicator", True)
-lamps(rounded([(0.32, 0.655), (0.41, 0.655), (0.41, 0.755), (0.32, 0.755)], 0.02), -2.4, -1.70, "ReverseLight")
-lamps(rounded([(0.50, 0.40), (0.72, 0.40), (0.72, 0.465), (0.50, 0.465)], 0.022), 1.95, 2.5, "IndicatorFront", True)
-GAP = GAP_BODY
+# The tail: a dark panel from side to side with the lamps in it.
 
-# The mouth in the front bumper, and a plate recess at the back.
-mouth = rounded([(-0.40, 0.27), (0.40, 0.27), (0.36, 0.40), (-0.36, 0.40)], 0.05)
-cut(shell, prism(mouth, "z", 2.0, 2.6))
-keep(box("MouthMesh", (0.86, 0.17, 0.02), (0, 0.335, 2.17)), "Body", "Trim")
-for i in range(3):
-    keep(box("MouthBar", (0.80, 0.010, 0.02), (0, 0.300 + i * 0.035, 2.215), 0.003, 1), "Body", "Plastic")
+
+def tail_lamp(poly, name, has_sides=False):
+    for side in ("Right", "Left"):
+        p = poly if side == "Right" else flipped(poly)
+        keep(split(shell, p, "z", -2.4, -1.80, name, 0.0015), "Body", "Indicator" + side if has_sides else name)
+
+
+tail_lamp(rounded([(0.385, 0.672), (0.500, 0.672), (0.500, 0.776), (0.385, 0.776)], 0.014), "TailLight")
+tail_lamp(rounded([(0.508, 0.672), (0.650, 0.672), (0.650, 0.776), (0.508, 0.776)], 0.014), "TailLight")
+tail_lamp(rounded([(0.659, 0.672), (0.790, 0.672), (0.780, 0.776), (0.659, 0.776)], 0.014), "Indicator", True)
+tail_lamp(rounded([(0.290, 0.682), (0.375, 0.682), (0.375, 0.766), (0.290, 0.766)], 0.012), "ReverseLight")
+tail_panel = rounded([(-0.815, 0.655), (0.815, 0.655), (0.800, 0.792), (-0.800, 0.792)], 0.03)
+keep(split(shell, tail_panel, "z", -2.4, -1.80, "Garnish", 0.002), "Body", "PlasticGloss")
+
+# The front bumper: slim lamps, a wide mouth, a duct on each side and small markers on the corners.
+lamps(rounded([(0.375, 0.478), (0.665, 0.478), (0.655, 0.532), (0.375, 0.532)], 0.014), "z", 1.90, 2.5, "IndicatorFront", True)
+lamps(rounded([(1.93, 0.505), (2.055, 0.500), (2.055, 0.540), (1.93, 0.545)], 0.010), "x", 0.50, 1.2, "Marker", True)
+mouth = rounded([(-0.345, 0.235), (0.345, 0.235), (0.315, 0.405), (-0.315, 0.405)], 0.022)
+duct = rounded([(0.425, 0.245), (0.655, 0.255), (0.665, 0.385), (0.415, 0.405)], 0.020)
+for poly, low in ((mouth, 1.9), (duct, 1.7), (flipped(duct), 1.7)):
+    # A lip that leads the air in, then the hole.
+    lip_ring = split(shell, poly.buffer(0.012), "z", low, 2.6, "Lip", 0.0)
+    cut(lip_ring, prism(poly, "z", low, 2.6))
+    for v in lip_ring.data.vertices:
+        v.co.z -= 0.006
+    keep(lip_ring, "Body", "Paint")
+    x0, _, x1, _ = poly.bounds
+    middle = (x0 + x1) / 2
+    depth = on_body(middle, 0.33, 1)
+    tunnel = prism(poly.buffer(0.010), "z", depth - 0.17, depth - 0.02 - 0.05 * (abs(middle) > 0.1), "tunnel")
+    cut(tunnel, prism(poly.buffer(0.001), "z", depth - 0.155, depth + 0.3))
+    keep(tunnel, "Body", "Trim")
+    # The mesh inside: thin slanted bars.
+    bars = []
+    for k in range(-14, 15):
+        line = LineString([(middle + k * 0.045 - 0.10, 0.20), (middle + k * 0.045 + 0.10, 0.44)]).buffer(0.0035, cap_style=2).intersection(poly.buffer(0.004))
+        other = LineString([(middle + k * 0.045 + 0.10, 0.20), (middle + k * 0.045 - 0.10, 0.44)]).buffer(0.0035, cap_style=2).intersection(poly.buffer(0.004))
+        for piece in (line, other):
+            if piece.geom_type == "Polygon" and piece.area > 1e-5:
+                bars.append(prism(piece, "z", depth - 0.125, depth - 0.118, "bar"))
+    keep(join("Grille", *bars), "Body", "Plastic")
+# A recess for the rear plate, and the cut below the bumper for the diffuser.
+plate_z = on_body(0, 0.50, -1)
+cut(shell, prism(rounded([(-0.255, 0.425), (0.255, 0.425), (0.240, 0.575), (-0.240, 0.575)], 0.02), "z", -2.6, plate_z + 0.012))
+cut(shell, prism(rounded([(-0.50, 0.10), (0.50, 0.10), (0.42, 0.335), (-0.42, 0.335)], 0.02), "z", -2.6, -1.95))
+keep(box("PlateBack", (0.52, 0.16, 0.01), (0, 0.50, plate_z + 0.024)), "Body", "Trim")
 keep(shell, "Body", "Paint", "Shell")
+
+# --- Body kit ---------------------------------------------------------------------
+
+# Lips round the wheel arches, laid on the body: each point takes the width the body has just outside the opening.
+for z in (FRONT_AXLE, REAR_AXLE):
+    for side in (-1, 1):
+        rows, steps = [(WELL - 0.005, -0.040), (WELL - 0.005, 0.006), (WELL + 0.004, 0.011), (WELL + 0.018, 0.007), (WELL + 0.026, -0.004)], 44
+        verts, faces = [], []
+        for k in range(steps + 1):
+            t = math.radians(-27 + 234 * k / steps)
+            c, s_ = math.cos(t), math.sin(t)
+            for r, out in rows:
+                probe = max(r, WELL + 0.007)
+                y1, z1 = WHEEL_Y + 0.005 + probe * s_, z + probe * c
+                verts.append((side * (beside(max(y1, 0.21), z1) + out), WHEEL_Y + 0.005 + r * s_, z + r * c))
+        n = len(rows)
+        for k in range(steps):
+            for i in range(n - 1):
+                faces.append((k * n + i, k * n + i + 1, (k + 1) * n + i + 1, (k + 1) * n + i))
+        lip = add_mesh("ArchLip", verts, faces)
+        if sum(p.normal.x * side for p in lip.data.polygons) < 0:
+            lip.data.flip_normals()
+        keep(lip, "Body", "Paint")
+
+# The splitter: a flat blade that follows the nose, with little fences at its ends.
+nose_line = [(x, on_body(x, 0.22, 1)) for x in np.linspace(-0.70, 0.70, 29)]
+blade = Polygon([(x * 1.03, z + 0.050) for x, z in nose_line] + [(0.80, 1.80), (-0.80, 1.80)]).buffer(0)
+keep(apply(prism(blade, "y", 0.128, 0.146, "Splitter"), "BEVEL", width=0.005, segments=2, limit_method="ANGLE"), "Body", "PlasticGloss")
+inner_blade = Polygon([(x * 0.99, z + 0.012) for x, z in nose_line] + [(0.76, 1.85), (-0.76, 1.85)]).buffer(0)
+keep(prism(inner_blade, "y", 0.140, 0.205, "SplitterRiser"), "Body", "Plastic")
+for side in (-1, 1):
+    fence = rounded([(2.05, 0.146), (1.82, 0.146), (1.82, 0.235), (1.90, 0.235)], 0.012)
+    lo, hi = sorted((side * 0.800, side * 0.812))
+    keep(prism(fence, "x", lo, hi, "Fence"), "Body", "PlasticGloss")
+
+# Side skirts with a kick up before the rear wheel.
+for side in (-1, 1):
+    skirt = rounded([(1.10, 0.125), (1.12, 0.215), (0.95, 0.250), (-0.55, 0.262), (-0.80, 0.330), (-0.855, 0.310), (-0.845, 0.125)], 0.010)
+    obj = apply(prism(skirt, "x", 0.760, 0.868, "Skirt"), "BEVEL", width=0.012, segments=2, limit_method="ANGLE")
+    for v in obj.data.vertices:  # lean the face in towards the top
+        if v.co.x > 0.80:
+            v.co.x += 0.012 - 0.16 * max(0, v.co.y - 0.19)
+    keep(obj if side > 0 else mirror(obj, "SkirtLeft"), "Body", "Paint")
+    foot = apply(prism(rounded([(1.10, 0.108), (1.12, 0.130), (-0.84, 0.130), (-0.86, 0.108)], 0.004), "x", 0.740, 0.900, "Foot"), "BEVEL", width=0.004, segments=1, limit_method="ANGLE")
+    keep(foot if side > 0 else mirror(foot, "FootLeft"), "Body", "PlasticGloss")
+
+# The diffuser: a sloping tray with fins.
+tray = add_mesh("tray", [(x, y, z) for x in (-0.47, 0.47) for y, z in ((0.155, -1.62), (0.300, -2.115), (0.318, -2.115), (0.175, -1.62))],
+                [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])
+fins = [prism(Polygon([(-1.66, 0.165), (-2.125, 0.290), (-2.135, 0.175), (-1.80, 0.130)]), "x", x - 0.004, x + 0.004, "fin") for x in (-0.30, -0.10, 0.10)]
+keep(join("Diffuser", fix_normals(tray), *fins), "Body", "PlasticGloss")
+pipes = []
+for x in (0.235, 0.345):
+    pipes.append(lathe("e", [(0.046, 0), (0.049, 0.012), (0.046, 0.024), (0.046, 0.20), (0.041, 0.20), (0.041, 0.008)], "z", (x, 0.232, -2.175), 28, closed=True))
+    keep(cylinder("soot", 0.0415, 0, 0.004, "z", (x, 0.232, -2.10), 24), "Body", "Trim")
+keep(join("Exhaust", *pipes), "Body", "Chrome")
 
 # --- Glass and roof --------------------------------------------------------------
 
-cabin = apply(copy(cabin_outer, "cabin_shell"), "SOLIDIFY", thickness=0.022, offset=-1)
-cut(cabin, box("under", (2, 0.6, 4), (0, 0.555, 0)))
+
+def without_floor(obj):
+    """The cabin is open below. Cutting it from a closed body would leave the inside filled."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.y < -0.5 or f.calc_center_median().y < 0.835], context="FACES")
+    bm.to_mesh(obj.data)
+    bm.free()
+    return obj
+
+
+shaping.touching = True
+cabin = apply(without_floor(copy(cabin_outer, "cabin_shell")), "SOLIDIFY", thickness=0.030, offset=-1)
 glass_solid = copy(cabin, "glass_solid")
 for v in glass_solid.data.vertices:  # set the glass a little into its frame
-    v.co -= v.normal * 0.004
+    v.co -= v.normal * 0.007
+thin = without_floor(copy(cabin_outer, "glass_thin"))
+for v in thin.data.vertices:
+    v.co -= v.normal * 0.007
+thin = apply(thin, "SOLIDIFY", thickness=0.005, offset=-1)
+sticker = without_floor(copy(cabin_outer, "sticker"))
+for v in sticker.data.vertices:
+    v.co -= v.normal * 0.0052
+sticker = apply(sticker, "SOLIDIFY", thickness=0.0016, offset=-1)
 
-windscreen = rounded([(-0.665, 0.875), (0.665, 0.875), (0.500, 1.234), (-0.500, 1.234)], 0.035)
-rear_window = rounded([(-0.575, 0.93), (0.575, 0.93), (0.400, 1.222), (-0.400, 1.222)], 0.05)
-side_window = Polygon([(0.70, 0.84), (0.150, 1.222), (-0.555, 1.236), (-0.615, 0.84)]).buffer(0)
-quarter = rounded([(-0.68, 0.905), (-0.635, 1.215), (-0.735, 1.207), (-1.20, 0.955), (-1.17, 0.905)], 0.025)
+windscreen = rounded([(-0.625, 0.905), (0.625, 0.905), (0.480, 1.205), (-0.480, 1.205)], 0.035)
+rear_window = rounded([(-0.520, 0.955), (0.520, 0.955), (0.415, 1.185), (-0.415, 1.185)], 0.045)
+side_window = rounded([(0.575, 0.895), (0.085, 1.198), (-0.500, 1.205), (-0.565, 0.895)], 0.022)
+quarter = rounded([(-0.675, 0.945), (-0.655, 1.150), (-0.735, 1.142), (-0.905, 0.945)], 0.018)
 
 
-def pane(poly, axis, low, high, name, group):
-    keep(common(glass_solid, prism(poly.buffer(0.004), axis, low, high), name), group, "Glass")
+def pane(poly, axis, low, high, name, group, seal=0.022):
+    """A window: a hole in the frame, a rubber seal round its edge and the glass inside that."""
     cut(cabin, prism(poly, axis, low, high))
+    ring = common(glass_solid, prism(poly.buffer(0.002), axis, low, high), name + "Seal")
+    cut(ring, prism(poly.buffer(-seal), axis, low, high))
+    keep(ring, "Body", "Rubber")
+    keep(common(thin, prism(poly.buffer(-seal + 0.004), axis, low, high), name), group, "Glass")
 
 
-pane(windscreen, "z", 0.13, 1.5, "Windscreen", "Body")
-pane(rear_window, "z", -2.2, -0.80, "RearWindow", "Body")
+pane(windscreen, "z", 0.10, 1.5, "Windscreen", "Body", 0.030)
+pane(rear_window, "z", -2.2, -0.68, "RearWindow", "Body", 0.026)
 for side, group in ((1, "DoorRight"), (-1, "DoorLeft")):
     low, high = (0.45, 1.2) if side > 0 else (-1.2, -0.45)
-    pane(side_window.buffer(-0.004), "x", low, high, "SideGlass", group)
-    pane(quarter, "x", low, high, "Quarter", "Body")
+    pane(side_window, "x", low, high, "SideGlass", group, 0.018)
+    pane(quarter, "x", low, high, "Quarter", "Body", 0.014)
+    # The black corner that carries the mirror.
+    sail = rounded([(0.560, 0.902), (0.360, 0.902), (0.400, 0.998)], 0.006)
+    keep(common(glass_solid, prism(sail, "x", low, high), "Sail"), group, "Plastic")
+    # A bright line where the glass meets the door.
+    belt = [(side * (beside(top_edge(z) - 0.012, z) * 0.985 - 0.036), top_edge(z) + 0.006, z) for z in np.linspace(0.62, -0.58, 13)]
+    keep(tube("Belt", belt, 0.0075, 6), group, "Rubber")
 keep(cabin, "Body", "Paint", "Roof")
+
+# Panels of the hardtop: the seam where it meets the windscreen frame.
+seam = common(sticker, prism(rounded([(-0.70, 0.093), (0.70, 0.093), (0.70, 0.100), (-0.70, 0.100)], 0.001), "y", 1.1, 1.4), "Seam")
+for v in seam.data.vertices:
+    v.co += v.normal * 0.0058
+keep(seam, "Body", "Trim")
+
+# The banner across the top of the windscreen: a dark strip, two blossoms and the word "drift".
+sys.path.insert(0, __file__.rsplit("/", 1)[0])
+from livery import blossom, katakana
+
+strip = Polygon([(-0.60, 1.108), (0.60, 1.108), (0.60, 1.3), (-0.60, 1.3)]).intersection(windscreen.buffer(-0.028))
+keep(common(sticker, prism(strip, "z", 0.10, 1.5), "Banner"), "Body", "Banner")
+writing = [*katakana(0.075, 0.135), blossom(0.030, 0.2), blossom(0.030, 0.9)]
+word = unary_union(writing[:4])
+x0, y0, x1, y1 = word.bounds
+word = [translate(p, -(x0 + x1) / 2, 1.146 - (y0 + y1) / 2) for p in writing[:4]]
+word += [translate(writing[4], -0.315, 1.146), translate(writing[5], 0.315, 1.146)]
+print_layer = copy(sticker, "print")
+for v in print_layer.data.vertices:
+    v.co += v.normal * 0.0012
+letters = []
+for shape_ in word:
+    for poly in (shape_.geoms if hasattr(shape_, "geoms") else [shape_]):
+        # Seen from the front, so x runs the other way.
+        letters.append(common(print_layer, prism(flipped(Polygon(poly.exterior)), "z", 0.10, 1.5), "Letter"))
+keep(join("Letters", *letters), "Body", "Film")
+
+shaping.touching = False
 
 # --- Doors -------------------------------------------------------------------------
 
+
+def soft(obj, width=0.008, segments=2):
+    return apply(obj, "BEVEL", width=width, segments=segments, limit_method="ANGLE")
+
+
+def moved(obj, matrix):
+    obj.data.transform(matrix)
+    return obj
+
+
 for side, door, group in ((1, door_right, "DoorRight"), (-1, door_left, "DoorLeft")):
     keep(door, group, "Paint")
-    pieces = []
-    card = rounded([(DOOR_FRONT - 0.02, 0.86), (DOOR_FRONT - 0.03, 0.42), (DOOR_FRONT - 0.09, 0.31), (DOOR_REAR + 0.17, 0.31), (DOOR_REAR + 0.02, 0.48), (DOOR_REAR + 0.02, 0.86)], 0.05)
-    pieces.append(apply(prism(card, "x", 0.735, 0.775, "Card"), "BEVEL", width=0.008, segments=2, limit_method="ANGLE"))
-    pieces.append(box("Armrest", (0.07, 0.05, 0.50), (0.705, 0.60, 0.02), 0.015))
-    pieces.append(box("Pocket", (0.045, 0.12, 0.60), (0.715, 0.41, 0.08), 0.015))
-    inner = join("DoorCard" + group[4:], *pieces)
-    pull = join("DoorPull" + group[4:], box("p", (0.02, 0.02, 0.14), (0.725, 0.72, 0.30), 0.006), box("w", (0.045, 0.012, 0.012), (0.71, 0.52, 0.32), 0.004))
-    handle = box("Handle", (0.018, 0.028, 0.15), (0.862, 0.735, -0.43), 0.008)
-    # Mirror: a rounded pod on a short arm.
-    pod = cage("Mirror", 5, [0, 0.5, 1], [-1, -0.4, 0.3, 1], lambda a, b, c: (
-        0.93 + a * 0.095 * (1 - 0.18 * max(0, c)), 0.945 + (b - 0.5) * 0.125 * (1 - 0.35 * max(0, c)), 0.52 + c * 0.075 - 0.03 * a), 2)
-    arm = box("Arm", (0.12, 0.035, 0.05), (0.80, 0.905, 0.52), 0.012)
-    glass = box("MirrorGlass", (0.140, 0.082, 0.004), (0.932, 0.945, 0.441), 0.001, 1)
-    for obj, material in ((inner, "Interior"), (pull, "Chrome"), (handle, "PaintDark"), (pod, "Paint"), (arm, "Plastic"), (glass, "Chrome")):
+    made = []
+
+    def put(obj, material):
+        made.append((obj, material))
+
+    card = rounded([(DOOR_FRONT - 0.02, 0.862), (DOOR_FRONT - 0.03, 0.42), (DOOR_FRONT - 0.08, 0.295), (DOOR_REAR + 0.13, 0.295), (DOOR_REAR + 0.02, 0.44), (DOOR_REAR + 0.02, 0.862)], 0.05)
+    put(soft(prism(card, "x", 0.742, 0.778, "Card")), "Interior")
+    put(soft(box("Ledge", (0.075, 0.040, 1.22), (0.745, 0.862, 0.045), 0.014, 3), 0.004, 1), "Interior")
+    insert = rounded([(0.50, 0.80), (0.42, 0.63), (-0.50, 0.63), (-0.54, 0.80)], 0.035)
+    put(soft(prism(insert, "x", 0.728, 0.745, "Insert"), 0.006), "SeatAccent")
+    rest = rounded([(0.40, 0.575), (0.34, 0.640), (0.05, 0.622), (-0.46, 0.605), (-0.50, 0.565), (-0.20, 0.545), (0.20, 0.535)], 0.015)
+    put(soft(prism(rest, "x", 0.668, 0.745, "Armrest"), 0.012, 3), "Interior")
+    put(box("Switches", (0.045, 0.006, 0.15), (0.700, 0.630, 0.20), 0.002, 1), "PlasticGloss")
+    put(join("SwitchKeys", *[box("k", (0.014, 0.007, 0.022), (0.700 + dx, 0.634, 0.20 + dz), 0.002, 1, 0.12) for dx in (-0.010, 0.010) for dz in (-0.045, -0.015, 0.015)]), "Interior")
+    put(soft(prism(rounded([(0.46, 0.44), (0.42, 0.33), (-0.28, 0.33), (-0.30, 0.42)], 0.02), "x", 0.690, 0.745, "Pocket"), 0.010), "Interior")
+    put(lathe("Speaker", [(0.072, 0.742), (0.072, 0.728), (0.064, 0.724), (0.060, 0.730), (0.060, 0.742)], "x", (0, 0.480, 0.53), 28, closed=True), "PlasticGloss")
+    put(cylinder("Cone", 0.060, 0.727, 0.740, "x", (0, 0.480, 0.53), 28), "Trim")
+    put(box("Cup", (0.012, 0.050, 0.115), (0.736, 0.735, 0.40), 0.008, 2), "Trim")
+    put(box("Pull", (0.012, 0.016, 0.085), (0.727, 0.738, 0.405), 0.005, 2), "Chrome")
+    put(tube("Stitch", [(0.7435, 0.812, 0.52), (0.7435, 0.812, -0.55)], 0.0018, 5), "Decal")
+    out = beside(0.735, -0.44)
+    put(box("HandleCup", (0.006, 0.050, 0.155), (out + 0.0005, 0.752, -0.44), 0.0025, 1), "Chrome")
+    put(box("HandleHole", (0.005, 0.034, 0.135), (out + 0.0018, 0.752, -0.44), 0.002, 1), "Trim")
+    put(box("Handle", (0.016, 0.020, 0.128), (out + 0.007, 0.756, -0.44), 0.006, 2), "Chrome")
+    # Mirror: a rounded pod on an arm from the black corner of the window.
+    put(cage("Mirror", 5, [0, 0.5, 1], [-1, -0.4, 0.3, 1], lambda a, b, c: (
+        0.925 + a * 0.095 * (1 - 0.20 * max(0, c)), 0.968 + (b - 0.5) * 0.118 * (1 - 0.35 * max(0, c)) + 0.006 * a, 0.49 + c * 0.070 - 0.035 * a), 2), "PlasticGloss")
+    put(box("Arm", (0.150, 0.030, 0.050), (0.775, 0.920, 0.485), 0.012), "Plastic")
+    put(box("MirrorGlass", (0.142, 0.082, 0.004), (0.925, 0.968, 0.4185), 0.001, 1), "Chrome")
+    for obj, material in made:
         keep(obj if side > 0 else mirror(obj, obj.name), group, material)
 
-# --- Hood, boot and pop-up lamps -----------------------------------------------------
+# --- Hood, boot, wing and pop-up lamps ------------------------------------------------
 
 keep(hood, "Hood", "Paint")
-keep(join("HoodFrame", *[box("r", (0.05, 0.02, 0.95), (x, 0.79, 1.28), 0.005, 1, rotate_x=0.115) for x in (-0.36, 0, 0.36)]), "Hood", "PaintDark")
+keep(join("HoodFrame", *[box("r", (0.045, 0.02, 1.00), (x, 0.775, 1.36), 0.005, 1, rotate_x=0.135) for x in (-0.34, 0, 0.34)]), "Hood", "Trim")
+# Two slim vents in the hood.
+for side in (-1, 1):
+    for k in range(4):
+        z = 1.16 + k * 0.040
+        y = top_center(z) + 0.004
+        keep(box("Louvre", (0.17, 0.004, 0.022), (side * 0.27, y - 0.002, z), 0.001, 1, rotate_x=0.30), "Hood", "Plastic")
 keep(boot, "Boot", "Paint")
-spoiler = cage("Spoiler", 9, [0, 1], [-1, 0, 1], lambda a, b, c: (
-    a * 0.60, 0.948 + b * (0.028 if c < 0.5 else 0.012) - 0.02 * abs(a) ** 3, -2.005 + c * 0.055 + 0.07 * abs(a) ** 2.6), 2)
-keep(spoiler, "Boot", "Paint")
-keep(box("StopLamp", (0.24, 0.012, 0.01), (0, 0.962, -2.060), 0.003, 1), "Boot", "TailLight")
+
+
+def wing(a, b, c):
+    s = abs(a)
+    chord = 0.085 * (1 - 0.25 * s ** 4)
+    z = -2.045 + c * chord + 0.055 * s ** 3
+    camber = 0.030 * max(0, -c) ** 1.4
+    return a * 0.69, 1.028 + b * 0.020 * (1 - 0.6 * abs(c)) + camber - 0.030 * s ** 6, z
+
+
+keep(cage("Wing", 13, [0, 1], [-1, -0.5, 0, 0.6, 1], wing, 2), "Boot", "PlasticGloss")
+for side in (-1, 1):
+    x0 = side * 0.49
+    leg = rounded([(-1.985, 0.905), (-2.080, 0.900), (-2.100, 1.035), (-2.020, 1.035)], 0.010)
+    keep(soft(prism(leg, "x", x0 - 0.012, x0 + 0.012, "Leg"), 0.004, 1), "Boot", "PlasticGloss")
+keep(box("StopLamp", (0.24, 0.010, 0.010), (0, 1.047, -2.128), 0.003, 1), "Boot", "TailLight")
 
 POP_ANGLE = 38
 POP_PIVOT = (0.755, 1.715)  # y, z
 for side, lid, group in ((1, lid_right, "PopRight"), (-1, lid_left, "PopLeft")):
     keep(lid, group, "Paint")
     # Placed where the lamp faces the road, then folded down with the lid.
-    pod = box("PodRight", (0.235, 0.105, 0.13), (0.595, 0.738, 1.836), 0.018)
-    ring = box("BezelRight", (0.222, 0.098, 0.008), (0.595, 0.738, 1.900), 0.02, 3)
-    lens = box("LensRight", (0.200, 0.080, 0.012), (0.595, 0.738, 1.904), 0.02, 3)
     pivot = Matrix.Translation((0, *POP_PIVOT))
-    for obj, material in ((pod, "Plastic"), (ring, "Chrome"), (lens, "Headlight")):
-        obj.data.transform(pivot @ Matrix.Rotation(math.radians(POP_ANGLE), 4, "X") @ pivot.inverted())
+    fold = pivot @ Matrix.Rotation(math.radians(POP_ANGLE), 4, "X") @ pivot.inverted()
+    # A wedge that fills the space under the raised lid.
+    pod = soft(prism(Polygon([(1.725, 0.742), (1.76, 0.690), (1.902, 0.690), (1.902, 0.832)]), "x", 0.466, 0.720, "PodRight"), 0.006)
+    cut(pod, box("mouth", (0.226, 0.108, 0.06), (0.593, 0.757, 1.905), 0.010, 2))
+    ring = box("BezelRight", (0.222, 0.104, 0.008), (0.593, 0.757, 1.878), 0.012, 3)
+    lens = box("LensRight", (0.202, 0.086, 0.016), (0.593, 0.757, 1.884), 0.012, 3)
+    ribs = join("RibsRight", *[box("rib", (0.0016, 0.084, 0.003), (0.593 + k * 0.022, 0.757, 1.8925)) for k in range(-4, 5)])
+    for obj, material in ((pod, "PlasticGloss"), (ring, "Chrome"), (lens, "Headlight"), (ribs, "Headlight")):
+        moved(obj, fold)
         keep(obj if side > 0 else mirror(obj, obj.name.replace("Right", "Left")), group, material)
 
 # --- Trim ---------------------------------------------------------------------------
 
-keep(box("PlateRear", (0.44, 0.115, 0.012), (0, 0.565, -2.142), 0.004, 1), "Body", "Plate")
-keep(box("PlateFront", (0.40, 0.095, 0.012), (0, 0.50, 2.347), 0.004, 1), "Body", "Plate")
-sills = [box("s", (0.05, 0.05, 1.95), (x, 0.185, 0.12), 0.015) for x in (-0.795, 0.795)]
-lip = cage("lip", 9, [0, 1], [-1, 1], lambda a, b, c: (a * 0.72, 0.165 + b * 0.028, 2.18 - 0.30 * abs(a) ** 2.4 + c * 0.05), 2)
-wipers = [tube("w", [(x, 0.925, 0.90), (x - 0.30, 0.955, 0.80), (x - 0.50, 0.965, 0.765)], 0.007, 6) for x in (0.55, 0.05)]
-keep(join("LowerTrim", *sills, lip, *wipers), "Body", "Plastic")
-pipes = [lathe("e", [(0.036, 0), (0.036, 0.16), (0.030, 0.16), (0.030, 0.01)], "z", (x, 0.240, -2.06), 24) for x in (0.42, 0.51)]
-keep(join("Exhaust", *pipes), "Body", "Chrome")
+keep(box("PlateRear", (0.44, 0.115, 0.010), (0, 0.50, plate_z + 0.012), 0.004, 1), "Body", "Plate")
+front_z = on_body(0, 0.455, 1)
+keep(box("PlateFront", (0.36, 0.080, 0.010), (0, 0.462, front_z + 0.010), 0.004, 1), "Body", "Plate")
+for x in (0.50, 0.02):  # wipers: an arm and a blade each, lying on the glass
+    pts = [(x, 0.920, 0.865), (x - 0.18, 0.948, 0.845), (x - 0.36, 0.972, 0.800)]
+    keep(tube("Arm", pts, 0.0055, 6), "Body", "Plastic")
+    keep(tube("Blade", [(x - 0.06, 0.940, 0.862), (x - 0.24, 0.962, 0.832), (x - 0.42, 0.984, 0.770)], 0.0065, 5), "Body", "Rubber")
+cowl = prism(rounded([(-0.64, 0.845), (0.64, 0.845), (0.60, 0.925), (-0.60, 0.925)], 0.01), "y", 0.900, 0.908, "Cowl")
+keep(cowl, "Body", "Plastic")
 liners = []
 for z in (FRONT_AXLE, REAR_AXLE):
     for side in (-1, 1):
-        ring = [(0.396, 0.75), (0.396, 0.52), (0.05, 0.50), (0.05, 0.52), (0.388, 0.53), (0.388, 0.75)]
+        ring = [(0.392, 0.75), (0.392, 0.52), (0.05, 0.50), (0.05, 0.52), (0.384, 0.53), (0.384, 0.75)]
         liner = lathe("liner", [(r, d * side) for r, d in ring], "x", (0, WHEEL_Y + 0.005, z), 40, closed=True)
         liners.append(cut(liner, box("c", (3, 1, 2), (0, -0.17, z))))
 keep(join("Liners", *liners), "Body", "Trim")
 
 # --- Interior -----------------------------------------------------------------------
 
-floor = [
-    box("floor", (1.40, 0.03, 1.75), (0, 0.235, -0.10)),
+keep(join("Tub", *[
+    box("floor", (1.44, 0.03, 1.75), (0, 0.235, -0.10)),
     box("firewall", (1.44, 0.62, 0.03), (0, 0.55, 0.80)),
-    box("bulkhead", (1.40, 0.62, 0.03), (0, 0.52, -0.98), rotate_x=-0.18),
-    box("shelf", (1.26, 0.025, 0.62), (0, 0.865, -1.27), 0.008),
-    box("tunnel", (0.22, 0.20, 1.55), (0, 0.33, -0.12), 0.04, 3),
-    box("console", (0.20, 0.10, 0.50), (0, 0.46, -0.22), 0.025, 3),
-]
-keep(join("Tub", *floor), "Body", "Carpet")
-dash = cage("dash", 9, [0, 0.5, 1], [-1, 0, 1], lambda a, b, c: (
-    a * 0.70, 0.60 + b * (0.27 if c > 0 else 0.235), 0.62 + c * 0.14 + 0.05 * abs(a) ** 2 - (0.05 * (1 - b) if c < 0 else 0)), 2)
-stack = box("stack", (0.24, 0.30, 0.10), (0, 0.60, 0.44), 0.02, 3, rotate_x=-0.2)
-keep(join("Dash", dash, stack), "Body", "Interior")
-keep(join("Vents", *[box("v", (0.13, 0.045, 0.02), (x, 0.79, 0.468), 0.012, 3) for x in (-0.57, -0.07, 0.07, 0.57)],
-          box("radio", (0.18, 0.055, 0.02), (0, 0.68, 0.392), 0.004, 1, rotate_x=-0.2)), "Body", "Trim")
-lever = tube("lever", [(0, 0.50, -0.02), (0, 0.61, -0.04)], 0.009, 8)
-knob = lathe("knob", [(0.001, -0.026), (0.018, -0.018), (0.025, 0), (0.018, 0.018), (0.001, 0.026)], "y", (0, 0.625, -0.043), 16)
-keep(join("Shifter", lever, knob), "Body", "Chrome")
+    box("bulkhead", (1.40, 0.62, 0.03), (0, 0.55, -0.80), rotate_x=-0.10),
+    box("shelf", (1.30, 0.025, 0.42), (0, 0.868, -0.985), 0.008),
+    *[box("sill", (0.10, 0.12, 1.36), (side * 0.72, 0.265, 0.05), 0.02, 2) for side in (-1, 1)],
+    *[box("mat", (0.42, 0.012, 0.52), (side * 0.36, 0.255, 0.32), 0.005, 1) for side in (-1, 1)],
+]), "Body", "Carpet")
+
+
+def loft(name, outline, half, sag=0.0, steps=9, bevel=0.010):
+    """An outline seen from the side, run across the car, with its middle set back towards the nose."""
+    obj = prism(outline, "x", -half, half, name)
+    soft(obj, bevel, 3)
+    return obj
+
+
+# The dashboard: a padded top, a face that curves under, and a separate lower half.
+top_pad = rounded([(0.86, 0.872), (0.52, 0.880), (0.452, 0.862), (0.442, 0.828), (0.470, 0.800), (0.84, 0.790)], 0.014)
+face = rounded([(0.80, 0.805), (0.478, 0.806), (0.468, 0.690), (0.488, 0.665), (0.80, 0.650)], 0.010)
+lower = rounded([(0.80, 0.660), (0.500, 0.664), (0.488, 0.630), (0.530, 0.535), (0.600, 0.500), (0.80, 0.500)], 0.016)
+keep(loft("DashTop", top_pad, 0.715), "Body", "Interior")
+keep(loft("DashFace", face, 0.705, bevel=0.006), "Body", "InteriorMid")
+keep(loft("DashLower", lower, 0.705), "Body", "Interior")
+keep(tube("DashStitch", [(-0.69, 0.8685, 0.4530), (0.69, 0.8685, 0.4530)], 0.0018, 5), "Body", "Decal")
+
+
+def vent(x, y, z, w, h, tilt=0.0, fins_across=5):
+    """An air vent: a frame, a dark throat, slats and a little thumb wheel."""
+    m = Matrix.Translation((x, y, z)) @ Matrix.Rotation(tilt, 4, "X")
+    frame = box("frame", (w, h, 0.016), (0, 0, 0), 0.006, 2)
+    cut(frame, box("hole", (w - 0.016, h - 0.016, 0.05), (0, 0, 0)))
+    keep(moved(frame, m), "Body", "PlasticGloss")
+    keep(moved(box("throat", (w - 0.014, h - 0.014, 0.004), (0, 0, 0.007)), m), "Body", "Trim")
+    slats = [box("slat", (w - 0.016, 0.0025, 0.012), (0, (k - (fins_across - 1) / 2) * (h - 0.018) / fins_across, 0), 0, rotate_x=0.35) for k in range(fins_across)]
+    keep(moved(join("Slats", *slats, box("fin", (0.012, 0.010, 0.010), (0, 0, -0.008), 0.003, 1)), m), "Body", "Plastic")
+
+
+for side in (-1, 1):
+    vent(side * 0.612, 0.748, 0.466, 0.130, 0.082)
+# The glovebox, on whichever side has no wheel in front of it.
+for side in (-1, 1):
+    lid = box("Glovebox", (0.36, 0.105, 0.012), (side * 0.37, 0.600, 0.497), 0.006, 2, rotate_x=-0.38)
+    keep(lid, "Body", "InteriorMid")
+    keep(box("Latch", (0.075, 0.018, 0.012), (side * 0.37, 0.622, 0.482), 0.005, 2, rotate_x=-0.38), "Body", "PlasticGloss")
+
+# The centre: vents, screen, buttons and knobs on a sloping panel that runs down into the console.
+stack = rounded([(0.80, 0.815), (0.440, 0.815), (0.430, 0.800), (0.372, 0.545), (0.330, 0.490), (0.260, 0.468), (-0.520, 0.448), (-0.545, 0.430), (-0.545, 0.240), (0.80, 0.240)], 0.012)
+keep(loft("Stack", stack, 0.128, bevel=0.010), "Body", "Interior")
+TILT = -math.atan2(0.058, 0.255)
+
+
+def panel(y, out=0.0):
+    """A frame on the sloping panel, at a height."""
+    z = 0.430 - (0.800 - y) * 0.058 / 0.255
+    return Matrix.Translation((0, y, z - out)) @ Matrix.Rotation(-TILT, 4, "X")
+
+
+for side in (-1, 1):
+    vent(side * 0.060, 0.766, 0.418, 0.108, 0.052, -TILT, 4)
+keep(moved(box("Unit", (0.216, 0.108, 0.010), (0, 0, 0), 0.005, 2), panel(0.678, 0.002)), "Body", "PlasticGloss")
+keep(moved(box("Screen", (0.150, 0.080, 0.004), (-0.022, 0, -0.005), 0.002, 1), panel(0.678, 0.003)), "Body", "Screen")
+# A cat on the screen, for company.
+cat_face = unary_union([Point(0, 0).buffer(0.021), Polygon([(-0.020, 0.004), (-0.018, 0.030), (-0.003, 0.018)]), Polygon([(0.020, 0.004), (0.018, 0.030), (0.003, 0.018)])])
+for eye in (-0.008, 0.008):
+    cat_face = cat_face.difference(LineString([(eye - 0.004, 0.0), (eye, 0.004), (eye + 0.004, 0.0)]).buffer(0.0013))
+cat_face = cat_face.difference(LineString([(-0.005, -0.007), (0, -0.0095), (0.005, -0.007)]).buffer(0.0011))
+
+
+def flat(poly, low, high, name):
+    """An outline with holes in it as a thin plate facing the driver."""
+    piece = prism(Polygon(poly.exterior), "z", low, high, name)
+    for hole in poly.interiors:
+        cut(piece, prism(Polygon(hole), "z", low - 1, high + 1))
+    return piece
+
+
+keep(moved(flat(translate(cat_face, -0.022, -0.004), -0.0085, -0.0070, "ScreenCat"), panel(0.678, 0.003)), "Body", "Glow")
+stars = [translate(blossom(0.009, k), x - 0.022, y) for k, (x, y) in enumerate(((-0.055, 0.022), (0.052, 0.018), (-0.046, -0.024), (0.056, -0.020)))]
+keep(moved(join("ScreenPetals", *[flat(Polygon(s.exterior), -0.0085, -0.0070, "p") for s in stars]), panel(0.678, 0.003)), "Body", "Glow")
+keep(moved(join("Buttons", *[box("b", (0.020, 0.011, 0.006), (0.080, -0.036 + k * 0.018, -0.006), 0.002, 1) for k in range(3)]), panel(0.678, 0.002)), "Body", "InteriorMid")
+keep(moved(lathe("Volume", [(0.001, -0.022), (0.013, -0.022), (0.014, -0.019), (0.014, -0.004)], "z", (0.080, 0.030, 0), 20), panel(0.678, 0.002)), "Body", "Chrome")
+keep(moved(box("Climate", (0.216, 0.056, 0.008), (0, 0, 0), 0.004, 2), panel(0.584, 0.002)), "Body", "PlasticGloss")
+for x in (-0.072, 0, 0.072):
+    keep(moved(lathe("Ring", [(0.0215, -0.0045), (0.0215, -0.008), (0.0185, -0.008), (0.0185, -0.0045)], "z", (x, 0, 0), 24, closed=True), panel(0.584, 0.002)), "Body", "Glow")
+    knob = lathe("Knob", [(0.001, -0.026), (0.0145, -0.026), (0.0165, -0.023), (0.0175, -0.004)], "z", (x, 0, 0), 20)
+    keep(moved(join("KnobMark", box("m", (0.0022, 0.012, 0.002), (x, 0.008, -0.0265))), panel(0.584, 0.002)), "Body", "Glow")
+    keep(moved(knob, panel(0.584, 0.002)), "Body", "Plastic")
+
+# The console: shifter in its boot, handbrake, cup holders and an armrest.
+keep(box("ShiftPlate", (0.150, 0.008, 0.190), (0, 0.472, 0.130), 0.003, 1, rotate_x=0.026), "Body", "PlasticGloss")
+folds = [(0.062, 0.0), (0.056, 0.012), (0.058, 0.018), (0.046, 0.032), (0.048, 0.038), (0.034, 0.054), (0.035, 0.060), (0.018, 0.078), (0.010, 0.084)]
+keep(lathe("ShiftBoot", folds, "y", (0, 0.474, 0.130), 20), "Body", "InteriorMid")
+keep(lathe("ShiftRing", [(0.066, 0), (0.066, 0.006), (0.060, 0.008), (0.060, 0)], "y", (0, 0.473, 0.130), 24, closed=True), "Body", "Chrome")
+keep(tube("Lever", [(0, 0.545, 0.130), (0, 0.620, 0.122)], 0.0075, 10), "Body", "Chrome")
+keep(lathe("ShiftKnob", [(0.001, 0.070), (0.015, 0.068), (0.0205, 0.058), (0.0205, 0.040), (0.0145, 0.012), (0.012, 0.0)], "y", (0, 0.612, 0.122), 20), "Body", "Chrome")
+keep(tube("Handbrake", [(0.055, 0.470, -0.250), (0.055, 0.505, -0.130), (0.055, 0.560, 0.010)], 0.0125, 10), "Body", "InteriorMid")
+keep(tube("HandbrakeButton", [(0.055, 0.558, 0.006), (0.055, 0.572, 0.040)], 0.0100, 10), "Body", "Chrome")
+keep(lathe("BrakeBoot", [(0.030, 0), (0.026, 0.016), (0.016, 0.030)], "y", (0.055, 0.458, -0.235), 14), "Body", "InteriorMid")
+for z in (-0.055, -0.150):
+    keep(lathe("CupHolder", [(0.038, 0), (0.038, 0.007), (0.032, 0.007), (0.032, 0)], "y", (-0.050, 0.458, z), 22, closed=True), "Body", "PlasticGloss")
+    keep(cylinder("CupFloor", 0.032, 0, 0.003, "y", (-0.050, 0.457, z), 22), "Body", "Trim")
+keep(box("ArmRest", (0.165, 0.065, 0.240), (0, 0.488, -0.410), 0.022, 3), "Body", "Interior")
+keep(tube("ArmStitch", [(-0.060, 0.5215, -0.300), (-0.060, 0.5215, -0.520)], 0.0018, 5), "Body", "Decal")
+keep(tube("ArmStitch", [(0.060, 0.5215, -0.300), (0.060, 0.5215, -0.520)], 0.0018, 5), "Body", "Decal")
+
+# Light strips under the dash.
+for side in (-1, 1):
+    keep(box("Strip", (0.34, 0.006, 0.010), (side * 0.36, 0.506, 0.600), 0.002, 1), "Body", "Glow")
+
+# Three extra dials in pods on top of the dash.
+
+
+def letters_mesh(text, size, name="Text"):
+    """Flat text, centred, that reads correctly for someone who looks along +z."""
+    data = bpy.data.curves.new(name, "FONT")
+    data.body, data.size, data.align_x, data.align_y = text, size, "CENTER", "CENTER"
+    data.resolution_u = 2
+    obj = bpy.data.objects.new(name, data)
+    scene.collection.objects.link(obj)
+    bpy.context.view_layer.update()
+    mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    # Its face must point at the driver, along -z.
+    verts = [(v.co.x, v.co.y, 0) for v in mesh.vertices]
+    faces = []
+    for p in mesh.polygons:
+        ids = list(p.vertices)
+        faces.append(ids if p.normal.z < 0 else ids[::-1])
+    return add_mesh(name, verts, faces)
+
+
+def dial(x, y, z, radius, tilt, group, count, longs, labels=None, sweep=270, red=0, turn=0.0):
+    """A round instrument facing the driver: rim, face, marks and numbers."""
+    m = Matrix.Translation((x, y, z)) @ Matrix.Rotation(turn, 4, "Y") @ Matrix.Rotation(tilt, 4, "X")
+    keep(moved(lathe("Rim", [(radius * 1.10, 0.004), (radius * 1.10, -0.007), (radius * 1.02, -0.009), (radius, -0.004), (radius, 0.004)], "z", (0, 0, 0), 36, closed=True), m), group, "Chrome")
+    keep(moved(cylinder("Face", radius, 0, 0.003, "z", (0, 0, 0), 36), m), group, "Gauge")
+    marks, hot = [], []
+    for k in range(count + 1):
+        a = math.radians(-sweep / 2 + sweep * k / count)
+        long = k % longs == 0
+        r0, r1 = radius * (0.78 if long else 0.86), radius * 0.95
+        w = radius * (0.030 if long else 0.016)
+        mark = add_mesh("mark", [(s * w, r, -0.0008) for r in (r0, r1) for s in (-1, 1)], [(0, 1, 3, 2)])
+        if mark.data.polygons[0].normal.z > 0:
+            mark.data.flip_normals()
+        moved(mark, Matrix.Rotation(-a, 4, "Z"))
+        (hot if count - k < red else marks).append(mark)
+    for k, label in enumerate(labels or []):
+        a = math.radians(-sweep / 2 + sweep * k / (len(labels) - 1))
+        marks.append(moved(letters_mesh(label, radius * 0.24), Matrix.Translation((math.sin(a) * radius * 0.60, math.cos(a) * radius * 0.60, -0.0008))))
+    keep(moved(join("Marks", *marks), m), group, "GaugeMark")
+    if hot:
+        keep(moved(join("Red", *hot), m), group, "Glow")
+    keep(moved(lathe("Cap", [(radius * 0.13, -0.001), (radius * 0.12, -0.006), (0.0005, -0.006)], "z", (0, 0, 0), 16), m), group, "Plastic")
+    return m
+
+
+def needle(radius, name="Needle"):
+    obj = add_mesh(name, [(-radius * 0.035, -radius * 0.18, -0.0045), (radius * 0.035, -radius * 0.18, -0.0045), (radius * 0.012, radius * 0.86, -0.0045), (-radius * 0.012, radius * 0.86, -0.0045)], [(0, 1, 2, 3)])
+    if obj.data.polygons[0].normal.z > 0:
+        obj.data.flip_normals()
+    return obj
+
+
+for k, x in enumerate((-0.100, 0, 0.100)):
+    pod = lathe("Pod", [(0.0005, 0.050), (0.026, 0.044), (0.034, 0.020), (0.0345, -0.004), (0.031, -0.006), (0.0305, 0.006)], "z", (x, 0.918, 0.545), 24)
+    keep(pod, "Body", "Plastic")
+    keep(box("Foot", (0.030, 0.030, 0.040), (x, 0.888, 0.560), 0.006, 1), "Body", "Plastic")
+    m = dial(x, 0.918, 0.545, 0.0275, 0.0, "Body", 12, 3)
+    keep(moved(needle(0.0275), m @ Matrix.Rotation((0.9, -0.5, 0.2)[k], 4, "Z")), "Body", "Glow")
+
+# Seats: one-piece racing buckets with bolsters, a contrasting middle and harnesses.
 
 
 def seat(x):
     def cushion(a, b, c):
-        side = abs(a) ** 3
-        return x + a * 0.25, 0.27 + b * (0.15 + 0.045 * side) + 0.03 * c, -0.32 + c * 0.25
+        s = abs(a)
+        rise = 0.075 * s ** 3.5 * (0.55 + 0.45 * min(1, 0.6 - c * 0.6))
+        return x + a * 0.255, 0.265 + b * (0.115 + rise) + 0.030 * c * b, -0.265 + c * 0.265
 
     def back(a, b, c):
-        lean = b * 0.17
-        half = 0.245 * (1 - 0.22 * b ** 3)
-        return x + a * half, 0.40 + b * 0.52, -0.54 - lean + c * 0.055 + (0.045 * abs(a) ** 3 if c > 0 else 0)
+        s = abs(a)
+        half = float(np.interp(b, [0, 0.18, 0.45, 0.66, 0.80, 0.90, 1.0], [0.225, 0.250, 0.262, 0.268, 0.190, 0.148, 0.120]))
+        bolster = float(np.interp(b, [0, 0.2, 0.5, 0.68, 0.85, 1.0], [0.080, 0.105, 0.085, 0.070, 0.045, 0.020]))
+        lean = 0.150 * b ** 1.15
+        front = 0.050 + bolster * s ** 3
+        return x + a * half, 0.300 + b * 0.795, -0.490 - lean + (front if c > 0 else -0.030 + 0.035 * s ** 2) * 1.0
 
-    def rest(a, b, c):
-        return x + a * 0.125, 0.955 + b * 0.15, -0.735 + c * 0.04
+    def middle(a, b, c):
+        # Lies on the front of the backrest.
+        t = 0.12 + b * 0.55
+        lean = 0.150 * t ** 1.15
+        return x + a * 0.125, 0.300 + t * 0.795, -0.490 - lean + 0.046 + c * 0.011 + 0.006 * (1 - abs(a))
 
-    return [cage("sc", 7, [0, 0.5, 1], [-1, -0.5, 0.4, 1], cushion, 1), cage("sb", 7, [0, 0.3, 0.65, 1], [-1, 0, 1], back, 1),
-            cage("sh", 5, [0, 0.5, 1], [-1, 1], rest, 1)]
+    def pad(a, b, c):
+        return x + a * 0.140, 0.372 + b * 0.022 + 0.028 * c, -0.255 + c * 0.215
+
+    keep(cage("Cushion", 9, [0, 0.5, 1], [-1, -0.5, 0.3, 0.8, 1], cushion, 1), "Body", "Seat")
+    keep(cage("Back", 9, [0, 0.12, 0.3, 0.5, 0.68, 0.78, 0.88, 1], [-1, 1], back, 2), "Body", "Seat")
+    keep(cage("Middle", 5, [0, 0.33, 0.66, 1], [-1, 1], middle, 1), "Body", "SeatAccent")
+    keep(cage("Pad", 5, [0, 1], [-1, 0, 1], pad, 1), "Body", "SeatAccent")
+
+    def front_of(t):
+        return -0.490 - 0.150 * t ** 1.15 + 0.062
+
+    for side in (-1, 1):
+        # Slots for the belts, the belts themselves, and the lap belt.
+        keep(box("Slot", (0.075, 0.030, 0.030), (x + side * 0.072, 0.300 + 0.76 * 0.795, front_of(0.76) - 0.010), 0.010, 2, rotate_x=0.18), "Body", "Trim")
+        verts, faces = [], []
+        path = [(0.76, 0.072), (0.70, 0.078), (0.55, 0.082), (0.40, 0.074), (0.26, 0.050), (0.16, 0.020)]
+        for t, off in path:
+            y, z = 0.300 + t * 0.795, front_of(t) + 0.010
+            verts += [(x + side * off - 0.021, y, z), (x + side * off + 0.021, y, z)]
+        faces = [(i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) for i in range(len(path) - 1)]
+        keep(apply(fix_normals(add_mesh("Belt", verts, faces)), "SOLIDIFY", thickness=0.004, offset=0), "Body", "Decal")
+    keep(cylinder("Buckle", 0.024, 0, 0.014, "z", (x, 0.300 + 0.13 * 0.795, front_of(0.13) + 0.004), 18, 0.003), "Body", "Chrome")
+    # Rails and a plain base.
+    keep(box("Base", (0.40, 0.05, 0.42), (x, 0.262, -0.28), 0.01, 1), "Body", "Plastic")
 
 
-keep(join("Seats", *seat(0.36), *seat(-0.36)), "Body", "Seat")
+seat(0.36)
+seat(-0.36)
 
-# The driver's side is modelled on the centre line and moved to whichever side the host picks.
-binnacle = cage("Binnacle", 5, [0, 1], [-1, 0, 1], lambda a, b, c: (a * 0.17, 0.80 + b * (0.105 - 0.02 * c), 0.53 + c * 0.09), 2)
+# A half cage behind the seats.
+hoop = [(-0.600, 0.25, -0.700), (-0.600, 0.80, -0.705), (-0.585, 0.95, -0.710), (-0.540, 1.055, -0.712), (-0.460, 1.112, -0.714), (-0.35, 1.128, -0.715),
+        (0.35, 1.128, -0.715), (0.460, 1.112, -0.714), (0.540, 1.055, -0.712), (0.585, 0.95, -0.710), (0.600, 0.80, -0.705), (0.600, 0.25, -0.700)]
+cage_parts = [tube("hoop", hoop, 0.019, 12), tube("bar", [(-0.60, 0.80, -0.705), (0.60, 0.80, -0.705)], 0.016, 10)]
+for side in (-1, 1):
+    cage_parts.append(tube("stay", [(side * 0.47, 1.105, -0.722), (side * 0.50, 0.865, -1.06)], 0.015, 10))
+    cage_parts.append(cylinder("foot", 0.036, 0.880, 0.888, "y", (side * 0.50, 0, -1.06), 16))
+keep(join("Cage", *cage_parts), "Body", "Accent")
+
+# The plush cat on the rear shelf, and its little friend under the mirror.
+
+
+def cat(center, size, group="Body"):
+    x, y, z = center
+
+    def ball(a, b, c):
+        v = Vector((a, b * 2 - 1, c))
+        v = v / max(abs(v.x), abs(v.y), abs(v.z), 1e-6) * 1.0 if v.length < 1e-6 else v.normalized()
+        return x + v.x * size * 1.12, y + v.y * size * 0.86, z + v.z * size * 0.82
+
+    keep(cage("Cat", 5, [0, 0.25, 0.5, 0.75, 1], [-1, -0.5, 0, 0.5, 1], ball, 1), group, "Plush")
+    for side in (-1, 1):
+        ear = Polygon([(side * 0.80, 0.42), (side * 0.72, 1.18), (side * 0.20, 0.80)])
+        outline = scale(ear, size, size, origin=(0, 0))
+        keep(soft(moved(prism(Polygon(outline.exterior), "z", -0.14 * size, 0.14 * size, "Ear"), Matrix.Translation(center)), 0.06 * size, 1), group, "Plush")
+        # The face looks forward, to whoever is driving behind... and through the rear window, backwards too.
+        for way in (-1, 1):
+            at = Vector((side * 0.36 * size, 0.10 * size, way * 0.76 * size))
+            keep(cage("Eye", 3, [0, 0.5, 1], [-1, 0, 1], lambda a, b, c, at=at: (x + at.x + a * 0.075 * size, y + at.y + (b - 0.5) * 0.17 * size, z + at.z + c * 0.03 * size), 1), group, "Trim")
+            at2 = Vector((side * 0.62 * size, -0.12 * size, way * 0.655 * size))
+            keep(cage("Cheek", 3, [0, 0.5, 1], [-1, 0, 1], lambda a, b, c, at=at2: (x + at.x + a * 0.13 * size, y + at.y + (b - 0.5) * 0.15 * size, z + at.z + c * 0.04 * size), 1), group, "Decal")
+
+
+cat((0.30, 0.955, -0.935), 0.088)
+keep(box("MirrorInside", (0.235, 0.062, 0.022), (0, 1.142, 0.262), 0.010, 3, rotate_x=0.12), "Body", "Plastic")
+keep(box("MirrorFace", (0.218, 0.048, 0.003), (0, 1.1405, 0.2500), 0.001, 1, rotate_x=0.12), "Body", "Chrome")
+keep(tube("MirrorStalk", [(0, 1.150, 0.275), (0, 1.190, 0.285)], 0.007, 8), "Body", "Plastic")
+keep(tube("String", [(0, 1.112, 0.262), (0, 1.075, 0.262)], 0.0012, 4), "Body", "Decal")
+cat((0, 1.056, 0.262), 0.020)
+for side in (-1, 1):
+    keep(box("Visor", (0.36, 0.012, 0.110), (side * 0.255, 1.224, 0.050), 0.005, 2, rotate_x=0.06), "Body", "InteriorMid")
+
+# --- What belongs to the driver ----------------------------------------------------------
+# Modelled on the centre line and moved to whichever side the host picks.
+
+
+def hood_shape(a, b, c):
+    s = abs(a)
+    arch = 0.060 * (1 - s ** 2.6)
+    return a * 0.205, 0.918 + b * (0.018 + arch), 0.545 + c * 0.095 - 0.020 * s ** 2 * (c < 0)
+
+
+binnacle = cage("Binnacle", 9, [0, 1], [-1, -0.8, 0.2, 1], hood_shape, 2)
+cut(binnacle, box("mouth", (0.385, 0.30, 0.16), (0, 0.805, 0.440)))
 keep(binnacle, "Driver", "Interior")
-keep(box("Gauges", (0.25, 0.075, 0.006), (0, 0.845, 0.443), 0.02, 3), "Driver", "Gauge")
-wheel_ring = lathe("r", [(0.178 + 0.0145 * math.cos(t), 0.0145 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 10, endpoint=False)], "z", (0, 0, 0), 36, closed=True)
-hub = lathe("h", [(0.001, -0.02), (0.045, -0.018), (0.055, 0.0), (0.045, 0.02), (0.001, 0.02)], "z", (0, 0, 0), 24)
-spokes = []
-for angle in (0, 135, -135):
-    s = box("s", (0.032, 0.14, 0.012), (0, 0.105, 0.004), 0.005, 1)
-    s.data.transform(Matrix.Rotation(math.radians(angle + 180), 4, "Z"))
-    spokes.append(s)
-keep(join("SteeringWheel", wheel_ring, hub, *spokes), "SteeringWheel", "Interior")
+CLUSTER_TILT = 0.20
+back_plate = rounded([(-0.192, 0.752), (0.192, 0.752), (0.188, 0.922), (0.110, 0.965), (-0.110, 0.965), (-0.188, 0.922)], 0.018)
+plate = moved(prism(translate(back_plate, 0, -0.835), "z", 0.004, 0.012, "ClusterPlate"), Matrix.Translation((0, 0.835, 0.500)) @ Matrix.Rotation(CLUSTER_TILT, 4, "X"))
+keep(plate, "Driver", "Gauge")
+rpm = dial(-0.066, 0.888, 0.500, 0.0540, CLUSTER_TILT, "Driver", 32, 4, [str(k) for k in range(9)], 250, 5)
+kmh = dial(0.066, 0.888, 0.500, 0.0540, CLUSTER_TILT, "Driver", 28, 4, [str(k * 40) for k in range(8)], 250)
+for x, turn in ((-0.156, 0.8), (0.156, -0.3)):
+    m = dial(x, 0.870, 0.499, 0.0260, CLUSTER_TILT, "Driver", 8, 4, None, 180)
+    keep(moved(needle(0.0260), m @ Matrix.Rotation(turn, 4, "Z")), "Driver", "Glow")
+for name in ("NeedleRpm", "NeedleSpeed"):
+    keep(needle(0.0540, name), name, "Glow")
+# Pedals: drilled plates on stalks, and a rest for the left foot.
+for x, w, h, y in ((0.110, 0.052, 0.120, 0.345), (0.005, 0.075, 0.070, 0.385), (-0.100, 0.075, 0.070, 0.385)):
+    m = Matrix.Translation((x, y, 0.650)) @ Matrix.Rotation(0.50, 4, "X")
+    plate = box("Pedal", (w, h, 0.008), (0, 0, 0), 0.003, 1)
+    keep(moved(plate, m), "Driver", "Chrome")
+    dots = [cylinder("dot", 0.0065, -0.008, -0.003, "z", (dx, dy, 0), 8) for dx in np.arange(-w / 2 + 0.014, w / 2 - 0.006, 0.0185) for dy in np.arange(-h / 2 + 0.014, h / 2 - 0.006, 0.0185)]
+    keep(moved(join("Dots", *dots), m), "Driver", "Rubber")
+    keep(tube("Stalk", [(x, y + 0.02, 0.665), (x, y + 0.16, 0.720)], 0.008, 6), "Driver", "Plastic")
+keep(box("FootRest", (0.075, 0.150, 0.010), (-0.205, 0.340, 0.690), 0.004, 1, rotate_x=0.55), "Driver", "Chrome")
+# The steering column with its stalks.
+column = tube("Column", [(0, 0.697, 0.330), (0, 0.660, 0.500)], 0.040, 16)
+keep(column, "Driver", "Interior")
+for side in (-1, 1):
+    keep(tube("Stalk", [(side * 0.035, 0.697, 0.365), (side * 0.135, 0.720, 0.350)], 0.0065, 8), "Driver", "Plastic")
+    keep(tube("StalkEnd", [(side * 0.105, 0.713, 0.3545), (side * 0.145, 0.7225, 0.3485)], 0.0095, 8), "Driver", "InteriorMid")
+
+# The wheel: a thick rim, three drilled spokes that reach back to a deep hub. It faces the driver along -z.
+RIM = 0.172
+rim_profile = [(RIM + 0.0155 * math.cos(t), 0.0165 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 14, endpoint=False)]
+ring = lathe("r", rim_profile, "z", (0, 0, 0), 48, closed=True)
+keep(ring, "SteeringWheel", "InteriorMid")
+band = lathe("band", [(RIM + 0.0172 * math.cos(t), 0.0182 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 14, endpoint=False)], "z", (0, 0, 0), 96, closed=True)
+band = common(band, box("slice", (0.024, 0.08, 0.08), (0, RIM, 0)), "TopMark")
+keep(band, "SteeringWheel", "Decal")
+stitches = lathe("stitch", [(RIM - 0.0148 + 0.0016 * math.cos(t), 0.0045 + 0.0016 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 5, endpoint=False)], "z", (0, 0, 0), 48, closed=True)
+keep(stitches, "SteeringWheel", "Decal")
+for angle in (0, 118, -118):
+    shape_ = rounded([(-0.024, -0.030), (0.024, -0.030), (0.019, -0.163), (-0.019, -0.163)], 0.004)
+    spoke = prism(shape_, "z", -0.002, 0.002, "Spoke")
+    cut(spoke, *[cylinder("hole", r, -0.01, 0.01, "z", (0, y, 0), 18) for r, y in ((0.0115, -0.078), (0.0095, -0.108), (0.0075, -0.133))])
+    for v in spoke.data.vertices:  # reach back to the hub
+        v.co.z += 0.038 * (1 - min(1, max(0, (-v.co.y - 0.045) / 0.112)))
+    keep(moved(spoke, Matrix.Rotation(math.radians(angle), 4, "Z")), "SteeringWheel", "PlasticGloss")
+keep(lathe("Hub", [(0.0005, 0.022), (0.028, 0.022), (0.031, 0.026), (0.031, 0.032), (0.046, 0.034), (0.048, 0.040), (0.040, 0.075), (0.0005, 0.075)], "z", (0, 0, 0), 28), "SteeringWheel", "Plastic")
+keep(lathe("Horn", [(0.0005, 0.0185), (0.024, 0.0195), (0.026, 0.024)], "z", (0, 0, 0), 24), "SteeringWheel", "PlasticGloss")
+keep(flat(Polygon(blossom(0.017, 0.2).exterior), 0.0165, 0.0195, "HornBlossom"), "SteeringWheel", "Decal")
 
 # --- Engine bay and boot ----------------------------------------------------------------
 
-bay = [box("tray", (1.10, 0.03, 1.20), (0, 0.25, 1.40)), box("radiator", (0.72, 0.36, 0.05), (0, 0.45, 2.00), 0.008, 1)]
-towers = [cylinder("t", 0.10, 0, 0.12, "y", (x, 0.63, FRONT_AXLE), 24, 0.012) for x in (-0.56, 0.56)]
+bay = [box("tray", (1.10, 0.03, 1.20), (0, 0.25, 1.40)), box("radiator", (0.72, 0.34, 0.05), (0, 0.44, 1.98), 0.008, 1)]
+towers = [cylinder("t", 0.10, 0, 0.10, "y", (x, 0.63, FRONT_AXLE), 24, 0.012) for x in (-0.56, 0.56)]
 keep(join("BayTrim", *bay, *towers, box("battery", (0.17, 0.17, 0.24), (0.50, 0.60, 0.98), 0.01, 1)), "Body", "Trim")
+keep(tube("Brace", [(-0.56, 0.738, FRONT_AXLE - 0.02), (-0.40, 0.752, FRONT_AXLE - 0.06), (0.40, 0.752, FRONT_AXLE - 0.06), (0.56, 0.738, FRONT_AXLE - 0.02)], 0.014, 10), "Body", "Accent")
 block = box("block", (0.34, 0.30, 0.62), (0, 0.46, 1.28), 0.02)
 intake = [tube("i", [(-0.10, 0.62, z), (-0.25, 0.64, z), (-0.32, 0.56, z)], 0.026, 10) for z in (1.08, 1.21, 1.34, 1.47)]
 plenum = box("plenum", (0.11, 0.11, 0.52), (-0.33, 0.55, 1.28), 0.035, 3)
-airbox = cylinder("airbox", 0.09, -0.10, 0.10, "z", (-0.40, 0.58, 1.72), 24, 0.012)
 keep(join("Engine", block, *intake, plenum), "Body", "Metal")
-cover = box("cover", (0.22, 0.075, 0.60), (0.02, 0.645, 1.28), 0.025, 3)
-ribs = [box("rib", (0.012, 0.012, 0.50), (0.02 + x, 0.684, 1.28), 0.003, 1) for x in (-0.05, 0, 0.05)]
+cover = box("cover", (0.22, 0.070, 0.60), (0.02, 0.640, 1.28), 0.025, 3)
+ribs = [box("rib", (0.012, 0.012, 0.50), (0.02 + x, 0.676, 1.28), 0.003, 1) for x in (-0.05, 0, 0.05)]
 keep(join("CamCover", cover, *ribs), "Body", "Accent")
 pulleys = [cylinder("p", r, 0, 0.03, "z", (x, y, 1.59), 24, 0.004) for r, x, y in ((0.085, 0, 0.40), (0.05, 0.14, 0.52), (0.055, -0.10, 0.55))]
-hose = tube("hose", [(0.10, 0.62, 1.58), (0.18, 0.66, 1.72), (0.22, 0.62, 1.90), (0.22, 0.58, 1.98)], 0.022, 10)
+hose = tube("hose", [(0.10, 0.61, 1.58), (0.18, 0.645, 1.70), (0.22, 0.60, 1.86), (0.22, 0.56, 1.96)], 0.022, 10)
+airbox = cylinder("airbox", 0.085, -0.10, 0.10, "z", (-0.40, 0.56, 1.70), 24, 0.012)
 keep(join("BayParts", *pulleys, hose, airbox), "Body", "Plastic")
-keep(join("BootTub", box("bf", (0.98, 0.03, 0.50), (0, 0.46, -1.68)), box("bs", (0.03, 0.36, 0.50), (0.48, 0.62, -1.68)),
-          box("bt", (0.03, 0.36, 0.50), (-0.48, 0.62, -1.68)), box("bb", (0.98, 0.40, 0.03), (0, 0.63, -1.44)), box("br", (0.98, 0.18, 0.03), (0, 0.54, -1.92))), "Body", "Carpet")
+keep(join("BootTub", box("bf", (1.06, 0.03, 0.66), (0, 0.46, -1.66)), box("bs", (0.03, 0.36, 0.66), (0.53, 0.61, -1.66)),
+          box("bt", (0.03, 0.36, 0.66), (-0.53, 0.61, -1.66)), box("bb", (1.06, 0.36, 0.03), (0, 0.63, -1.32)), box("br", (1.06, 0.18, 0.03), (0, 0.54, -1.96))), "Body", "Carpet")
 
 # --- Wheel -------------------------------------------------------------------------------
 # Built once with its outer face towards +x; the game turns it round for the left side.
 
 R, W = WHEEL_RADIUS, TIRE_WIDTH / 2
-tire = lathe("Tire", [(0.232, -W + 0.012), (0.262, -W), (0.312, -W - 0.004), (0.338, -W + 0.014), (R, -W + 0.040), (R, -0.033), (R - 0.007, -0.031), (R - 0.007, -0.024), (R, -0.022),
-                      (R, 0.022), (R - 0.007, 0.024), (R - 0.007, 0.031), (R, 0.033), (R, W - 0.040), (0.338, W - 0.014), (0.312, W + 0.004), (0.262, W), (0.232, W - 0.012)], "x", (0, 0, 0), 48, closed=True)
+tread = []
+for groove in (-0.045, 0, 0.045):
+    tread += [(R, groove - 0.008), (R - 0.007, groove - 0.006), (R - 0.007, groove + 0.006), (R, groove + 0.008)]
+tire = lathe("Tire", [(0.246, -W + 0.010), (0.272, -W), (0.312, -W - 0.004), (0.336, -W + 0.012), (0.346, -W + 0.024), (R, -W + 0.036), *tread,
+                      (R, W - 0.036), (0.346, W - 0.024), (0.336, W - 0.012), (0.312, W + 0.004), (0.272, W), (0.246, W - 0.010)], "x", (0, 0, 0), 48, closed=True)
 keep(tire, "Wheel", "Rubber")
-barrel = lathe("b", [(0.243, W - 0.004), (0.243, W - 0.016), (0.226, W - 0.024), (0.212, W - 0.07), (0.212, -W + 0.02), (0.243, -W + 0.004), (0.236, -W + 0.002), (0.204, -W + 0.02), (0.204, W - 0.07), (0.219, W - 0.012), (0.236, W - 0.002)], "x", (0, 0, 0), 48, closed=True)
-spokes = []
-for k in range(5):
-    for lean in (-1, 1):
-        outline = rounded([(lean * 0.006 - 0.011, 0.045), (lean * 0.006 + 0.011, 0.045), (lean * 0.044 + 0.013, 0.222), (lean * 0.044 - 0.013, 0.222)], 0.003)
-        spoke = apply(prism(outline, "x", W - 0.052, W - 0.020, "s"), "BEVEL", width=0.005, segments=2, limit_method="ANGLE")
-        for v in spoke.data.vertices:  # dish the spokes in towards the hub
-            v.co.x -= 0.018 * (1 - min(1, math.hypot(v.co.y, v.co.z) / 0.22)) ** 1.5
-        spoke.data.transform(Matrix.Rotation(2 * math.pi * k / 5, 4, "X"))
-        spokes.append(spoke)
-hub = lathe("h", [(0.001, W - 0.022), (0.026, W - 0.024), (0.030, W - 0.030), (0.062, W - 0.036), (0.068, W - 0.046), (0.068, W - 0.08), (0.001, W - 0.08)], "x", (0, 0, 0), 32)
-nuts = [cylinder("n", 0.0085, W - 0.045, W - 0.028, "x", (0, 0.046 * math.cos(a), 0.046 * math.sin(a)), 8) for a in np.linspace(0, 2 * math.pi, 4, endpoint=False) + 0.4]
-keep(join("Rim", barrel, *spokes, hub, *nuts), "Wheel", "Alloy")
-keep(lathe("Disc", [(0.06, 0.012), (0.150, 0.012), (0.150, -0.010), (0.06, -0.010)], "x", (0, 0, 0), 40, closed=True), "Wheel", "Metal")
-arc = Polygon([(r * math.sin(a), r * math.cos(a)) for r, span in ((0.180, np.linspace(-0.42, 0.42, 9)), (0.100, np.linspace(0.42, -0.42, 9))) for a in span])
-caliper = apply(prism(arc, "x", -0.035, 0.040, "Caliper"), "BEVEL", width=0.008, segments=2, limit_method="ANGLE")
+DEEP = 0.074  # m from the edge of the rim to the face of the spokes
+lip = lathe("Lip", [(0.258, W + 0.001), (0.258, W - 0.008), (0.250, W - 0.014), (0.226, W - 0.024), (0.218, W - 0.034), (0.216, W - DEEP), (0.204, W - DEEP - 0.004),
+                    (0.204, W - DEEP - 0.012), (0.210, W - DEEP - 0.016), (0.212, W - 0.030), (0.222, W - 0.018), (0.248, W - 0.006), (0.252, W + 0.001)], "x", (0, 0, 0), 56, closed=True)
+keep(lip, "Wheel", "Chrome")
+barrel = lathe("Barrel", [(0.210, W - DEEP - 0.008), (0.210, -W + 0.02), (0.250, -W + 0.004), (0.243, -W + 0.002), (0.203, -W + 0.018), (0.203, W - DEEP - 0.008)], "x", (0, 0, 0), 40, closed=True)
+face = W - DEEP
+pieces = []
+for k in range(6):
+    outline = Polygon([(-0.026, 0.040), (0.026, 0.040), (0.024, 0.100), (0.034, 0.178), (0.052, 0.207), (-0.052, 0.207), (-0.034, 0.178), (-0.024, 0.100)]).buffer(-0.004).buffer(0.004)
+    spoke = soft(prism(outline, "x", face - 0.024, face + 0.004, "s"), 0.006, 2)
+    cut(spoke, box("groove", (0.012, 0.085, 0.018), (face + 0.004, 0.122, 0), 0.0))
+    for v in spoke.data.vertices:  # a gentle curve in towards the hub
+        r = math.hypot(v.co.y, v.co.z)
+        v.co.x -= 0.022 * (1 - min(1, r / 0.205)) ** 1.6
+    pieces.append(moved(spoke, Matrix.Rotation(2 * math.pi * k / 6, 4, "X")))
+hub = lathe("h", [(0.001, face - 0.006), (0.024, face - 0.008), (0.028, face - 0.014), (0.056, face - 0.017), (0.062, face - 0.026), (0.062, face - 0.055), (0.001, face - 0.055)], "x", (0, 0, 0), 32)
+ledge = lathe("ledge", [(0.206, face + 0.002), (0.190, face - 0.004), (0.190, face - 0.016), (0.206, face - 0.016)], "x", (0, 0, 0), 48, closed=True)
+keep(join("Rim", barrel, *pieces, hub, ledge), "Wheel", "AlloyDark")
+bolts = [cylinder("b", 0.0045, face, face + 0.006, "x", (0, 0.1995 * math.cos(a), 0.1995 * math.sin(a)), 6) for a in np.linspace(0, 2 * math.pi, 24, endpoint=False) + 0.13]
+nuts = [cylinder("n", 0.0085, face - 0.024, face - 0.004, "x", (0, 0.043 * math.cos(a), 0.043 * math.sin(a)), 6) for a in np.linspace(0, 2 * math.pi, 5, endpoint=False) + 0.4]
+keep(join("Bolts", *bolts, *nuts), "Wheel", "Chrome")
+keep(cylinder("Cap", 0.021, face - 0.008, face - 0.003, "x", (0, 0, 0), 20, 0.002), "Wheel", "Accent")
+keep(lathe("Disc", [(0.06, -0.012), (0.160, -0.012), (0.160, -0.034), (0.06, -0.034)], "x", (0, 0, 0), 40, closed=True), "Wheel", "Metal")
+arc = Polygon([(r * math.sin(a), r * math.cos(a)) for r, span in ((0.188, np.linspace(-0.42, 0.42, 9)), (0.105, np.linspace(0.42, -0.42, 9))) for a in span])
+caliper = soft(prism(arc, "x", -0.058, 0.008, "Caliper"))
 caliper.data.transform(Matrix.Rotation(math.radians(90), 4, "X"))
 keep(caliper, "Caliper", "Accent")
 
@@ -337,12 +863,15 @@ PIVOTS = {
     "Body": (0, 0, 0),
     "DoorRight": (0.835, 0.6, DOOR_FRONT - 0.005),
     "DoorLeft": (-0.835, 0.6, DOOR_FRONT - 0.005),
-    "Hood": (0, 0.905, 0.815),
-    "Boot": (0, 0.925, -1.605),
+    "Hood": (0, 0.905, 0.855),
+    "Boot": (0, 0.925, -1.335),
     "PopRight": (0.595, 0.755, 1.715),
     "PopLeft": (-0.595, 0.755, 1.715),
     "Driver": (0, 0, 0),
     "SteeringWheel": (0, 0, 0),
+    # The dials' middles, from the driver's centre line. The needles stand straight up at rest.
+    "NeedleRpm": tuple(rpm.translation),
+    "NeedleSpeed": tuple(kmh.translation),
     "Wheel": (0, 0, 0),
     "Caliper": (0, 0, 0),
 }
@@ -350,4 +879,4 @@ PIVOTS = {
 
 if __name__ == "__main__":
     import car_export
-    car_export.run(finished(), PIVOTS, sys.argv[1] if len(sys.argv) > 1 else None)
+    car_export.run(finished({"Paint": 1.2, "PlasticGloss": 1.0, "Rubber": 0.8}), PIVOTS, sys.argv[1] if len(sys.argv) > 1 else None)

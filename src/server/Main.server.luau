@@ -46,7 +46,7 @@ local function join(player: Player)
 	car.Name = `Car_{player.UserId}`
 	car:SetAttribute("Owner", player.UserId)
 	car:SetAttribute("Spawn", spawnPoint)
-	car:SetAttribute("Paint", Color3.fromRGB(168, 20, 28))
+	car:SetAttribute("Paint", Color3.fromRGB(226, 222, 230))
 	-- 1 puts the driver on the right, for driving on the left.
 	car:SetAttribute("DriverSide", if Config.driveOnLeft then 1 else -1)
 	-- Players have no character: they are always in their car.

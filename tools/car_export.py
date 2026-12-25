@@ -11,11 +11,14 @@ OUT = "src/shared/CarMesh"
 STUD = 0.28
 MAX_TRIANGLES = 5000  # small enough to bend quickly in a crash
 COLORS = {
+    "PlasticGloss": ((0.014, 0.013, 0.016), 0.18, 0.0), "InteriorMid": ((0.075, 0.072, 0.082), 0.6, 0), "SeatAccent": ((0.16, 0.145, 0.17), 0.85, 0),
+    "Glow": ((0.95, 0.25, 0.60), 0.5, 0), "GaugeMark": ((0.95, 0.90, 0.95), 0.5, 0), "Screen": ((0.28, 0.10, 0.36), 0.2, 0), "Decal": ((0.80, 0.26, 0.48), 0.5, 0), "Film": ((0.80, 0.26, 0.48), 0.5, 0),
+    "Banner": ((0.012, 0.011, 0.014), 0.3, 0), "Plush": ((0.85, 0.80, 0.83), 0.95, 0), "AlloyDark": ((0.05, 0.048, 0.055), 0.3, 0.7),
     "Paint": ((0.62, 0.03, 0.05), 0.22, 0.0), "PaintDark": ((0.30, 0.015, 0.025), 0.4, 0.0), "Glass": ((0.03, 0.04, 0.05), 0.03, 0.0),
     "Trim": ((0.012, 0.012, 0.013), 0.8, 0), "Plastic": ((0.03, 0.03, 0.032), 0.55, 0), "Chrome": ((0.75, 0.75, 0.77), 0.12, 1),
     "Interior": ((0.05, 0.05, 0.055), 0.6, 0), "Carpet": ((0.03, 0.03, 0.034), 0.95, 0), "Seat": ((0.12, 0.11, 0.10), 0.8, 0),
     "Gauge": ((0.8, 0.8, 0.75), 0.5, 0), "Metal": ((0.45, 0.45, 0.47), 0.4, 1), "Alloy": ((0.62, 0.63, 0.65), 0.25, 0.9),
-    "Rubber": ((0.02, 0.02, 0.021), 0.85, 0), "Accent": ((0.55, 0.05, 0.05), 0.4, 0), "Plate": ((0.8, 0.8, 0.78), 0.5, 0),
+    "Rubber": ((0.02, 0.02, 0.021), 0.85, 0), "Accent": ((0.72, 0.18, 0.38), 0.3, 0), "Plate": ((0.8, 0.8, 0.78), 0.5, 0),
     "TailLight": ((0.45, 0.01, 0.015), 0.1, 0), "IndicatorLeft": ((0.7, 0.25, 0.02), 0.1, 0), "IndicatorRight": ((0.7, 0.25, 0.02), 0.1, 0),
     "ReverseLight": ((0.75, 0.75, 0.75), 0.1, 0), "Headlight": ((0.85, 0.87, 0.9), 0.05, 0),
 }
@@ -96,8 +99,19 @@ def render(merged, pivots, folder):
         b.inputs["Metallic"].default_value = metal
         if name == "Paint":
             b.inputs["Coat Weight"].default_value = 0.6
+            import livery
+            art = livery.picture()[::-1]
+            image = bpy.data.images.new("livery", livery.SIZE, livery.SIZE)
+            image.pixels[:] = [v for v in __import__("numpy").dstack([art / 255.0, __import__("numpy").ones(art.shape[:2])]).ravel()]
+            image.pack()
+            node = m.node_tree.nodes.new("ShaderNodeTexImage")
+            node.image = image
+            m.node_tree.links.new(node.outputs[0], b.inputs["Base Color"])
+        if name in ("Glow", "GaugeMark", "Screen"):
+            b.inputs["Emission Color"].default_value = (*color, 1)
+            b.inputs["Emission Strength"].default_value = 1.6
         if name == "Glass":
-            b.inputs["Alpha"].default_value = 0.45
+            b.inputs["Alpha"].default_value = 0.38
         materials[name] = m
     groups = {}
 
@@ -107,6 +121,20 @@ def render(merged, pivots, folder):
         mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
         mesh.normals_split_custom_set([c[1] for t in triangles for c in t])
         mesh.materials.append(materials[material])
+        if material == "Paint":
+            # The same wrapping as Shared/Damage/Paintwork.
+            import livery
+            size, views = livery.layout()
+            low, high = livery.LOW, livery.HIGH
+            layer = mesh.uv_layers.new()
+            for t, tri in enumerate(triangles):
+                n = sum((c[1] for c in tri), Vector()).normalized()
+                view = 2 if n.y > 0.62 else (0 if n.x < 0 else 1) if abs(n.x) * 1.15 > abs(n.z) else (3 if n.z > 0 else 4)
+                u, v = views[view][:2]
+                for k, (p, _) in enumerate(tri):
+                    a = high[2] - p.z if view < 3 else p.x - low[0]
+                    b2 = p.x - low[0] if view == 2 else high[1] - p.y
+                    layer.data[t * 3 + k].uv = ((u + a * size) / livery.SIZE, 1 - (v + b2 * size) / livery.SIZE)
         obj = bpy.data.objects.new("p", mesh)
         obj.matrix_world = turn @ place
         scene.collection.objects.link(obj)
@@ -120,10 +148,13 @@ def render(merged, pivots, folder):
                     if side < 0:
                         place = place @ Matrix.Rotation(math.pi, 4, "Y")
                     build(group, material, triangles, place)
+        elif group.startswith("Needle"):
+            p = pivots[group]
+            build(group, material, triangles, Matrix.Translation((0.36 + p[0], p[1], p[2])) @ Matrix.Rotation(0.20, 4, "X") @ Matrix.Rotation(1.4, 4, "Z"))
         elif group == "Driver":
             build(group, material, triangles, Matrix.Translation((0.36, 0, 0)))
         elif group == "SteeringWheel":
-            build(group, material, triangles, Matrix.Translation((0.36, 0.735, 0.30)) @ Matrix.Rotation(0.38, 4, "X"))
+            build(group, material, triangles, Matrix.Translation((0.36, 0.68, 0.30)) @ Matrix.Rotation(0.38, 4, "X"))
         else:
             build(group, material, triangles, Matrix.Identity(4))
 
@@ -175,22 +206,42 @@ def render(merged, pivots, folder):
         scene.render.filepath = os.path.join(folder, name + ".png")
         bpy.ops.render.render(write_still=True, scene=scene.name)
 
-    wanted = os.environ.get("SHOTS", "front,rear,side,open,inside").split(",")
-    if "front" in wanted:
-        shot("front", (3.6, 1.5, 4.9), (0, 0.55, 0.2))
-    if "rear" in wanted:
-        shot("rear", (-3.6, 1.6, -4.9), (0, 0.55, -0.1))
+    wanted = os.environ.get("SHOTS", "front,rear,side,open,cockpit,seats").split(",")
+    lamp = bpy.data.lights.new("cabin", "POINT")
+    lamp.energy, lamp.color, lamp.shadow_soft_size = 3, (1, 0.6, 0.85), 0.1
+    lo = bpy.data.objects.new("cabin", lamp)
+    lo.location = turn @ Vector((0, 0.60, 0.42))
+    scene.collection.objects.link(lo)
     if "side" in wanted:
         shot("side", (7.5, 1.0, 0.1), (0, 0.6, 0.1), 52)
+    pose("PopRight", -38, "X")
+    pose("PopLeft", -38, "X")
+    if "front" in wanted:
+        shot("front", (3.6, 1.3, 4.9), (0, 0.55, 0.2))
+    if "nose" in wanted:
+        shot("nose", (0, 0.9, 6.5), (0, 0.6, 0), 60)
+    if "rear" in wanted:
+        shot("rear", (-3.6, 1.6, -4.9), (0, 0.55, -0.1))
+    if "above" in wanted:
+        shot("above", (0.01, 8, 0), (0, 0, 0), 50)
+    # From inside: no tint, so daylight comes in.
+    inside = {"cockpit", "dash", "seats"} & set(wanted)
+    glass = [o for o in scene.collection.objects if o.type == "MESH" and o.data.materials and o.data.materials[0] in (materials["Glass"], materials["Banner"], materials["Film"])]
+    for o in glass:
+        o.hide_render = bool(inside)
+    if "cockpit" in wanted:
+        shot("cockpit", (0.36, 1.07, -0.365), (0.30, 0.95, 0.6), 17)
+    if "dash" in wanted:
+        shot("dash", (0.05, 1.02, -0.42), (0.10, 0.72, 0.5), 22)
+    if "seats" in wanted:
+        shot("seats", (0.0, 1.06, 0.12), (0.0, 0.70, -0.6), 15)
+    for o in glass:
+        o.hide_render = False
     pose("DoorRight", -58, "Y")
     pose("DoorLeft", 58, "Y")
     pose("Hood", -52, "X")
     pose("Boot", 62, "X")
-    pose("PopRight", -38, "X")
-    pose("PopLeft", -38, "X")
     if "open" in wanted:
         shot("open", (4.3, 2.3, 4.6), (0, 0.6, 0.2))
-    if "inside" in wanted:
-        shot("inside", (2.0, 1.45, -0.75), (0.1, 0.6, 0.15), 30)
     if "back" in wanted:
         shot("back", (-2.6, 2.2, -4.4), (0, 0.6, -0.8))

@@ -236,6 +236,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		world:updateSignals(workspace:GetServerTimeNow())
 		world:updateNight()
 	end
+	visuals.isInside = camera.isInside
 	visuals:update(dt)
 	crash:update(dt)
 	camera:update(dt)

@@ -10,7 +10,7 @@ local VIEWS: { View } = {
 	{ distance = 21, height = 7, look = 3.5 },
 	{ distance = 30, height = 11, look = 3.5 },
 	{ distance = 0, height = 0, look = 0, eye = CFrame.new(0, 2.5, -2.4) }, -- bonnet
-	{ distance = 0, height = 0, look = 0, eye = CFrame.new(0, 2.32, 1.75), isInside = true },
+	{ distance = 0, height = 0, look = 0, eye = CFrame.new(0, 2.27, 1.75), isInside = true },
 }
 
 -- driverX: studs from the centre line to the driver, positive to the right.
@@ -20,6 +20,7 @@ function ChaseCamera.new(chassis: BasePart, driverX: number)
 		chassis = chassis,
 		driverX = driverX,
 		view = 1,
+		isInside = false,
 		yaw = math.atan2(-look.X, -look.Z),
 		height = chassis.Position.Y,
 		orbit = 0,
@@ -30,6 +31,7 @@ end
 
 function ChaseCamera.next(self: any)
 	self.view = self.view % #VIEWS + 1
+	self.isInside = VIEWS[self.view].isInside == true
 end
 
 -- strength: 0 to 1.

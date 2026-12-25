@@ -2,8 +2,11 @@
 -- Builds the modelled car from the mesh data in Shared/CarMesh and moves it with the chassis.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local EncodingService = game:GetService("EncodingService")
+
 local Damage = require("./CarDamage")
 local CarMesh = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CarMesh")
+local Livery = require(ReplicatedStorage.Shared:WaitForChild("Livery")) :: any
 local MeshFactory = require("./MeshFactory")
 local M = 0.28
 local BUILDERS = 4 -- meshes in the making at once; editable ones are heavy on memory
@@ -13,20 +16,29 @@ local rgb = Color3.fromRGB
 local Plastic, Metal = Enum.Material.SmoothPlastic, Enum.Material.Metal
 
 local LOOKS: { [string]: Look } = {
-	Paint = { color = rgb(168, 20, 28), material = Plastic, reflectance = 0.14 },
-	PaintDark = { color = rgb(80, 12, 16), material = Plastic, reflectance = 0.05 },
+	Paint = { color = rgb(226, 222, 230), material = Plastic, reflectance = 0.1 },
 	Glass = { color = rgb(20, 26, 30), material = Enum.Material.Glass, reflectance = 0.1, transparency = 0.5 },
 	Trim = { color = rgb(15, 15, 16), material = Enum.Material.Fabric },
 	Plastic = { color = rgb(28, 28, 30), material = Plastic },
 	Chrome = { color = rgb(200, 202, 206), material = Metal, reflectance = 0.35 },
-	Interior = { color = rgb(38, 38, 41), material = Plastic },
+	PlasticGloss = { color = rgb(17, 17, 20), material = Plastic, reflectance = 0.12 },
+	Interior = { color = rgb(30, 29, 34), material = Plastic },
+	InteriorMid = { color = rgb(54, 51, 60), material = Enum.Material.Fabric },
 	Carpet = { color = rgb(26, 26, 29), material = Enum.Material.Fabric },
-	Seat = { color = rgb(74, 70, 66), material = Enum.Material.Fabric },
+	Seat = { color = rgb(38, 36, 42), material = Enum.Material.Fabric },
+	SeatAccent = { color = rgb(72, 66, 84), material = Enum.Material.Fabric },
+	Plush = { color = rgb(250, 236, 242), material = Enum.Material.Fabric },
+	Glow = { color = rgb(255, 84, 168), material = Enum.Material.Neon },
+	GaugeMark = { color = rgb(246, 236, 244), material = Enum.Material.Neon },
+	Screen = { color = rgb(104, 62, 140), material = Enum.Material.Neon },
+	Decal = { color = rgb(226, 132, 176), material = Plastic },
+	Film = { color = rgb(240, 150, 194), material = Plastic },
+	Banner = { color = rgb(18, 17, 21), material = Plastic, reflectance = 0.05 },
 	Gauge = { color = rgb(10, 10, 11), material = Plastic, reflectance = 0.05 },
 	Metal = { color = rgb(120, 122, 126), material = Metal },
-	Alloy = { color = rgb(178, 181, 186), material = Metal, reflectance = 0.12 },
+	AlloyDark = { color = rgb(34, 34, 38), material = Metal, reflectance = 0.1 },
 	Rubber = { color = rgb(20, 20, 21), material = Enum.Material.Rubber },
-	Accent = { color = rgb(150, 18, 20), material = Plastic },
+	Accent = { color = rgb(206, 70, 132), material = Plastic, reflectance = 0.04 },
 	Plate = { color = rgb(225, 225, 218), material = Plastic },
 	TailLight = { color = rgb(95, 8, 12), material = Plastic, reflectance = 0.08 },
 	IndicatorLeft = { color = rgb(150, 80, 10), material = Plastic, reflectance = 0.08 },
@@ -42,7 +54,7 @@ type Piece = { part: MeshPart, offset: CFrame }
 
 -- What a crash can bend. Seats, wheels and dials keep their shape.
 local SOFT = { Body = true, DoorLeft = true, DoorRight = true, Hood = true, Boot = true, PopLeft = true, PopRight = true }
-local FIRM = { Seat = true, Carpet = true, Gauge = true }
+local FIRM = { Seat = true, SeatAccent = true, Carpet = true, Gauge = true, GaugeMark = true, Plush = true, Screen = true }
 
 -- Yields while the meshes are made.
 function CarBody.new(car: Model, wheelNames: { string })
@@ -56,7 +68,11 @@ function CarBody.new(car: Model, wheelNames: { string })
 	local left = #manifest.meshes
 	local problem: string? = nil
 	local paintColor = (paint or LOOKS.Paint.color) :: Color3
-	local damage = Damage.new({ low = vector.create(-1.04, 0.13, -2.37), high = vector.create(1.04, 1.3, 2.17), wide = 0.87, axles = { -1.2, 1.2 }, picture = 1024, color = paintColor, rank = 1, seed = 1 })
+	local damage = Damage.new({ 
+		low = vector.create(-1.04, 0.10, -2.40), high = vector.create(1.04, 1.30, 2.21), wide = 0.87, axles = { -1.51, 1.26 },
+		picture = 1024, color = paintColor, rank = 1, seed = 1,
+		livery = { size = Livery.size, palette = Livery.palette, runs = EncodingService:Base64Decode(buffer.fromstring(Livery.data)) },
+	})
 
 	local function add(group: string, part: MeshPart, center: Vector3)
 		part.Parent = folder
@@ -109,8 +125,13 @@ function CarBody.new(car: Model, wheelNames: { string })
 	if problem then
 		warn(`RoStreets: some car meshes could not be built. If this is a published game, turn on "Allow Mesh / Image APIs". {problem}`)
 	end
-	folder.Parent = car
 	damage:prime()
+	-- Shown once the livery is on, so that no one sees a blank car.
+	local start = os.clock()
+	while not damage:isReady() and os.clock() - start < 10 do
+		task.wait()
+	end
+	folder.Parent = car
 
 	local pivots: { [string]: CFrame } = {}
 	for group, p in manifest.pivots do

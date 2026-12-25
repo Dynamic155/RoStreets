@@ -124,7 +124,13 @@ check("the cabin holds, m", cabin < 0.2, cabin)
 check("a light tap leaves the metal alone", Dent.depthFor(1) == 0)
 
 -- ---------------------------------------------------------------- Paint
-local paint = Paintwork.new(1024, v(-1.04, 0.13, -2.37), v(1.04, 1.3, 2.17), { 168, 20, 28 }, { -1.2, 1.2 }, 1)
+local Livery = load("src/shared/Livery")
+local livery = { size = Livery.size, palette = Livery.palette, runs = decode(Livery.data) }
+local paint = Paintwork.new(1024, v(-1.04, 0.10, -2.40), v(1.04, 1.30, 2.21), { 226, 222, 230 }, { -1.51, 1.26 }, 1, livery)
+local pixels = 0
+for i = 0, buffer.len(livery.runs) - 3, 3 do pixels += buffer.readu16(livery.runs, i + 1) end
+check("the livery fills the picture exactly", pixels == 1024 * 1024, pixels)
+local new = buffer.tostring(paint.base)
 for i = 4, #meshes do
 	local uvs = paint:wrap(meshes[i].positions, meshes[i].normals, meshes[i].faces)
 	for _, uv in uvs do assert(uv.x >= 0 and uv.x <= 1 and uv.y >= 0 and uv.y <= 1, "off the picture") end
@@ -132,7 +138,7 @@ end
 local function painted()
 	local count = 0
 	for i = 0, 1024 * 1024 - 1 do
-		if buffer.readu8(paint.base, i * 4 + 1) ~= 20 then count += 1 end
+		if buffer.readu32(paint.base, i * 4) ~= buffer.readu32(paint.fresh, i * 4) then count += 1 end
 	end
 	return count
 end
@@ -144,7 +150,11 @@ local rects = 0
 for _, r in paint.changed do rects += (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1) end
 check("only the touched areas are redrawn, share", rects < 1024 * 1024 * 0.25, rects / 1024 / 1024)
 paint:clean()
-check("a fresh car is clean again", painted() == 0)
+check("a fresh car is clean again, livery and all", painted() == 0 and buffer.tostring(paint.base) == new)
+local plain = Paintwork.new(512, v(-1, 0, -2), v(1, 1.4, 2), { 168, 20, 28 }, { 0 }, 1)
+plain:chip(v(0, 0.6, -2), v(0, 0, -1), 0.4, 1)
+plain:clean()
+check("cars without a livery wash clean too", buffer.tostring(plain.base) == string.rep("\168\20\28\255", 512 * 512))
 
 -- ---------------------------------------------------------------- What can fall off
 local function names(parts)
@@ -170,7 +180,7 @@ check("every vehicle has its lamps, plates and mirrors to lose", true)
 -- ---------------------------------------------------------------- The whole chain, as the game runs it
 local CarDamage, Crash = load("src/client/CarDamage"), load("src/client/Crash")
 local Color3, CFrame, Vector3 = roblox.Color3, roblox.CFrame, roblox.Vector3
-local damage = CarDamage.new({ low = v(-1.04, 0.13, -2.37), high = v(1.04, 1.3, 2.17), wide = 0.87, axles = { -1.2, 1.2 }, picture = 1024, color = Color3.fromRGB(168, 20, 28), rank = 1, seed = 1 })
+local damage = CarDamage.new({ low = v(-1.04, 0.10, -2.40), high = v(1.04, 1.30, 2.21), wide = 0.87, axles = { -1.51, 1.26 }, picture = 1024, color = Color3.fromRGB(226, 222, 230), rank = 1, seed = 1, livery = livery })
 for name, material in fs.readFile("src/shared/CarMesh/Manifest.luau"):gmatch('name = "([%w_]+)", group = "%w+", material = "(%w+)"') do
 	if name:find("^Body") or name:find("^Hood") or name:find("^Door") or name:find("^Boot") or name:find("^Pop") then
 		damage:add(roblox.Instance.new("MeshPart"), material, (fs.readFile(`src/shared/CarMesh/{name}.luau`):match('"(.-)"')) :: any, (name:match("^%a+")))
@@ -182,6 +192,16 @@ fake.workspace_.GetPartBoundsInRadius = function() return {} end
 -- Lune's parts have no texture; keep it on the side.
 CarDamage.dress = function(_, piece) piece.isDressed = true end
 damage:prime()
+do
+	local sources = {}
+	for i, piece in damage.pieces do sources[i] = { material = piece.material, group = piece.group, shape = fake.shape(piece.text) } end
+	local by, count = names(Loose.find(sources, 0.87)), 0
+	for name in by do count += 1 end
+	for _, name in { "Mirror Left", "Mirror Right", "Plate Front", "Plate Back", "PopLeft", "PopRight", "TailLight Left Back", "TailLight Right Back" } do
+		assert(by[name], "the player's car has no " .. name)
+	end
+	check("the player's car has its own parts to lose", count >= 10 and count <= 26, count)
+end
 local car = Rig.car(60, {})
 local chassis = roblox.Instance.new("Part")
 chassis.Parent = roblox.Instance.new("Model")
@@ -221,6 +241,7 @@ check("a hit at 61 km/h wrecks it", crash.isWrecked and said ~= nil)
 local bent = 0
 for _, piece in damage.pieces do if piece.isBent then bent += 1 end end
 check("parts that bent", bent > 10, bent)
+while not damage:isReady() do task.wait() end
 check("meshes left open stay within the limit", fake.bends.open <= 16, fake.bends.open)
 crash:repair()
 for _ = 1, 200 do crash:update(1 / 60) task.wait() end
@@ -228,4 +249,47 @@ bent = 0
 for _, piece in damage.pieces do if piece.isBent or piece.isStale then bent += 1 end end
 check("and has everything back", next(damage.fallen) == nil)
 check("a fresh car is straight again", bent == 0 and crash.harm == 0 and not crash.isWrecked)
+local function marked()
+	local count = 0
+	for _, piece in damage.pieces do
+		if piece.part:GetAttribute("Shape") ~= piece.original:GetAttribute("Shape") or piece.live then count += 1 end
+	end
+	return count
+end
+check("every part wears its first mesh again", marked() == 0)
+
+-- A repair at every possible moment of a crash: nothing from before may reach the fresh car.
+local leftover, thrown = 0, 0
+local throw = CarDamage.throw
+local isFresh = false
+CarDamage.throw = function(parts, ...)
+	if isFresh then thrown += #parts end
+	return throw(parts, ...)
+end
+for wait_ = 0, 24 do
+	isFresh = false
+	for _, blow in { { v(0.3, 0.6, -2.3), v(0, 0, 1) }, { v(-0.88, 0.6, 0.3), v(1, 0, 0) }, { v(0.5, 0.6, 2.1), v(0, 0, -1) } } do
+		damage:hit(blow[1], blow[2], 14, 0.5)
+	end
+	for _ = 1, wait_ do damage:update() task.wait() end
+	damage:restore()
+	isFresh = true
+	for _ = 1, 60 do damage:update() task.wait() end
+	leftover += marked()
+	for _, piece in damage.pieces do if piece.isBent or piece.isStale or next(piece.hidden) then leftover += 1 end end
+	if next(damage.fallen) then leftover += 1 end
+end
+check("a reset in the middle of a crash leaves nothing behind", leftover == 0, leftover)
+check("and nothing falls off the fresh car", thrown == 0, thrown)
+check("no meshes stay open", fake.bends.open == 0, fake.bends.open)
+
+-- Out of memory for a while: the shape must still arrive in the end.
+fake.bends.failing = 6
+damage:hit(v(0.3, 0.6, -2.3), v(0, 0, 1), 14, 0.5)
+local until_ = os.clock() + 6
+while os.clock() < until_ and not (fake.bends.failing == 0 and damage:isReady()) do task.wait() end
+task.wait(1)
+local lost = 0
+for _, piece in damage.pieces do if piece.isStale then lost += 1 end end
+check("a part that could not be bent is tried again", lost == 0, lost)
 print("all checks passed")

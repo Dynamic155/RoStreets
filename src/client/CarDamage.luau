@@ -37,6 +37,9 @@ type Piece = {
 	isUrgent: boolean, -- something is about to come off it
 	isStale: boolean, -- shows a shape it no longer has
 	isDressed: boolean, -- wears the picture
+	mustReset: boolean, -- a repair came while it was busy
+	tries: number, -- failed attempts to show its shape
+	original: MeshPart?, -- a copy from before any damage, to go back to
 	live: MeshFactory.Live?,
 	owner: any,
 }
@@ -48,6 +51,7 @@ type Options = {
 	color: Color3,
 	rank: number, -- 1 for the player, who goes first; 2 for traffic
 	seed: number,
+	livery: Paintwork.Livery?,
 }
 
 local CarDamage = {}
@@ -79,7 +83,41 @@ local function shapeOf(piece: Piece): Shape.Shape
 	return shape
 end
 
-local function close(piece: Piece)
+local enqueue: (piece: Piece) -> ()
+local run: () -> ()
+
+-- Puts the undamaged mesh back at once, without building anything.
+local function renew(piece: Piece)
+	local original = piece.original
+	if not original then
+		piece.isStale = true
+		enqueue(piece)
+		run()
+		return
+	end
+	local at = table.find(open, piece)
+	if at then
+		table.remove(open, at)
+	end
+	MeshFactory.wear(piece.part, original)
+	piece.owner:dress(piece)
+	piece.isStale, piece.tries = false, 0
+	local live = piece.live
+	piece.live = nil
+	if live then
+		live.mesh:Destroy()
+	end
+end
+
+-- After any work on a piece: a repair may have been waiting for it to finish.
+local function settle(piece: Piece)
+	if piece.mustReset and not piece.owner.isGone then
+		piece.mustReset = false
+		renew(piece)
+	end
+end
+
+local function close(piece: Piece): boolean
 	local live = piece.live
 	piece.live = nil
 	if live then
@@ -87,14 +125,17 @@ local function close(piece: Piece)
 			live.mesh:Destroy()
 		else
 			piece.isBusy = true
-			local ok, problem = pcall(MeshFactory.close, piece.part, live)
+			local ok, result = pcall(MeshFactory.close, piece.part, live)
 			piece.isBusy = false
 			piece.owner:dress(piece)
 			if not ok then
-				warn(`RoStreets: a mesh could not be closed. {problem}`)
+				warn(`RoStreets: a mesh could not be closed. {result}`)
 			end
+			settle(piece)
+			return ok and result == true
 		end
 	end
+	return false
 end
 
 MeshFactory.onPressure = function()
@@ -139,13 +180,24 @@ local function work(piece: Piece)
 			table.remove(open, at)
 		end
 	else
+		local isWhole = owner.rank == 1 and not piece.original and not piece.isBent and next(piece.hidden) == nil
 		local made = MeshFactory.open(piece.part, shape, positions, normals)
 		if owner.isGone then
 			made.mesh:Destroy()
 			return
 		end
 		piece.live = made
+		piece.tries = 0
 		owner:dress(piece)
+		if isWhole then
+			-- The first time the paint gets its picture. This is what a repair goes back to.
+			if close(piece) and not owner.isGone then
+				local original = piece.part:Clone()
+				original:ClearAllChildren()
+				piece.original = original
+			end
+			return
+		end
 	end
 	table.insert(open, piece)
 	while #open > OPEN do
@@ -187,7 +239,7 @@ local function pick(): Piece?
 	return if best then table.remove(queue, best) else nil
 end
 
-local function run()
+function run()
 	while workers < math.min(WORKERS, #queue) do
 		workers += 1
 		task.spawn(function()
@@ -201,8 +253,21 @@ local function run()
 						local ok, problem = pcall(work, piece)
 						piece.isBusy = false
 						if not ok then
-							warn(`RoStreets: a part could not be bent. {problem}`)
+							-- Most likely out of memory for a moment. It must not stay the way it looks now.
+							piece.isStale = true
+							piece.tries += 1
+							if piece.tries < 5 then
+								task.delay(piece.tries * 0.4, function()
+									if piece.isStale and not piece.owner.isGone then
+										enqueue(piece)
+										run()
+									end
+								end)
+							else
+								warn(`RoStreets: a part could not be bent. {problem}`)
+							end
 						end
+						settle(piece)
 					end
 				end
 				if not piece or os.clock() - start > BUDGET then
@@ -215,7 +280,7 @@ local function run()
 	end
 end
 
-local function enqueue(piece: Piece)
+function enqueue(piece: Piece)
 	if not piece.isQueued then
 		piece.isQueued = true
 		table.insert(queue, piece)
@@ -224,6 +289,7 @@ end
 
 -- Cuts a part out of the car's meshes and lets it go.
 local function drop(owner: any, loose: Loose.Part)
+	local generation = owner.generation
 	owner.fallen[loose.name] = true
 	local made: { MeshPart }, from: { Piece }, offsets: { vector } = {}, {}, {}
 	for _, lump in loose.lumps do
@@ -242,7 +308,7 @@ local function drop(owner: any, loose: Loose.Part)
 		table.insert(offsets, middle - (shape.low + shape.high) / 2)
 	end
 	-- A repair or a goodbye may have come in between.
-	if owner.isGone or not owner.fallen[loose.name] then
+	if owner.isGone or owner.generation ~= generation then
 		for _, part in made do
 			part:Destroy()
 		end
@@ -260,13 +326,13 @@ local function drop(owner: any, loose: Loose.Part)
 	-- It leaves the car the moment its place there is empty.
 	for _, piece in from do
 		for _ = 1, 60 do
-			if owner.isGone or not (piece.isQueued or piece.isBusy) then
+			if owner.isGone or owner.generation ~= generation or not (piece.isQueued or piece.isBusy) then
 				break
 			end
 			task.wait()
 		end
 	end
-	if owner.isGone then
+	if owner.isGone or owner.generation ~= generation then
 		for _, part in made do
 			part:Destroy()
 		end
@@ -293,12 +359,15 @@ end
 local function judge(owner: any)
 	local shocks: { Shock } = owner.shocks
 	owner.shocks = {}
+	local generation = owner.generation
 	if owner.isGone or #owner.pieces == 0 then
 		return
 	end
 	for _, loose in partsOf(owner) do
 		for _, shock in shocks do
-			if owner.isGone or owner.fallen[loose.name] then
+			if owner.generation ~= generation then
+				return -- repaired in the meantime
+			elseif owner.isGone or owner.fallen[loose.name] then
 				break
 			end
 			local far = math.max(0, vector.magnitude(loose.center - shock.point) - shock.width)
@@ -339,6 +408,7 @@ function CarDamage.new(options: Options)
 		paint = nil :: Paintwork.Paintwork?,
 		image = nil :: EditableImage?,
 		isGone = false,
+		generation = 0, -- counts repairs, so that work begun before one knows it is out of date
 		velocity = Vector3.zero, -- studs/s; whoever moves the car keeps it up to date
 		shocks = {} :: { Shock },
 		fallen = {} :: { [string]: boolean }, -- by name, what has come off
@@ -352,7 +422,12 @@ export type CarDamage = typeof(CarDamage.new(nil :: any))
 
 -- text: the mesh data the part was made from. group: what it moves with, such as "Hood".
 function CarDamage.add(self: CarDamage, part: MeshPart, material: string, text: string, group: string)
+	local original: MeshPart? = nil
+	if self.rank == 1 and material ~= "Paint" then
+		original = part:Clone()
+	end
 	table.insert(self.pieces, {
+		mustReset = false, tries = 0, original = original,
 		group = group, hidden = {}, part = part, material = material, text = text, center = vector.zero, reach = 0,
 		positions = nil, normals = nil, waiting = {}, isBent = false, isQueued = false, isBusy = false, isUrgent = false, isStale = false, isDressed = false, live = nil, owner = self,
 	})
@@ -380,7 +455,7 @@ function CarDamage.prime(self: CarDamage)
 	end
 	pictures += 1
 	local color = { math.round(o.color.R * 255), math.round(o.color.G * 255), math.round(o.color.B * 255) }
-	local paint = Paintwork.new(o.picture, o.low, o.high, color, o.axles, o.seed)
+	local paint = Paintwork.new(o.picture, o.low, o.high, color, o.axles, o.seed, o.livery)
 	self.paint, self.image = paint, image
 	image:WritePixelsBuffer(Vector2.zero, image.Size, paint:compose({ x0 = 0, y0 = 0, x1 = o.picture - 1, y1 = o.picture - 1 }))
 	for _, piece in self.pieces do
@@ -472,21 +547,35 @@ end
 
 -- As good as new.
 function CarDamage.restore(self: CarDamage)
+	self.generation += 1
+	self.shocks, self.fallen, self.worn = {}, {}, {}
 	for _, piece in self.pieces do
 		piece.waiting = {}
-		if piece.isBent or next(piece.hidden) ~= nil then
-			piece.isBent, piece.isStale = false, true
+		if piece.isBent or piece.isStale or next(piece.hidden) ~= nil or (piece.isBusy and piece.isDressed) then
+			piece.isBent, piece.isUrgent = false, false
 			piece.hidden = {}
 			piece.positions, piece.normals = nil, nil
-			enqueue(piece)
+			if piece.isBusy then
+				piece.mustReset = true
+			else
+				renew(piece)
+			end
 		end
 	end
-	run()
-	self.shocks, self.fallen, self.worn = {}, {}, {}
 	self.dirt, self.sweep = 0, nil
 	if self.paint then
 		self.paint:clean()
 	end
+end
+
+-- Whether every part shows what it should.
+function CarDamage.isReady(self: CarDamage): boolean
+	for _, piece in self.pieces do
+		if piece.isQueued or piece.isBusy then
+			return false
+		end
+	end
+	return true
 end
 
 -- For a car that leaves the road. Its parts are not to be used again.
@@ -503,6 +592,9 @@ function CarDamage.destroy(self: CarDamage)
 			piece.live = nil
 		end
 		piece.part:Destroy()
+		if piece.original then
+			piece.original:Destroy()
+		end
 	end
 	if self.image then
 		pictures -= 1

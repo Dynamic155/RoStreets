@@ -161,13 +161,20 @@ function MeshFactory.open(part: MeshPart, shape: Shape.Shape, positions: { vecto
 	return { mesh = mesh, vertices = vertices, normals = normalIds }
 end
 
--- Closes a mesh for changes, which frees most of its memory. It keeps its looks. Yields.
-function MeshFactory.close(part: MeshPart, live: Live)
+-- Closes a mesh for changes, which frees most of its memory. It keeps its looks. Returns whether that worked. Yields.
+function MeshFactory.close(part: MeshPart, live: Live): boolean
 	local content, isSealed = seal(live.mesh)
 	if isSealed then
 		show(part, content)
 		live.mesh:Destroy()
 	end
+	return isSealed
+end
+
+-- Gives a part the mesh of another one, at once.
+function MeshFactory.wear(part: MeshPart, other: MeshPart)
+	part:ApplyMesh(other)
+	part.Size = other.Size
 end
 
 -- A few faces of a shape as a part of their own. positions: of the whole shape as it is now. Returns the part and

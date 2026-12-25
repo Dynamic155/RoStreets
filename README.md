@@ -41,7 +41,7 @@ When syncing with `rojo serve` instead, copy the settings listed in `build.sh` o
 
 **Before publishing:** turn on Experience Settings > Security > Allow Mesh / Image APIs. The car's meshes are built in code and need it.
 
-The car is modelled by a script. To change its shape, edit `tools/car_model.py` and run `python3 tools/car_model.py`.
+The car is modelled by a script. To change its shape, edit `tools/car_model.py` and run `python3 tools/car_model.py`. Add a folder name to get pictures of it, and `SHOTS=cockpit,dash,rear` to pick which. The livery is drawn by `tools/livery.py` into `src/shared/Livery.luau`. Colours of the other materials are in `LOOKS` in `src/client/CarBody.luau`.
 
 ## How the car works
 
@@ -72,6 +72,7 @@ Every car has a driver with their own patience, hurry and nerve, who looks ahead
 - **Bending it:** `Damage/Dent.luau` presses the real mesh in, squeezes what lies behind it and folds the edges. The ends crumple, the cabin holds.
 - **Marking it:** `Damage/Paintwork.luau` draws scratches, chips, the other car's paint and dirt on a picture wrapped round the body.
 - **Showing it:** `CarDamage.luau` rebuilds the bent parts in the background. `Crash.luau` adds sparks, shaking, sprung lids, broken lamps, bent wheels and, after too much, the wreck.
+- **Repairing it:** `CarDamage` keeps a clean copy of every part. A reset swaps those back at once, and work begun before the reset is thrown away.
 - **Losing things:** `Damage/Loose.luau` finds the lamps, plates and mirrors in the mesh of any vehicle. A hit close by, or many small ones, knocks them off as physics objects. `HOLD` sets how firmly each kind sits.
 - **Broken latches:** a hard hit bends a door, the hood or the boot so that it never shuts again. It then swings with every turn, brake and gust (`Vehicle/Panels.luau`).
 

@@ -57,8 +57,12 @@ def fix_normals(obj):
     return obj
 
 
+touching = False
+
+
 def boolean(obj, cutter, operation):
-    return apply(obj, "BOOLEAN", object=cutter, operation=operation, solver="EXACT")
+    # The cabin's shell touches itself in tight corners. Without use_self the solver fills it or drops it there.
+    return apply(obj, "BOOLEAN", object=cutter, operation=operation, solver="EXACT", use_self=touching)
 
 
 def cut(obj, *cutters):
@@ -244,11 +248,14 @@ def curve(*points):
     return lambda t: float(f(np.clip(t, z[0], z[-1])))
 
 
-def finished():
+def finished(simplify=None):
     """Merges parts that move together and look alike, and triangulates them."""
     merged = {}
     for obj, group, material in parts:
-        normals = corner_normals(obj)
+        if simplify and material in simplify:
+            # Cutting leaves many slivers on nearly flat faces. The normals come from the uncut surface anyway.
+            apply(obj, "DECIMATE", decimate_type="DISSOLVE", angle_limit=math.radians(simplify[material]))
+        normals = corner_normals(obj, reach=0.012 if simplify and material in simplify else 0.004)
         obj.data.calc_loop_triangles()
         entry = merged.setdefault((group, material), [])
         for tri in obj.data.loop_triangles:
