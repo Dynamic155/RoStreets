@@ -213,6 +213,9 @@ local crash = Crash.new({
 	visuals = { body = { damage = damage }, broken = {}, origin = CFrame.new(), left = false, right = false }, panels = panels,
 	camera = { jolt = function() end }, hud = { say = function(_, text) said = text end },
 })
+local wrecks, bumps = 0, 0
+crash.onWreck = function() wrecks += 1 end
+crash.onBump = function() bumps += 1 end
 crash.nearby = function() return Color3.fromRGB(200, 200, 200) end
 car.setSpeed(80)
 local function drive(steps, blow, at)
@@ -237,7 +240,8 @@ check("small parts near the blow came off, others did not", damage.fallen["Plate
 check("and lie on the road as objects", #crash.effects.parts > 0 and fake.bends.cut >= #crash.effects.parts, #crash.effects.parts)
 check("the wheel is knocked out of line, degrees", math.abs(car.v.axles[1].left.bent) <= 2.5, car.v.axles[1].left.bent)
 drive(40, v(0, 0, -17), v(0.2, 0.6, 2.3))
-check("a hit at 61 km/h wrecks it", crash.isWrecked and said ~= nil)
+check("a hit at 61 km/h wrecks it", crash.isWrecked and wrecks == 1, wrecks)
+check("every knock is reported, for the combo", bumps >= 2, bumps)
 local bent = 0
 for _, piece in damage.pieces do if piece.isBent then bent += 1 end end
 check("parts that bent", bent > 10, bent)

@@ -106,6 +106,27 @@ for _, hz in { 60, 30 } do
 	c.run(4)
 	check("after lifting off, slide", if vector.magnitude(c.b.velocity) > 1 then c.v.slideAngle else 0, 0, 8, "deg")
 
+	-- A drift on keys, held with the throttle alone. A handbrake held a little too long does not spin it.
+	for _, case in { { 70, 0.5 }, { 90, 0.5 }, { 90, 0.9 }, { 130, 0.6 } } do
+		c = car(hz)
+		c.setSpeed(case[1])
+		local pedals = Pedals.new()
+		local keys = { forward = 1, backward = 0, handbrake = 1, steer = 1, analog = false }
+		t0 = c.t
+		held, worst = 0, 0
+		c.run(6, function(t)
+			if t - t0 > case[2] then keys.handbrake, keys.steer = 0, 0 end
+			pedals:update(c.v, keys, c.dt)
+			worst = math.max(worst, c.v.slideAngle)
+			if c.v.slideAngle > 15 then held += c.dt end
+		end)
+		check(`drift on keys at {case[1]}, {case[2]} s of handbrake, held`, held, 3.5, 6, "s")
+		check("  biggest angle", worst, 18, 70, "deg")
+		keys.forward = 0
+		c.run(2.5, function() pedals:update(c.v, keys, c.dt) end)
+		check("  off the throttle it straightens", if vector.magnitude(c.b.velocity) > 1 then c.v.slideAngle else 0, 0, 8, "deg")
+	end
+
 	-- Full throttle and full lock with every assist on must not spin the car.
 	c = car(hz)
 	c.run(30, function() c.v.input.throttle = 1 return c.kmh() >= 60 end)

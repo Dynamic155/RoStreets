@@ -16,6 +16,7 @@ end })
 local Lighting = { ClockTime = 16, OutdoorAmbient = roblox.Color3.new(0.4, 0.4, 0.5) }
 
 local cache = {}
+local services: { [string]: any } = {} -- a test may add its own
 local load
 local function node(path: string): any
 	return setmetatable({ __path = path }, { __index = function(_, k)
@@ -24,9 +25,9 @@ local function node(path: string): any
 	end })
 end
 local made = 0
+local exports: any = {}
 local fakeInstance = { new = function(class: string)
-	local i = Instance.new(class)
-	return i
+	return (exports.newInstance and exports.newInstance(class)) or Instance.new(class)
 end }
 local decode = require("./base64")
 local function fakeMesh()
@@ -64,10 +65,10 @@ load = function(path: string): any
 	end
 	local env = {
 		workspace = fakeWorkspace, Instance = fakeInstance, Vector3 = Vector3, CFrame = CFrame, Enum = roblox.Enum, Color3 = roblox.Color3,
-		UDim2 = roblox.UDim2, Vector2 = roblox.Vector2, PhysicalProperties = roblox.PhysicalProperties,
+		UDim2 = roblox.UDim2, UDim = roblox.UDim, TweenInfo = { new = function() return {} end }, Vector2 = roblox.Vector2, PhysicalProperties = roblox.PhysicalProperties,
 		NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange, ColorSequence = roblox.ColorSequence,
-		Content = { fromObject = function(o) return o end }, OverlapParams = { new = function() return {} end }, Font = roblox.Font, task = task, warn = function(m) error(m) end,
-		game = { GetService = function(_, n) return if n == "Lighting" then Lighting elseif n == "AssetService" then fakeAssets elseif n == "Debris" then { AddItem = function() end } elseif n == "UserInputService" then { TouchEnabled = false, KeyboardEnabled = true } else { WaitForChild = function() return node("src/shared") end } end },
+		Content = { fromObject = function(o) return o end }, OverlapParams = { new = function() return {} end }, Font = roblox.Font, task = task, warn = function(m) if not exports.quiet then error(m) end end,
+		game = { GetService = function(_, n) return if services[n] then services[n] elseif n == "Lighting" then Lighting elseif n == "AssetService" then fakeAssets elseif n == "Debris" then { AddItem = function() end } elseif n == "UserInputService" then { TouchEnabled = false, KeyboardEnabled = true } else { WaitForChild = function() return node("src/shared") end } end },
 		require = function(x) return if type(x) == "string" then load((path:match("^(.*)/") :: string) .. "/" .. x:gsub("^%./", "")) else load(x.__path) end,
 	}
 	local text = fs.readFile(path .. ".luau")
@@ -79,7 +80,8 @@ load = function(path: string): any
 	return cache[path]
 end
 
-return {
-	load = load, roblox = roblox, task = task, Lighting = Lighting, root = workspace, workspace = fakeWorkspace,
+for k, v in {
+	services = services, preset = function(path, module) cache[path] = module end, load = load, roblox = roblox, task = task, Lighting = Lighting, root = workspace, workspace = fakeWorkspace,
 	shape = fakeShape, workspace_ = fakeWorkspace, bends = bends, decode = decode, made = function() return made end, moved = function() return world_.moved end,
-}
+} :: any do exports[k] = v end
+return exports

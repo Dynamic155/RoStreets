@@ -1,0 +1,192 @@
+--!strict
+-- The rules of a run: what earns points, and how the combo grows and fades. No Roblox calls.
+
+-- What the car is doing right now.
+export type Sample = {
+	speed: number, -- m/s over the ground
+	slide: number, -- deg, how far sideways it goes
+	isGrounded: boolean,
+	isOncoming: boolean, -- on the wrong side of the road
+	x: number, z: number, -- metres that never shift
+	pay: number, -- worth of everything, for how busy the road is
+}
+export type Parts = { distance: number, speed: number, near: number, oncoming: number, drift: number }
+-- Something to show: a trick that just paid, or a lost combo.
+export type Event = { kind: string, points: number }
+
+local Score = {}
+Score.__index = Score
+
+local KMH = 3.6
+local FAST, FASTEST = 80, 240 -- km/h, where speed starts to pay and where it pays most
+local SPEED_WORTH = 2.5 -- points for a metre at FASTEST, on top of the one for the way itself
+local ONCOMING_WORTH = 1.2 -- points for a metre
+local DRIFT_WORTH = 2.2 -- points for a metre sideways at 35 degrees
+local NEAR, VERY_NEAR = 100, 220
+local ONCOMING_SPEED = 40 / KMH -- slower does not count as daring
+local DRIFT_ANGLE, DRIFT_SPEED = 12, 25 / KMH
+local MOST = 8 -- the biggest combo
+local HOLD = 6 -- s a combo lasts without a new trick
+local SLOW = 50 / KMH -- below this it fades three times as fast
+local DRIFT_STEP, ONCOMING_STEP = 2, 4 -- s of each that add to the combo
+local HERE, WAIT = 45, 9 -- m, s: who is still this close after this long is going round in circles
+
+function Score.new()
+	return setmetatable({
+		parts = { distance = 0, speed = 0, near = 0, oncoming = 0, drift = 0 } :: Parts,
+		total = 0,
+		metres = 0,
+		seconds = 0,
+		top = 0, -- m/s
+		best = 1, -- biggest combo of the run
+		misses = 0,
+		combo = 1,
+		left = 0, -- s until the combo steps down
+		drifting = 0, -- s and points of the drift going on
+		drifted = 0,
+		wrong = 0, -- s in oncoming traffic, and the points for it
+		wronged = 0,
+		longest = 0, -- s, the longest drift
+		events = {} :: { Event },
+		trail = {} :: { vector }, -- where it was, once a second
+		trailIn = 0,
+		isCircling = false,
+	}, Score)
+end
+
+export type Score = typeof(Score.new())
+
+local function tell(self: Score, kind: string, points: number)
+	table.insert(self.events, { kind = kind, points = math.floor(points + 0.5) })
+end
+
+local function raise(self: Score, by: number)
+	self.combo = math.min(MOST, self.combo + by)
+	self.best = math.max(self.best, self.combo)
+	self.left = HOLD
+end
+
+local function earn(self: Score, part: string, points: number): number
+	(self.parts :: any)[part] += points
+	self.total += points
+	return points
+end
+
+local function endDrift(self: Score)
+	if self.drifting > 0.8 then
+		tell(self, "Drift", self.drifted)
+	end
+	self.drifting, self.drifted = 0, 0
+end
+
+local function endOncoming(self: Score)
+	if self.wrong > 1.5 then
+		tell(self, "Oncoming", self.wronged)
+	end
+	self.wrong, self.wronged = 0, 0
+end
+
+local function lookBack(self: Score, x: number, z: number, dt: number)
+	self.trailIn -= dt
+	if self.trailIn > 0 then
+		return
+	end
+	self.trailIn = 1
+	table.insert(self.trail, vector.create(x, 0, z))
+	if #self.trail > WAIT then
+		local before = table.remove(self.trail, 1) :: vector
+		self.isCircling = vector.magnitude(vector.create(x, 0, z) - before) < HERE
+	end
+end
+
+function Score.step(self: Score, dt: number, now: Sample)
+	self.seconds += dt
+	lookBack(self, now.x, now.z, dt)
+	local way = now.speed * dt
+	local kmh = now.speed * KMH
+	local worth = self.combo * now.pay * (if self.isCircling then 0.1 else 1)
+	if now.isGrounded and now.speed > 1.5 then
+		self.metres += way
+		self.top = math.max(self.top, now.speed)
+		earn(self, "distance", way * worth)
+		local fast = math.clamp((kmh - FAST) / (FASTEST - FAST), 0, 1)
+		if fast > 0 then
+			earn(self, "speed", way * fast * SPEED_WORTH * worth)
+		end
+	end
+
+	if now.isGrounded and now.slide > DRIFT_ANGLE and now.speed > DRIFT_SPEED then
+		local before = self.drifting // DRIFT_STEP
+		self.drifting += dt
+		self.longest = math.max(self.longest, self.drifting)
+		self.drifted += earn(self, "drift", way * math.min(now.slide / 35, 1.4) * DRIFT_WORTH * worth)
+		self.left = math.max(self.left, 2)
+		if self.drifting // DRIFT_STEP > before and not self.isCircling then
+			raise(self, 0.5)
+		end
+	elseif self.drifting > 0 then
+		endDrift(self)
+	end
+
+	if now.isOncoming and now.isGrounded and now.speed > ONCOMING_SPEED then
+		local before = self.wrong // ONCOMING_STEP
+		self.wrong += dt
+		self.wronged += earn(self, "oncoming", way * ONCOMING_WORTH * worth)
+		if self.wrong // ONCOMING_STEP > before and not self.isCircling then
+			raise(self, 0.5)
+		end
+	elseif self.wrong > 0 then
+		endOncoming(self)
+	end
+
+	if self.combo > 1 then
+		self.left -= dt * (if now.speed < SLOW and self.drifting == 0 then 3 else 1)
+		if self.left <= 0 then
+			-- Steps down rather than falling at once.
+			self.combo = math.max(1, self.combo - 0.5)
+			self.left = 1
+		end
+	end
+end
+
+-- Squeezed past another car. gap: how much room there was, m.
+function Score.near(self: Score, gap: number, speed: number, pay: number)
+	local isTight = gap < 0.45
+	raise(self, if isTight then 1 else 0.5)
+	self.misses += 1
+	local points = (if isTight then VERY_NEAR else NEAR) * (1 + speed * KMH / 200) * self.combo * pay
+	tell(self, if isTight then "Very close" else "Near miss", earn(self, "near", points))
+end
+
+-- Touched something. The combo is gone; the points stay.
+function Score.bump(self: Score)
+	endDrift(self)
+	endOncoming(self)
+	if self.combo > 1 then
+		tell(self, "Combo lost", 0)
+	end
+	self.combo, self.left = 1, 0
+end
+
+-- The last tricks still count when a run ends in the middle of them.
+function Score.finish(self: Score)
+	endDrift(self)
+	endOncoming(self)
+end
+
+-- How long the combo still lasts, 0 to 1.
+function Score.fuse(self: Score): number
+	return if self.combo > 1 then math.clamp(self.left / HOLD, 0, 1) else 0
+end
+
+-- What a run pays, in dollars.
+function Score.cash(total: number): number
+	return math.floor(math.max(total, 0) / 10)
+end
+
+-- The most a run of this length could pay for, for the server to check against.
+function Score.isPlausible(total: number, metres: number, seconds: number): boolean
+	return total == total and metres == metres and total >= 0 and metres >= 0 and metres <= seconds * 90 + 50 and total <= seconds * 2500 + 3000
+end
+
+return Score

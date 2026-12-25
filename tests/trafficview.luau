@@ -21,6 +21,32 @@ local view = TrafficView.new(w, 4000, 1)
 while not view.isReady do task.wait() end
 
 local me = { x = -1.7, y = 0, z = 12, h = 0, v = 0, vx = 0, vz = 0, half = 2.24, width = 1.78, signal = 0, isPlayer = true }
+-- Which side of the road is the wrong one, on every kind of road, for both driving sides.
+do
+	local Lanes = load("src/shared/Traffic/Lanes")
+	local Traffic = load("src/shared/Traffic/Traffic")
+	local wrong, tested, kinds = 0, 0, {}
+	for _, leftHand in { true, false } do
+		local piece = Route.start(4000)
+		for _ = 1, 60 do
+			local n = { piece = piece, parent = nil, entry = 0, children = {} }
+			local t = Traffic.new({ current = n, active = { [n] = true }, leftHand = leftHand } :: any, 1)
+			for _, lane in Lanes.of(n, leftHand) do
+				if lane.isCross then continue end
+				local x, _, z, h = Lanes.at(lane, lane.length * 0.5)
+				local function going(way) return t:isAgainst({ x = x, y = 0, z = z, h = h, v = 20, vx = math.sin(h) * 20 * way, vz = math.cos(h) * 20 * way, half = 2.2, width = 1.8, signal = 0 }) end
+				if going(1) or not going(-1) then wrong += 1 end
+				tested += 1
+				kinds[piece.profile] = true
+			end
+			piece = Route.next(piece.exits[1], leftHand)
+		end
+	end
+	local names = {}
+	for k in kinds do table.insert(names, k) end
+	check(`the wrong side of the road is known on {table.concat(names, ", ")}`, wrong == 0 and tested > 200, `{wrong} of {tested}`)
+end
+
 local node, s, time = w.root, 12, 0
 local worst, most, shifts, rolled = 0, 0, 0, 0
 local function frame(speed)

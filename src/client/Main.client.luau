@@ -19,6 +19,7 @@ local ChaseCamera = require("./ChaseCamera")
 local Controls = require("./Controls")
 local Crash = require("./Crash")
 local Hud = require("./Hud")
+local Runs = require("./Runs")
 local TrafficView = require("./TrafficView")
 local World = require("./World")
 
@@ -65,21 +66,25 @@ if traffic then
 	traffic.massPerKg = chassis.AssemblyMass / Settings.sprungMass(settings)
 end
 local function lookAtMe()
-	if not world then
-		return
-	end
+	local ox, oz = if world then world.originX else 0, if world then world.originZ else 0
 	local state = vehicle.body:read()
 	local f, v = state.forward, state.velocity
-	me.x = state.position.x + world.originX + f.x * 0.1
+	me.x = state.position.x + ox + f.x * 0.1
 	me.y = state.position.y
-	me.z = state.position.z + world.originZ + f.z * 0.1
+	me.z = state.position.z + oz + f.z * 0.1
 	me.h = math.atan2(f.x, f.z)
 	me.v = v.x * f.x + v.z * f.z
 	me.vx, me.vz = v.x, v.z
 	me.signal = if visuals.left == visuals.right then 0 elseif visuals.left then -1 else 1
 end
 
+-- Busier roads are worth more, and empty ones hardly anything.
+local function payFor(density: number): number
+	return if density <= 0 then 0.25 elseif density < 1 then 0.8 elseif density > 1 then 1.25 else 1
+end
+
 local crash: any = nil
+local runs: any = nil
 
 -- Physics, at a fixed rate. Input is read once per frame below, not here.
 local function step(dt: number)
@@ -123,6 +128,13 @@ local function reset()
 	crash:repair()
 end
 
+-- Ends the run and starts a new one.
+local function again()
+	if runs then
+		runs:again()
+	end
+end
+
 local hud: any
 local function toggle(...: string): () -> ()
 	local names = { ... }
@@ -153,7 +165,7 @@ local function changeTraffic()
 	hud:say(`Traffic {chosen[2]}`)
 end
 local actions: { [Enum.KeyCode]: () -> () } = {
-	[Enum.KeyCode.R] = reset,
+	[Enum.KeyCode.R] = again,
 	[Enum.KeyCode.C] = function()
 		camera:next()
 	end,
@@ -204,10 +216,17 @@ hud = Hud.new(Controls.touch, {
 	{ text = "Boot", run = toggle("Boot") },
 	{ text = "View", run = actions[Enum.KeyCode.C] },
 	{ text = "Traffic", run = changeTraffic },
-	{ text = "Reset", run = reset },
+	{ text = "New run", run = again },
 })
 
 crash = Crash.new({ vehicle = vehicle, chassis = chassis, visuals = visuals, camera = camera, panels = panels, hud = hud })
+runs = Runs.new({ hud = hud, camera = camera, restart = reset })
+crash.onWreck = function()
+	runs:wreck()
+end
+crash.onBump = function()
+	runs:bump()
+end
 if traffic then
 	traffic.effects = crash.effects
 	traffic.onHit = function(_, _, color)
@@ -219,7 +238,7 @@ if traffic then
 end
 
 RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	keys = Controls.read()
+	keys = if runs:isLocked() then { forward = 0, backward = 0, handbrake = 0, steer = 0, analog = false } else Controls.read()
 	if world then
 		local p = Units.toCar(chassis.Position)
 		local move = world:shift(p.x, p.z)
@@ -247,11 +266,15 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		-- This runs before the physics of the frame; look just past the end of it.
 		traffic:beforePhysics(me, math.min(dt, 0.1) + 1 / 60)
 	end
+	if not (world and traffic) then
+		lookAtMe()
+	end
+	runs:update(math.min(dt, 0.1), me, vehicle, if traffic then traffic.traffic else nil, payFor(busy))
 	hud:update(vehicle, dt)
 end)
 
 actions[Enum.KeyCode.ButtonY] = actions[Enum.KeyCode.C]
-actions[Enum.KeyCode.ButtonSelect] = reset
+actions[Enum.KeyCode.ButtonSelect] = again
 actions[Enum.KeyCode.DPadUp] = actions[Enum.KeyCode.L]
 actions[Enum.KeyCode.DPadDown] = toggle("DoorLeft", "DoorRight")
 actions[Enum.KeyCode.DPadLeft] = actions[Enum.KeyCode.Q]
@@ -259,7 +282,12 @@ actions[Enum.KeyCode.DPadRight] = actions[Enum.KeyCode.E]
 
 UserInputService.InputBegan:Connect(function(input, handled)
 	local action = actions[input.KeyCode]
-	if action and not handled then
+	if runs.state == "Over" then
+		-- Nothing left to do but start again.
+		if input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA or input.KeyCode == Enum.KeyCode.ButtonSelect then
+			again()
+		end
+	elseif action and not handled then
 		action()
 	end
 end)

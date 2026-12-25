@@ -4006,7 +4006,301 @@ return RobloxBody
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="187">
+      <Item class="Folder" referent="187">
+        <Properties>
+          <string name="Name">Scoring</string>
+        </Properties>
+        <Item class="ModuleScript" referent="188">
+          <Properties>
+            <string name="Name">Passes</string>
+            <string name="Source"><![CDATA[--!strict
+-- Watches every car in traffic for one that the player only just missed. No Roblox calls.
+type Box = { x: number, z: number, h: number, half: number, width: number, vx: number, vz: number }
+type Pass = { least: number, speed: number }
+
+local Passes = {}
+Passes.__index = Passes
+
+local CLOSE = 1.1 -- m of room that counts as a near miss
+local OWN_SPEED, PASSING_SPEED = 45 / 3.6, 6 -- m/s: of the player, and between the two
+local AGAIN = 5 -- s before the same car can count again
+
+function Passes.new()
+	return setmetatable({ passing = {} :: { [any]: Pass }, resting = {} :: { [any]: number } }, Passes)
+end
+
+export type Passes = typeof(Passes.new())
+
+-- The room between two cars, m. Zero or less when they touch.
+function Passes.gap(a: Box, b: Box): number
+	local dx, dz = b.x - a.x, b.z - a.z
+	local as, ac, bs, bc = math.sin(a.h), math.cos(a.h), math.sin(b.h), math.cos(b.h)
+	local along, across = math.abs(as * bs + ac * bc), math.abs(as * bc - ac * bs)
+	local aw, bw = a.width / 2, b.width / 2
+	-- Along the length and the width of each: how far apart they are at least.
+	local a1 = math.abs(dx * as + dz * ac) - a.half - b.half * along - bw * across
+	local a2 = math.abs(dx * ac - dz * as) - aw - b.half * across - bw * along
+	local b1 = math.abs(dx * bs + dz * bc) - b.half - a.half * along - aw * across
+	local b2 = math.abs(dx * bc - dz * bs) - bw - a.half * across - aw * along
+	local first = if a1 > 0 and a2 > 0 then math.sqrt(a1 * a1 + a2 * a2) else math.max(a1, a2)
+	local second = if b1 > 0 and b2 > 0 then math.sqrt(b1 * b1 + b2 * b2) else math.max(b1, b2)
+	return math.max(first, second)
+end
+
+-- Every frame. Calls onNear(gap, speed) for each car that has just been passed closely.
+function Passes.step(self: Passes, dt: number, me: Box, cars: { any }, onNear: (number, number) -> ())
+	local speed = math.sqrt(me.vx * me.vx + me.vz * me.vz)
+	for car, left in self.resting do
+		self.resting[car] = if left > dt then left - dt else nil
+	end
+	local seen: { [any]: boolean } = {}
+	for _, car in cars do
+		local reach = me.half + car.half + 4
+		if (car.x - me.x) ^ 2 + (car.z - me.z) ^ 2 > reach * reach then
+			continue
+		end
+		seen[car] = true
+		if car.state ~= "Drive" then
+			-- Hit, or already a wreck.
+			self.passing[car] = nil
+			self.resting[car] = AGAIN
+			continue
+		end
+		local gap = Passes.gap(me, car)
+		local between = math.sqrt((car.vx - me.vx) ^ 2 + (car.vz - me.vz) ^ 2)
+		local pass = self.passing[car]
+		if pass then
+			pass.least = math.min(pass.least, gap)
+			if gap > pass.least + 0.7 then
+				self.passing[car] = nil
+				self.resting[car] = AGAIN
+				if pass.least > 0 then
+					onNear(pass.least, speed)
+				end
+			end
+		elseif gap < CLOSE and speed > OWN_SPEED and between > PASSING_SPEED and not self.resting[car] then
+			self.passing[car] = { least = gap, speed = between }
+		end
+	end
+	for car, pass in self.passing do
+		if not seen[car] then
+			self.passing[car] = nil
+			if pass.least > 0 then
+				onNear(pass.least, speed)
+			end
+		end
+	end
+end
+
+-- After a crash or a reset: nothing under way counts.
+function Passes.clear(self: Passes)
+	table.clear(self.passing)
+end
+
+return Passes
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="189">
+          <Properties>
+            <string name="Name">Score</string>
+            <string name="Source"><![CDATA[--!strict
+-- The rules of a run: what earns points, and how the combo grows and fades. No Roblox calls.
+
+-- What the car is doing right now.
+export type Sample = {
+	speed: number, -- m/s over the ground
+	slide: number, -- deg, how far sideways it goes
+	isGrounded: boolean,
+	isOncoming: boolean, -- on the wrong side of the road
+	x: number, z: number, -- metres that never shift
+	pay: number, -- worth of everything, for how busy the road is
+}
+export type Parts = { distance: number, speed: number, near: number, oncoming: number, drift: number }
+-- Something to show: a trick that just paid, or a lost combo.
+export type Event = { kind: string, points: number }
+
+local Score = {}
+Score.__index = Score
+
+local KMH = 3.6
+local FAST, FASTEST = 80, 240 -- km/h, where speed starts to pay and where it pays most
+local SPEED_WORTH = 2.5 -- points for a metre at FASTEST, on top of the one for the way itself
+local ONCOMING_WORTH = 1.2 -- points for a metre
+local DRIFT_WORTH = 2.2 -- points for a metre sideways at 35 degrees
+local NEAR, VERY_NEAR = 100, 220
+local ONCOMING_SPEED = 40 / KMH -- slower does not count as daring
+local DRIFT_ANGLE, DRIFT_SPEED = 12, 25 / KMH
+local MOST = 8 -- the biggest combo
+local HOLD = 6 -- s a combo lasts without a new trick
+local SLOW = 50 / KMH -- below this it fades three times as fast
+local DRIFT_STEP, ONCOMING_STEP = 2, 4 -- s of each that add to the combo
+local HERE, WAIT = 45, 9 -- m, s: who is still this close after this long is going round in circles
+
+function Score.new()
+	return setmetatable({
+		parts = { distance = 0, speed = 0, near = 0, oncoming = 0, drift = 0 } :: Parts,
+		total = 0,
+		metres = 0,
+		seconds = 0,
+		top = 0, -- m/s
+		best = 1, -- biggest combo of the run
+		misses = 0,
+		combo = 1,
+		left = 0, -- s until the combo steps down
+		drifting = 0, -- s and points of the drift going on
+		drifted = 0,
+		wrong = 0, -- s in oncoming traffic, and the points for it
+		wronged = 0,
+		longest = 0, -- s, the longest drift
+		events = {} :: { Event },
+		trail = {} :: { vector }, -- where it was, once a second
+		trailIn = 0,
+		isCircling = false,
+	}, Score)
+end
+
+export type Score = typeof(Score.new())
+
+local function tell(self: Score, kind: string, points: number)
+	table.insert(self.events, { kind = kind, points = math.floor(points + 0.5) })
+end
+
+local function raise(self: Score, by: number)
+	self.combo = math.min(MOST, self.combo + by)
+	self.best = math.max(self.best, self.combo)
+	self.left = HOLD
+end
+
+local function earn(self: Score, part: string, points: number): number
+	(self.parts :: any)[part] += points
+	self.total += points
+	return points
+end
+
+local function endDrift(self: Score)
+	if self.drifting > 0.8 then
+		tell(self, "Drift", self.drifted)
+	end
+	self.drifting, self.drifted = 0, 0
+end
+
+local function endOncoming(self: Score)
+	if self.wrong > 1.5 then
+		tell(self, "Oncoming", self.wronged)
+	end
+	self.wrong, self.wronged = 0, 0
+end
+
+local function lookBack(self: Score, x: number, z: number, dt: number)
+	self.trailIn -= dt
+	if self.trailIn > 0 then
+		return
+	end
+	self.trailIn = 1
+	table.insert(self.trail, vector.create(x, 0, z))
+	if #self.trail > WAIT then
+		local before = table.remove(self.trail, 1) :: vector
+		self.isCircling = vector.magnitude(vector.create(x, 0, z) - before) < HERE
+	end
+end
+
+function Score.step(self: Score, dt: number, now: Sample)
+	self.seconds += dt
+	lookBack(self, now.x, now.z, dt)
+	local way = now.speed * dt
+	local kmh = now.speed * KMH
+	local worth = self.combo * now.pay * (if self.isCircling then 0.1 else 1)
+	if now.isGrounded and now.speed > 1.5 then
+		self.metres += way
+		self.top = math.max(self.top, now.speed)
+		earn(self, "distance", way * worth)
+		local fast = math.clamp((kmh - FAST) / (FASTEST - FAST), 0, 1)
+		if fast > 0 then
+			earn(self, "speed", way * fast * SPEED_WORTH * worth)
+		end
+	end
+
+	if now.isGrounded and now.slide > DRIFT_ANGLE and now.speed > DRIFT_SPEED then
+		local before = self.drifting // DRIFT_STEP
+		self.drifting += dt
+		self.longest = math.max(self.longest, self.drifting)
+		self.drifted += earn(self, "drift", way * math.min(now.slide / 35, 1.4) * DRIFT_WORTH * worth)
+		self.left = math.max(self.left, 2)
+		if self.drifting // DRIFT_STEP > before and not self.isCircling then
+			raise(self, 0.5)
+		end
+	elseif self.drifting > 0 then
+		endDrift(self)
+	end
+
+	if now.isOncoming and now.isGrounded and now.speed > ONCOMING_SPEED then
+		local before = self.wrong // ONCOMING_STEP
+		self.wrong += dt
+		self.wronged += earn(self, "oncoming", way * ONCOMING_WORTH * worth)
+		if self.wrong // ONCOMING_STEP > before and not self.isCircling then
+			raise(self, 0.5)
+		end
+	elseif self.wrong > 0 then
+		endOncoming(self)
+	end
+
+	if self.combo > 1 then
+		self.left -= dt * (if now.speed < SLOW and self.drifting == 0 then 3 else 1)
+		if self.left <= 0 then
+			-- Steps down rather than falling at once.
+			self.combo = math.max(1, self.combo - 0.5)
+			self.left = 1
+		end
+	end
+end
+
+-- Squeezed past another car. gap: how much room there was, m.
+function Score.near(self: Score, gap: number, speed: number, pay: number)
+	local isTight = gap < 0.45
+	raise(self, if isTight then 1 else 0.5)
+	self.misses += 1
+	local points = (if isTight then VERY_NEAR else NEAR) * (1 + speed * KMH / 200) * self.combo * pay
+	tell(self, if isTight then "Very close" else "Near miss", earn(self, "near", points))
+end
+
+-- Touched something. The combo is gone; the points stay.
+function Score.bump(self: Score)
+	endDrift(self)
+	endOncoming(self)
+	if self.combo > 1 then
+		tell(self, "Combo lost", 0)
+	end
+	self.combo, self.left = 1, 0
+end
+
+-- The last tricks still count when a run ends in the middle of them.
+function Score.finish(self: Score)
+	endDrift(self)
+	endOncoming(self)
+end
+
+-- How long the combo still lasts, 0 to 1.
+function Score.fuse(self: Score): number
+	return if self.combo > 1 then math.clamp(self.left / HOLD, 0, 1) else 0
+end
+
+-- What a run pays, in dollars.
+function Score.cash(total: number): number
+	return math.floor(math.max(total, 0) / 10)
+end
+
+-- The most a run of this length could pay for, for the server to check against.
+function Score.isPlausible(total: number, metres: number, seconds: number): boolean
+	return total == total and metres == metres and total >= 0 and metres >= 0 and metres <= seconds * 90 + 50 and total <= seconds * 2500 + 3000
+end
+
+return Score
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="ModuleScript" referent="190">
         <Properties>
           <string name="Name">Surfaces</string>
           <string name="Source"><![CDATA[--!strict
@@ -4030,11 +4324,11 @@ end
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="188">
+      <Item class="Folder" referent="191">
         <Properties>
           <string name="Name">Traffic</string>
         </Properties>
-        <Item class="ModuleScript" referent="189">
+        <Item class="ModuleScript" referent="192">
           <Properties>
             <string name="Name">Kinds</string>
             <string name="Source"><![CDATA[--!strict
@@ -4125,7 +4419,7 @@ return Kinds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="190">
+        <Item class="ModuleScript" referent="193">
           <Properties>
             <string name="Name">Lanes</string>
             <string name="Source"><![CDATA[--!strict
@@ -4489,7 +4783,7 @@ return Lanes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="191">
+        <Item class="ModuleScript" referent="194">
           <Properties>
             <string name="Name">Signals</string>
             <string name="Source"><![CDATA[--!strict
@@ -4520,7 +4814,7 @@ return Signals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="192">
+        <Item class="ModuleScript" referent="195">
           <Properties>
             <string name="Name">Traffic</string>
             <string name="Source"><![CDATA[--!strict
@@ -5938,6 +6232,30 @@ function Traffic.setBody(_: Traffic, car: Car, x: number, y: number, z: number, 
 	car.v = vx * math.sin(h) + vz * math.cos(h)
 end
 
+-- Whether a body drives in a lane that goes the other way.
+function Traffic.isAgainst(self: Traffic, body: Body): boolean
+	local node = self.road.current
+	local speed = math.sqrt(body.vx * body.vx + body.vz * body.vz)
+	if not node or speed < 1 then
+		return false
+	end
+	local least, against = math.huge, false
+	for _, lane in lanesOf(self, node) do
+		if lane.isCross then
+			continue
+		end
+		local s, side = Lanes.project(lane, body.x, body.z)
+		if s < 0 or s > lane.length or math.abs(side) >= least then
+			continue
+		end
+		least = math.abs(side)
+		local _, _, _, h = Lanes.at(lane, s)
+		against = (body.vx * math.sin(h) + body.vz * math.cos(h)) / speed < -0.6
+	end
+	-- Half a lane and a bit: on the pavement it is not brave.
+	return against and least < 2.1
+end
+
 -- Makes room, for a player who is put back on the road.
 function Traffic.clearAround(self: Traffic, x: number, z: number, radius: number)
 	for i = #self.cars, 1, -1 do
@@ -6024,11 +6342,11 @@ return Traffic
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="193">
+      <Item class="Folder" referent="196">
         <Properties>
           <string name="Name">TrafficMesh</string>
         </Properties>
-        <Item class="ModuleScript" referent="194">
+        <Item class="ModuleScript" referent="197">
           <Properties>
             <string name="Name">Bus</string>
             <string name="Source"><![CDATA[return {
@@ -6046,7 +6364,7 @@ return Traffic
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="195">
+        <Item class="ModuleScript" referent="198">
           <Properties>
             <string name="Name">BusRight</string>
             <string name="Source"><![CDATA[return {
@@ -6064,7 +6382,7 @@ return Traffic
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="196">
+        <Item class="ModuleScript" referent="199">
           <Properties>
             <string name="Name">Hatch</string>
             <string name="Source"><![CDATA[return {
@@ -6081,7 +6399,7 @@ return Traffic
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="197">
+        <Item class="ModuleScript" referent="200">
           <Properties>
             <string name="Name">Manifest</string>
             <string name="Source"><![CDATA[--!strict
@@ -6099,7 +6417,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="198">
+        <Item class="ModuleScript" referent="201">
           <Properties>
             <string name="Name">Pickup</string>
             <string name="Source"><![CDATA[return {
@@ -6116,7 +6434,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="199">
+        <Item class="ModuleScript" referent="202">
           <Properties>
             <string name="Name">Sedan</string>
             <string name="Source"><![CDATA[return {
@@ -6133,7 +6451,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="200">
+        <Item class="ModuleScript" referent="203">
           <Properties>
             <string name="Name">Suv</string>
             <string name="Source"><![CDATA[return {
@@ -6150,7 +6468,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="201">
+        <Item class="ModuleScript" referent="204">
           <Properties>
             <string name="Name">TaxiSign</string>
             <string name="Source"><![CDATA[return {
@@ -6160,7 +6478,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="202">
+        <Item class="ModuleScript" referent="205">
           <Properties>
             <string name="Name">Truck</string>
             <string name="Source"><![CDATA[return {
@@ -6178,7 +6496,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="203">
+        <Item class="ModuleScript" referent="206">
           <Properties>
             <string name="Name">Van</string>
             <string name="Source"><![CDATA[return {
@@ -6195,7 +6513,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="204">
+        <Item class="ModuleScript" referent="207">
           <Properties>
             <string name="Name">WheelCar</string>
             <string name="Source"><![CDATA[return {
@@ -6206,7 +6524,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="205">
+        <Item class="ModuleScript" referent="208">
           <Properties>
             <string name="Name">WheelTruck</string>
             <string name="Source"><![CDATA[return {
@@ -6218,7 +6536,7 @@ return {
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="206">
+      <Item class="ModuleScript" referent="209">
         <Properties>
           <string name="Name">Units</string>
           <string name="Source"><![CDATA[--!strict
@@ -6260,11 +6578,11 @@ return Units
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="207">
+      <Item class="Folder" referent="210">
         <Properties>
           <string name="Name">Vehicle</string>
         </Properties>
-        <Item class="ModuleScript" referent="208">
+        <Item class="ModuleScript" referent="211">
           <Properties>
             <string name="Name">Curve</string>
             <string name="Source"><![CDATA[--!strict
@@ -6330,7 +6648,7 @@ return Curve
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="209">
+        <Item class="ModuleScript" referent="212">
           <Properties>
             <string name="Name">Drive</string>
             <string name="Source"><![CDATA[--!strict
@@ -6475,7 +6793,7 @@ return Drive
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="210">
+        <Item class="ModuleScript" referent="213">
           <Properties>
             <string name="Name">MathUtil</string>
             <string name="Source"><![CDATA[--!strict
@@ -6528,7 +6846,7 @@ return MathUtil
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="211">
+        <Item class="ModuleScript" referent="214">
           <Properties>
             <string name="Name">Panels</string>
             <string name="Source"><![CDATA[--!strict
@@ -6735,7 +7053,7 @@ return Panels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="212">
+        <Item class="ModuleScript" referent="215">
           <Properties>
             <string name="Name">Pedals</string>
             <string name="Source"><![CDATA[--!strict
@@ -6872,7 +7190,7 @@ return Pedals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="213">
+        <Item class="ModuleScript" referent="216">
           <Properties>
             <string name="Name">Settings</string>
             <string name="Source"><![CDATA[--!strict
@@ -7049,7 +7367,7 @@ return Settings
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="214">
+        <Item class="ModuleScript" referent="217">
           <Properties>
             <string name="Name">SteerLimit</string>
             <string name="Source"><![CDATA[--!strict
@@ -7121,7 +7439,7 @@ return SteerLimit
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="215">
+        <Item class="ModuleScript" referent="218">
           <Properties>
             <string name="Name">Tire</string>
             <string name="Source"><![CDATA[--!strict
@@ -7210,7 +7528,7 @@ return Tire
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="216">
+        <Item class="ModuleScript" referent="219">
           <Properties>
             <string name="Name">Types</string>
             <string name="Source"><![CDATA[--!strict
@@ -7245,7 +7563,7 @@ return {}
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="217">
+        <Item class="ModuleScript" referent="220">
           <Properties>
             <string name="Name">Vehicle</string>
             <string name="Source"><![CDATA[--!strict
@@ -7276,6 +7594,11 @@ local CONTROL_THROTTLE = 0.3
 local TURN_IN_TORQUE = 1000 -- N m, most the active differential moves to the outer wheel
 local TURN_IN_GAIN = 4000 -- N m per rad/s the body lags behind the steering
 local FRONT_BITE = 1.5 -- deg past its best angle a steered wheel may point; the front bites harder on turn-in
+
+-- The drift helper. Steering in opens the drift up, steering against it closes it.
+local DRIFT_ANGLE, DRIFT_OPEN, DRIFT_CLOSE = 33, 11, 13 -- deg
+local DRIFT_PULL, DRIFT_CALM = 9, 4.5 -- rad/s2 for a rad off the angle, and for a rad/s
+local DRIFT_MOST = 3.2 -- rad/s2, most it turns the body
 
 export type Axle = {
 	settings: Settings.Axle,
@@ -7350,6 +7673,7 @@ function Vehicle.new(body: Types.Body, settings: Settings.Vehicle, assists: Sett
 		stability = 0, -- 0..1, how hard stability control works
 		driftIntent = 0,
 		driftControl = 0,
+		driftHold = 0, -- 0..1, how far the drift helper has taken hold
 		counterSteerSide = 1,
 		rearCounterSteered = 0,
 		handbrakeHeld = 0,
@@ -7364,7 +7688,7 @@ export type Vehicle = typeof(Vehicle.new(nil :: any, nil :: any, nil :: any))
 function Vehicle.reset(self: Vehicle)
 	self.drive:reset()
 	self.speedForward, self.travelSpeed, self.acceleration = 0, 0, 0
-	self.slideAngle, self.driftIntent, self.driftControl = 0, 0, 0
+	self.slideAngle, self.driftIntent, self.driftControl, self.driftHold = 0, 0, 0, 0
 	self.rearCounterSteered, self.handbrakeHeld = 0, 0
 	for _, wheel in self.wheels do
 		wheel:reset()
@@ -7381,7 +7705,7 @@ local function updateDriftIntent(self: Vehicle, request: number, velocity: vecto
 		self.driftIntent = moveTowards(self.driftIntent, 1, 3.3 * request * dt)
 	elseif not (isMoving(velocity) and rearSlide >= self.peakSlipAngle) then
 		self.driftIntent = moveTowards(self.driftIntent, 0, 2 * dt)
-	elseif not isCountering then
+	elseif not isCountering and self.driftHold < 0.5 then
 		-- Sliding, but not steering against it: the driver wants the car back, not a spin.
 		self.driftIntent = moveTowards(self.driftIntent, 0, 3.5 * dt)
 	end
@@ -7405,6 +7729,38 @@ local function updateDriftControl(
 	elseif towardsSlide > 0.5 and input.throttle >= CONTROL_THROTTLE then
 		self.driftControl = moveTowards(self.driftControl, 1, (if self.driftIntent > 0.5 then 3.3 else 1) * dt)
 	end
+end
+
+-- Holding the throttle in a slide that was asked for keeps it going. Lifting off, braking or running straight ends it.
+local function updateDriftHold(self: Vehicle, input: Types.Input, velocity: vector, rearSlide: number, dt: number)
+	local speed = math.sqrt(velocity.x ^ 2 + velocity.z ^ 2)
+	local isDriving = input.throttle >= CONTROL_THROTTLE and input.brake < 0.1
+	local isSliding = velocity.z > 0 and speed > 6 and rearSlide >= (if self.driftHold > 0 then 5 else 8)
+	if self.assists.drift > 0 and isDriving and isSliding and (self.driftHold > 0 or self.driftIntent > 0.5) then
+		self.driftHold = moveTowards(self.driftHold, 1, 5 * dt)
+		-- Whoever holds it this way means it, with or without steering against it.
+		self.driftControl = math.max(self.driftControl, self.driftHold)
+	else
+		self.driftHold = moveTowards(self.driftHold, 0, 6 * dt)
+	end
+end
+
+-- The turning force that keeps the body at its drift angle, N m about the car's up axis.
+local function driftTorque(self: Vehicle, steer: number, velocity: vector, slideRate: number): number
+	local strength = self.driftHold * self.assists.drift
+	if strength <= 0 then
+		return 0
+	end
+	local way = -signPos(velocity.x) -- the way the drift turns: 1 right
+	local wish = steer * way
+	local angle = DRIFT_ANGLE + (if wish > 0 then DRIFT_OPEN else DRIFT_CLOSE) * wish
+	local turn = (angle - self.slideAngle) / DEG * DRIFT_PULL - slideRate / DEG * DRIFT_CALM
+	local grounded = 0
+	for _, wheel in self.wheels do
+		grounded += if wheel.isGrounded then 0.25 else 0
+	end
+	local speed = math.sqrt(velocity.x ^ 2 + velocity.z ^ 2)
+	return way * math.clamp(turn, -DRIFT_MOST, DRIFT_MOST) * self.inertia.y * strength * grounded * inverseLerp(6, 11, speed)
 end
 
 local function counterSteerShare(self: Vehicle, steer: number, rearCounterSlide: number, velocity: vector, dt: number)
@@ -7590,6 +7946,8 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 	local burnoutSlide = input.burnout * math.max(input.brake, inverseLerp(20 / 3.6, 10 / 3.6, speed))
 	updateDriftIntent(self, math.max(input.handbrake, burnoutSlide), velocity, rearSlide, input.steer * rearVelocity.x * rearVelocity.z > 0, dt)
 	updateDriftControl(self, input, velocity, rearVelocity, rearSlide, slideRate, dt)
+	updateDriftHold(self, input, velocity, rearSlide, dt)
+	local driftTurn = driftTorque(self, input.steer, velocity, slideRate)
 	local rearCounterSlide = if input.steer * rearVelocity.x * rearVelocity.z > 0 then rearSlide else 0
 	local counterSteer = counterSteerShare(self, input.steer, rearCounterSlide, velocity, dt)
 
@@ -7667,7 +8025,7 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 
 	for _ = 1, SMALL_STEPS do
 		local origin = center - right * com.x - up * com.y - forward * com.z
-		local force, torque = vector.zero, vector.zero
+		local force, torque = vector.zero, up * driftTurn
 
 		-- The air: drag against the car's travel, and downforce over each axle.
 		local speedNow = vector.magnitude(bodyVelocity)
@@ -7784,7 +8142,7 @@ return Vehicle
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="218">
+        <Item class="ModuleScript" referent="221">
           <Properties>
             <string name="Name">Wheel</string>
             <string name="Source"><![CDATA[--!strict
@@ -8125,15 +8483,15 @@ return Wheel
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="219">
+  <Item class="ServerScriptService" referent="222">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="220">
+    <Item class="Folder" referent="223">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="221">
+      <Item class="ModuleScript" referent="224">
         <Properties>
           <string name="Name">CarBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -8213,7 +8571,7 @@ return CarBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="222">
+      <Item class="Script" referent="225">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -8225,6 +8583,8 @@ local PhysicsService = game:GetService("PhysicsService")
 
 local CarBuilder = require("./CarBuilder")
 local Config = require(ReplicatedStorage.Shared.Config)
+local Runs = require("./Runs")
+local Save = require("./Save")
 local Settings = require(ReplicatedStorage.Shared.Vehicle.Settings)
 local TestTrack = require("./TestTrack")
 
@@ -8259,7 +8619,11 @@ local cars = Instance.new("Folder")
 cars.Name = "Cars"
 cars.Parent = workspace
 
+Save.start()
+Runs.start()
+
 local function join(player: Player)
+	task.spawn(Save.load, player)
 	local settings = Settings.coupe()
 	local car = CarBuilder.build(settings)
 	car.Name = `Car_{player.UserId}`
@@ -8284,6 +8648,8 @@ for _, player in Players:GetPlayers() do
 	task.spawn(join, player)
 end
 Players.PlayerRemoving:Connect(function(player)
+	Runs.leave(player)
+	task.spawn(Save.leave, player)
 	local car = cars:FindFirstChild(`Car_{player.UserId}`)
 	if car then
 		car:Destroy()
@@ -8292,7 +8658,221 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="223">
+      <Item class="ModuleScript" referent="226">
+        <Properties>
+          <string name="Name">Runs</string>
+          <string name="Source"><![CDATA[--!strict
+-- Pays for runs. The driver's own device keeps the score, so the server checks that it could be true and works out
+-- the cash itself.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Score = require(ReplicatedStorage:WaitForChild("Shared").Scoring.Score)
+local Save = require("./Save")
+
+local Runs = {}
+
+local started: { [Player]: number } = {}
+
+local function number(value: any, most: number): number
+	return if type(value) == "number" and value == value then math.clamp(value, 0, most) else 0
+end
+
+function Runs.start()
+	local begin = Instance.new("RemoteEvent")
+	begin.Name = "BeginRun"
+	begin.Parent = ReplicatedStorage
+	begin.OnServerEvent:Connect(function(player)
+		started[player] = os.clock()
+	end)
+
+	-- Takes what happened in a run, returns what it was worth.
+	local finish = Instance.new("RemoteFunction")
+	finish.Name = "FinishRun"
+	finish.Parent = ReplicatedStorage
+	finish.OnServerInvoke = function(player: Player, sent: any): any
+		local from = started[player]
+		started[player] = nil
+		local record = Save.get(player)
+		if not from or not record or type(sent) ~= "table" then
+			return nil
+		end
+		local total, metres = sent.total, sent.metres
+		if type(total) ~= "number" or type(metres) ~= "number" or not Score.isPlausible(total, metres, os.clock() - from + 5) then
+			return nil
+		end
+		local earned = Score.cash(total)
+		local isBest = total > record.best
+		Save.change(player, function(r)
+			r.cash += earned
+			r.runs += 1
+			r.metres += metres
+			r.best = math.max(r.best, math.floor(total))
+			r.farthest = math.max(r.farthest, metres)
+			r.combo = math.max(r.combo, number(sent.combo, 8))
+			r.drift = math.max(r.drift, number(sent.drift, 600))
+		end)
+		return { earned = earned, cash = record.cash, best = record.best, isBest = isBest }
+	end
+end
+
+function Runs.leave(player: Player)
+	started[player] = nil
+end
+
+return Runs
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="227">
+        <Properties>
+          <string name="Name">Save</string>
+          <string name="Source"><![CDATA[--!strict
+-- What a player keeps: cash, records and, later, parts. Saved in a DataStore.
+-- In Studio that needs a published game with "Enable Studio Access to API Services" turned on. Without it everything
+-- still works, but only until the server closes.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+
+export type Record = {
+	cash: number,
+	best: number, -- points
+	runs: number,
+	metres: number,
+	farthest: number,
+	combo: number,
+	drift: number, -- s, the longest one
+}
+
+local Save = {}
+
+local EVERY = 90 -- s between saves
+local TRIES = 4
+
+local records: { [Player]: Record } = {}
+local changed: { [Player]: boolean } = {}
+-- Only what was read may be written back. Otherwise a failed read would wipe someone's cash.
+local safe: { [Player]: boolean } = {}
+local writing = 0
+local opened, store: any = pcall(function()
+	return DataStoreService:GetDataStore("Players", "v1")
+end)
+
+local function blank(): Record
+	return { cash = 0, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0 }
+end
+
+local function try(action: () -> any): (boolean, any)
+	local ok, result
+	for i = 1, TRIES do
+		ok, result = pcall(action)
+		if ok then
+			return true, result
+		end
+		task.wait(i)
+	end
+	return false, result
+end
+
+local function show(player: Player, record: Record)
+	for name, value in record :: any do
+		player:SetAttribute(name, value)
+	end
+end
+
+-- Yields.
+function Save.load(player: Player)
+	local record = blank()
+	if opened then
+		local ok, found = try(function()
+			return store:GetAsync(`Player_{player.UserId}`)
+		end)
+		safe[player] = ok
+		if ok and type(found) == "table" then
+			for name in record :: any do
+				if type(found[name]) == "number" then
+					(record :: any)[name] = found[name]
+				end
+			end
+		elseif not ok then
+			warn(`RoStreets: the progress of {player.Name} could not be read and will not be saved this time. {found}`)
+		end
+	end
+	if player.Parent == Players then
+		records[player] = record
+		show(player, record)
+	end
+end
+
+function Save.get(player: Player): Record?
+	return records[player]
+end
+
+function Save.change(player: Player, edit: (Record) -> ())
+	local record = records[player]
+	if record then
+		edit(record)
+		changed[player] = true
+		show(player, record)
+	end
+end
+
+-- Yields.
+local function write(player: Player)
+	local record = records[player]
+	if not record or not changed[player] or not safe[player] then
+		return
+	end
+	changed[player] = nil
+	writing += 1
+	local ok, problem = try(function()
+		return store:UpdateAsync(`Player_{player.UserId}`, function(old)
+			-- Anything a newer version of the game may have added stays.
+			local new: { [string]: any } = if type(old) == "table" then old :: any else {}
+			for name, value in record :: any do
+				new[name] = value
+			end
+			return new, { player.UserId }
+		end)
+	end)
+	writing -= 1
+	if not ok then
+		changed[player] = true
+		warn(`RoStreets: the progress of {player.Name} could not be saved. {problem}`)
+	end
+end
+
+function Save.leave(player: Player)
+	write(player)
+	records[player], changed[player], safe[player] = nil, nil, nil
+end
+
+function Save.start()
+	if not opened then
+		warn("RoStreets: progress is not saved, because this place is not published. Everything else works.")
+	end
+	task.spawn(function()
+		while true do
+			task.wait(EVERY)
+			for player in records do
+				task.spawn(write, player)
+			end
+		end
+	end)
+	game:BindToClose(function()
+		for player in records do
+			task.spawn(write, player)
+		end
+		-- Those who have just left may still be being saved.
+		while writing > 0 do
+			task.wait()
+		end
+	end)
+end
+
+return Save
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="228">
         <Properties>
           <string name="Name">TestTrack</string>
           <string name="Source"><![CDATA[--!strict
@@ -8386,19 +8966,19 @@ return TestTrack
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="224">
+  <Item class="StarterPlayer" referent="229">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="225">
+    <Item class="StarterPlayerScripts" referent="230">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="226">
+      <Item class="Folder" referent="231">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="227">
+        <Item class="ModuleScript" referent="232">
           <Properties>
             <string name="Name">CarBody</string>
             <string name="Source"><![CDATA[--!strict
@@ -8577,7 +9157,7 @@ return CarBody
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="228">
+        <Item class="ModuleScript" referent="233">
           <Properties>
             <string name="Name">CarDamage</string>
             <string name="Source"><![CDATA[--!strict
@@ -9189,7 +9769,7 @@ return CarDamage
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="229">
+        <Item class="ModuleScript" referent="234">
           <Properties>
             <string name="Name">CarVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -9450,7 +10030,7 @@ return CarVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="230">
+        <Item class="ModuleScript" referent="235">
           <Properties>
             <string name="Name">ChaseCamera</string>
             <string name="Source"><![CDATA[--!strict
@@ -9476,6 +10056,10 @@ function ChaseCamera.new(chassis: BasePart, driverX: number)
 		driverX = driverX,
 		view = 1,
 		isInside = false,
+		isShowing = false, -- circles the car instead of following it
+		circle = 0,
+		showFrom = CFrame.identity,
+		showFor = 0,
 		yaw = math.atan2(-look.X, -look.Z),
 		height = chassis.Position.Y,
 		orbit = 0,
@@ -9487,6 +10071,23 @@ end
 function ChaseCamera.next(self: any)
 	self.view = self.view % #VIEWS + 1
 	self.isInside = VIEWS[self.view].isInside == true
+end
+
+-- Circles the car, for a look at the wreck, or goes back to following it.
+function ChaseCamera.show(self: any, isShowing: boolean)
+	self.isShowing = isShowing
+	local camera = workspace.CurrentCamera
+	if isShowing and camera then
+		local away = camera.CFrame.Position - self.chassis.Position
+		self.circle = math.atan2(away.X, away.Z)
+		self.showFrom, self.showFor = camera.CFrame, 0
+	else
+		-- Straight behind the fresh car.
+		local look = self.chassis.CFrame.LookVector
+		self.yaw = math.atan2(-look.X, -look.Z)
+		self.height = self.chassis.Position.Y
+		self.shake = 0
+	end
 end
 
 -- strength: 0 to 1.
@@ -9513,6 +10114,22 @@ function ChaseCamera.update(self: any, dt: number)
 	local cf = self.chassis.CFrame
 	local velocity = self.chassis.AssemblyLinearVelocity
 	local speed = velocity.Magnitude
+	if self.isShowing then
+		self.circle += 0.22 * dt
+		self.showFor += dt
+		local middle = cf.Position + Vector3.new(0, 1.5, 0)
+		local out = Vector3.new(math.sin(self.circle) * 19, 5.5, math.cos(self.circle) * 19)
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = { self.chassis.Parent }
+		params.RespectCanCollide = true
+		local hit = workspace:Raycast(middle, out, params)
+		local at = if hit then hit.Position + hit.Normal * 0.5 else middle + out
+		-- Glides over from wherever it was.
+		local glide = math.min(self.showFor / 1.4, 1)
+		camera.CFrame = (self.showFrom :: CFrame):Lerp(CFrame.lookAt(at, middle), glide * glide * (3 - 2 * glide)) * jolt
+		camera.FieldOfView += (55 - camera.FieldOfView) * (1 - math.exp(-3 * dt))
+		return
+	end
 	local view = VIEWS[self.view]
 	camera.FieldOfView = 68 + 16 * math.clamp(speed / 240, 0, 1)
 
@@ -9554,7 +10171,7 @@ return ChaseCamera
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="231">
+        <Item class="ModuleScript" referent="236">
           <Properties>
             <string name="Name">Controls</string>
             <string name="Source"><![CDATA[--!strict
@@ -9612,7 +10229,7 @@ return Controls
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="232">
+        <Item class="ModuleScript" referent="237">
           <Properties>
             <string name="Name">Crash</string>
             <string name="Source"><![CDATA[--!strict
@@ -9659,6 +10276,8 @@ function Crash.new(parts: any)
 		otherFor = 0,
 		-- Called once when the car is done for.
 		onWreck = function() end,
+		-- Called for every knock and scrape.
+		onBump = function() end,
 		-- The colour of a car in traffic that is close enough to be the culprit.
 		nearby = function(): Color3?
 			return nil
@@ -9744,6 +10363,7 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 	if depth <= 0 then
 		return
 	end
+	self.onBump()
 	local strength = math.clamp((hit.speed - 1) / 14, 0.05, 1)
 	local out = origin:VectorToWorldSpace(-Vector3.new(push.x, push.y, push.z))
 	local paint = self.visuals.body.damage.options.color
@@ -9796,7 +10416,6 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 	if self.harm >= 1 and not self.isWrecked then
 		self.isWrecked = true
 		self.visuals.left, self.visuals.right = true, true
-		self.hud:say("Wrecked. Press R for a fresh car", 6)
 		self.onWreck()
 	end
 end
@@ -9820,6 +10439,9 @@ local function rub(self: any, contact: Contact, origin: CFrame, velocity: Vector
 	self.visuals.body.damage:scrape(point, -flip(push), flip(along), 0.07, strength, if self.otherFor > 0 then self.other else nil)
 	-- Along a wall it is the mirror that goes first.
 	self.visuals.body.damage:shake(vector.create(point.x, 0.9, point.z), 2.5 + strength * 3, 0.15, 0.06)
+	if speed > 3 then
+		self.onBump()
+	end
 	if speed > 5 then
 		self.effects:sparkle(at, origin:VectorToWorldSpace(Vector3.new(-push.x, -push.y, push.z)), velocity, 1 + speed * 0.12)
 		self.camera:jolt(0.16)
@@ -9884,7 +10506,7 @@ return Crash
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="233">
+        <Item class="ModuleScript" referent="238">
           <Properties>
             <string name="Name">CrashEffects</string>
             <string name="Source"><![CDATA[--!strict
@@ -10058,7 +10680,7 @@ return CrashEffects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="234">
+        <Item class="ModuleScript" referent="239">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[--!strict
@@ -10075,7 +10697,7 @@ local WHITE = Color3.fromRGB(245, 245, 245)
 local ACCENT = Color3.fromRGB(255, 126, 40)
 local SEGMENTS = 24
 
-local HELP = "W S  drive, brake, reverse\nA D  steer\nSpace  handbrake\nW + S  burnout\nL  lights    Q E  indicators    X  hazards\n1 2  doors    3  hood    4  boot\nG  telemetry    V  traffic    C  camera    N  time of day    R  reset    T  assists    H  hide"
+local HELP = "W S  drive, brake, reverse\nA D  steer\nSpace  handbrake\nW + S  burnout\nL  lights    Q E  indicators    X  hazards\n1 2  doors    3  hood    4  boot\nG  telemetry    V  traffic    C  camera    N  time of day    R  new run    T  assists    H  hide"
 
 local function label(parent: Instance, text: string, size: number, font: Font, position: UDim2, box: UDim2): TextLabel
 	local l = Instance.new("TextLabel")
@@ -10223,15 +10845,19 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	local bodyText = label(telemetry, "", 14, FONT, UDim2.fromOffset(2, 260), UDim2.fromOffset(380, 40))
 	bodyText.TextXAlignment = Enum.TextXAlignment.Left
 	bodyText.TextYAlignment = Enum.TextYAlignment.Top
-	local message = label(gui, "", 22, BOLD, UDim2.new(0.5, -240, 0.16, 0), UDim2.fromOffset(480, 30))
+	local message = label(gui, "", 22, BOLD, UDim2.new(0.5, -240, 0.3, 0), UDim2.fromOffset(480, 30))
 	message.TextTransparency = 1
-	return setmetatable({ message = message, messageFor = 0, telemetry = telemetry, cards = cards, bodyText = bodyText, speed = speed, gear = gear, bars = bars, status = status, help = help }, Hud)
+	return setmetatable({ gui = gui, message = message, messageFor = 0, telemetry = telemetry, cards = cards, bodyText = bodyText, speed = speed, gear = gear, bars = bars, status = status, help = help }, Hud)
 end
 
 -- A short message that fades by itself.
 function Hud.say(self: any, text: string, seconds: number?)
 	self.message.Text = text
 	self.messageFor = seconds or 1.8
+end
+
+function Hud.hide(self: any, isHidden: boolean)
+	self.gui.Enabled = not isHidden
 end
 
 function Hud.toggleTelemetry(self: any)
@@ -10297,7 +10923,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="235">
+        <Item class="ModuleScript" referent="240">
           <Properties>
             <string name="Name">Looks</string>
             <string name="Source"><![CDATA[--!strict
@@ -10366,7 +10992,7 @@ return Looks
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="236">
+        <Item class="LocalScript" referent="241">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -10390,6 +11016,7 @@ local ChaseCamera = require("./ChaseCamera")
 local Controls = require("./Controls")
 local Crash = require("./Crash")
 local Hud = require("./Hud")
+local Runs = require("./Runs")
 local TrafficView = require("./TrafficView")
 local World = require("./World")
 
@@ -10436,21 +11063,25 @@ if traffic then
 	traffic.massPerKg = chassis.AssemblyMass / Settings.sprungMass(settings)
 end
 local function lookAtMe()
-	if not world then
-		return
-	end
+	local ox, oz = if world then world.originX else 0, if world then world.originZ else 0
 	local state = vehicle.body:read()
 	local f, v = state.forward, state.velocity
-	me.x = state.position.x + world.originX + f.x * 0.1
+	me.x = state.position.x + ox + f.x * 0.1
 	me.y = state.position.y
-	me.z = state.position.z + world.originZ + f.z * 0.1
+	me.z = state.position.z + oz + f.z * 0.1
 	me.h = math.atan2(f.x, f.z)
 	me.v = v.x * f.x + v.z * f.z
 	me.vx, me.vz = v.x, v.z
 	me.signal = if visuals.left == visuals.right then 0 elseif visuals.left then -1 else 1
 end
 
+-- Busier roads are worth more, and empty ones hardly anything.
+local function payFor(density: number): number
+	return if density <= 0 then 0.25 elseif density < 1 then 0.8 elseif density > 1 then 1.25 else 1
+end
+
 local crash: any = nil
+local runs: any = nil
 
 -- Physics, at a fixed rate. Input is read once per frame below, not here.
 local function step(dt: number)
@@ -10494,6 +11125,13 @@ local function reset()
 	crash:repair()
 end
 
+-- Ends the run and starts a new one.
+local function again()
+	if runs then
+		runs:again()
+	end
+end
+
 local hud: any
 local function toggle(...: string): () -> ()
 	local names = { ... }
@@ -10524,7 +11162,7 @@ local function changeTraffic()
 	hud:say(`Traffic {chosen[2]}`)
 end
 local actions: { [Enum.KeyCode]: () -> () } = {
-	[Enum.KeyCode.R] = reset,
+	[Enum.KeyCode.R] = again,
 	[Enum.KeyCode.C] = function()
 		camera:next()
 	end,
@@ -10575,10 +11213,17 @@ hud = Hud.new(Controls.touch, {
 	{ text = "Boot", run = toggle("Boot") },
 	{ text = "View", run = actions[Enum.KeyCode.C] },
 	{ text = "Traffic", run = changeTraffic },
-	{ text = "Reset", run = reset },
+	{ text = "New run", run = again },
 })
 
 crash = Crash.new({ vehicle = vehicle, chassis = chassis, visuals = visuals, camera = camera, panels = panels, hud = hud })
+runs = Runs.new({ hud = hud, camera = camera, restart = reset })
+crash.onWreck = function()
+	runs:wreck()
+end
+crash.onBump = function()
+	runs:bump()
+end
 if traffic then
 	traffic.effects = crash.effects
 	traffic.onHit = function(_, _, color)
@@ -10590,7 +11235,7 @@ if traffic then
 end
 
 RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	keys = Controls.read()
+	keys = if runs:isLocked() then { forward = 0, backward = 0, handbrake = 0, steer = 0, analog = false } else Controls.read()
 	if world then
 		local p = Units.toCar(chassis.Position)
 		local move = world:shift(p.x, p.z)
@@ -10618,11 +11263,15 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		-- This runs before the physics of the frame; look just past the end of it.
 		traffic:beforePhysics(me, math.min(dt, 0.1) + 1 / 60)
 	end
+	if not (world and traffic) then
+		lookAtMe()
+	end
+	runs:update(math.min(dt, 0.1), me, vehicle, if traffic then traffic.traffic else nil, payFor(busy))
 	hud:update(vehicle, dt)
 end)
 
 actions[Enum.KeyCode.ButtonY] = actions[Enum.KeyCode.C]
-actions[Enum.KeyCode.ButtonSelect] = reset
+actions[Enum.KeyCode.ButtonSelect] = again
 actions[Enum.KeyCode.DPadUp] = actions[Enum.KeyCode.L]
 actions[Enum.KeyCode.DPadDown] = toggle("DoorLeft", "DoorRight")
 actions[Enum.KeyCode.DPadLeft] = actions[Enum.KeyCode.Q]
@@ -10630,14 +11279,19 @@ actions[Enum.KeyCode.DPadRight] = actions[Enum.KeyCode.E]
 
 UserInputService.InputBegan:Connect(function(input, handled)
 	local action = actions[input.KeyCode]
-	if action and not handled then
+	if runs.state == "Over" then
+		-- Nothing left to do but start again.
+		if input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA or input.KeyCode == Enum.KeyCode.ButtonSelect then
+			again()
+		end
+	elseif action and not handled then
 		action()
 	end
 end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="237">
+        <Item class="ModuleScript" referent="242">
           <Properties>
             <string name="Name">MeshFactory</string>
             <string name="Source"><![CDATA[--!strict
@@ -10901,7 +11555,573 @@ return MeshFactory
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="238">
+        <Item class="ModuleScript" referent="243">
+          <Properties>
+            <string name="Name">Runs</string>
+            <string name="Source"><![CDATA[--!strict
+-- One run after another: it begins when the car sets off, and ends with a wreck or a reset.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Passes = require(Shared.Scoring.Passes)
+local Score = require(Shared.Scoring.Score)
+local ScoreHud = require("./ScoreHud")
+local Style = require("./Style")
+local Swipe = require("./Swipe")
+
+local Runs = {}
+Runs.__index = Runs
+
+local SET_OFF = 12 / 3.6 -- m/s
+local LINGER = 1.7 -- s to look at the wreck
+local WORTH = 200 -- points; a shorter run is not worth a word
+
+-- parts: hud, camera, restart (puts a fresh car on the road).
+function Runs.new(parts: any)
+	local self: any = setmetatable({
+		hud = parts.hud,
+		camera = parts.camera,
+		restart = parts.restart,
+		begin = ReplicatedStorage:WaitForChild("BeginRun") :: RemoteEvent,
+		finish = ReplicatedStorage:WaitForChild("FinishRun") :: RemoteFunction,
+		state = "Waiting", -- then Driving, then Over
+		score = Score.new(),
+		passes = Passes.new(),
+		isReported = false, -- the report is on the screen, and the run paid
+		againstIn = 0,
+		isAgainst = false,
+	}, Runs)
+	self.board = ScoreHud.new(function()
+		self:again()
+	end)
+	self.board:reset()
+	return self
+end
+
+-- Sends the run to the server and returns what it paid. Yields.
+local function settle(self: any, score: any): any
+	local ok, answer = pcall(function()
+		return self.finish:InvokeServer({ total = score.total, metres = score.metres, combo = score.best, drift = score.longest })
+	end)
+	if not ok then
+		warn(`RoStreets: the run could not be sent. {answer}`)
+		return nil
+	end
+	return answer
+end
+
+-- Every frame. body: the car as traffic sees it. traffic: nil on the test track.
+function Runs.update(self: any, dt: number, body: any, vehicle: any, traffic: any, pay: number)
+	if self.state == "Over" or Swipe.isBusy then
+		return
+	end
+	local speed = math.sqrt(body.vx * body.vx + body.vz * body.vz)
+	if self.state == "Waiting" then
+		if speed < SET_OFF then
+			return
+		end
+		self.state = "Driving"
+		self.begin:FireServer()
+	end
+	local score = self.score
+	local wheels = 0
+	for _, wheel in vehicle.wheels do
+		wheels += if wheel.isGrounded then 1 else 0
+	end
+	self.againstIn -= dt
+	if traffic and self.againstIn <= 0 then
+		self.againstIn = 0.15
+		self.isAgainst = pay > 0.3 and traffic:isAgainst(body)
+	end
+	score:step(dt, {
+		speed = speed, slide = vehicle.slideAngle, isGrounded = wheels >= 2, isOncoming = self.isAgainst, x = body.x, z = body.z, pay = pay,
+	})
+	if traffic then
+		self.passes:step(dt, body, traffic.cars, function(gap: number, passing: number)
+			score:near(gap, passing, pay)
+		end)
+	end
+	self.board:update(score, dt)
+end
+
+-- The car touched something.
+function Runs.bump(self: any)
+	if self.state == "Driving" then
+		self.score:bump()
+		self.passes:clear()
+	end
+end
+
+-- The car is done for.
+function Runs.wreck(self: any)
+	if self.state ~= "Driving" then
+		return
+	end
+	self.state = "Over"
+	local score = self.score
+	score:finish()
+	self.camera:show(true)
+	self.hud:hide(true)
+	self.board.board.Visible = false
+	task.delay(LINGER, function()
+		if self.score == score and not Swipe.isBusy then
+			self.isReported = true
+			self.board:show(score, "Wrecked", function()
+				return settle(self, score)
+			end)
+		end
+	end)
+end
+
+-- Ends whatever is going on and starts afresh, behind the swipe.
+function Runs.again(self: any)
+	if Swipe.isBusy then
+		return
+	end
+	local old = self.score
+	-- A run cut short still pays. The report has already done it for the others.
+	local isOwed = self.state ~= "Waiting" and not self.isReported
+	local answer: any, isBack = nil, false
+	if isOwed then
+		self.state = "Over"
+		old:finish()
+		task.spawn(function()
+			answer = settle(self, old)
+			isBack = true
+		end)
+	end
+	Swipe.run(function()
+		self.restart()
+		self.score = Score.new()
+		self.passes:clear()
+		self.isReported, self.isAgainst = false, false
+		self.camera:show(false)
+		self.hud:hide(false)
+		self.board:reset()
+	end)
+	self.state = "Waiting"
+	if isOwed and old.total >= WORTH then
+		local start = os.clock()
+		while not isBack and os.clock() - start < 4 do
+			task.wait()
+		end
+		if answer then
+			self.hud:say(`Last run   {Style.count(old.total)} points   +${Style.count(answer.earned)}`, 3)
+		end
+	end
+end
+
+-- Whether the driver may drive.
+function Runs.isLocked(self: any): boolean
+	return self.state == "Over" or Swipe.isBusy
+end
+
+return Runs
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="244">
+          <Properties>
+            <string name="Name">ScoreHud</string>
+            <string name="Source"><![CDATA[--!strict
+-- The score while driving, and the report when a run is over.
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Style = require("./Style")
+
+local ScoreHud = {}
+ScoreHud.__index = ScoreHud
+
+local POPUPS = 4
+local ROWS = {
+	{ "distance", "Distance" }, { "speed", "High speed" }, { "near", "Near misses" }, { "oncoming", "Oncoming traffic" }, { "drift", "Drifting" },
+}
+
+local function ease(target: Instance, seconds: number, goal: { [string]: any }, style: Enum.EasingStyle?, way: Enum.EasingDirection?): Tween
+	local tween = TweenService:Create(target, TweenInfo.new(seconds, style or Enum.EasingStyle.Quint, way or Enum.EasingDirection.Out), goal)
+	tween:Play()
+	return tween
+end
+
+function ScoreHud.new(onAgain: () -> ())
+	local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	local gui = Style.make("ScreenGui", nil, {
+		Name = "ScoreHud", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, DisplayOrder = 5,
+	})
+	-- On a phone the speed sits in the middle, so the score goes to the right.
+	local x = if isTouch then 1 else 0.5
+	local align = if isTouch then Enum.TextXAlignment.Right else Enum.TextXAlignment.Center
+	local board = Style.make("Frame", gui, {
+		BackgroundTransparency = 1, AnchorPoint = Vector2.new(x, 0), Position = UDim2.new(x, if isTouch then -20 else 0, 0, 14), Size = UDim2.fromOffset(420, 260),
+	})
+	Style.fit(gui, board)
+	local total = Style.make("TextLabel", board, {
+		Size = UDim2.new(1, 0, 0, 54), FontFace = Style.heavy, TextSize = 52, Text = "0", TextXAlignment = align, TextStrokeTransparency = 0.8,
+	})
+	local combo = Style.make("Frame", board, {
+		BackgroundTransparency = 1, AnchorPoint = Vector2.new(x, 0), Position = UDim2.new(x, 0, 0, 56), Size = UDim2.fromOffset(150, 40),
+	})
+	local grow = Style.make("UIScale", combo, {})
+	local times = Style.make("TextLabel", combo, {
+		Size = UDim2.new(1, 0, 0, 30), FontFace = Style.heavy, TextSize = 28, TextColor3 = Style.amber, TextXAlignment = align, TextStrokeTransparency = 0.8, TextTransparency = 1,
+	})
+	local track = Style.make("Frame", combo, {
+		Position = UDim2.fromOffset(0, 33), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = Style.ink, BackgroundTransparency = 1,
+	})
+	local fuse = Style.make("Frame", track, {
+		AnchorPoint = Vector2.new(x, 0), Position = UDim2.fromScale(x, 0), Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.amber,
+	})
+	local popups = {}
+	for i = 1, POPUPS do
+		popups[i] = Style.make("TextLabel", board, {
+			Position = UDim2.fromOffset(0, 104), Size = UDim2.new(1, 0, 0, 26), FontFace = Style.bold, TextSize = 21, TextXAlignment = align, TextTransparency = 1, TextStrokeTransparency = 1,
+		})
+	end
+
+	-- The report: a job card that slides in from the right.
+	local card = Style.make("CanvasGroup", gui, {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(500, 560), BackgroundColor3 = Style.panel, GroupTransparency = 1, Visible = false,
+	})
+	Style.fit(gui, card)
+	Style.round(card, 6)
+	Style.make("Frame", card, { Size = UDim2.new(1, 0, 0, 6), BackgroundColor3 = Style.amber })
+	local title = Style.make("TextLabel", card, {
+		Position = UDim2.fromOffset(32, 26), Size = UDim2.new(1, -64, 0, 40), FontFace = Style.heavy, TextSize = 36, TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	local facts = Style.make("TextLabel", card, {
+		Position = UDim2.fromOffset(32, 68), Size = UDim2.new(1, -64, 0, 22), TextSize = 15, TextColor3 = Style.dim, TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	local rows = {}
+	for i, row in ROWS do
+		local line = Style.make("Frame", card, { BackgroundTransparency = 1, Position = UDim2.fromOffset(32, 78 + i * 38), Size = UDim2.new(1, -64, 0, 34) })
+		Style.make("TextLabel", line, { Size = UDim2.fromScale(0.6, 1), Text = row[2], TextSize = 18, TextColor3 = Style.dim, TextXAlignment = Enum.TextXAlignment.Left })
+		local value = Style.make("TextLabel", line, {
+			AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromScale(0.4, 1), Text = "0", FontFace = Style.bold, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Right,
+		})
+		Style.make("Frame", line, { Position = UDim2.new(0, 0, 1, 1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Style.line })
+		rows[i] = { frame = line, value = value, key = row[1] }
+	end
+	Style.make("TextLabel", card, {
+		Position = UDim2.fromOffset(32, 324), Size = UDim2.fromOffset(200, 40), Text = "Score", FontFace = Style.bold, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	local sum = Style.make("TextLabel", card, {
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -32, 0, 320), Size = UDim2.fromOffset(280, 46), FontFace = Style.heavy, TextSize = 42, TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	local record = Style.make("TextLabel", card, {
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -32, 0, 366), Size = UDim2.fromOffset(300, 22), TextSize = 16, TextColor3 = Style.dim, TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	local cash = Style.make("TextLabel", card, {
+		Position = UDim2.fromOffset(32, 404), Size = UDim2.fromOffset(220, 40), FontFace = Style.heavy, TextSize = 32, TextColor3 = Style.green, TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	local balance = Style.make("TextLabel", card, {
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -32, 0, 412), Size = UDim2.fromOffset(240, 26), TextSize = 17, TextColor3 = Style.dim, TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	local again = Style.make("TextButton", card, {
+		Position = UDim2.new(0, 32, 1, -92), Size = UDim2.new(1, -64, 0, 60), BackgroundColor3 = Style.amber, AutoButtonColor = false,
+		Text = if isTouch then "Drive again" else "Drive again   [R]", FontFace = Style.bold, TextSize = 22, TextColor3 = Style.ink,
+	})
+	Style.round(again, 4)
+	again.MouseEnter:Connect(function()
+		ease(again, 0.15, { BackgroundColor3 = Style.white })
+	end)
+	again.MouseLeave:Connect(function()
+		ease(again, 0.15, { BackgroundColor3 = Style.amber })
+	end)
+	again.Activated:Connect(onAgain)
+
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	return setmetatable({
+		gui = gui, board = board, total = total, combo = combo, grow = grow, times = times, track = track, fuse = fuse,
+		popups = popups, nextPopup = 1, shown = 0, lastCombo = 1,
+		card = card, title = title, facts = facts, rows = rows, sum = sum, record = record, cash = cash, balance = balance,
+		report = 0, -- counts reports, so that an old one stops when a new one opens
+	}, ScoreHud)
+end
+
+local COLORS: { [string]: Color3 } = {
+	["Very close"] = Style.amber, ["Combo lost"] = Style.red,
+}
+
+-- A trick: slides in under the combo, pushes the older ones down and fades.
+function ScoreHud.pop(self: any, kind: string, points: number)
+	for i = 1, POPUPS do
+		local other = self.popups[i]
+		if other.TextTransparency < 1 then
+			ease(other, 0.25, { Position = other.Position + UDim2.fromOffset(0, 27) })
+		end
+	end
+	local label = self.popups[self.nextPopup]
+	self.nextPopup = self.nextPopup % POPUPS + 1
+	label.Text = if points > 0 then `{kind}  +{Style.count(points)}` else kind
+	label.TextColor3 = COLORS[kind] or Style.white
+	label.Position = UDim2.fromOffset(46, 104)
+	label.TextTransparency = 0
+	label.TextStrokeTransparency = 0.8
+	ease(label, 0.3, { Position = UDim2.fromOffset(0, 104) })
+	TweenService:Create(label, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 1.1), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+end
+
+-- Every frame of a run.
+function ScoreHud.update(self: any, score: any, dt: number)
+	-- The number runs after the real one, so it always counts.
+	self.shown += (score.total - self.shown) * (1 - math.exp(-14 * dt))
+	if score.total - self.shown < 1 then
+		self.shown = score.total
+	end
+	self.total.Text = Style.count(self.shown)
+	local combo = score.combo
+	if combo ~= self.lastCombo then
+		if combo > self.lastCombo then
+			self.grow.Scale = 1.35
+			ease(self.grow, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+		end
+		self.times.Text = if combo % 1 == 0 then `x{combo}` else string.format("x%.1f", combo)
+		local hidden = if combo > 1 then 0 else 1
+		ease(self.times, 0.2, { TextTransparency = hidden, TextStrokeTransparency = if hidden == 1 then 1 else 0.8 })
+		ease(self.track, 0.2, { BackgroundTransparency = if hidden == 1 then 1 else 0.5 })
+		self.fuse.Visible = hidden == 0
+		self.lastCombo = combo
+	end
+	self.fuse.Size = UDim2.fromScale(score:fuse(), 1)
+	for _, event in score.events do
+		self:pop(event.kind, event.points)
+	end
+	table.clear(score.events)
+end
+
+-- Before a new run.
+function ScoreHud.reset(self: any)
+	self.report += 1
+	self.card.Visible = false
+	self.shown, self.lastCombo = 0, 1
+	self.total.Text = "0"
+	self.times.TextTransparency, self.times.TextStrokeTransparency = 1, 1
+	self.track.BackgroundTransparency = 1
+	self.fuse.Visible = false
+	for _, label in self.popups do
+		label.TextTransparency, label.TextStrokeTransparency = 1, 1
+	end
+	self.board.Visible = true
+end
+
+-- Shows the report of a run. pay: waits for the server's answer, or nil when there was none. Yields until all is counted.
+function ScoreHud.show(self: any, score: any, title: string, pay: () -> any)
+	self.report += 1
+	local mine = self.report
+	local function isOld(): boolean
+		return self.report ~= mine
+	end
+	self.board.Visible = false
+	self.title.Text = title
+	self.facts.Text = string.format("%.1f km in %s     top speed %d km/h     best combo x%g", score.metres / 1000, Style.time(score.seconds), score.top * 3.6, score.best)
+	self.sum.Text, self.cash.Text, self.balance.Text, self.record.Text = "0", "", "", ""
+	for i, row in self.rows do
+		row.value.Text = "0"
+		row.frame.Position = UDim2.fromOffset(92, 78 + i * 38)
+	end
+	self.card.Position = UDim2.new(0.5, 260, 0.5, 0)
+	self.card.GroupTransparency = 1
+	self.card.Visible = true
+	ease(self.card, 0.55, { Position = UDim2.fromScale(0.5, 0.5), GroupTransparency = 0 })
+
+	local answer: any, isBack = nil, false
+	task.spawn(function()
+		answer = pay()
+		isBack = true
+	end)
+	local function countUp(label: TextLabel, value: number, seconds: number, before: string?)
+		local start = os.clock()
+		while not isOld() do
+			local t = math.min((os.clock() - start) / seconds, 1)
+			label.Text = (before or "") .. Style.count(value * (1 - (1 - t) ^ 3))
+			if t >= 1 then
+				break
+			end
+			task.wait()
+		end
+	end
+	for i, row in self.rows do
+		TweenService:Create(row.frame, TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, 0, false, 0.1 + i * 0.06), { Position = UDim2.fromOffset(32, 78 + i * 38) }):Play()
+	end
+	task.wait(0.35)
+	for _, row in self.rows do
+		if isOld() then
+			return
+		end
+		task.spawn(countUp, row.value, score.parts[row.key], 0.6)
+		task.wait(0.09)
+	end
+	countUp(self.sum, score.total, 0.8)
+	local waited = os.clock()
+	while not isBack and os.clock() - waited < 8 and not isOld() do
+		task.wait()
+	end
+	if isOld() then
+		return
+	end
+	if not answer then
+		self.record.Text = "This run could not be paid out"
+		return
+	end
+	self.record.Text = if answer.isBest then "New personal best" else `Personal best {Style.count(answer.best)}`
+	self.record.TextColor3 = if answer.isBest then Style.amber else Style.dim
+	self.balance.Text = `Balance ${Style.count(answer.cash)}`
+	countUp(self.cash, answer.earned, 0.6, "+$")
+end
+
+return ScoreHud
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="245">
+          <Properties>
+            <string name="Name">Style</string>
+            <string name="Source"><![CDATA[--!strict
+-- The look every screen shares: colours, type and small building blocks.
+local Style = {}
+
+Style.ink = Color3.fromRGB(17, 16, 15)
+Style.panel = Color3.fromRGB(27, 25, 23)
+Style.line = Color3.fromRGB(64, 58, 52)
+Style.white = Color3.fromRGB(244, 240, 233)
+Style.dim = Color3.fromRGB(168, 160, 150)
+Style.amber = Color3.fromRGB(255, 158, 44)
+Style.red = Color3.fromRGB(240, 74, 58)
+Style.green = Color3.fromRGB(126, 214, 122)
+
+local FAMILY = "rbxasset://fonts/families/Montserrat.json"
+Style.light = Font.new(FAMILY, Enum.FontWeight.Medium)
+Style.bold = Font.new(FAMILY, Enum.FontWeight.Bold)
+Style.heavy = Font.new(FAMILY, Enum.FontWeight.Heavy, Enum.FontStyle.Italic)
+
+type Props = { [string]: any }
+
+-- An instance with its properties, inside a parent.
+function Style.make(class: string, parent: Instance?, props: Props): any
+	local made: any = Instance.new(class :: any)
+	if made:IsA("GuiObject") then
+		made.BorderSizePixel = 0
+	end
+	if made:IsA("TextLabel") or made:IsA("TextButton") then
+		made.TextColor3 = Style.white
+		made.FontFace = Style.light
+		made.Text = ""
+	end
+	if made:IsA("TextLabel") then
+		made.BackgroundTransparency = 1
+	end
+	for name, value in props do
+		made[name] = value
+	end
+	made.Parent = parent
+	return made
+end
+
+function Style.round(target: Instance, radius: number)
+	Style.make("UICorner", target, { CornerRadius = UDim.new(0, radius) })
+end
+
+-- 1234567 as 1,234,567.
+function Style.count(value: number): string
+	local text = string.format("%d", math.floor(value + 0.5))
+	while true do
+		local new, n = text:gsub("^(-?%d+)(%d%d%d)", "%1,%2")
+		text = new
+		if n == 0 then
+			return text
+		end
+	end
+end
+
+function Style.time(seconds: number): string
+	return string.format("%d:%02d", seconds // 60, seconds % 60)
+end
+
+-- Text that shrinks with the screen, so that a phone shows the same picture as a monitor.
+function Style.fit(gui: ScreenGui, target: GuiObject)
+	local scale = Style.make("UIScale", target, {})
+	local function update()
+		local size = gui.AbsoluteSize
+		scale.Scale = math.clamp(math.min(size.X / 1280, size.Y / 720), 0.55, 1.5)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(update)
+	update()
+	return scale
+end
+
+return Style
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="246">
+          <Properties>
+            <string name="Name">Swipe</string>
+            <string name="Source"><![CDATA[--!strict
+-- A slanted panel that sweeps over the screen. Whatever has to change does so behind it.
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Style = require("./Style")
+
+local Swipe = {}
+
+local IN, OUT = 0.34, 0.42 -- s
+local gui: ScreenGui? = nil
+local panel: Frame
+Swipe.isBusy = false
+
+local function build()
+	local screen = Style.make("ScreenGui", nil, {
+		Name = "Swipe", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 100, Enabled = false,
+	})
+	-- Wide enough to cover the corners although it leans.
+	panel = Style.make("Frame", screen, {
+		AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromScale(1.7, 1.9), Rotation = 14, BackgroundColor3 = Style.ink,
+	})
+	for _, edge in { { 0, 1, 26, Style.amber, 0 }, { 0, 1, 8, Style.white, 40 }, { 1, 0, 26, Style.amber, 0 }, { 1, 0, 8, Style.white, 40 } } do
+		local side, anchor, width, color, away = edge[1] :: number, edge[2] :: number, edge[3] :: number, edge[4] :: Color3, edge[5] :: number
+		Style.make("Frame", panel, {
+			AnchorPoint = Vector2.new(anchor, 0), Position = UDim2.new(side, if side == 0 then -away else away, 0, 0),
+			Size = UDim2.new(0, width, 1, 0), BackgroundColor3 = color,
+		})
+	end
+	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	gui = screen
+end
+
+-- Covers the screen, runs change (which may yield) and uncovers it again. back: sweeps the other way. Yields.
+function Swipe.run(change: () -> (), back: boolean?)
+	if Swipe.isBusy then
+		return
+	end
+	Swipe.isBusy = true
+	if not gui then
+		build()
+	end
+	local screen = gui :: ScreenGui
+	local way = if back then -1 else 1
+	panel.Position = UDim2.fromScale(0.5 - 1.9 * way, 0.5)
+	screen.Enabled = true
+	local cover = TweenService:Create(panel, TweenInfo.new(IN, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0.5, 0.5) })
+	cover:Play()
+	cover.Completed:Wait()
+	local ok, problem = pcall(change)
+	-- A frame or two for the new picture to settle.
+	task.wait(0.08)
+	local leave = TweenService:Create(panel, TweenInfo.new(OUT, Enum.EasingStyle.Quart, Enum.EasingDirection.In), { Position = UDim2.fromScale(0.5 + 1.9 * way, 0.5) })
+	leave:Play()
+	leave.Completed:Wait()
+	screen.Enabled = false
+	Swipe.isBusy = false
+	if not ok then
+		warn(`RoStreets: something went wrong between two screens. {problem}`)
+	end
+end
+
+return Swipe
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="247">
           <Properties>
             <string name="Name">TrafficView</string>
             <string name="Source"><![CDATA[--!strict
@@ -11467,7 +12687,7 @@ return TrafficView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="239">
+        <Item class="ModuleScript" referent="248">
           <Properties>
             <string name="Name">World</string>
             <string name="Source"><![CDATA[--!strict
@@ -12103,7 +13323,7 @@ return World
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="240">
+  <Item class="Workspace" referent="249">
     <Properties>
       <string name="Name">Workspace</string>
       <token name="UseFixedSimulation">2</token>

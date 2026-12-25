@@ -1413,6 +1413,30 @@ function Traffic.setBody(_: Traffic, car: Car, x: number, y: number, z: number, 
 	car.v = vx * math.sin(h) + vz * math.cos(h)
 end
 
+-- Whether a body drives in a lane that goes the other way.
+function Traffic.isAgainst(self: Traffic, body: Body): boolean
+	local node = self.road.current
+	local speed = math.sqrt(body.vx * body.vx + body.vz * body.vz)
+	if not node or speed < 1 then
+		return false
+	end
+	local least, against = math.huge, false
+	for _, lane in lanesOf(self, node) do
+		if lane.isCross then
+			continue
+		end
+		local s, side = Lanes.project(lane, body.x, body.z)
+		if s < 0 or s > lane.length or math.abs(side) >= least then
+			continue
+		end
+		least = math.abs(side)
+		local _, _, _, h = Lanes.at(lane, s)
+		against = (body.vx * math.sin(h) + body.vz * math.cos(h)) / speed < -0.6
+	end
+	-- Half a lane and a bit: on the pavement it is not brave.
+	return against and least < 2.1
+end
+
 -- Makes room, for a player who is put back on the road.
 function Traffic.clearAround(self: Traffic, x: number, z: number, radius: number)
 	for i = #self.cars, 1, -1 do

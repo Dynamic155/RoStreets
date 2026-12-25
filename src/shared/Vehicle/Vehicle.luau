@@ -27,6 +27,11 @@ local TURN_IN_TORQUE = 1000 -- N m, most the active differential moves to the ou
 local TURN_IN_GAIN = 4000 -- N m per rad/s the body lags behind the steering
 local FRONT_BITE = 1.5 -- deg past its best angle a steered wheel may point; the front bites harder on turn-in
 
+-- The drift helper. Steering in opens the drift up, steering against it closes it.
+local DRIFT_ANGLE, DRIFT_OPEN, DRIFT_CLOSE = 33, 11, 13 -- deg
+local DRIFT_PULL, DRIFT_CALM = 9, 4.5 -- rad/s2 for a rad off the angle, and for a rad/s
+local DRIFT_MOST = 3.2 -- rad/s2, most it turns the body
+
 export type Axle = {
 	settings: Settings.Axle,
 	isRear: boolean,
@@ -100,6 +105,7 @@ function Vehicle.new(body: Types.Body, settings: Settings.Vehicle, assists: Sett
 		stability = 0, -- 0..1, how hard stability control works
 		driftIntent = 0,
 		driftControl = 0,
+		driftHold = 0, -- 0..1, how far the drift helper has taken hold
 		counterSteerSide = 1,
 		rearCounterSteered = 0,
 		handbrakeHeld = 0,
@@ -114,7 +120,7 @@ export type Vehicle = typeof(Vehicle.new(nil :: any, nil :: any, nil :: any))
 function Vehicle.reset(self: Vehicle)
 	self.drive:reset()
 	self.speedForward, self.travelSpeed, self.acceleration = 0, 0, 0
-	self.slideAngle, self.driftIntent, self.driftControl = 0, 0, 0
+	self.slideAngle, self.driftIntent, self.driftControl, self.driftHold = 0, 0, 0, 0
 	self.rearCounterSteered, self.handbrakeHeld = 0, 0
 	for _, wheel in self.wheels do
 		wheel:reset()
@@ -131,7 +137,7 @@ local function updateDriftIntent(self: Vehicle, request: number, velocity: vecto
 		self.driftIntent = moveTowards(self.driftIntent, 1, 3.3 * request * dt)
 	elseif not (isMoving(velocity) and rearSlide >= self.peakSlipAngle) then
 		self.driftIntent = moveTowards(self.driftIntent, 0, 2 * dt)
-	elseif not isCountering then
+	elseif not isCountering and self.driftHold < 0.5 then
 		-- Sliding, but not steering against it: the driver wants the car back, not a spin.
 		self.driftIntent = moveTowards(self.driftIntent, 0, 3.5 * dt)
 	end
@@ -155,6 +161,38 @@ local function updateDriftControl(
 	elseif towardsSlide > 0.5 and input.throttle >= CONTROL_THROTTLE then
 		self.driftControl = moveTowards(self.driftControl, 1, (if self.driftIntent > 0.5 then 3.3 else 1) * dt)
 	end
+end
+
+-- Holding the throttle in a slide that was asked for keeps it going. Lifting off, braking or running straight ends it.
+local function updateDriftHold(self: Vehicle, input: Types.Input, velocity: vector, rearSlide: number, dt: number)
+	local speed = math.sqrt(velocity.x ^ 2 + velocity.z ^ 2)
+	local isDriving = input.throttle >= CONTROL_THROTTLE and input.brake < 0.1
+	local isSliding = velocity.z > 0 and speed > 6 and rearSlide >= (if self.driftHold > 0 then 5 else 8)
+	if self.assists.drift > 0 and isDriving and isSliding and (self.driftHold > 0 or self.driftIntent > 0.5) then
+		self.driftHold = moveTowards(self.driftHold, 1, 5 * dt)
+		-- Whoever holds it this way means it, with or without steering against it.
+		self.driftControl = math.max(self.driftControl, self.driftHold)
+	else
+		self.driftHold = moveTowards(self.driftHold, 0, 6 * dt)
+	end
+end
+
+-- The turning force that keeps the body at its drift angle, N m about the car's up axis.
+local function driftTorque(self: Vehicle, steer: number, velocity: vector, slideRate: number): number
+	local strength = self.driftHold * self.assists.drift
+	if strength <= 0 then
+		return 0
+	end
+	local way = -signPos(velocity.x) -- the way the drift turns: 1 right
+	local wish = steer * way
+	local angle = DRIFT_ANGLE + (if wish > 0 then DRIFT_OPEN else DRIFT_CLOSE) * wish
+	local turn = (angle - self.slideAngle) / DEG * DRIFT_PULL - slideRate / DEG * DRIFT_CALM
+	local grounded = 0
+	for _, wheel in self.wheels do
+		grounded += if wheel.isGrounded then 0.25 else 0
+	end
+	local speed = math.sqrt(velocity.x ^ 2 + velocity.z ^ 2)
+	return way * math.clamp(turn, -DRIFT_MOST, DRIFT_MOST) * self.inertia.y * strength * grounded * inverseLerp(6, 11, speed)
 end
 
 local function counterSteerShare(self: Vehicle, steer: number, rearCounterSlide: number, velocity: vector, dt: number)
@@ -340,6 +378,8 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 	local burnoutSlide = input.burnout * math.max(input.brake, inverseLerp(20 / 3.6, 10 / 3.6, speed))
 	updateDriftIntent(self, math.max(input.handbrake, burnoutSlide), velocity, rearSlide, input.steer * rearVelocity.x * rearVelocity.z > 0, dt)
 	updateDriftControl(self, input, velocity, rearVelocity, rearSlide, slideRate, dt)
+	updateDriftHold(self, input, velocity, rearSlide, dt)
+	local driftTurn = driftTorque(self, input.steer, velocity, slideRate)
 	local rearCounterSlide = if input.steer * rearVelocity.x * rearVelocity.z > 0 then rearSlide else 0
 	local counterSteer = counterSteerShare(self, input.steer, rearCounterSlide, velocity, dt)
 
@@ -417,7 +457,7 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 
 	for _ = 1, SMALL_STEPS do
 		local origin = center - right * com.x - up * com.y - forward * com.z
-		local force, torque = vector.zero, vector.zero
+		local force, torque = vector.zero, up * driftTurn
 
 		-- The air: drag against the car's travel, and downforce over each axle.
 		local speedNow = vector.magnitude(bodyVelocity)

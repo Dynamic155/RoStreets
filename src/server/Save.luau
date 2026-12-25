@@ -1,0 +1,144 @@
+--!strict
+-- What a player keeps: cash, records and, later, parts. Saved in a DataStore.
+-- In Studio that needs a published game with "Enable Studio Access to API Services" turned on. Without it everything
+-- still works, but only until the server closes.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+
+export type Record = {
+	cash: number,
+	best: number, -- points
+	runs: number,
+	metres: number,
+	farthest: number,
+	combo: number,
+	drift: number, -- s, the longest one
+}
+
+local Save = {}
+
+local EVERY = 90 -- s between saves
+local TRIES = 4
+
+local records: { [Player]: Record } = {}
+local changed: { [Player]: boolean } = {}
+-- Only what was read may be written back. Otherwise a failed read would wipe someone's cash.
+local safe: { [Player]: boolean } = {}
+local writing = 0
+local opened, store: any = pcall(function()
+	return DataStoreService:GetDataStore("Players", "v1")
+end)
+
+local function blank(): Record
+	return { cash = 0, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0 }
+end
+
+local function try(action: () -> any): (boolean, any)
+	local ok, result
+	for i = 1, TRIES do
+		ok, result = pcall(action)
+		if ok then
+			return true, result
+		end
+		task.wait(i)
+	end
+	return false, result
+end
+
+local function show(player: Player, record: Record)
+	for name, value in record :: any do
+		player:SetAttribute(name, value)
+	end
+end
+
+-- Yields.
+function Save.load(player: Player)
+	local record = blank()
+	if opened then
+		local ok, found = try(function()
+			return store:GetAsync(`Player_{player.UserId}`)
+		end)
+		safe[player] = ok
+		if ok and type(found) == "table" then
+			for name in record :: any do
+				if type(found[name]) == "number" then
+					(record :: any)[name] = found[name]
+				end
+			end
+		elseif not ok then
+			warn(`RoStreets: the progress of {player.Name} could not be read and will not be saved this time. {found}`)
+		end
+	end
+	if player.Parent == Players then
+		records[player] = record
+		show(player, record)
+	end
+end
+
+function Save.get(player: Player): Record?
+	return records[player]
+end
+
+function Save.change(player: Player, edit: (Record) -> ())
+	local record = records[player]
+	if record then
+		edit(record)
+		changed[player] = true
+		show(player, record)
+	end
+end
+
+-- Yields.
+local function write(player: Player)
+	local record = records[player]
+	if not record or not changed[player] or not safe[player] then
+		return
+	end
+	changed[player] = nil
+	writing += 1
+	local ok, problem = try(function()
+		return store:UpdateAsync(`Player_{player.UserId}`, function(old)
+			-- Anything a newer version of the game may have added stays.
+			local new: { [string]: any } = if type(old) == "table" then old :: any else {}
+			for name, value in record :: any do
+				new[name] = value
+			end
+			return new, { player.UserId }
+		end)
+	end)
+	writing -= 1
+	if not ok then
+		changed[player] = true
+		warn(`RoStreets: the progress of {player.Name} could not be saved. {problem}`)
+	end
+end
+
+function Save.leave(player: Player)
+	write(player)
+	records[player], changed[player], safe[player] = nil, nil, nil
+end
+
+function Save.start()
+	if not opened then
+		warn("RoStreets: progress is not saved, because this place is not published. Everything else works.")
+	end
+	task.spawn(function()
+		while true do
+			task.wait(EVERY)
+			for player in records do
+				task.spawn(write, player)
+			end
+		end
+	end)
+	game:BindToClose(function()
+		for player in records do
+			task.spawn(write, player)
+		end
+		-- Those who have just left may still be being saved.
+		while writing > 0 do
+			task.wait()
+		end
+	end)
+end
+
+return Save

@@ -2,7 +2,7 @@
 
 An endless driving game for Roblox: a road that builds itself, live traffic in both directions, and points for distance, speed and near misses.
 
-**Now:** the coupe on an endless road through city, country and highway, with live traffic in both directions, and crashes that dent, scratch and wreck.
+**Now:** the coupe on an endless road through city, country and highway, with live traffic in both directions, crashes that dent, scratch and wreck, and scored runs that pay cash.
 **Next:** scoring, runs that start and end, sound and polish.
 
 ## Play it
@@ -66,6 +66,14 @@ Every car has a driver with their own patience, hurry and nerve, who looks ahead
 
 `Config.traffic` sets how busy the road is when the game starts.
 
+## How runs work
+
+A run begins when the car sets off and ends with a wreck, or with R. Points come from distance, speed, near misses, the oncoming lane and drifting. Tricks raise a combo of up to x8 that fades with time, faster when slow, and is lost with any knock. Ten points are worth a dollar.
+
+- `Scoring/Score.luau` holds every rule and number, `Scoring/Passes.luau` finds the near misses.
+- `client/Runs.luau` runs the show, `client/ScoreHud.luau` draws it, `client/Swipe.luau` is the sweep between screens.
+- `server/Runs.luau` checks that a score is possible and pays, `server/Save.luau` keeps cash and records. Saving needs a published place, with "Enable Studio Access to API Services" turned on to try it in Studio.
+
 ## How damage works
 
 - **Feeling it:** `Damage/Impact.luau` compares how the car moves with how its own forces should have moved it. What is left over is a hit, and the spin it caused tells where. So a wall, a car, a pole and the road all count, with no list of things to hit.
@@ -88,6 +96,7 @@ Every car has a driver with their own patience, hurry and nerve, who looks ahead
 | `src/shared/Config.luau` | Map, road seed and driving side |
 | `src/shared/Road` | Plans the road from a seed: route, surface, meshes and everything beside it. No Roblox calls |
 | `src/shared/Traffic` | Lanes, traffic lights, vehicles and drivers. No Roblox calls |
+| `src/shared/Scoring` | The rules of a run. No Roblox calls |
 | `src/shared/Damage` | Hits, dents and paint. No Roblox calls |
 | `src/shared/TrafficMesh` | The vehicles in traffic, written by `tools/traffic.py` |
 | `src/shared/PropMesh` | Buildings, trees, signs and debris, written by `tools/props.py` |
@@ -109,6 +118,8 @@ luau tests/road.luau         # the road plan: joints, overlaps, repeatability
 luau tests/tiles.luau        # road meshes against the surface the wheels feel
 luau tests/dressing.luau     # nothing solid stands on the road
 luau -O2 --codegen tests/traffic.luau   # hours of traffic: crashes, red lights, jams, a parked or reckless player
+luau tests/score.luau         # what earns points, and the combo
+lune run tests/runs          # whole runs, with the screens and the server
 lune run tests/damage        # hits felt, metal bent, paint scratched, and a wreck
 lune run tests/trafficview   # traffic drawn on a streamed road, and rammed
 lune run tests/world         # 54 km through the streaming code

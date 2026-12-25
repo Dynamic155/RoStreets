@@ -42,6 +42,8 @@ function Crash.new(parts: any)
 		otherFor = 0,
 		-- Called once when the car is done for.
 		onWreck = function() end,
+		-- Called for every knock and scrape.
+		onBump = function() end,
 		-- The colour of a car in traffic that is close enough to be the culprit.
 		nearby = function(): Color3?
 			return nil
@@ -127,6 +129,7 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 	if depth <= 0 then
 		return
 	end
+	self.onBump()
 	local strength = math.clamp((hit.speed - 1) / 14, 0.05, 1)
 	local out = origin:VectorToWorldSpace(-Vector3.new(push.x, push.y, push.z))
 	local paint = self.visuals.body.damage.options.color
@@ -179,7 +182,6 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 	if self.harm >= 1 and not self.isWrecked then
 		self.isWrecked = true
 		self.visuals.left, self.visuals.right = true, true
-		self.hud:say("Wrecked. Press R for a fresh car", 6)
 		self.onWreck()
 	end
 end
@@ -203,6 +205,9 @@ local function rub(self: any, contact: Contact, origin: CFrame, velocity: Vector
 	self.visuals.body.damage:scrape(point, -flip(push), flip(along), 0.07, strength, if self.otherFor > 0 then self.other else nil)
 	-- Along a wall it is the mirror that goes first.
 	self.visuals.body.damage:shake(vector.create(point.x, 0.9, point.z), 2.5 + strength * 3, 0.15, 0.06)
+	if speed > 3 then
+		self.onBump()
+	end
 	if speed > 5 then
 		self.effects:sparkle(at, origin:VectorToWorldSpace(Vector3.new(-push.x, -push.y, push.z)), velocity, 1 + speed * 0.12)
 		self.camera:jolt(0.16)

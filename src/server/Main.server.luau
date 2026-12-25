@@ -6,6 +6,8 @@ local PhysicsService = game:GetService("PhysicsService")
 
 local CarBuilder = require("./CarBuilder")
 local Config = require(ReplicatedStorage.Shared.Config)
+local Runs = require("./Runs")
+local Save = require("./Save")
 local Settings = require(ReplicatedStorage.Shared.Vehicle.Settings)
 local TestTrack = require("./TestTrack")
 
@@ -40,7 +42,11 @@ local cars = Instance.new("Folder")
 cars.Name = "Cars"
 cars.Parent = workspace
 
+Save.start()
+Runs.start()
+
 local function join(player: Player)
+	task.spawn(Save.load, player)
 	local settings = Settings.coupe()
 	local car = CarBuilder.build(settings)
 	car.Name = `Car_{player.UserId}`
@@ -65,6 +71,8 @@ for _, player in Players:GetPlayers() do
 	task.spawn(join, player)
 end
 Players.PlayerRemoving:Connect(function(player)
+	Runs.leave(player)
+	task.spawn(Save.leave, player)
 	local car = cars:FindFirstChild(`Car_{player.UserId}`)
 	if car then
 		car:Destroy()

@@ -21,6 +21,10 @@ function ChaseCamera.new(chassis: BasePart, driverX: number)
 		driverX = driverX,
 		view = 1,
 		isInside = false,
+		isShowing = false, -- circles the car instead of following it
+		circle = 0,
+		showFrom = CFrame.identity,
+		showFor = 0,
 		yaw = math.atan2(-look.X, -look.Z),
 		height = chassis.Position.Y,
 		orbit = 0,
@@ -32,6 +36,23 @@ end
 function ChaseCamera.next(self: any)
 	self.view = self.view % #VIEWS + 1
 	self.isInside = VIEWS[self.view].isInside == true
+end
+
+-- Circles the car, for a look at the wreck, or goes back to following it.
+function ChaseCamera.show(self: any, isShowing: boolean)
+	self.isShowing = isShowing
+	local camera = workspace.CurrentCamera
+	if isShowing and camera then
+		local away = camera.CFrame.Position - self.chassis.Position
+		self.circle = math.atan2(away.X, away.Z)
+		self.showFrom, self.showFor = camera.CFrame, 0
+	else
+		-- Straight behind the fresh car.
+		local look = self.chassis.CFrame.LookVector
+		self.yaw = math.atan2(-look.X, -look.Z)
+		self.height = self.chassis.Position.Y
+		self.shake = 0
+	end
 end
 
 -- strength: 0 to 1.
@@ -58,6 +79,22 @@ function ChaseCamera.update(self: any, dt: number)
 	local cf = self.chassis.CFrame
 	local velocity = self.chassis.AssemblyLinearVelocity
 	local speed = velocity.Magnitude
+	if self.isShowing then
+		self.circle += 0.22 * dt
+		self.showFor += dt
+		local middle = cf.Position + Vector3.new(0, 1.5, 0)
+		local out = Vector3.new(math.sin(self.circle) * 19, 5.5, math.cos(self.circle) * 19)
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = { self.chassis.Parent }
+		params.RespectCanCollide = true
+		local hit = workspace:Raycast(middle, out, params)
+		local at = if hit then hit.Position + hit.Normal * 0.5 else middle + out
+		-- Glides over from wherever it was.
+		local glide = math.min(self.showFor / 1.4, 1)
+		camera.CFrame = (self.showFrom :: CFrame):Lerp(CFrame.lookAt(at, middle), glide * glide * (3 - 2 * glide)) * jolt
+		camera.FieldOfView += (55 - camera.FieldOfView) * (1 - math.exp(-3 * dt))
+		return
+	end
 	local view = VIEWS[self.view]
 	camera.FieldOfView = 68 + 16 * math.clamp(speed / 240, 0, 1)
 
