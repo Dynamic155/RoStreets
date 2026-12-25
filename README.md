@@ -2,8 +2,8 @@
 
 An endless driving game for Roblox: a road that builds itself, live traffic in both directions, and points for distance, speed and near misses.
 
-**Now:** the coupe on an endless road through city, country and highway, with crossings, hills and exits you can take.
-**Next:** traffic, then crashes with scratches and dirt, scoring and polish.
+**Now:** the coupe on an endless road through city, country and highway, with live traffic in both directions.
+**Next:** crashes with scratches and dirt, then scoring and polish.
 
 ## Play it
 
@@ -21,6 +21,7 @@ Open `RoStreets.rbxlx` in Roblox Studio and press Play.
 | 3 / 4 | Hood / boot |
 | C | Camera, including the driver's seat |
 | G | Telemetry: load, slip, angle, pressure and heat of every tire |
+| V | Traffic: normal, heavy, off, light |
 | N | Time of day |
 | R | Back onto the road |
 | T | Driving assists on or off |
@@ -53,6 +54,18 @@ The car is its own chassis, not a Roblox constraint car and not a box on four ra
 
 To tune it, start with `springRate`, `rebound`, `antiRollRate`, `pressure` and `frontDownforce` / `rearDownforce` in `Settings.luau`.
 
+## How traffic works
+
+Every car has a driver with their own patience, hurry and nerve, who looks ahead ten times a second.
+
+- **Lanes:** `Traffic/Lanes.luau` lays one-way lanes over the road, with every turn, merge and exit.
+- **Following:** drivers match the car in front, slow for bends and limits, and change lanes to overtake or to reach a turn. Trucks keep to the slow lane.
+- **Crossings:** they stop for red, wait in the middle to turn across oncoming cars, and give way at stop signs.
+- **You:** they brake for you, pull out round you when you stand still, make room when you indicate, and flash and lean away when you come head on.
+- **Hits:** a car follows its lane until something is about to touch it. Then it becomes a real physics object with its own weight. After a light touch the driver carries on.
+
+`Config.traffic` sets how busy the road is when the game starts.
+
 ## Layout
 
 | Path | What it holds |
@@ -62,8 +75,11 @@ To tune it, start with `springRate`, `rebound`, `antiRollRate`, `pressure` and `
 | `src/shared/RobloxBody.luau` | Connects the physics to Roblox parts, units and axes |
 | `src/shared/Config.luau` | Map, road seed and driving side |
 | `src/shared/Road` | Plans the road from a seed: route, surface, meshes and everything beside it. No Roblox calls |
+| `src/shared/Traffic` | Lanes, traffic lights, vehicles and drivers. No Roblox calls |
+| `src/shared/TrafficMesh` | The vehicles in traffic, written by `tools/traffic.py` |
 | `src/shared/PropMesh` | Buildings, trees, signs and debris, written by `tools/props.py` |
 | `src/shared/RoadMarks` | Potholes, cracks and stains, written by `tools/textures.py` |
+| `src/client/TrafficView.luau` | Draws traffic and hands cars to physics when they are hit |
 | `src/client/World.luau` | Builds the road ahead and clears it behind |
 | `src/shared/CarMesh` | The car's meshes, written by `tools/car_model.py` |
 | `src/server` | Builds the car's physics body and the test track |
@@ -79,8 +95,10 @@ luau tests/panels.luau       # doors, hood and boot
 luau tests/road.luau         # the road plan: joints, overlaps, repeatability
 luau tests/tiles.luau        # road meshes against the surface the wheels feel
 luau tests/dressing.luau     # nothing solid stands on the road
+luau -O2 --codegen tests/traffic.luau   # hours of traffic: crashes, red lights, jams, a parked or reckless player
+lune run tests/trafficview   # traffic drawn on a streamed road, and rammed
 lune run tests/world         # 54 km through the streaming code
-lune run tests/meshes        # the car's mesh data
+lune run tests/meshes        # the mesh data of every vehicle
 lune run tests/adapter       # units, axes and signs on the Roblox side
 ```
 

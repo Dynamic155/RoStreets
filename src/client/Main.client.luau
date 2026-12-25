@@ -13,10 +13,12 @@ local RobloxBody = require(Shared.RobloxBody)
 local Settings = require(Shared.Vehicle.Settings)
 local Vehicle = require(Shared.Vehicle.Vehicle)
 local Units = require(Shared.Units)
+local Config = require(Shared.Config)
 local CarVisuals = require("./CarVisuals")
 local ChaseCamera = require("./ChaseCamera")
 local Controls = require("./Controls")
 local Hud = require("./Hud")
+local TrafficView = require("./TrafficView")
 local World = require("./World")
 
 local car = workspace:WaitForChild("Cars"):WaitForChild(`Car_{Players.LocalPlayer.UserId}`) :: Model
@@ -32,6 +34,8 @@ local settings = Settings.coupe()
 local seed = workspace:GetAttribute("RoadSeed") :: number?
 local world = if seed then World.new(seed, workspace:GetAttribute("DriveOnLeft") ~= false) else nil
 local ground: RobloxBody.Ground? = nil
+local busy = Config.traffic
+local traffic = if world then TrafficView.new(world, seed :: number, busy) else nil
 if world then
 	local road = world
 	ground = function(x, z)
@@ -53,6 +57,26 @@ local panels = Panels.new()
 local visuals = CarVisuals.new(car, vehicle, panels)
 local camera = ChaseCamera.new(chassis, visuals.driverX)
 local keys = Controls.read()
+
+-- The car as traffic sees it, in metres that never shift.
+local me = { x = 0, y = 0, z = 0, h = 0, v = 0, vx = 0, vz = 0, half = 2.24, width = 1.78, signal = 0, isPlayer = true }
+if traffic then
+	traffic.massPerKg = chassis.AssemblyMass / Settings.sprungMass(settings)
+end
+local function lookAtMe()
+	if not world then
+		return
+	end
+	local state = vehicle.body:read()
+	local f, v = state.forward, state.velocity
+	me.x = state.position.x + world.originX + f.x * 0.1
+	me.y = state.position.y
+	me.z = state.position.z + world.originZ + f.z * 0.1
+	me.h = math.atan2(f.x, f.z)
+	me.v = v.x * f.x + v.z * f.z
+	me.vx, me.vz = v.x, v.z
+	me.signal = if visuals.left == visuals.right then 0 elseif visuals.left then -1 else 1
+end
 
 -- Physics, at a fixed rate. Input is read once per frame below, not here.
 local function step(dt: number)
@@ -82,6 +106,9 @@ end)
 local function reset()
 	local p = Units.toCar(chassis.Position)
 	local spawnPoint = if world then world:spawn(p.x, p.z) else car:GetAttribute("Spawn") :: CFrame
+	if world and traffic then
+		traffic.traffic:clearAround(spawnPoint.X * 0.28 + world.originX, -spawnPoint.Z * 0.28 + world.originZ, 14)
+	end
 	chassis.AssemblyLinearVelocity = Vector3.zero
 	chassis.AssemblyAngularVelocity = Vector3.zero
 	car:PivotTo(spawnPoint * CFrame.new(0, settings.centerOfMass.y / 0.28 + 0.2, 0))
@@ -99,6 +126,22 @@ local function toggle(...: string): () -> ()
 end
 
 local hud: any
+local function changeTraffic()
+	if not traffic then
+		return
+	end
+	local levels = { { 1, "normal" }, { 2, "heavy" }, { 0, "off" }, { 0.45, "light" } }
+	local at = 1
+	for i, level in levels do
+		if level[1] == busy then
+			at = i
+		end
+	end
+	local chosen = levels[at % #levels + 1]
+	busy = chosen[1] :: number
+	traffic:setDensity(busy)
+	hud:say(`Traffic {chosen[2]}`)
+end
 local actions: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.R] = reset,
 	[Enum.KeyCode.C] = function()
@@ -125,6 +168,7 @@ local actions: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.Two] = toggle("DoorRight"),
 	[Enum.KeyCode.Three] = toggle("Hood"),
 	[Enum.KeyCode.Four] = toggle("Boot"),
+	[Enum.KeyCode.V] = changeTraffic,
 	[Enum.KeyCode.G] = function()
 		hud:toggleTelemetry()
 	end,
@@ -149,6 +193,7 @@ hud = Hud.new(Controls.touch, {
 	{ text = "Hood", run = toggle("Hood") },
 	{ text = "Boot", run = toggle("Boot") },
 	{ text = "View", run = actions[Enum.KeyCode.C] },
+	{ text = "Traffic", run = changeTraffic },
 	{ text = "Reset", run = reset },
 })
 
@@ -160,6 +205,9 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		if move then
 			chassis.CFrame += move
 			visuals:clearMarks()
+			if traffic then
+				traffic:shift(move)
+			end
 			p = Units.toCar(chassis.Position)
 		end
 		world:update(p.x, p.z)
@@ -168,7 +216,14 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	end
 	visuals:update(dt)
 	camera:update(dt)
-	hud:update(vehicle)
+	local view = workspace.CurrentCamera
+	if world and traffic and view then
+		lookAtMe()
+		traffic:update(dt, workspace:GetServerTimeNow(), me, view.CFrame, world.isNight)
+		-- This runs before the physics of the frame; look just past the end of it.
+		traffic:beforePhysics(me, math.min(dt, 0.1) + 1 / 60)
+	end
+	hud:update(vehicle, dt)
 end)
 
 actions[Enum.KeyCode.ButtonY] = actions[Enum.KeyCode.C]

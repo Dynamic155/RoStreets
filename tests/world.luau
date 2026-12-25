@@ -1,62 +1,7 @@
 -- Drives a point through the real streaming code, with Roblox replaced by Lune's datatypes and a fake mesh maker.
 -- Run from the repo root: lune run tests/world
-local fs, luau, roblox, task = require("@lune/fs"), require("@lune/luau"), require("@lune/roblox"), require("@lune/task")
-local Instance, CFrame, Vector3 = roblox.Instance, roblox.CFrame, roblox.Vector3
-
-local workspace = Instance.new("Folder")
-local world_ = { moved = 0 }
-local fakeWorkspace = setmetatable({}, { __index = function(_, k)
-	if k == "BulkMoveTo" then
-		return function(_, parts, frames)
-			for i, p in parts do p.CFrame = frames[i] end
-			world_.moved += #parts
-		end
-	end
-	return nil
-end })
-local Lighting = { ClockTime = 16, OutdoorAmbient = roblox.Color3.new(0.4, 0.4, 0.5) }
-
-local cache = {}
-local load
-local function node(path: string): any
-	return setmetatable({ __path = path }, { __index = function(_, k)
-		if k == "WaitForChild" then return function(_, n) return node(path .. "/" .. n) end end
-		return node(path .. "/" .. k)
-	end })
-end
-local made = 0
-local fakeInstance = { new = function(class: string)
-	local i = Instance.new(class)
-	return i
-end }
-local function fakeMesh()
-	made += 1
-	task.wait() -- the real one yields
-	local p = Instance.new("MeshPart")
-	p.Anchored = true
-	return p, Vector3.new(0, 0, 0)
-end
-load = function(path: string): any
-	if cache[path] ~= nil then return cache[path] end
-	if path:find("MeshFactory$") then
-		cache[path] = { fromText = fakeMesh, fromMesh = fakeMesh, decal = function() return Instance.new("Decal") end }
-		return cache[path]
-	end
-	local env = {
-		workspace = fakeWorkspace, Instance = fakeInstance, Vector3 = Vector3, CFrame = CFrame, Enum = roblox.Enum, Color3 = roblox.Color3,
-		UDim2 = roblox.UDim2, Vector2 = roblox.Vector2, Font = roblox.Font, task = task, warn = function(m) error(m) end,
-		game = { GetService = function(_, n) return if n == "Lighting" then Lighting elseif n == "UserInputService" then { TouchEnabled = false, KeyboardEnabled = true } else { WaitForChild = function() return node("src/shared") end } end },
-		require = function(x) return if type(x) == "string" then load((path:match("^(.*)/") :: string) .. "/" .. x:gsub("^%./", "")) else load(x.__path) end,
-	}
-	local text = fs.readFile(path .. ".luau")
-	if path:find("World$") then
-		text = text:gsub("folder%.Parent = workspace", "folder.Parent = __root"):gsub("ground%.Parent = workspace", "ground.Parent = __root")
-		;(env :: any).__root = workspace
-	end
-	cache[path] = luau.load(text, { debugName = path, environment = env :: any, injectGlobals = true })()
-	return cache[path]
-end
-
+local fake = require("./fake")
+local load, task, workspace = fake.load, fake.task, fake.root
 local World = load("src/client/World")
 local Shapes = load("src/shared/Road/Shapes")
 local Route = load("src/shared/Road/Route")
@@ -111,7 +56,7 @@ for seed = 1, 3 do
 		for _ = 1, 4 do task.wait() end
 	end
 end
-print(string.format("%.0f km driven, %d meshes made, %d shifts of the world", km, made, shifts))
+print(string.format("%.0f km driven, %d meshes made, %d shifts of the world", km, fake.made(), shifts))
 print("most pieces at once", mostPieces, "most parts at once", mostParts)
 print("moments off the asphalt", holes, " moments on an unfinished piece", late, "of", checked)
 print("furthest a piece was from its place, studs", worstGap)

@@ -6,4 +6,6 @@ return {
 	seed = nil :: number?,
 	-- Which side traffic keeps to. The host will choose this later.
 	driveOnLeft = true,
+	-- How busy the road is: 0 is empty, 1 normal, 2 heavy. Players can change it while driving.
+	traffic = 1,
 }

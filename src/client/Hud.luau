@@ -12,7 +12,7 @@ local WHITE = Color3.fromRGB(245, 245, 245)
 local ACCENT = Color3.fromRGB(255, 126, 40)
 local SEGMENTS = 24
 
-local HELP = "W S  drive, brake, reverse\nA D  steer\nSpace  handbrake\nW + S  burnout\nL  lights    Q E  indicators    X  hazards\n1 2  doors    3  hood    4  boot\nG  telemetry    C  camera    N  time of day    R  reset    T  assists    H  hide"
+local HELP = "W S  drive, brake, reverse\nA D  steer\nSpace  handbrake\nW + S  burnout\nL  lights    Q E  indicators    X  hazards\n1 2  doors    3  hood    4  boot\nG  telemetry    V  traffic    C  camera    N  time of day    R  reset    T  assists    H  hide"
 
 local function label(parent: Instance, text: string, size: number, font: Font, position: UDim2, box: UDim2): TextLabel
 	local l = Instance.new("TextLabel")
@@ -160,7 +160,15 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	local bodyText = label(telemetry, "", 14, FONT, UDim2.fromOffset(2, 260), UDim2.fromOffset(380, 40))
 	bodyText.TextXAlignment = Enum.TextXAlignment.Left
 	bodyText.TextYAlignment = Enum.TextYAlignment.Top
-	return setmetatable({ telemetry = telemetry, cards = cards, bodyText = bodyText, speed = speed, gear = gear, bars = bars, status = status, help = help }, Hud)
+	local message = label(gui, "", 22, BOLD, UDim2.new(0.5, -160, 0.16, 0), UDim2.fromOffset(320, 30))
+	message.TextTransparency = 1
+	return setmetatable({ message = message, messageFor = 0, telemetry = telemetry, cards = cards, bodyText = bodyText, speed = speed, gear = gear, bars = bars, status = status, help = help }, Hud)
+end
+
+-- A short message that fades by itself.
+function Hud.say(self: any, text: string)
+	self.message.Text = text
+	self.messageFor = 1.8
 end
 
 function Hud.toggleTelemetry(self: any)
@@ -190,7 +198,10 @@ local function updateTelemetry(self: any, vehicle: any)
 	)
 end
 
-function Hud.update(self: any, vehicle: any)
+function Hud.update(self: any, vehicle: any, dt: number)
+	self.messageFor = math.max(0, self.messageFor - dt)
+	self.message.TextTransparency = 1 - math.min(self.messageFor * 2.5, 1)
+	self.message.TextStrokeTransparency = 1 - math.min(self.messageFor * 2.5, 1) * 0.3
 	if self.telemetry.Visible then
 		updateTelemetry(self, vehicle)
 	end

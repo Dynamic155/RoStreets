@@ -1,0 +1,448 @@
+--!strict
+-- Draws the cars that Shared/Traffic drives: bodies, wheels and lights. When something is about to hit one, it
+-- becomes a real physics object, so it gets shoved, spun and stopped like anything else.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Manifest = require(Shared.TrafficMesh.Manifest)
+local Traffic = require(Shared.Traffic.Traffic)
+local TrafficMesh = Shared:WaitForChild("TrafficMesh")
+local MeshFactory = require("./MeshFactory")
+
+local M = 0.28
+local BLINK = 0.38
+local BUILDERS = 3
+local SINK = 0.06 -- m the collision floor lies below the road
+local isPhone = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local BEAMS = if isPhone then 2 else 6 -- cars whose headlights really shine, nearest first
+
+type Look = { color: Color3, material: Enum.Material, reflectance: number? }
+local rgb = Color3.fromRGB
+local Plastic, Metal = Enum.Material.SmoothPlastic, Enum.Material.Metal
+local LOOKS: { [string]: Look } = {
+	Paint = { color = rgb(160, 160, 160), material = Plastic, reflectance = 0.1 },
+	Glass = { color = rgb(18, 22, 26), material = Plastic, reflectance = 0.22 },
+	Trim = { color = rgb(24, 24, 26), material = Plastic },
+	Chrome = { color = rgb(180, 182, 186), material = Metal, reflectance = 0.2 },
+	Plate = { color = rgb(225, 225, 218), material = Plastic },
+	Cargo = { color = rgb(214, 214, 208), material = Plastic },
+	Rubber = { color = rgb(20, 20, 21), material = Enum.Material.Rubber },
+	Alloy = { color = rgb(168, 171, 176), material = Metal, reflectance = 0.1 },
+	Headlight = { color = rgb(205, 210, 214), material = Plastic, reflectance = 0.15 },
+	TailLight = { color = rgb(105, 10, 14), material = Plastic, reflectance = 0.06 },
+	IndicatorLeft = { color = rgb(158, 86, 14), material = Plastic, reflectance = 0.06 },
+	IndicatorRight = { color = rgb(158, 86, 14), material = Plastic, reflectance = 0.06 },
+	TaxiLamp = { color = rgb(232, 214, 150), material = Plastic },
+}
+
+-- Mostly the greys and whites that people really buy, with some colour in between.
+local PAINTS: { [string]: { Color3 } } = {
+	Car = {
+		rgb(226, 226, 222), rgb(226, 226, 222), rgb(168, 171, 175), rgb(168, 171, 175), rgb(92, 95, 99), rgb(38, 40, 43), rgb(38, 40, 43),
+		rgb(136, 26, 30), rgb(34, 58, 104), rgb(60, 92, 122), rgb(44, 66, 54), rgb(150, 132, 104), rgb(188, 88, 30), rgb(98, 40, 46),
+	},
+	Work = { rgb(232, 232, 228), rgb(232, 232, 228), rgb(214, 216, 216), rgb(44, 78, 120), rgb(150, 34, 30), rgb(212, 158, 40), rgb(70, 74, 78) },
+	Bus = { rgb(38, 92, 150), rgb(178, 40, 36), rgb(44, 118, 86) },
+	Taxi = { rgb(238, 180, 32) },
+}
+local PALETTE = { Taxi = "Taxi", Bus = "Bus", Truck = "Work", Van = "Work" }
+
+type Piece = { part: MeshPart, offset: CFrame }
+type Wheel = { pieces: { Piece }, at: CFrame, turn: CFrame, isFront: boolean }
+type Look3D = {
+	model: string,
+	body: { Piece },
+	wheels: { Wheel },
+	lights: { [string]: { MeshPart } },
+	paint: { MeshPart },
+	parts: { MeshPart },
+	beam: SpotLight?,
+	hull: BasePart?,
+	spin: number,
+	roll: number,
+	pitch: number,
+	heading: number,
+	shown: { [string]: number },
+}
+
+local TrafficView = {}
+TrafficView.__index = TrafficView
+
+local templates: { [string]: { { part: MeshPart, center: Vector3, material: string } } } = {}
+
+-- Meshes are made a few at a time in the background.
+local function prepare(names: { string }, done: () -> ())
+	local jobs: { { any } } = {}
+	for _, name in names do
+		templates[name] = {}
+		for material, text in (require :: any)(TrafficMesh:WaitForChild(name)) do
+			table.insert(jobs, { name, material, text })
+		end
+	end
+	local left, at = #jobs, 0
+	for _ = 1, BUILDERS do
+		task.spawn(function()
+			while at < #jobs do
+				at += 1
+				local job = jobs[at]
+				local ok, part, center = pcall(MeshFactory.fromText, job[3])
+				if ok then
+					local look = LOOKS[job[2]]
+					part.Name = job[2]
+					part.Color = look.color
+					part.Material = look.material
+					part.Reflectance = look.reflectance or 0
+					part.CastShadow = job[2] ~= "Plate"
+					table.insert(templates[job[1]], { part = part, center = center :: Vector3, material = job[2] })
+				else
+					warn(`RoStreets: a traffic model could not be built. {part}`)
+				end
+				left -= 1
+				task.wait()
+			end
+			if left == 0 then
+				left = -1
+				done()
+			end
+		end)
+	end
+end
+
+function TrafficView.new(world: any, seed: number, density: number)
+	local folder = Instance.new("Folder")
+	folder.Name = "Traffic"
+	folder.Parent = workspace
+	local traffic = Traffic.new(world, seed)
+	traffic.density = density
+	if isPhone then
+		traffic.near, traffic.far = 190, 330
+	end
+	local self = setmetatable({
+		world = world,
+		traffic = traffic,
+		folder = folder,
+		looks = {} :: { [any]: Look3D },
+		spare = {} :: { [string]: { Look3D } },
+		isReady = false,
+		beamIn = 0,
+		lit = {} :: { [any]: boolean },
+		blink = 0,
+		player = nil :: any,
+		massPerKg = 0.22,
+		-- Called with the car and the closing speed in m/s whenever the player hits someone.
+		onHit = nil :: ((car: any, speed: number) -> ())?,
+		parts = {} :: { BasePart },
+		frames = {} :: { CFrame },
+	}, TrafficView)
+	self:setDensity(density)
+	traffic.onRemove = function(car)
+		self:release(car)
+	end
+	prepare({ "Hatch", "Sedan", "Suv", "Pickup", "Van", "Truck", if world.leftHand then "Bus" else "BusRight", "TaxiSign", "WheelCar", "WheelTruck" }, function()
+		self.isReady = true
+	end)
+	return self
+end
+
+export type TrafficView = typeof(TrafficView.new(nil :: any, 1, 1))
+
+function TrafficView.setDensity(self: any, density: number)
+	local most = if isPhone then 22 else 44
+	self.traffic.density = density
+	self.traffic.most = math.floor(most * math.clamp(density, 0.5, 1.6))
+	if density <= 0 then
+		self.traffic:clear()
+	end
+end
+
+local function build(self: any, kind: any): Look3D
+	local model = if kind.model == "Bus" and not self.world.leftHand then "BusRight" else kind.model
+	local look: Look3D = {
+		model = kind.name, body = {}, wheels = {}, lights = {}, paint = {}, parts = {}, beam = nil, hull = nil,
+		spin = 0, roll = 0, pitch = 0, heading = 0, shown = {},
+	}
+	local function add(name: string, into: { Piece }, scale: Vector3)
+		for _, t in templates[name] do
+			local part = t.part:Clone()
+			part.Size = t.part.Size * scale
+			table.insert(into, { part = part, offset = CFrame.new(t.center * scale) })
+			table.insert(look.parts, part)
+			look.lights[t.material] = look.lights[t.material] or {}
+			table.insert(look.lights[t.material], part)
+		end
+	end
+	add(model, look.body, Vector3.one)
+	if kind.name == "Taxi" then
+		add("TaxiSign", look.body, Vector3.one)
+	end
+	look.paint = look.lights.Paint
+	local size = Manifest[kind.model]
+	for _, z in { kind.front, kind.rear } do
+		for _, side in { -1, 1 } do
+			local wheel: Wheel = {
+				pieces = {},
+				at = CFrame.new(side * size.track / M, kind.wheel / M, -z / M),
+				turn = if side < 0 then CFrame.Angles(0, math.pi, 0) else CFrame.identity,
+				isFront = z > 0,
+			}
+			add(if kind.isBig then "WheelTruck" else "WheelCar", wheel.pieces, Vector3.new(size.tire, kind.wheel, kind.wheel))
+			table.insert(look.wheels, wheel)
+		end
+	end
+	local lamp = look.lights.Headlight and look.lights.Headlight[1]
+	if lamp then
+		local beam = Instance.new("SpotLight")
+		beam.Face = Enum.NormalId.Front
+		beam.Angle = 74
+		beam.Range = 60
+		beam.Brightness = 3.2
+		beam.Color = rgb(255, 238, 208)
+		beam.Shadows = false
+		beam.Enabled = false
+		beam.Parent = lamp
+		look.beam = beam
+	end
+	return look
+end
+
+local function lookOf(self: any, car: any): Look3D
+	local look = self.looks[car]
+	if look then
+		return look
+	end
+	local name = car.kind.name
+	local spare = self.spare[name]
+	local found: Look3D = if spare and #spare > 0 then table.remove(spare) :: Look3D else build(self, car.kind)
+	local paints = PAINTS[(PALETTE :: any)[name] or "Car"]
+	local color = paints[car.tint % #paints + 1]
+	for _, part in found.paint do
+		part.Color = color
+	end
+	found.heading, found.roll, found.pitch = car.h, 0, 0
+	for _, part in found.parts do
+		part.Parent = self.folder
+	end
+	self.looks[car] = found
+	return found
+end
+
+function TrafficView.release(self: any, car: any)
+	local look = self.looks[car]
+	if not look then
+		return
+	end
+	self.looks[car] = nil
+	for _, part in look.parts do
+		part.Parent = nil
+	end
+	if look.hull then
+		look.hull:Destroy()
+		look.hull = nil
+	end
+	if look.beam then
+		look.beam.Enabled = false
+	end
+	self.spare[car.kind.name] = self.spare[car.kind.name] or {}
+	table.insert(self.spare[car.kind.name], look)
+end
+
+-- Sets a lamp only when it changes: 0 is off, 1 dim, 2 bright.
+local function light(look: Look3D, name: string, level: number, dim: Color3, bright: Color3)
+	if look.shown[name] == level then
+		return
+	end
+	look.shown[name] = level
+	for _, part in look.lights[name] or {} do
+		part.Color = if level == 2 then bright elseif level == 1 then dim else LOOKS[name].color
+		part.Material = if level > 0 then Enum.Material.Neon else LOOKS[name].material
+	end
+end
+
+local ORANGE, RED, DARK_RED, WHITE = rgb(255, 150, 20), rgb(255, 26, 20), rgb(150, 10, 12), rgb(255, 250, 232)
+
+local function updateLights(self: any, car: any, look: Look3D, night: boolean)
+	-- Everyone blinks in their own time.
+	local lit = (self.blink + car.id * 0.137) % (BLINK * 2) < BLINK
+	local left = lit and (car.signal < 0 or car.hazard)
+	local right = lit and (car.signal > 0 or car.hazard)
+	light(look, "IndicatorLeft", if left then 2 else 0, ORANGE, ORANGE)
+	light(look, "IndicatorRight", if right then 2 else 0, ORANGE, ORANGE)
+	light(look, "TailLight", if car.isBraking then 2 elseif night then 1 else 0, DARK_RED, RED)
+	local flash = car.flash > 0 and car.flash % 0.3 > 0.12
+	light(look, "Headlight", if night or flash then 2 else 0, WHITE, WHITE)
+	light(look, "TaxiLamp", if night then 2 else 0, WHITE, rgb(255, 224, 140))
+end
+
+-- Moves everything to where the traffic is. x, z: the player in physics metres. eye: the camera's frame.
+function TrafficView.update(self: any, dt: number, now: number, player: any, eye: CFrame, night: boolean)
+	if not self.isReady then
+		return
+	end
+	local world, traffic = self.world, self.traffic
+	local ox, oz = world.originX, world.originZ
+	self.player = player
+	self.blink = (self.blink + dt) % 1000
+
+	-- Read back the ones that physics is moving.
+	for _, car in traffic.cars do
+		local look = self.looks[car]
+		local hull = look and look.hull
+		if hull then
+			local cf, v = hull.CFrame, hull.AssemblyLinearVelocity * M
+			local at = cf * CFrame.new(0, -(hull :: any).Size.Y / 2 + SINK / M, 0)
+			local ahead = cf.LookVector
+			traffic:setBody(car, at.X * M + ox, at.Y * M, -at.Z * M + oz, math.atan2(ahead.X, -ahead.Z), v.X, -v.Z)
+			if traffic:recover(car) then
+				(hull :: BasePart):Destroy()
+				look.hull = nil
+			end
+		end
+	end
+
+	local look = eye.LookVector
+	local flat = math.max(math.sqrt(look.X * look.X + look.Z * look.Z), 0.01)
+	traffic:step(math.min(dt, 0.1), now, player, {
+		x = eye.X * M + ox, z = -eye.Z * M + oz, dx = look.X / flat, dz = -look.Z / flat,
+	})
+
+	self.beamIn -= dt
+	if self.beamIn <= 0 then
+		self.beamIn = 0.25
+		table.clear(self.lit)
+		if night then
+			local near: { { any } } = {}
+			for _, car in traffic.cars do
+				table.insert(near, { car, (car.x - player.x) ^ 2 + (car.z - player.z) ^ 2 })
+			end
+			table.sort(near, function(a: { any }, b: { any })
+				return a[2] < b[2]
+			end)
+			for i = 1, math.min(BEAMS, #near) do
+				self.lit[near[i][1]] = true
+			end
+		end
+	end
+
+	local parts, frames = self.parts, self.frames
+	table.clear(parts)
+	table.clear(frames)
+	for _, car in traffic.cars do
+		local l = lookOf(self, car)
+		local hull = l.hull
+		local base: CFrame
+		if hull then
+			base = hull.CFrame * CFrame.new(0, -hull.Size.Y / 2 + SINK / M, 0)
+			l.roll, l.pitch = 0, 0
+		else
+			base = CFrame.new((car.x - ox) / M, car.y / M, -(car.z - oz) / M) * CFrame.Angles(0, -car.h, 0) * CFrame.Angles(car.pitch, 0, 0)
+			-- The body leans on its springs.
+			local turn = (car.h - l.heading + math.pi) % (2 * math.pi) - math.pi
+			local ease = 1 - math.exp(-7 * dt)
+			local soft = if car.kind.isBig then 0.012 else 0.007
+			l.roll += (math.clamp(car.v * turn / math.max(dt, 1e-3), -5, 5) * soft - l.roll) * ease
+			l.pitch += (car.a * soft * 0.8 - l.pitch) * ease
+		end
+		l.heading = car.h
+		local lift = CFrame.new(0, 0.45 / M, 0)
+		local body = base * lift * CFrame.Angles(l.pitch, 0, l.roll) * lift:Inverse()
+		for _, piece in l.body do
+			table.insert(parts, piece.part)
+			table.insert(frames, body * piece.offset)
+		end
+		-- Wheels of a car that has been hit are locked.
+		if not hull then
+			l.spin = (l.spin - car.v / car.kind.wheel * dt) % (2 * math.pi)
+		end
+		local rolling = CFrame.Angles(l.spin, 0, 0)
+		for _, wheel in l.wheels do
+			local hub = base * wheel.at
+			if wheel.isFront then
+				hub *= CFrame.Angles(0, -car.steer, 0)
+			end
+			hub = hub * rolling * wheel.turn
+			for _, piece in wheel.pieces do
+				table.insert(parts, piece.part)
+				table.insert(frames, hub * piece.offset)
+			end
+		end
+		updateLights(self, car, l, night)
+		if l.beam and l.beam.Enabled ~= (self.lit[car] == true) then
+			l.beam.Enabled = self.lit[car] == true
+		end
+	end
+	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+-- Hands a car over to physics, moving just as it did.
+local function loosen(self: any, car: any, speed: number)
+	local look = self.looks[car]
+	if not look or look.hull then
+		return
+	end
+	local kind, world = car.kind, self.world
+	-- The weight sits low, as in a real car, so it slides rather than topples.
+	local low = kind.height * 0.55
+	local size = Vector3.new(kind.width - 0.06, low + SINK, kind.length - 0.06) / M
+	local hull = Instance.new("Part")
+	hull.Name = "TrafficHull"
+	hull.Size = size
+	hull.Transparency = 1
+	hull.CanQuery = false
+	hull.CanTouch = false
+	hull.CastShadow = false
+	local density = math.clamp(kind.mass * self.massPerKg / (size.X * size.Y * size.Z), 0.05, 20)
+	hull.CustomPhysicalProperties = PhysicalProperties.new(density, 0.75, 0.05, 3, 2)
+	hull.CFrame = CFrame.new((car.x - world.originX) / M, car.y / M, -(car.z - world.originZ) / M)
+		* CFrame.Angles(0, -car.h, 0) * CFrame.Angles(car.pitch, 0, 0) * CFrame.new(0, size.Y / 2 - SINK / M, 0)
+	local top = Instance.new("Part")
+	top.Name = "TrafficHullTop"
+	top.Size = Vector3.new(kind.width * 0.84, kind.height - low, kind.length * (if kind.isBig or kind.name == "Van" then 0.96 else 0.5)) / M
+	top.CFrame = hull.CFrame * CFrame.new(0, (size.Y + top.Size.Y) / 2, 0)
+	top.Transparency = 1
+	top.Massless = true
+	top.CanQuery = false
+	top.CanTouch = false
+	top.CastShadow = false
+	top.CustomPhysicalProperties = hull.CustomPhysicalProperties
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0, weld.Part1 = hull, top
+	weld.Parent = top
+	top.Parent = hull
+	hull.Parent = self.folder
+	hull.AssemblyLinearVelocity = Vector3.new(car.vx, 0, -car.vz) / M
+	look.hull = hull
+	self.traffic:loosen(car, speed)
+end
+
+-- Call before the physics of a frame. dt: how far ahead to look for hits.
+function TrafficView.beforePhysics(self: any, body: any, dt: number)
+	if not self.isReady then
+		return
+	end
+	local traffic: Traffic.Traffic = self.traffic
+	local onHit: (any, number) -> () = self.onHit or function() end
+	for _, car in traffic:touching(body, dt) do
+		local speed = math.sqrt((car.vx - body.vx) ^ 2 + (car.vz - body.vz) ^ 2)
+		loosen(self, car, speed)
+		onHit(car, speed)
+	end
+	for _, wreck in traffic.wrecks do
+		if wreck.vx * wreck.vx + wreck.vz * wreck.vz > 0.5 then
+			for _, car in traffic:touching(wreck, dt) do
+				loosen(self, car, math.sqrt((car.vx - wreck.vx) ^ 2 + (car.vz - wreck.vz) ^ 2))
+			end
+		end
+	end
+end
+
+-- After the world has moved back to the middle.
+function TrafficView.shift(self: any, move: Vector3)
+	for _, look in self.looks do
+		if look.hull then
+			look.hull.CFrame += move
+		end
+	end
+end
+
+return TrafficView

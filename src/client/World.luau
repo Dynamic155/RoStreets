@@ -10,6 +10,7 @@ local Dressing = require(Shared.Road.Dressing)
 local Profiles = require(Shared.Road.Profiles)
 local Route = require(Shared.Road.Route)
 local Shapes = require(Shared.Road.Shapes)
+local Signals = require(Shared.Traffic.Signals)
 local Surface = require(Shared.Road.Surface)
 local TileMesh = require(Shared.Road.TileMesh)
 local PropMesh = Shared:WaitForChild("PropMesh")
@@ -424,6 +425,9 @@ local function childOf(self: World, node: Node, i: number): Node
 	return child
 end
 
+-- For traffic, which plans further ahead than the road is built.
+World.child = childOf
+
 -- Pieces within reach of the current one, with their distance along the road.
 local function gather(self: World, extra: number): { [Node]: number }
 	local found: { [Node]: number } = {}
@@ -587,36 +591,12 @@ function World.isReady(self: World): boolean
 	return self.current.isReady
 end
 
--- Green one way, then the other, with amber and a moment of red for all in between.
-local CYCLE = { { "Green", 9 }, { "Amber", 3 }, { "Red", 1.5 } }
-
--- "Green", "Amber" or "Red" for traffic on an arm of a crossing. Arms 0 and 2 lie along the road.
-function World.signal(_: World, arm: number, now: number): string
-	local half = 0
-	for _, c in CYCLE do
-		half += c[2] :: number
-	end
-	local t = now % (half * 2)
-	local isMine = (t < half) == (arm % 2 == 0)
-	if not isMine then
-		return "Red"
-	end
-	t %= half
-	for _, c in CYCLE do
-		if t < (c[2] :: number) then
-			return c[1] :: string
-		end
-		t -= c[2] :: number
-	end
-	return "Red"
-end
-
 local GLOW = {
 	Red = Color3.fromRGB(255, 48, 40), Amber = Color3.fromRGB(255, 176, 40), Green = Color3.fromRGB(60, 255, 140),
 }
 
 function World.updateSignals(self: World, now: number)
-	local along, across = self:signal(0, now), self:signal(1, now)
+	local along, across = Signals.at(0, now), Signals.at(1, now)
 	local state = along .. across
 	if state == self.signalState then
 		return
