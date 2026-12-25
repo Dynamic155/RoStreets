@@ -20,6 +20,7 @@ Open `RoStreets.rbxlx` in Roblox Studio and press Play.
 | 1 / 2 | Left and right door |
 | 3 / 4 | Hood / boot |
 | C | Camera, including the driver's seat |
+| G | Telemetry: load, slip, angle, pressure and heat of every tire |
 | N | Time of day |
 | R | Back onto the road |
 | T | Driving assists on or off |
@@ -40,6 +41,17 @@ When syncing with `rojo serve` instead, copy the settings listed in `build.sh` o
 **Before publishing:** turn on Experience Settings > Security > Allow Mesh / Image APIs. The car's meshes are built in code and need it.
 
 The car is modelled by a script. To change its shape, edit `tools/car_model.py` and run `python3 tools/car_model.py`.
+
+## How the car works
+
+The car is its own chassis, not a Roblox constraint car and not a box on four rays. It runs 600 small steps a second and hands Roblox one force and one torque per physics step.
+
+- **Wheels** have their own weight and move between two springs: the tire below, the coil spring, damper and rubber stops above. The tire touches the road over an arc, so it rolls over a kerb edge instead of jumping onto it.
+- **Tires** build force from slip ratio and slip angle together. Heavier load brings less grip per kilo. Sliding heats them, heat raises the pressure, and pressure changes stiffness and grip.
+- **Body** gets its weight transfer from the springs. Air drag, downforce front and rear, and anti-roll bars act on it.
+- **Assists** (T turns them off): anti-lock brakes, traction control, stability control, a steering limit and an active rear differential that helps the car turn in.
+
+To tune it, start with `springRate`, `rebound`, `antiRollRate`, `pressure` and `frontDownforce` / `rearDownforce` in `Settings.luau`.
 
 ## Layout
 
@@ -62,6 +74,7 @@ The car is modelled by a script. To change its shape, edit `tools/car_model.py` 
 
 ```sh
 luau tests/drive.luau        # 0 to 100, braking, cornering, drift, burnout, hill, ice
+luau tests/stress.luau       # kerbs, potholes, hills, landings, sliding into a kerb, steering response
 luau tests/panels.luau       # doors, hood and boot
 luau tests/road.luau         # the road plan: joints, overlaps, repeatability
 luau tests/tiles.luau        # road meshes against the surface the wheels feel

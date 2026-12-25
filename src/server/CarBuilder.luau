@@ -22,7 +22,8 @@ function CarBuilder.build(settings: Settings.Vehicle): Model
 	local com = settings.centerOfMass
 	local chassis = Instance.new("Part")
 	chassis.Name = "Chassis"
-	chassis.Size = Vector3.new(1.8, 1.0, 4.5) / M
+	local box = settings.inertiaBox
+	chassis.Size = Vector3.new(box.x, box.y, box.z) / M
 	chassis.CFrame = at(com.x, com.y, com.z)
 	chassis.Transparency = 1
 	chassis.CanCollide = false
@@ -50,7 +51,8 @@ function CarBuilder.build(settings: Settings.Vehicle): Model
 	torque.Torque = Vector3.zero
 	torque.Parent = chassis
 
-	-- Collision hull, above the kerbs so the suspension does the work.
+	-- Collision hull, above the kerbs so the suspension does the work. Slippery and dull, so that scraping
+	-- a wall slides along it and does not trip the car or throw it back.
 	for _, hull in { { 1.74, 0.5, 4.4, 0.55, 0.10 }, { 1.3, 0.5, 1.9, 1.03, -0.4 } } do
 		local part = Instance.new("Part")
 		part.Name = "Hull"
@@ -58,7 +60,7 @@ function CarBuilder.build(settings: Settings.Vehicle): Model
 		part.CFrame = at(0, hull[4], hull[5])
 		part.Transparency = 1
 		part.Massless = true
-		part.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.25, 0.1)
+		part.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.12, 0.02, 4, 4)
 		part.Parent = model
 		local weld = Instance.new("WeldConstraint")
 		weld.Part0 = chassis

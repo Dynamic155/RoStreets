@@ -9,19 +9,11 @@ export type State = {
 	angularVelocity: vector, -- rad/s, positive y turns right
 }
 
-export type Hit = {
-	distance: number,
-	point: vector,
-	normal: vector,
-	groundVelocity: vector,
-	grip: number, -- 1 on dry asphalt
-	rollingResistance: number, -- added by soft ground
-}
-
 export type Body = {
 	read: (self: Body) -> State,
-	raycast: (self: Body, origin: vector, direction: vector, length: number) -> Hit?,
-	-- Total force through the centre of mass and torque about it, held until the next step.
+	-- Height, grip and extra rolling resistance of the ground at a point. from is a height above it to look down from.
+	ground: (self: Body, x: number, z: number, from: number) -> (number, number, number),
+	-- Mean force through the centre of mass and torque about it over the coming step, for a body of the sprung mass.
 	apply: (self: Body, force: vector, torque: vector) -> (),
 	gravity: number,
 }
@@ -32,16 +24,6 @@ export type Input = {
 	handbrake: number,
 	burnout: number,
 	steer: number, -- -1 full left, 1 full right
-}
-
-export type AssistState = {
-	driftIntent: number,
-	tractionBrakeRelease: number,
-	traction: number,
-	antiLock: number,
-	corneringBrakes: number,
-	driftDrive: number,
-	driftGrip: number,
 }
 
 return {}

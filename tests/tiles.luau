@@ -6,6 +6,7 @@ local Surface = require("../src/shared/Road/Surface")
 local TileMesh = require("../src/shared/Road/TileMesh")
 
 local seen, count, triangles, worst, worstKey, upside = {}, 0, 0, 0, "", 0
+local highestFloor, lowestFloor = -math.huge, math.huge
 local GROUND = { Asphalt = true, Walk = true, Gravel = true, Plaza = true, Grass = true }
 for world = 1, 40 do
 	local rng = Rng.new(world, 5)
@@ -16,6 +17,24 @@ for world = 1, 40 do
 			count += 1
 			local tile = TileMesh.build(piece, true)
 			local size = 0
+			-- The floor the car's underside can touch must never stand above the road the wheels feel.
+			for _, b in tile.boxes do
+				if not b.isGround then continue end
+				local s, c, p = math.sin(b.heading), math.cos(b.heading), b.pitch or 0
+				for i = -10, 10 do
+					local along = b.sz / 2 * i / 10
+					for _, d in { -7, 0, 7 } do
+						local lz = along * math.cos(p) - b.sy / 2 * math.sin(p)
+						local x, z = b.x + d * c + lz * s, b.z - d * s + lz * c
+						local y = b.y + b.sy / 2 * math.cos(p) + along * math.sin(p)
+						local road = Surface.sample(piece, x, z)
+						if road and road.isRoad then
+							highestFloor = math.max(highestFloor, y - (road.height - piece.frame.y))
+							lowestFloor = math.min(lowestFloor, y - (road.height - piece.frame.y))
+						end
+					end
+				end
+			end
 			for material, mesh in tile.meshes do
 				size += #mesh.faces
 				assert(#mesh.positions < 60000 and #mesh.faces < 20000, piece.key .. " is over Roblox's mesh limits")
@@ -44,5 +63,7 @@ end
 print(`{count} tiles, {triangles} triangles`)
 print("faces pointing the wrong way", upside)
 print("largest gap between what is seen and felt, m", worst, worstKey)
+print("collision floor against the road, m", lowestFloor, "to", highestFloor)
+assert(highestFloor < 0 and lowestFloor > -0.2, "the collision floor does not follow the road")
 assert(upside == 0 and worst < 0.16)
 print("all checks passed")

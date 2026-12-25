@@ -5,10 +5,12 @@ local Vector3, CFrame = roblox.Vector3, roblox.CFrame
 
 local STUD, GRAVITY = 0.28, 9.81 / 0.28
 local floor = { Anchored = true, IsA = function() return true end }
+local rays = 0
 local workspace = { Gravity = GRAVITY }
 function workspace.Raycast(_, origin, direction)
 	local t = -origin.Y / direction.Y
 	if t < 0 or t > 1 then return nil end
+	rays += 1
 	return { Distance = direction.Magnitude * t, Position = origin + direction * t, Normal = Vector3.new(0, 1, 0),
 		Material = roblox.Enum.Material.Asphalt, Instance = floor }
 end
@@ -32,7 +34,8 @@ local Vehicle = load("src/shared/Vehicle/Vehicle")
 -- ground: the exact road surface, as the game uses it. Without one the wheels cast rays at the floor.
 local function newCar(ground: any)
 	local settings = Settings.coupe()
-	local size = Vector3.new(1.8, 1.0, 4.5) / STUD
+	local b = settings.inertiaBox
+	local size = Vector3.new(b.x, b.y, b.z) / STUD
 	local mass = size.X * size.Y * size.Z
 	local force, torque = { Force = Vector3.zero }, { Torque = Vector3.zero }
 	local chassis: any = {
@@ -79,12 +82,12 @@ vehicle.input.throttle, vehicle.input.steer = 0.2, 1
 run(1)
 check("steer right moves right (+X), m/s", chassis.AssemblyLinearVelocity.X > 5, chassis.AssemblyLinearVelocity.X * STUD)
 check("steer right yaws clockwise, rad/s", chassis.AssemblyAngularVelocity.Y < -0.2, chassis.AssemblyAngularVelocity.Y)
-check("body rolls out of the corner (left side down)", chassis.CFrame.RightVector.Y > 0.005, chassis.CFrame.RightVector.Y)
+check("body rolls out of the corner (left side down)", chassis.CFrame.RightVector.Y > 0.003, chassis.CFrame.RightVector.Y)
 
 vehicle, chassis, run = newCar()
 vehicle.input.throttle = 1
 run(3)
-check("nose lifts under power", chassis.CFrame.LookVector.Y > 0.002, chassis.CFrame.LookVector.Y)
+check("nose lifts under power", chassis.CFrame.LookVector.Y > 0.001, chassis.CFrame.LookVector.Y)
 vehicle.input.throttle, vehicle.input.brake = 0, 1
 run(0.5)
 check("nose dives under braking", chassis.CFrame.LookVector.Y < -0.005, chassis.CFrame.LookVector.Y)

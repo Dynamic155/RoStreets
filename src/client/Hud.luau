@@ -12,7 +12,7 @@ local WHITE = Color3.fromRGB(245, 245, 245)
 local ACCENT = Color3.fromRGB(255, 126, 40)
 local SEGMENTS = 24
 
-local HELP = "W S  drive, brake, reverse\nA D  steer\nSpace  handbrake\nW + S  burnout\nL  lights    Q E  indicators    X  hazards\n1 2  doors    3  hood    4  boot\nC  camera    N  time of day    R  reset    T  assists    H  hide"
+local HELP = "W S  drive, brake, reverse\nA D  steer\nSpace  handbrake\nW + S  burnout\nL  lights    Q E  indicators    X  hazards\n1 2  doors    3  hood    4  boot\nG  telemetry    C  camera    N  time of day    R  reset    T  assists    H  hide"
 
 local function label(parent: Instance, text: string, size: number, font: Font, position: UDim2, box: UDim2): TextLabel
 	local l = Instance.new("TextLabel")
@@ -127,10 +127,73 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 		pad("Brake", "brake", 124, true, 28)
 		pad("Drift", "handbrake", 24, true, 128)
 	end
-	return setmetatable({ speed = speed, gear = gear, bars = bars, status = status, help = help }, Hud)
+	-- One card per wheel, laid out like the car seen from above.
+	local telemetry = Instance.new("Frame")
+	telemetry.BackgroundTransparency = 1
+	telemetry.Position = UDim2.fromOffset(24, 60)
+	telemetry.Size = UDim2.fromOffset(380, 300)
+	telemetry.Visible = false
+	telemetry.Parent = gui
+	local cards = {}
+	for i = 1, 4 do
+		local card = Instance.new("Frame")
+		card.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+		card.BackgroundTransparency = 0.3
+		card.Position = UDim2.fromOffset((i - 1) % 2 * 190, (i - 1) // 2 * 128)
+		card.Size = UDim2.fromOffset(182, 120)
+		card.Parent = telemetry
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 8)
+		corner.Parent = card
+		-- Fills up with the tire's grip in use: white below the peak, orange at it, red when it slides.
+		local use = Instance.new("Frame")
+		use.BorderSizePixel = 0
+		use.Position = UDim2.fromOffset(10, 104)
+		use.Size = UDim2.fromOffset(0, 6)
+		use.Parent = card
+		local text = label(card, "", 14, FONT, UDim2.fromOffset(10, 8), UDim2.fromOffset(166, 94))
+		text.TextXAlignment = Enum.TextXAlignment.Left
+		text.TextYAlignment = Enum.TextYAlignment.Top
+		text.LineHeight = 1.1
+		cards[i] = { text = text, use = use }
+	end
+	local bodyText = label(telemetry, "", 14, FONT, UDim2.fromOffset(2, 260), UDim2.fromOffset(380, 40))
+	bodyText.TextXAlignment = Enum.TextXAlignment.Left
+	bodyText.TextYAlignment = Enum.TextYAlignment.Top
+	return setmetatable({ telemetry = telemetry, cards = cards, bodyText = bodyText, speed = speed, gear = gear, bars = bars, status = status, help = help }, Hud)
+end
+
+function Hud.toggleTelemetry(self: any)
+	self.telemetry.Visible = not self.telemetry.Visible
+end
+
+local NAMES = { "Front left", "Front right", "Rear left", "Rear right" }
+
+local function updateTelemetry(self: any, vehicle: any)
+	for i, wheel in vehicle.wheels do
+		local tire = wheel.tire
+		self.cards[i].text.Text = string.format(
+			"%s\nLoad  %.1f kN\nSlip  %d %%   Angle  %.1f°\n%.2f bar   %d °C\nStrut  %d mm",
+			NAMES[i], wheel.load / 1000, math.round(wheel.slipRatio * 100), wheel.slipAngle,
+			tire.pressure, tire.temperature, math.round((wheel.axle.longest - wheel.springLength) * 1000)
+		)
+		local use = if wheel.isGrounded then wheel.slip else 0
+		self.cards[i].use.Size = UDim2.fromOffset(162 * math.clamp(use / 1.5, 0, 1), 6)
+		self.cards[i].use.BackgroundColor3 = if use > 1.3 then Color3.fromRGB(255, 50, 45) elseif use > 0.85 then ACCENT else WHITE
+	end
+	local settings, v = vehicle.settings, vehicle.speedForward
+	local press = 0.5 * 1.225 * v * math.abs(v)
+	self.bodyText.Text = string.format(
+		"Downforce  %d kg     Drag  %d N     Slide  %.1f°     Stability  %d %%",
+		math.max(0, press * (settings.frontDownforce + settings.rearDownforce) / 9.81), math.abs(press * settings.dragArea),
+		vehicle.slideAngle, vehicle.stability * 100
+	)
 end
 
 function Hud.update(self: any, vehicle: any)
+	if self.telemetry.Visible then
+		updateTelemetry(self, vehicle)
+	end
 	self.speed.Text = tostring(math.floor(vector.magnitude(vehicle.body:read().velocity) * 3.6 + 0.5))
 	local drive = vehicle.drive
 	self.gear.Text = if drive.gear < 0 then "R" else tostring(drive.gear)

@@ -1,92 +1,15 @@
 -- Drives the real car code on a small rigid body, without Roblox.
 -- Run from the repo root: luau tests/drive.luau
 local Pedals = require("../src/shared/Vehicle/Pedals")
-local Settings = require("../src/shared/Vehicle/Settings")
-local Vehicle = require("../src/shared/Vehicle/Vehicle")
-
+local Rig = require("./rig")
 local G = 9.81
-local SUBSTEPS = 4
-
-local function newBody(settings, slope, grip)
-	local n = vector.create(0, math.cos(slope), -math.sin(slope)) -- uphill is +z
-	local box = vector.create(1.8, 1.0, 4.5)
-	local m = settings.mass
-	local inertia = vector.create(box.y ^ 2 + box.z ^ 2, box.x ^ 2 + box.z ^ 2, box.x ^ 2 + box.y ^ 2) * (m / 12)
-	local body = {
-		gravity = G,
-		right = vector.create(1, 0, 0),
-		up = n,
-		forward = vector.cross(vector.create(1, 0, 0), n),
-		velocity = vector.zero,
-		omega = vector.zero,
-		force = vector.zero,
-		torque = vector.zero,
-	}
-	local c = settings.centerOfMass
-	local function offset()
-		return body.right * c.x + body.up * c.y + body.forward * c.z
-	end
-	body.com = offset() - n * 0.03
-	function body.read(_)
-		return {
-			position = body.com - offset(),
-			right = body.right, up = body.up, forward = body.forward,
-			velocity = body.velocity, angularVelocity = body.omega,
-		}
-	end
-	function body.raycast(_, origin, direction, length)
-		local d = -vector.dot(origin, n) / vector.dot(direction, n)
-		if d < 0 or d > length then
-			return nil
-		end
-		return {
-			distance = d, point = origin + direction * d, normal = n,
-			groundVelocity = vector.zero, grip = grip, rollingResistance = 0,
-		}
-	end
-	function body.apply(_, force, torque)
-		body.force, body.torque = force, torque
-	end
-	local function spin(v, w, dt)
-		local angle = vector.magnitude(w) * dt
-		if angle < 1e-9 then return v end
-		local k = vector.normalize(w)
-		return v * math.cos(angle) + vector.cross(k, v) * math.sin(angle) + k * (vector.dot(k, v) * (1 - math.cos(angle)))
-	end
-	function body.step(dt)
-		local h = dt / SUBSTEPS
-		for _ = 1, SUBSTEPS do
-			body.velocity += (body.force / m - vector.create(0, G, 0)) * h
-			local function loc(v)
-				return vector.create(vector.dot(v, body.right), vector.dot(v, body.up), vector.dot(v, body.forward))
-			end
-			local w, t = loc(body.omega), loc(body.torque)
-			local a = (t - vector.cross(w, w * inertia)) / inertia
-			w += a * h
-			body.omega = body.right * w.x + body.up * w.y + body.forward * w.z
-			body.com += body.velocity * h
-			body.forward = vector.normalize(spin(body.forward, body.omega, h))
-			local up = spin(body.up, body.omega, h)
-			body.right = vector.normalize(vector.cross(up, body.forward))
-			body.up = vector.cross(body.forward, body.right)
-		end
-	end
-	return body
-end
 
 local function car(hz, options)
 	options = options or {}
-	local settings = Settings.coupe()
-	local body = newBody(settings, options.slope or 0, options.grip or 1)
-	local vehicle = Vehicle.new(body, settings, options.assists or Settings.fullAssists())
-	local dt = 1 / hz
-	local self = { v = vehicle, b = body, t = 0, dt = dt }
-	function self.step()
-		vehicle:simulate(dt)
-		body.step(dt)
-		self.t += dt
-		assert(vector.magnitude(body.com) < 1e6 and body.com.x == body.com.x, "simulation blew up")
-	end
+	local slope = options.slope or 0
+	local self = Rig.car(hz, {
+		ground = function(_, z) return z * math.tan(slope) end, grip = options.grip, assists = options.assists,
+	})
 	function self.run(seconds, fn)
 		local stop = self.t + seconds
 		while self.t < stop do
@@ -95,7 +18,6 @@ local function car(hz, options)
 		end
 		return false
 	end
-	function self.kmh() return vehicle.speedForward * 3.6 end
 	self.run(1)
 	return self
 end
@@ -107,7 +29,7 @@ local function check(name, value, low, high, unit)
 	print(string.format("%-4s %-44s %8.2f %-5s (expected %g to %g)", if ok then "ok" else "FAIL", name, value, unit, low, high))
 end
 
-for _, hz in { 50, 60 } do
+for _, hz in { 60, 30 } do
 	print(`--- {hz} Hz`)
 
 	local c = car(hz)
@@ -122,7 +44,7 @@ for _, hz in { 50, 60 } do
 		for _, w in c.v.wheels do if w.isLocked then locked += 1 end end
 		return c.v.speedForward < 0.1
 	end)
-	check("100 to 0 braking distance", vector.magnitude(c.b.com - from), 38, 42, "m")
+	check("100 to 0 braking distance", vector.magnitude(c.b.com - from), 33, 37, "m") -- physics: v2 / (2 * 1.12 g) = 35.1 m
 	check("steps with a locked wheel", locked, 0, 0, "")
 
 	c = car(hz)
@@ -139,7 +61,7 @@ for _, hz in { 50, 60 } do
 		c.v.input.throttle = math.clamp((60 - c.kmh()) * 0.2, 0, 1)
 		best = best * 0.97 + math.abs(c.b.omega.y) * vector.magnitude(c.b.velocity) / G * 0.03
 	end)
-	check("steady corner, full key at 60 km/h", best, 0.8, 1.1, "g")
+	check("steady corner, full key at 60 km/h", best, 0.9, 1.2, "g")
 	check("body slide in that corner", c.v.slideAngle, 0, 12, "deg")
 
 	-- Slam the steering left and right at 120 km/h.
@@ -183,6 +105,26 @@ for _, hz in { 50, 60 } do
 	c.v.input.throttle, c.v.input.steer = 0, 0
 	c.run(4)
 	check("after lifting off, slide", if vector.magnitude(c.b.velocity) > 1 then c.v.slideAngle else 0, 0, 8, "deg")
+
+	-- Full throttle and full lock with every assist on must not spin the car.
+	c = car(hz)
+	c.run(30, function() c.v.input.throttle = 1 return c.kmh() >= 60 end)
+	c.v.input.steer = 1
+	worst = 0
+	c.run(8, function() worst = math.max(worst, c.v.slideAngle) end)
+	check("full throttle at full lock, worst slide", worst, 0, 15, "deg")
+
+	-- Weight, downforce and tires.
+	c = car(hz)
+	local total = 0
+	for _, w in c.v.wheels do total += w.load end
+	check("weight on the tires at rest", total / G, 1400, 1440, "kg")
+	c.v.input.throttle = 1
+	c.run(40, function() return c.kmh() >= 200 end)
+	total = 0
+	for _, w in c.v.wheels do total += w.load end
+	check("weight on the tires at 200 km/h", total / G, 1540, 1680, "kg")
+	check("tire pressure after a fast run", c.v.wheels[3].tire.pressure, 2.15, 2.8, "bar")
 
 	-- Burnout on keys, and reverse.
 	c = car(hz)

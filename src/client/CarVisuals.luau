@@ -179,6 +179,11 @@ function CarVisuals.update(self: any, dt: number)
 		w.steer = MathUtil.moveTowards(w.steer, wheel.steerAngle, STEER_SPEED * dt)
 		w.spring += (math.max(wheel.springLength, 0) - w.spring) * (1 - math.exp(-40 * dt))
 		local hub = w.mount * CFrame.new(0, -w.spring / M, 0) * CFrame.Angles(0, -math.rad(w.steer), 0)
+		-- The top of the wheel leans in further the more its strut is pressed.
+		local axle = wheel.axle
+		local pressed = (axle.longest - wheel.springLength) / (axle.longest - axle.shortest)
+		local camber = math.rad(axle.camber + 2.4 * (0.45 - pressed))
+		hub *= CFrame.Angles(0, 0, wheel.side * -camber)
 		body:place("Wheel" .. w.name, chassis * hub * CFrame.Angles(w.spin, 0, 0) * w.turn)
 		body:place("Caliper" .. w.name, chassis * hub * w.turn)
 		if math.abs(w.steer) > math.abs(steering) then

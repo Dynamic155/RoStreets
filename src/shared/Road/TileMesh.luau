@@ -6,7 +6,7 @@ local Shapes = require("./Shapes")
 local Surface = require("./Surface")
 
 export type Mesh = { positions: { vector }, normals: { vector }, faces: { { number } } }
-export type Box = { x: number, y: number, z: number, heading: number, sx: number, sy: number, sz: number, isGround: boolean }
+export type Box = { x: number, y: number, z: number, heading: number, sx: number, sy: number, sz: number, isGround: boolean, pitch: number? }
 export type Tile = { meshes: { [string]: Mesh }, boxes: { Box } }
 
 local TileMesh = {}
@@ -131,6 +131,11 @@ local function line(tile: Tile, material: string, path: Shapes.Path, d: (number)
 	end
 end
 
+-- How steeply the line climbs across a span around s, in radians.
+local function slopeAt(path: Shapes.Path, s: number, span: number): number
+	return math.atan((Shapes.height(path, s + span / 2) - Shapes.height(path, s - span / 2)) / span)
+end
+
 local function guardRail(tile: Tile, path: Shapes.Path, d: number, from: number, to: number)
 	local out = math.sign(d)
 	sweep(tile, "Rail", path, from, to, 4, function()
@@ -154,16 +159,21 @@ local function guardRail(tile: Tile, path: Shapes.Path, d: number, from: number,
 	end
 	local spans = math.max(1, math.ceil((to - from) / 9))
 	for i = 1, spans do
-		local x, y, z, h = Shapes.at(path, from + (to - from) * (i - 0.5) / spans, d)
-		table.insert(tile.boxes, { x = x, y = y + 0.4, z = z, heading = h, sx = 0.25, sy = 0.9, sz = (to - from) / spans + 0.2, isGround = false })
+		local s = from + (to - from) * (i - 0.5) / spans
+		local x, y, z, h = Shapes.at(path, s, d)
+		table.insert(tile.boxes, { pitch = slopeAt(path, s, (to - from) / spans), x = x, y = y + 0.4, z = z, heading = h, sx = 0.25, sy = 0.9, sz = (to - from) / spans + 0.2, isGround = false })
 	end
 end
 
 local function groundBoxes(tile: Tile, path: Shapes.Path, half: number, drop: number)
 	local spans = if path.straight and path.rise == 0 then 1 else math.ceil(path.length / 9)
 	for i = 1, spans do
-		local x, y, z, h = Shapes.at(path, path.length * (i - 0.5) / spans, 0)
-		table.insert(tile.boxes, { x = x, y = y - 1 - drop, z = z, heading = h, sx = half * 2, sy = 2, sz = path.length / spans + 1, isGround = true })
+		local s, span = path.length * (i - 0.5) / spans, path.length / spans
+		local x, y, z, h = Shapes.at(path, s, 0)
+		local middle = (Shapes.height(path, s + span / 2) + Shapes.height(path, s - span / 2)) / 2
+		-- Between the ends of a span the road bows up to a few centimetres away from the straight box.
+		y = math.min(y, middle)
+		table.insert(tile.boxes, { pitch = slopeAt(path, s, span), x = x, y = y - 1 - drop, z = z, heading = h, sx = half * 2, sy = 2, sz = span + 0.6, isGround = true })
 	end
 end
 
@@ -278,7 +288,7 @@ local function buildRoad(tile: Tile, piece: Route.Piece)
 		local spans = if path.straight and path.rise == 0 then 1 else math.ceil(path.length / 9)
 		for i = 1, spans do
 			local x, y, z, h = Shapes.at(path, path.length * (i - 0.5) / spans, 0)
-			table.insert(tile.boxes, { x = x, y = y + 0.42, z = z, heading = h, sx = 0.5, sy = 0.84, sz = path.length / spans + 0.2, isGround = false })
+			table.insert(tile.boxes, { pitch = slopeAt(path, path.length * (i - 0.5) / spans, path.length / spans), x = x, y = y + 0.42, z = z, heading = h, sx = 0.5, sy = 0.84, sz = path.length / spans + 0.2, isGround = false })
 		end
 		local d = Profiles.outer(from) - 0.35
 		local hand = if piece.side then math.sign((piece :: any).sideX) else 0
@@ -293,7 +303,7 @@ local function buildRoad(tile: Tile, piece: Route.Piece)
 		end
 	end
 
-	groundBoxes(tile, path, EDGE, 0.03)
+	groundBoxes(tile, path, EDGE, 0.06)
 end
 
 local function buildExit(tile: Tile, piece: Route.Piece)
@@ -429,7 +439,7 @@ local function buildCross(tile: Tile, piece: Route.Piece, leftHand: boolean)
 			flat("PaintWhite", k, PAINT_LIFT, inward * a0, inward * a1, half - 1.1, half - 0.65)
 		end
 	end
-	table.insert(tile.boxes, { x = 0, y = -1.03, z = half, heading = 0, sx = half * 2, sy = 2, sz = half * 2, isGround = true })
+	table.insert(tile.boxes, { x = 0, y = -1.06, z = half, heading = 0, sx = half * 2, sy = 2, sz = half * 2, isGround = true })
 end
 
 function TileMesh.build(piece: Route.Piece, leftHand: boolean): Tile

@@ -1,346 +1,331 @@
 --!strict
--- One wheel: ground contact, spring and damper, tire force, spin and anti-lock brakes.
+--!native
+--!optimize 2
+-- One corner of the car: a wheel with its own weight, moving up and down between two springs.
+-- Below it is the tire, a stiff spring full of air. Above it are the coil spring, the damper and the rubber stops.
+-- A hit from the road first has to move the wheel, and only what the spring and damper pass on reaches the body.
 local MathUtil = require("./MathUtil")
 local Settings = require("./Settings")
+local Tire = require("./Tire")
 local Types = require("./Types")
 
-local clamp01, lerp, inverseLerp = MathUtil.clamp01, MathUtil.lerp, MathUtil.inverseLerp
-local moveTowards, fade = MathUtil.moveTowards, MathUtil.fade
-local HALF_PI = math.pi / 2
+local lerp, inverseLerp, moveTowards, DEG = MathUtil.lerp, MathUtil.inverseLerp, MathUtil.moveTowards, MathUtil.DEG
 
--- A rolling wheel's slip is the torque of one step, so it shrinks with the step. The tires were tuned at 50 Hz;
--- scaling back to that step keeps top speed the same at Roblox's 60 Hz.
-local TUNED_STEP = 1 / 50
-local HOLD_SPEED = 0.4 -- m/s; below it a braked wheel holds with static grip
-local MIN_CORNERING_BRAKE_SHARE = 0.2
-local MAX_COMBINED_SLIP_ANGLE = 1.5
-local SPIN_OVERLOAD = 1.25
-local MIN_SPIN_SPEED = 1
-local ROLLING_RESISTANCE_SPEED = 0.1
-local AIRBORNE_DRAG_TORQUE = 5
-local MIN_STRUT_ALIGNMENT = 0.25
-local LEVEL_GROUND_NORMAL = 0.9986
-local TILTED_GROUND_NORMAL = 0.985
-local STEEP_GROUND_NORMAL = 0.5
+-- The tire touches the road over an arc, not at a point. These places along it are tested for contact.
+local ARC: { number } = { -0.27, -0.14, 0, 0.14, 0.27 } -- m from the middle, along the wheel
+local STRIP = 9 -- heights read from the road per step; everything in between is a straight line
+local SIDEWALL = 0.075 -- m the tire can give before the rim hits the road
+local RIM_STIFFNESS = 700000
+local TIRE_DAMPING = 900
+local STOP_STIFFNESS = 130000
+local DROOP_STIFFNESS = 60000
+local STOP_DAMPING = 5000
+local MAX_SLOPE = 0.45
+local GRAVITY = 9.81
 
 local Wheel = {}
 Wheel.__index = Wheel
 
 function Wheel.new(axle: Settings.Axle, side: number)
-	local tire = axle.tire
+	local arc: { number } = {}
+	for i, o in ARC do
+		arc[i] = axle.wheelRadius - math.sqrt(axle.wheelRadius ^ 2 - o * o)
+	end
 	return setmetatable({
 		axle = axle,
 		side = side,
 		radius = axle.wheelRadius,
 		inertia = 0.5 * axle.wheelMass * axle.wheelRadius ^ 2,
 		localMount = vector.create(side * axle.trackWidth / 2, axle.mountHeight, axle.position),
-		longitudinalPeakSlip = math.max(tire.longitudinal.peakTime, 0.01),
-		lateralPeakSlip = math.tan(math.max(tire.lateral.peakTime * HALF_PI, math.rad(0.5))),
+		tire = Tire.new(axle.tire),
+		arc = arc,
 
-		isGrounded = false,
-		springLength = axle.travel,
-		suspensionForce = 0,
-		contactPoint = vector.zero,
-		contactNormal = vector.create(0, 1, 0),
-		groundVelocity = vector.zero,
-		up = vector.create(0, 1, 0),
-		forward = vector.create(0, 0, 1),
-		right = vector.create(1, 0, 0),
-		forwardSpeed = 0,
-		sideSpeed = 0,
-		steerAngle = 0,
+		-- The strut.
+		springLength = 0.29,
+		hubSpeed = 0, -- of the wheel along the car's up axis, m/s
+		suspensionForce = 0, -- what the strut pushes the body up with
+		steerAngle = 0, -- degrees
 
-		load = 0,
+		-- The road under it, read once per step.
+		strip = table.create(STRIP, 0) :: { number },
+		stripStart = 0,
+		stripGap = 1,
+		stripX = 0,
+		stripZ = 0,
+		tilt = 0, -- slope across the wheel
 		surfaceGrip = 1,
 		surfaceRolling = 0,
-		longitudinalPeakGrip = tire.longitudinal.peakValue,
-		lateralPeakGrip = tire.lateral.peakValue,
-		longitudinalGrip = 0,
-		lateralGrip = 0,
-		corneringGrip = 0,
-		driveOverload = 0,
+		ahead = vector.create(0, 0, 1), -- the way the wheel points, level
+
+		-- The tire.
+		isGrounded = false,
+		load = 0,
+		squash = 0,
+		leanAlong = 0, -- how far the tread is dragged, m
+		leanAcross = 0,
 		slipRatio = 0,
 		slipAngle = 0, -- degrees
-		force = vector.zero,
+		slip = 0, -- both together against the peak: 1 grips most, more slides
+		forwardSpeed = 0,
+		sideSpeed = 0,
+		forceAlong = 0,
+		forceAcross = 0,
+		heat = 0, -- J rubbed in during this step
 
 		angularVelocity = 0,
-		shownAngularVelocity = 0,
-		hasOwnSpin = false,
+		driveTorque = 0,
+		brakeTorque = 0,
 		isSpinning = false,
-		isRolling = true,
 		isLocked = false,
 		isAntiLockActive = false,
-		isAntiLocked = false,
-		driveTorque = 0,
-		drivelineInertia = 0,
-		brakeTorque = 0,
+		shownAngularVelocity = 0,
 	}, Wheel)
 end
 
 export type Wheel = typeof(Wheel.new(nil :: any, 1))
 
-function Wheel.updateContact(self: Wheel, body: Types.Body, state: Types.State, comWorld: vector)
-	local axle = self.axle
-	local up = state.up
-	self.up = up
+function Wheel.reset(self: Wheel)
+	self.springLength, self.hubSpeed = 0.29, 0
+	self.angularVelocity, self.shownAngularVelocity = 0, 0
+	self.leanAlong, self.leanAcross, self.squash = 0, 0, 0
+	self.forceAlong, self.forceAcross = 0, 0
+end
+
+-- Reads the road the wheel will cover in this step.
+function Wheel.scan(self: Wheel, body: Types.Body, state: Types.State, com: vector, dt: number)
 	local m = self.localMount
-	local mount = state.position + state.right * m.x + up * m.y + state.forward * m.z
-	local hit = body:raycast(mount, -up, axle.travel + self.radius)
-	self.isGrounded = hit ~= nil
-	if not hit then
-		self.springLength = axle.travel
-		self.suspensionForce = 0
-		self.groundVelocity = vector.zero
-		self.forwardSpeed = 0
-		self.sideSpeed = 0
-		return
+	local mount = state.position + state.right * m.x + state.up * m.y + state.forward * m.z
+	local hub = mount - state.up * self.springLength
+	local velocity = state.velocity + vector.cross(state.angularVelocity, hub - com)
+
+	local angle = math.rad(self.steerAngle)
+	local heading = state.forward * math.cos(angle) + state.right * math.sin(angle)
+	self.ahead = MathUtil.normalize(vector.create(heading.x, 0, heading.z))
+	local ahead = self.ahead
+	local across = vector.create(ahead.z, 0, -ahead.x)
+	local along, aside = vector.dot(velocity, ahead) * dt, vector.dot(velocity, across) * dt
+	-- Half a step to the side, so a wheel sliding across the strip stays near it.
+	local x, z = hub.x + across.x * aside / 2, hub.z + across.z * aside / 2
+
+	local from, to = -0.29 + math.min(along, 0), 0.29 + math.max(along, 0)
+	local gap = (to - from) / (STRIP - 1)
+	local top = mount.y
+	for i = 1, STRIP do
+		local s = from + gap * (i - 1)
+		self.strip[i] = (body:ground(x + ahead.x * s, z + ahead.z * s, top))
 	end
+	self.stripX, self.stripZ, self.stripStart, self.stripGap = x, z, from, gap
 
-	-- Past full compression the spring keeps pushing, so a hard landing cannot sink through the road.
-	self.springLength = hit.distance - self.radius
-	self.contactPoint = hit.point
-	self.contactNormal = hit.normal
-	self.groundVelocity = hit.groundVelocity
-	self.surfaceGrip = math.max(hit.grip, 0.01)
-	self.surfaceRolling = hit.rollingResistance
-	self.longitudinalPeakGrip = axle.tire.longitudinal.peakValue * self.surfaceGrip
-	self.lateralPeakGrip = axle.tire.lateral.peakValue * self.surfaceGrip
+	local mx, mz = x + ahead.x * along / 2, z + ahead.z * along / 2
+	local _, grip, rolling = body:ground(mx, mz, top)
+	self.surfaceGrip, self.surfaceRolling = math.max(grip, 0.05), rolling
+	local left = body:ground(mx - across.x * 0.16, mz - across.z * 0.16, top)
+	local right = body:ground(mx + across.x * 0.16, mz + across.z * 0.16, top)
+	-- The side of a kerb is not a slope to lean on.
+	self.tilt = math.clamp((right - left) / 0.32, -0.12, 0.12)
+	self.heat = 0
+end
 
-	local relative = state.velocity + vector.cross(state.angularVelocity, hit.point - comWorld) - hit.groundVelocity
-
-	local compressionSpeed = -vector.dot(relative, up)
-	if hit.normal.y < LEVEL_GROUND_NORMAL then
-		local exact = -vector.dot(relative, hit.normal) / math.max(vector.dot(up, hit.normal), MIN_STRUT_ALIGNMENT)
-		compressionSpeed =
-			lerp(exact, compressionSpeed, inverseLerp(TILTED_GROUND_NORMAL, LEVEL_GROUND_NORMAL, hit.normal.y))
-	end
-	local compression = axle.travel - self.springLength
-	self.suspensionForce = math.max(0, axle.springRate * compression + axle.damperRate * compressionSpeed)
-
-	local steer = math.rad(self.steerAngle)
-	local heading = state.forward * math.cos(steer) + state.right * math.sin(steer)
-	self.forward = MathUtil.normalize(heading - hit.normal * vector.dot(heading, hit.normal))
-	self.right = vector.cross(hit.normal, self.forward)
-	self.forwardSpeed = vector.dot(relative, self.forward)
-	self.sideSpeed = vector.dot(relative, self.right)
+local function heightAt(self: Wheel, s: number): number
+	local f = math.clamp((s - self.stripStart) / self.stripGap, 0, STRIP - 1.001)
+	local i = math.floor(f)
+	local a = self.strip[i + 1]
+	return a + (self.strip[i + 2] - a) * (f - i)
 end
 
 -- The most torque the tire can pass on to the road.
 function Wheel.peakTorque(self: Wheel): number
-	return if self.isGrounded then self.longitudinalPeakGrip * self.suspensionForce * self.radius else 0
+	return self.axle.tire.gripAlong * self.tire:loadFactor(self.load) * self.surfaceGrip * self.load * self.radius
 end
 
--- Road speed while the wheel rolls, its own spin once it has broken loose or left the ground.
-function Wheel.turningSpeed(self: Wheel): number
-	return if self.hasOwnSpin then self.angularVelocity else self.forwardSpeed / self.radius
+function Wheel.peakAcross(self: Wheel): number
+	return self.axle.tire.gripAcross * self.tire:loadFactor(self.load) * self.surfaceGrip * self.load
 end
 
-local function updateSpinning(self: Wheel, slipSpeed: number, forwardSpeed: number)
-	local torque = math.abs(self.driveTorque)
-	local peak = self.longitudinalPeakGrip * self.load * self.radius
-	local isLoose = self.hasOwnSpin
-		and self.axle.driveShare > 0
-		and (torque > peak or math.abs(slipSpeed) > math.max(self.longitudinalPeakSlip * forwardSpeed, MIN_SPIN_SPEED))
-	self.isSpinning = torque > SPIN_OVERLOAD * peak or isLoose
+-- Share of the tire's grip that cornering leaves for driving or braking.
+function Wheel.spare(self: Wheel): number
+	local peak = self:peakAcross()
+	local used = if peak > 1 then math.min(math.abs(self.forceAcross) / peak, 1) else 0
+	return math.sqrt(1 - used * used)
 end
 
--- A sliding wheel shares one budget of grip along the direction it slides.
-local function combineSlip(self: Wheel, slipAngle: number, slip: number, along: number, across: number): (number, number)
-	local lateralSlip = math.tan(math.min(slipAngle, MAX_COMBINED_SLIP_ANGLE))
-	local total = math.sqrt(slip * slip + lateralSlip * lateralSlip)
-	if total == 0 then
-		return along, across
-	end
-	local combined = math.sqrt((slip / self.longitudinalPeakSlip) ^ 2 + (lateralSlip / self.lateralPeakSlip) ^ 2)
-	local tire = self.axle.tire
-	return tire.longitudinal:evaluate(combined * self.longitudinalPeakSlip) * slip / total,
-		tire.lateral:evaluate(math.atan(combined * self.lateralPeakSlip) / HALF_PI) * lateralSlip / total
+-- Share of its force that squeezed rubber still has while it opens again.
+local function springBack(closing: number): number
+	return lerp(0.15, 1, inverseLerp(-0.25, 0.05, closing))
 end
 
-local function updateGrip(self: Wheel, isBraking: boolean, driftGrip: number, dt: number)
-	local tire = self.axle.tire
-	local slipSpeed = self.angularVelocity * self.radius - self.forwardSpeed
-	local forwardSpeed = math.abs(self.forwardSpeed)
-	self.slipRatio = if forwardSpeed > 0 then math.clamp(slipSpeed / forwardSpeed, -1, 1) else math.sign(slipSpeed)
-	local slipAngle = math.atan2(math.abs(self.sideSpeed), forwardSpeed)
-	self.slipAngle = slipAngle * MathUtil.DEG
-
-	local isHolding = isBraking and forwardSpeed < HOLD_SPEED
-	local isLocked = isBraking and self.angularVelocity == 0 and not self.isAntiLocked
-	self.isLocked = isLocked and not isHolding
-	updateSpinning(self, slipSpeed, forwardSpeed)
-	self.isRolling = not isHolding and not isLocked and not self.isSpinning
-
-	local gripSlip = math.abs(self.slipRatio)
-	if self.isRolling then
-		gripSlip = if self.isAntiLockActive
-			then self.longitudinalPeakSlip
-			else math.min(gripSlip * TUNED_STEP / dt, self.longitudinalPeakSlip)
+local function damper(axle: Settings.Axle, closing: number): number
+	local slow, fast = axle.bump, axle.bumpFast
+	if closing < 0 then
+		slow, fast = axle.rebound, axle.reboundFast
 	end
-	local along = tire.longitudinal:evaluate(gripSlip)
-	local across = tire.lateral:evaluate(slipAngle / HALF_PI)
-
-	if not isHolding and (isLocked or self.isSpinning) then
-		local slip = if self.isSpinning and forwardSpeed > 0
-			then math.abs(slipSpeed) / forwardSpeed
-			else math.abs(self.slipRatio)
-		local rollingAcross = across
-		along, across = combineSlip(self, slipAngle, slip, along, across)
-		if self.isSpinning and not isLocked then
-			across = lerp(across, rollingAcross, driftGrip)
-		end
-	end
-
-	along *= math.sign(self.slipRatio)
-	across *= -math.sign(self.sideSpeed)
-	if isHolding then
-		along = -math.sign(self.forwardSpeed)
-	end
-	along *= self.surfaceGrip
-	across *= self.surfaceGrip
-
-	self.longitudinalGrip =
-		lerp(self.longitudinalGrip, along, math.abs(slipSpeed) * dt / tire.longitudinalRelaxation)
-	self.lateralGrip = lerp(self.lateralGrip, across, math.abs(self.sideSpeed) * dt / tire.lateralRelaxation)
+	local speed = math.abs(closing)
+	local force = slow * math.min(speed, axle.knee) + fast * math.max(speed - axle.knee, 0)
+	return if closing < 0 then -force else force
 end
 
--- The tire cannot pass on more torque than the wheel got in this step.
-local function limitByWheelTorque(self: Wheel, isBraking: boolean, dt: number)
-	if isBraking and math.abs(self.forwardSpeed) < HOLD_SPEED then
-		return
+-- What the strut pushes with, before the anti-roll bar. Positive holds the car up.
+function Wheel.strut(self: Wheel, mountSpeed: number): number
+	local axle = self.axle
+	local closing = self.hubSpeed - mountSpeed
+	local length = self.springLength
+	local force = axle.springRate * (axle.longest - length) + damper(axle, closing)
+	local stop = axle.shortest + axle.bumpStop - length
+	if stop > 0 then
+		-- Rubber: soft at first, then nearly solid. It swallows most of a hit instead of throwing it back.
+		local rubber = STOP_STIFFNESS * stop + 2600000 * stop * stop
+		force += rubber * springBack(closing) + math.max(closing, 0) * STOP_DAMPING
+	elseif length > axle.longest then
+		force -= DROOP_STIFFNESS * (length - axle.longest)
 	end
-	local inertia = if self.isSpinning then self.inertia + self.drivelineInertia else self.inertia
-	local torque =
-		math.max(inertia * math.abs(self.angularVelocity - self.forwardSpeed / self.radius) / dt, self.brakeTorque)
-	local maxGrip = if self.load > 0 then torque / self.radius / self.load else 0
-	self.longitudinalGrip = math.clamp(self.longitudinalGrip, -maxGrip, maxGrip)
+	return force
 end
 
-local function applyFrictionCircle(self: Wheel, driftIntent: number)
-	self.corneringGrip = self.lateralGrip
-	self.driveOverload = 0
-	if not self.isRolling then
-		return
-	end
-	local combined = math.sqrt(
-		(self.longitudinalGrip / self.longitudinalPeakGrip) ^ 2 + (self.lateralGrip / self.lateralPeakGrip) ^ 2
-	)
-	if self.driveTorque * self.forwardSpeed > 0 then
-		self.driveOverload = combined
-	end
-	if combined > 1 then
-		local share = if self.isAntiLocked then 1 / combined else lerp(1 / combined, 1, driftIntent)
-		self.longitudinalGrip *= share
-		self.lateralGrip *= share
-	end
-	self.slipRatio = self.axle.tire.longitudinal:slipAtGrip(math.abs(self.longitudinalGrip) / self.surfaceGrip)
-		* math.sign(self.longitudinalGrip)
-end
-
-local function updateTire(self: Wheel, isBraking: boolean, assists: Types.AssistState, dt: number)
-	self.load = self.suspensionForce
-	local upright = self.up.y
-	if self.contactNormal.y < STEEP_GROUND_NORMAL then
-		upright = lerp(
-			vector.dot(self.up, self.contactNormal),
-			self.up.y,
-			math.max(self.contactNormal.y, 0) / STEEP_GROUND_NORMAL
-		)
-	end
-	updateGrip(self, isBraking, assists.driftGrip, dt)
-	limitByWheelTorque(self, isBraking, dt)
-	applyFrictionCircle(self, assists.driftIntent)
-
-	local rolling = -(self.axle.tire.rollingResistance + self.surfaceRolling)
-		* self.load
-		* math.clamp(self.forwardSpeed / ROLLING_RESISTANCE_SPEED, -1, 1)
-	self.force = self.contactNormal * (self.suspensionForce * upright)
-		+ self.forward * (self.longitudinalGrip * self.load + rolling)
-		+ self.right * (self.lateralGrip * self.load)
-end
-
-local function resetTire(self: Wheel)
-	self.load = 0
-	self.force = vector.zero
-	self.longitudinalGrip = 0
-	self.lateralGrip = 0
-	self.corneringGrip = 0
-	self.driveOverload = 0
-	self.slipRatio = 0
-	self.slipAngle = 0
-	self.isSpinning = false
-	self.isRolling = false
-	self.isLocked = false
-end
-
-function Wheel.simulate(
+-- One small step. strut is the force from strut() with the anti-roll bar added.
+-- Returns the force on the body and where it acts.
+function Wheel.advance(
 	self: Wheel,
-	driveTorque: number,
+	right: vector,
+	up: vector,
+	forward: vector,
+	position: vector,
+	com: vector,
+	velocity: vector,
+	spin: vector,
+	strut: number,
 	drivelineInertia: number,
-	brakeTorque: number,
-	handbrakeTorque: number,
-	spinBrake: number,
-	assists: Types.AssistState,
-	dt: number
-)
-	-- Anti-lock: no more brake torque than the tire passes on. The handbrake may still lock.
-	self.isAntiLockActive = false
-	local isWithinPeak = false
-	if assists.antiLock > 0 and self.isGrounded then
-		local lateral = math.min(math.abs(self.corneringGrip) / self.lateralPeakGrip, 1)
-		local share = math.max(math.sqrt(1 - lateral * lateral), MIN_CORNERING_BRAKE_SHARE)
-		local peak = self:peakTorque() * lerp(1, share, assists.corneringBrakes)
-		local limited = fade(brakeTorque, math.min(brakeTorque, peak), assists.antiLock)
-		self.isAntiLockActive = limited < brakeTorque and math.abs(self.forwardSpeed) >= HOLD_SPEED
-		isWithinPeak = limited <= peak
-		brakeTorque = limited
-		if self.isAntiLockActive and driveTorque * self.forwardSpeed < 0 then
-			driveTorque = fade(driveTorque, 0, assists.antiLock)
+	keepSide: number, -- 0..1, how much side grip a spinning wheel keeps in a held drift
+	h: number
+): (vector, vector, vector)
+	local m = self.localMount
+	local mount = position + right * m.x + up * m.y + forward * m.z
+	local hub = mount - up * self.springLength
+	local radius: number, tire: Tire.Tire, tireSettings: Tire.Settings = self.radius, self.tire, self.axle.tire
+	local unsprung = self.axle.unsprungMass
+
+	-- Contact: the highest place where the arc of the tire meets the road.
+	local ahead = self.ahead
+	local s = (hub.x - self.stripX) * ahead.x + (hub.z - self.stripZ) * ahead.z
+	local reach = -math.huge
+	for i, o in ARC do
+		reach = math.max(reach, heightAt(self, s + o) - (self.arc[i] :: number))
+	end
+	local squash = if up.y > 0.3 then reach + radius - hub.y else 0
+	local load: number = 0
+	if squash > 0 then
+		local rate = (squash - self.squash) / h
+		load = tire.stiffness * squash + TIRE_DAMPING * math.clamp(rate, -4, 4)
+		if squash > SIDEWALL then
+			load += RIM_STIFFNESS * (squash - SIDEWALL) * springBack(rate)
 		end
+		load = math.clamp(load, 0, 30000)
 	end
-	self.isAntiLocked = isWithinPeak and brakeTorque > 0 and brakeTorque >= handbrakeTorque
-	self.brakeTorque = math.max(brakeTorque, handbrakeTorque)
-	self.driveTorque = driveTorque
-	self.drivelineInertia = drivelineInertia
+	self.squash = math.max(squash, 0)
+	self.load = load
+	self.isGrounded = load > 0
 
-	if self.isGrounded then
-		updateTire(self, self.brakeTorque > 0, assists, dt)
+	-- Slope of the road under the whole tire, so a kerb pushes back but does not become a wall.
+	local slope = math.clamp((heightAt(self, s + 0.22) - heightAt(self, s - 0.22)) / 0.44, -MAX_SLOPE, MAX_SLOPE)
+	local across = vector.create(ahead.z, 0, -ahead.x)
+	local normal = vector.normalize(vector.create(0, 1, 0) - ahead * slope - across * self.tilt)
+	local along = vector.normalize(ahead - normal * vector.dot(ahead, normal))
+	local side = vector.cross(normal, along)
+	local contact = hub - normal * (radius - math.min(self.squash, SIDEWALL))
+
+	local v = velocity + vector.cross(spin, contact - com)
+	local vx, vy = vector.dot(v, along), vector.dot(v, side)
+	self.forwardSpeed, self.sideSpeed = vx, vy
+
+	-- The tread sticks to the road and is dragged along with it, until rolling carries fresh rubber in.
+	-- This one rule covers driving, sliding and standing still on a hill.
+	local rolling = self.angularVelocity * radius
+	local forceAlong: number, forceAcross: number = 0, 0
+	if load > 0 then
+		local renew = math.max(math.abs(vx), math.abs(rolling)) * h
+		local relaxAlong, relaxAcross = tireSettings.relaxAlong, tireSettings.relaxAcross
+		local a = (self.leanAlong + (rolling - vx) * h) / (1 + renew / relaxAlong)
+		local b = (self.leanAcross - vy * h) / (1 + renew / relaxAcross)
+		local slipAlong, slipAcross = a / relaxAlong, b / relaxAcross
+		local na, nb = slipAlong / tire.peakSlip, slipAcross / tire.peakAcross
+		local total: number = math.sqrt(na * na + nb * nb)
+		local slowness = 1 - math.min(renew / h / 3, 1)
+		if total > 1 and slowness > 0 then
+			-- Hardly rolling: nothing renews the tread, so it lets go once it is dragged past its peak.
+			local limit = lerp(total, 1.05, slowness)
+			a, b, na, nb = a * limit / total, b * limit / total, na * limit / total, nb * limit / total
+			total = limit
+		end
+		self.leanAlong, self.leanAcross, self.slip = a, b, total
+		if total > 1e-5 then
+			local grip: number = tire:loadFactor(load) * self.surfaceGrip * load * tire:curve(total)
+			-- Below the peak each direction follows its own slip. A sliding tire pushes against the way it slides.
+			local da: number, db: number = na / total, nb / total
+			if total > 1 then
+				local ra, rb = na * tire.peakSlip, nb * tire.peakAcross
+				local rl = math.sqrt(ra * ra + rb * rb)
+				local t = math.min((total - 1) / 2, 1)
+				da, db = lerp(da, ra / rl, t), lerp(db, rb / rl, t)
+			end
+			forceAlong = grip * tireSettings.gripAlong * da
+			forceAcross = grip * tireSettings.gripAcross * (db :: number)
+			if keepSide > 0 and math.abs(na) > 1 then
+				local alone = tire:loadFactor(load) * self.surfaceGrip * load * tireSettings.gripAcross
+				local angle = math.atan2(math.abs(vy), math.abs(vx)) / math.atan(tire.peakAcross)
+				local held: number = alone * tire:curve(angle) * -math.sign(vy)
+				forceAcross = lerp(forceAcross, held, keepSide)
+			end
+		end
+		-- Rubber is not a perfect spring; this stops a parked car from rocking on its tires.
+		if slowness > 0 and total < 1 then
+			forceAcross -= 1800 * vy * slowness
+			forceAlong += 1800 * (rolling - vx) * slowness
+		end
 	else
-		resetTire(self)
+		self.leanAlong, self.leanAcross, self.slip = 0, 0, 0
 	end
+	self.forceAlong, self.forceAcross = forceAlong, forceAcross
+	self.heat += (math.abs(forceAlong * (rolling - vx)) + math.abs(forceAcross * vy)) * h
 
+	-- The wheel turns: engine against tire, and the brake last, which can stop it but never reverse it.
 	local inertia = self.inertia + drivelineInertia
-	local roadSpin = self.forwardSpeed / self.radius
-	if self.isGrounded and not self.isSpinning then
-		self.angularVelocity = roadSpin + driveTorque / self.inertia * dt
-	else
-		local spin = if self.hasOwnSpin then self.angularVelocity else self.shownAngularVelocity
-		spin += (driveTorque - self.longitudinalGrip * self.load * self.radius) / inertia * dt
-		self.angularVelocity = if self.isGrounded
-			then moveTowards(spin, roadSpin, spinBrake / inertia * dt)
-			else moveTowards(spin, 0, AIRBORNE_DRAG_TORQUE / inertia * dt)
+	local w = self.angularVelocity + (self.driveTorque - forceAlong * radius) / inertia * h
+	if load <= 0 then
+		w = moveTowards(w, 0, 5 / inertia * h)
 	end
-	self.hasOwnSpin = not self.isGrounded or self.isSpinning
+	self.angularVelocity = moveTowards(w, 0, self.brakeTorque / inertia * h)
 
-	-- Brake last: it can stop the wheel but never turn it backwards.
-	self.angularVelocity =
-		moveTowards(self.angularVelocity, 0, self.brakeTorque / (if self.hasOwnSpin then inertia else self.inertia) * dt)
+	-- The wheel moves up and down between tire and strut.
+	local lift = load * vector.dot(normal, up)
+	self.hubSpeed += ((lift - strut) / unsprung - GRAVITY * up.y) * h
+	self.suspensionForce = strut
 
-	self.shownAngularVelocity = if self.isRolling
-		then (self.forwardSpeed + self.slipRatio * math.abs(self.forwardSpeed)) / self.radius
-		else self.angularVelocity
+	-- The strut pushes along the car's up axis. Everything else goes through the arms that hold the wheel.
+	local resistance = -(tire.rolling + self.surfaceRolling) * load * math.clamp(vx / 0.3, -1, 1)
+	local held = normal * load - up * lift + along * (forceAlong + resistance) + side * forceAcross
+	return up * strut, held, contact
+end
+
+-- After the small steps: temperature, and the values that others read.
+function Wheel.finish(self: Wheel, dt: number)
+	local speed = math.abs(self.forwardSpeed)
+	local flex = self.tire.rolling * self.load * speed * 0.6
+	self.tire:update(self.heat / dt * 0.55 + flex, speed, dt)
+	local rolling = self.angularVelocity * self.radius
+	local fastest = math.max(speed, math.abs(rolling))
+	self.slipRatio = if fastest > 0.5 then (rolling - self.forwardSpeed) / fastest else 0
+	self.slipAngle = if speed + math.abs(self.sideSpeed) > 0.5 then math.atan2(math.abs(self.sideSpeed), speed) * DEG else 0
+	self.isLocked = self.isGrounded and self.brakeTorque > 0 and math.abs(self.angularVelocity) < 0.5 and speed > 1
+	self.isSpinning = self.isGrounded and math.abs(self.slipRatio) > 2.2 * self.tire.peakSlip and not self.isLocked
+	self.shownAngularVelocity = self.angularVelocity
 end
 
 -- How hard the tire is sliding, 0..1. For smoke, marks and sound.
 function Wheel.slide(self: Wheel): number
-	if not self.isGrounded then
+	if not self.isGrounded or self.slip < 1.4 then
 		return 0
 	end
-	local spin = if self.isSpinning or self.isLocked
-		then math.abs(self.shownAngularVelocity * self.radius - self.forwardSpeed)
-		else 0
-	local side = if self.slipAngle > 9 then math.abs(self.sideSpeed) else 0
-	return clamp01((math.max(spin, side) - 1.5) / 8)
+	local rub = math.sqrt((self.angularVelocity * self.radius - self.forwardSpeed) ^ 2 + self.sideSpeed ^ 2)
+	return inverseLerp(1.5, 9, rub)
 end
 
 return Wheel

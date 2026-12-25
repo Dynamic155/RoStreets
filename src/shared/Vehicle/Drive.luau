@@ -36,6 +36,7 @@ function Drive.new(engine: Settings.Engine, gearbox: Settings.Gearbox)
 		rpm = engine.idleRpm,
 		shiftTimer = 0,
 		isAtLimiter = false,
+		isSlipping = true, -- the clutch lets the engine turn faster than the wheels
 	}, Drive)
 end
 
@@ -106,6 +107,7 @@ function Drive.simulate(
 
 	self.rpm = math.clamp(self.rpm, idle, maxRpm)
 	self.isAtLimiter = false
+	self.isSlipping = true
 	local torque = engine.torqueCurve:evaluate(inverseLerp(idle, maxRpm, self.rpm)) * engine.maxTorque * throttle
 	local clutch = clamp01(throttle / CLUTCH_CLOSED_THROTTLE)
 	local engineBrake = engine.engineBrakeTorque
@@ -115,7 +117,9 @@ function Drive.simulate(
 	if throttle > 0 and clutch >= 1 then
 		-- Slips at peak torque when moving off, then turns with the wheels.
 		local wheelRpm = math.abs(wheels.turning * ratio * RPM)
-		self.rpm = math.max(wheelRpm, MathUtil.lerp(idle, maxRpm, engine.torqueCurve.peakTime))
+		local launch = MathUtil.lerp(idle, maxRpm, engine.torqueCurve.peakTime)
+		self.rpm = math.max(wheelRpm, launch)
+		self.isSlipping = wheelRpm < launch
 		self.isAtLimiter = wheelRpm > maxRpm - LIMITER_BAND
 		if self.isAtLimiter then
 			torque *= inverseLerp(maxRpm, maxRpm - LIMITER_BAND, wheelRpm)

@@ -32,13 +32,11 @@ local settings = Settings.coupe()
 local seed = workspace:GetAttribute("RoadSeed") :: number?
 local world = if seed then World.new(seed, workspace:GetAttribute("DriveOnLeft") ~= false) else nil
 local ground: RobloxBody.Ground? = nil
-local ignore: { Instance } = {}
 if world then
 	local road = world
 	ground = function(x, z)
 		return road:ground(x, z)
 	end
-	table.insert(ignore, road.groundFolder)
 	local p = Units.toCar(chassis.Position)
 	road:update(p.x, p.z)
 	while not road:isReady() do
@@ -49,7 +47,7 @@ if world then
 		pad:Destroy()
 	end
 end
-local vehicle = Vehicle.new(RobloxBody.new(chassis, car, settings, ground, ignore), settings, Settings.fullAssists())
+local vehicle = Vehicle.new(RobloxBody.new(chassis, car, settings, ground), settings, Settings.fullAssists())
 local pedals = Pedals.new()
 local panels = Panels.new()
 local visuals = CarVisuals.new(car, vehicle, panels)
@@ -127,6 +125,9 @@ local actions: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.Two] = toggle("DoorRight"),
 	[Enum.KeyCode.Three] = toggle("Hood"),
 	[Enum.KeyCode.Four] = toggle("Boot"),
+	[Enum.KeyCode.G] = function()
+		hud:toggleTelemetry()
+	end,
 	[Enum.KeyCode.N] = function()
 		-- Afternoon, dusk, night, morning.
 		local times = { 16.5, 18.1, 23, 7.2 }

@@ -3,12 +3,12 @@
 local MathUtil = require("./MathUtil")
 local lerp, inverseLerp, moveTowards = MathUtil.lerp, MathUtil.inverseLerp, MathUtil.moveTowards
 
-local BASE_REACH = 0.7
+local BASE_REACH = 1 -- share of the tightest turn a quick key press asks for
 local MAX_REACH = 1.2
-local REACH_GROWTH = 1.5
+local REACH_GROWTH = 3
 local REACH_DECAY = 0.5
 local REACH_BACK = 1.5
-local LEAD = 2
+local LEAD = 3 -- how hard the wheels turn in while the body is still catching up
 local MIN_LEAD_SPEED = 3
 
 local SteerLimit = {}
@@ -21,6 +21,7 @@ function SteerLimit.new(minTurnRadius: number, peakGrip: number, peakSlipAngle: 
 		peakSlipAngle = peakSlipAngle,
 		rollGrip = rollGrip,
 		reach = BASE_REACH,
+		lag = 0, -- how much slower the body turns than the driver asks, rad/s
 	}, SteerLimit)
 end
 
@@ -48,7 +49,9 @@ function SteerLimit.limit(
 
 	local maxSteer = self.reach * gripSteer
 	local limited = math.clamp(steer, -maxSteer, maxSteer)
+	self.lag = 0
 	if velocity.z > MIN_LEAD_SPEED then
+		self.lag = limited * velocity.z / self.minTurnRadius - yawRate
 		local led = limited + LEAD * (limited - yawRate * self.minTurnRadius / velocity.z)
 		limited = if steer > 0 then math.clamp(led, 0, steer) else math.clamp(led, steer, 0)
 	end

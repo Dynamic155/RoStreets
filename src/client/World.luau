@@ -226,7 +226,7 @@ local function plan(self: World, node: Node)
 			part.Parent = folder
 		end
 		for _, b in tile.boxes do
-			solid(if b.isGround then ground else folder, origin * frameOf(b.x, b.y, b.z, b.heading), b.sx, b.sy, b.sz)
+			solid(if b.isGround then ground else folder, origin * frameOf(b.x, b.y, b.z, b.heading) * CFrame.Angles(b.pitch or 0, 0, 0), b.sx, b.sy, b.sz)
 		end
 	end)
 
