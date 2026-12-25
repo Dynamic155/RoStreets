@@ -1,0 +1,42 @@
+{
+  "name": "RoStreets",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" }
+    },
+    "ServerScriptService": {
+      "Server": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" }
+      }
+    },
+    "Players": {
+      "$properties": { "CharacterAutoLoads": false }
+    },
+    "Workspace": {
+      "$properties": { "Gravity": 35.0357, "StreamingEnabled": false }
+    },
+    "Lighting": {
+      "$properties": {
+        "ClockTime": 16.5,
+        "GeographicLatitude": -26,
+        "Brightness": 2.5,
+        "EnvironmentDiffuseScale": 1,
+        "EnvironmentSpecularScale": 1,
+        "GlobalShadows": true,
+        "OutdoorAmbient": [0.42, 0.44, 0.5]
+      },
+      "Atmosphere": {
+        "$className": "Atmosphere",
+        "$properties": { "Density": 0.28, "Haze": 1.4, "Glare": 0.3, "Color": [0.8, 0.82, 0.86], "Decay": [0.55, 0.45, 0.4] }
+      },
+      "Bloom": {
+        "$className": "BloomEffect",
+        "$properties": { "Intensity": 0.5, "Size": 20, "Threshold": 1.6 }
+      }
+    }
+  }
+}
