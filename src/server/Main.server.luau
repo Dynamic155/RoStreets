@@ -3,13 +3,31 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CarBuilder = require("./CarBuilder")
+local Config = require(ReplicatedStorage.Shared.Config)
 local Settings = require(ReplicatedStorage.Shared.Vehicle.Settings)
 local TestTrack = require("./TestTrack")
 
 -- Real gravity at 0.28 m per stud. Also set in the place; repeated here because the car depends on it.
 workspace.Gravity = 9.81 / 0.28
 
-local spawnPoint = TestTrack.build(workspace)
+local spawnPoint: CFrame
+if Config.map == "TestTrack" then
+	spawnPoint = TestTrack.build(workspace)
+else
+	-- Every device builds the same road from this number.
+	workspace:SetAttribute("RoadSeed", Config.seed or math.random(1, 2 ^ 31 - 1))
+	workspace:SetAttribute("DriveOnLeft", Config.driveOnLeft)
+	-- In the first street, in the lane next to the middle. The pad holds the car until the road is there.
+	local lane = 1.7 * (if Config.driveOnLeft then -1 else 1)
+	spawnPoint = CFrame.new(lane / 0.28, 0, -12 / 0.28)
+	local pad = Instance.new("Part")
+	pad.Name = "StartPad"
+	pad.Size = Vector3.new(60, 2, 60)
+	pad.CFrame = spawnPoint * CFrame.new(0, -1.2, 0)
+	pad.Transparency = 1
+	pad.Anchored = true
+	pad.Parent = workspace
+end
 local cars = Instance.new("Folder")
 cars.Name = "Cars"
 cars.Parent = workspace
@@ -21,8 +39,8 @@ local function join(player: Player)
 	car:SetAttribute("Owner", player.UserId)
 	car:SetAttribute("Spawn", spawnPoint)
 	car:SetAttribute("Paint", Color3.fromRGB(168, 20, 28))
-	-- 1 puts the driver on the right, for driving on the left. The host will pick this later.
-	car:SetAttribute("DriverSide", 1)
+	-- 1 puts the driver on the right, for driving on the left.
+	car:SetAttribute("DriverSide", if Config.driveOnLeft then 1 else -1)
 	-- Players have no character: they are always in their car.
 	car:PivotTo(spawnPoint * CFrame.new(0, settings.centerOfMass.y / 0.28 + 0.2, 0))
 	-- Lets the client wait until the whole car has arrived.

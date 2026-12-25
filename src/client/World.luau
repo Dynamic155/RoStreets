@@ -1,0 +1,647 @@
+--!strict
+-- Builds the road ahead of the car, clears it behind, and keeps the car near the middle of Roblox's world,
+-- where physics is precise. All positions here are metres in the car's frame; "logical" ones never shift.
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Dressing = require(Shared.Road.Dressing)
+local Profiles = require(Shared.Road.Profiles)
+local Route = require(Shared.Road.Route)
+local Shapes = require(Shared.Road.Shapes)
+local Surface = require(Shared.Road.Surface)
+local TileMesh = require(Shared.Road.TileMesh)
+local PropMesh = Shared:WaitForChild("PropMesh")
+local RoadMarks = Shared:WaitForChild("RoadMarks")
+local Colliders = require(PropMesh.Manifest)
+local Looks = require("./Looks")
+local MeshFactory = require("./MeshFactory")
+
+local M = 0.28
+-- Phones see less far. Haze hides where the road ends.
+local isPhone = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local AHEAD = if isPhone then 270 else 430 -- m of road kept in front
+local BEHIND = if isPhone then 110 else 160
+local ASIDE = if isPhone then 60 else 100 -- m kept along roads not taken
+local KEEP = 60 -- m further before a piece is cleared, so it never flickers at the edge
+local BUDGET = 0.003 -- s a frame may spend building
+local SHIFT_AT = 2500 -- m from the middle before the world is moved back
+local MARK_LIFT = 0.028
+
+type Item = { part: BasePart, offset: CFrame }
+type Template = { { part: MeshPart, offset: CFrame, material: string } }
+type Signal = { part: BasePart, color: string, arm: number }
+
+type Node = {
+	piece: Route.Piece,
+	parent: Node?,
+	entry: number, -- which of the parent's exits this is
+	children: { [number]: Node },
+	features: { Surface.Feature },
+	sink: number,
+	folder: Folder?,
+	ground: Folder?,
+	jobs: { () -> () }?,
+	isReady: boolean,
+	signals: { Signal },
+	lamps: { BasePart },
+	windows: { BasePart },
+}
+
+local World = {}
+World.__index = World
+
+local tiles: { [string]: { meshes: Template, boxes: { TileMesh.Box } } } = {}
+local propTemplates: { [string]: Template } = {}
+local marks: { [string]: BasePart } = {}
+
+-- Runs a builder once per name; anyone else asking meanwhile waits for it.
+local building: { [string]: boolean } = {}
+local function once<T>(cache: { [string]: T }, name: string, build: () -> T): T
+	while building[name] do
+		task.wait()
+	end
+	if cache[name] == nil then
+		building[name] = true
+		local ok, result = pcall(build)
+		building[name] = nil
+		if not ok then
+			error(result, 0)
+		end
+		cache[name] = result
+	end
+	return cache[name]
+end
+
+local function dress(part: BasePart, material: string)
+	local look = Looks[material]
+	part.Name = material
+	part.Color = look.color
+	part.Material = look.material
+	part.Reflectance = look.reflectance or 0
+	part.Transparency = look.transparency or 0
+end
+
+local function frameOf(x: number, y: number, z: number, heading: number): CFrame
+	return CFrame.new(x / M, y / M, -z / M) * CFrame.Angles(0, -heading, 0)
+end
+
+local function tileFor(piece: Route.Piece, leftHand: boolean)
+	-- A hill that starts high falls to the plain differently from one that starts low.
+	local key = `{piece.key}@{piece.frame.y}`
+	return once(tiles, key, function()
+		local tile = TileMesh.build(piece, leftHand)
+		local meshes: Template = {}
+		for material, mesh in tile.meshes do
+			local part, center = MeshFactory.fromMesh(mesh)
+			dress(part, material)
+			part.CastShadow = material == "Rail" or material == "Barrier"
+			table.insert(meshes, { part = part, offset = CFrame.new(center), material = material })
+		end
+		return { meshes = meshes, boxes = tile.boxes }
+	end)
+end
+
+local function propFor(name: string): Template
+	return once(propTemplates, name, function()
+		local template: Template = {}
+		for material, text in (require :: any)(PropMesh:WaitForChild(name)) do
+			local part, center = MeshFactory.fromText(text)
+			dress(part, material)
+			-- Fallen leaves are too thin to cast a shadow worth its cost.
+			part.CastShadow = material ~= "LeafBrown" and material ~= "LeafGold" and material ~= "LeafRed"
+			table.insert(template, { part = part, offset = CFrame.new(center), material = material })
+		end
+		return template
+	end)
+end
+
+local function markFor(name: string): BasePart
+	return once(marks, name, function()
+		local part = Instance.new("Part")
+		part.Name = name
+		part.Transparency = 1
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		MeshFactory.decal((require :: any)(RoadMarks:WaitForChild(name))).Parent = part
+		return part
+	end)
+end
+
+local function solid(parent: Instance, frame: CFrame, sx: number, sy: number, sz: number)
+	local part = Instance.new("Part")
+	part.Name = "Solid"
+	part.Size = Vector3.new(sx, sy, sz) / M
+	part.CFrame = frame
+	part.Transparency = 1
+	part.Anchored = true
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Parent = parent
+end
+
+function World.new(seed: number, leftHand: boolean)
+	local folder = Instance.new("Folder")
+	folder.Name = "Road"
+	folder.Parent = workspace
+	-- Only the car's hull needs these. The wheels get the exact surface from ground().
+	local ground = Instance.new("Folder")
+	ground.Name = "RoadGround"
+	ground.Parent = workspace
+
+	local plain = {}
+	for x = -1, 1 do
+		for z = -1, 1 do
+			local part = Instance.new("Part")
+			part.Name = "Plain"
+			part.Size = Vector3.new(2048, 4, 2048)
+			part.Anchored = true
+			part.CastShadow = false
+			part.TopSurface = Enum.SurfaceType.Smooth
+			dress(part, "Grass")
+			part.Parent = ground
+			table.insert(plain, { part = part, x = x * 2048, z = z * 2048 })
+		end
+	end
+
+	local root: Node = {
+		piece = Route.start(seed), parent = nil, entry = 0, children = {}, features = {}, sink = 0, isReady = false,
+		signals = {}, lamps = {}, windows = {},
+	}
+	return setmetatable({
+		leftHand = leftHand,
+		folder = folder,
+		groundFolder = ground,
+		plain = plain,
+		plainX = math.huge,
+		plainZ = math.huge,
+		root = root,
+		current = root,
+		active = {} :: { [Node]: boolean },
+		queue = {} :: { Node },
+		isBuilding = false,
+		originX = 0,
+		originZ = 0,
+		isNight = false,
+		dayAmbient = Lighting.OutdoorAmbient,
+		signalState = "",
+		problem = nil :: string?,
+	}, World)
+end
+
+export type World = typeof(World.new(1, true))
+
+function World.frame(self: World, piece: Route.Piece): CFrame
+	local f = piece.frame
+	return frameOf(f.x - self.originX, f.y, f.z - self.originZ, f.heading)
+end
+
+-- Everything a piece needs, split into small jobs so that no frame does too much.
+local function plan(self: World, node: Node)
+	local piece = node.piece
+	local folder, ground = Instance.new("Folder"), Instance.new("Folder")
+	node.folder, node.ground = folder, ground
+	local origin = self:frame(piece)
+	local originX, originZ = self.originX, self.originZ
+	local jobs: { () -> () } = {}
+	node.jobs = jobs
+
+	local dressing = Dressing.build(piece, self.leftHand, node.parent == nil)
+	node.features = dressing.features
+
+	table.insert(jobs, function()
+		local tile = tileFor(piece, self.leftHand)
+		if node.folder ~= folder then
+			return -- cleared while the model was being made
+		end
+		for _, item in tile.meshes do
+			local part = item.part:Clone()
+			-- Ground of side streets lies a touch lower, so overlapping lawns do not flicker.
+			local drop = if item.material == "Grass" or item.material == "Plaza" then node.sink else 0
+			part.CFrame = origin * CFrame.new(0, -drop / M, 0) * item.offset
+			part.Parent = folder
+		end
+		for _, b in tile.boxes do
+			solid(if b.isGround then ground else folder, origin * frameOf(b.x, b.y, b.z, b.heading), b.sx, b.sy, b.sz)
+		end
+	end)
+
+	for _, prop in dressing.props do
+		table.insert(jobs, function()
+			local template = propFor(prop.name)
+			if node.folder ~= folder then
+				return -- cleared while the model was being made
+			end
+			local frame = origin * frameOf(prop.x, prop.y, prop.z, prop.heading)
+			for _, item in template do
+				local part = item.part:Clone()
+				part.CFrame = frame * item.offset
+				local look = Looks[item.material]
+				if look.tints and prop.tint then
+					part.Color = look.tints[prop.tint]
+				end
+				if string.find(item.material, "^Signal") then
+					table.insert(node.signals, { part = part, color = item.material, arm = prop.arm or 0 })
+				elseif item.material == "Lamp" then
+					table.insert(node.lamps, part)
+				elseif item.material == "GlassLit" then
+					table.insert(node.windows, part)
+				end
+				part.Parent = folder
+			end
+			for _, c in Colliders[prop.name] do
+				solid(folder, frame * CFrame.new(c[4] / M, c[5] / M, -c[6] / M), c[1], c[2], c[3])
+			end
+		end)
+	end
+
+	for i, mark in dressing.marks do
+		table.insert(jobs, function()
+			local original = markFor(mark.name)
+			if node.folder ~= folder then
+				return -- cleared while the model was being made
+			end
+			local part = original:Clone()
+			part.Size = Vector3.new(mark.width / M, 0.05, mark.length / M)
+			-- Lies along the slope of the road under it.
+			local function height(x: number, z: number): number
+				local s = Surface.sample(piece, x, z)
+				return if s then s.height - piece.frame.y else 0
+			end
+			local forward, right = vector.create(math.sin(mark.heading), 0, math.cos(mark.heading)), vector.create(math.cos(mark.heading), 0, -math.sin(mark.heading))
+			local h = height(mark.x, mark.z)
+			local pitch = math.atan((height(mark.x + forward.x, mark.z + forward.z) - height(mark.x - forward.x, mark.z - forward.z)) / 2)
+			local roll = math.atan((height(mark.x + right.x, mark.z + right.z) - height(mark.x - right.x, mark.z - right.z)) / 2)
+			-- Each a hair higher than the last, so marks that cross do not flicker.
+			local lift = MARK_LIFT + (i % 12) * 0.0015
+			part.CFrame = origin * frameOf(mark.x, h + lift, mark.z, mark.heading) * CFrame.Angles(pitch, 0, roll) * CFrame.new(0, -0.025, 0)
+			part.Parent = folder
+		end)
+	end
+
+	for _, sign in dressing.signs do
+		table.insert(jobs, function()
+			local part = Instance.new("Part")
+			part.Name = "SignText"
+			part.Size = Vector3.new(sign.width / M, sign.height / M, 0.02)
+			part.CFrame = origin * frameOf(sign.x, sign.y, sign.z, sign.heading)
+			part.Transparency = 1
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+			local gui = Instance.new("SurfaceGui")
+			gui.Face = Enum.NormalId.Front
+			gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			gui.PixelsPerStud = if sign.width > 2 then 24 else 90
+			gui.LightInfluence = 1
+			gui.MaxDistance = 1200
+			gui.Adornee = part
+			gui.Parent = part
+			local label = Instance.new("TextLabel")
+			label.BackgroundTransparency = 1
+			label.Size = UDim2.fromScale(1, 1)
+			label.Text = sign.text
+			label.TextScaled = true
+			label.FontFace = Font.fromEnum(Enum.Font.GothamBold)
+			label.TextColor3 = if sign.dark then Color3.fromRGB(245, 245, 240) else Color3.fromRGB(20, 20, 22)
+			label.Parent = gui
+			part.Parent = folder
+		end)
+	end
+
+	-- The world may have shifted while this was waiting; build() checks and starts over.
+	return function(): boolean
+		return self.originX == originX and self.originZ == originZ
+	end
+end
+
+local function clear(self: World, node: Node)
+	self.active[node] = nil
+	if node.folder then
+		node.folder:Destroy();
+		(node.ground :: Folder):Destroy()
+	end
+	node.folder, node.ground, node.jobs = nil, nil, nil
+	node.isReady = false
+	node.signals, node.lamps, node.windows = {}, {}, {}
+end
+
+local function lightUp(self: World, node: Node)
+	local night = self.isNight
+	for _, part in node.lamps do
+		part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		part.Color = if night then Color3.fromRGB(255, 214, 160) else Looks.Lamp.color
+		local light = part:FindFirstChildOfClass("SpotLight")
+		if night and not light then
+			local new = Instance.new("SpotLight")
+			new.Face = Enum.NormalId.Bottom
+			new.Angle = 130
+			new.Range = 46
+			new.Brightness = 2.2
+			new.Color = Color3.fromRGB(255, 206, 150)
+			new.Shadows = false
+			new.Parent = part
+		elseif light then
+			(light :: SpotLight).Enabled = night
+		end
+	end
+	for _, part in node.windows do
+		part.Material = if night then Enum.Material.Neon else Looks.GlassLit.material
+		part.Color = if night then Color3.fromRGB(214, 164, 96) else Looks.GlassLit.color
+	end
+end
+
+-- One worker builds the queue, nearest pieces first.
+local function build(self: World)
+	if self.isBuilding then
+		return
+	end
+	self.isBuilding = true
+	task.spawn(function()
+		while #self.queue > 0 do
+			local node = table.remove(self.queue, 1) :: Node
+			if not self.active[node] or node.isReady then
+				continue
+			end
+			local isCurrent = plan(self, node)
+			local jobs = node.jobs :: { () -> () }
+			local started = os.clock()
+			local finished = true
+			for i, job in jobs do
+				if not self.active[node] or not isCurrent() then
+					finished = false
+					break
+				end
+				local ok, message = pcall(job)
+				if not ok and not self.problem then
+					self.problem = tostring(message)
+					warn(`RoStreets: part of the road could not be built. If this is a published game, turn on "Allow Mesh / Image APIs". {message}`)
+				end
+				if i == 1 and node.folder then
+					-- The road itself shows first, then what stands beside it.
+					(node.folder :: Folder).Parent = self.folder;
+					(node.ground :: Folder).Parent = self.groundFolder
+				end
+				if os.clock() - started > BUDGET then
+					task.wait()
+					started = os.clock()
+				end
+			end
+			if finished and self.active[node] and isCurrent() then
+				node.isReady = true
+				node.jobs = nil
+				self.signalState = ""
+				if self.isNight then
+					lightUp(self, node)
+				end
+			elseif self.active[node] then
+				-- The world moved under it. Throw the half-built piece away and queue it again.
+				clear(self, node)
+				self.active[node] = true
+				table.insert(self.queue, 1, node)
+			end
+		end
+		self.isBuilding = false
+	end)
+end
+
+local function childOf(self: World, node: Node, i: number): Node
+	local child = node.children[i]
+	if not child then
+		local new: Node = {
+			piece = Route.next(node.piece.exits[i], self.leftHand), parent = node, entry = i, children = {}, features = {},
+			sink = if i > 1 then (node.sink + 0.03) % 0.09 else node.sink, isReady = false, signals = {}, lamps = {}, windows = {},
+		}
+		node.children[i] = new
+		return new
+	end
+	return child
+end
+
+-- Pieces within reach of the current one, with their distance along the road.
+local function gather(self: World, extra: number): { [Node]: number }
+	local found: { [Node]: number } = {}
+	local function forward(node: Node, distance: number, limit: number)
+		found[node] = distance
+		local stop = distance + node.piece.path.length
+		for i, exit in node.piece.exits do
+			local reach = if exit.isSide then math.min(limit, stop + ASIDE) else limit
+			if stop < reach + extra then
+				forward(childOf(self, node, i), stop, reach)
+			end
+		end
+	end
+	forward(self.current, 0, AHEAD)
+
+	-- Back the way the car came, with the turnings it did not take.
+	local node: Node, distance = self.current, 0
+	while node.parent and distance < BEHIND + extra do
+		local parent = node.parent :: Node
+		distance += parent.piece.path.length
+		found[parent] = math.min(found[parent] or math.huge, distance)
+		for i in parent.piece.exits do
+			if i ~= node.entry and distance < ASIDE + extra then
+				local other = childOf(self, parent, i)
+				if not found[other] then
+					forward(other, distance, distance + ASIDE - 60)
+				end
+			end
+		end
+		node = parent
+	end
+	return found
+end
+
+local function contains(node: Node, x: number, z: number): (boolean, boolean)
+	local lx, lz = Route.toLocal(node.piece.frame, x, z)
+	local s = Surface.sample(node.piece, lx, lz)
+	return s ~= nil, s ~= nil and s.isRoad
+end
+
+-- x, z: the car in physics metres. Call often; it does little unless the car has reached another piece.
+function World.update(self: World, x: number, z: number)
+	local lx, lz = x + self.originX, z + self.originZ
+	local inside, onRoad = contains(self.current, lx, lz)
+	if not onRoad then
+		-- Another road wins if the car is on its asphalt, or if this piece has been left altogether.
+		local best: Node? = nil
+		for node in self.active do
+			local isIn, isOn = contains(node, lx, lz)
+			if isOn then
+				best = node
+				break
+			elseif isIn and not inside and not best then
+				best = node
+			end
+		end
+		if best then
+			self.current = best
+		end
+	end
+
+	local wanted = gather(self, 0)
+	local kept = gather(self, KEEP)
+	for node in self.active do
+		if not kept[node] then
+			clear(self, node)
+		end
+	end
+	local added = false
+	for node in wanted do
+		if not self.active[node] then
+			self.active[node] = true
+			table.insert(self.queue, node)
+			added = true
+		end
+	end
+	if added then
+		table.sort(self.queue, function(a, b)
+			return (wanted[a] or kept[a] or math.huge) < (wanted[b] or kept[b] or math.huge)
+		end)
+		build(self)
+	end
+
+	local px, pz = math.round(x / 57.344) * 57.344, math.round(z / 57.344) * 57.344
+	if px ~= self.plainX or pz ~= self.plainZ then
+		self.plainX, self.plainZ = px, pz
+		for _, p in self.plain do
+			p.part.CFrame = CFrame.new(px / M + p.x, Profiles.PLAIN / M - 2.15, -pz / M + p.z)
+		end
+	end
+end
+
+-- Moves everything so the car is back in the middle. Returns how far to move the car, in studs, or nil.
+function World.shift(self: World, x: number, z: number): Vector3?
+	if math.abs(x) < SHIFT_AT and math.abs(z) < SHIFT_AT then
+		return nil
+	end
+	local dx, dz = math.round(x), math.round(z)
+	self.originX += dx
+	self.originZ += dz
+	local move = Vector3.new(-dx / M, 0, dz / M)
+	local parts, frames = {}, {}
+	for node in self.active do
+		for _, holder in { node.folder, node.ground } do
+			for _, part in (holder :: any):GetChildren() do
+				table.insert(parts, part)
+				table.insert(frames, part.CFrame + move)
+			end
+		end
+	end
+	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	return move
+end
+
+-- The exact ground under a point, in physics metres. The wheels ask this four times a step.
+function World.ground(self: World, x: number, z: number): (number, number, number)
+	local lx, lz = x + self.originX, z + self.originZ
+	local best: Surface.Sample? = nil
+	local function try(node: Node)
+		if best and best.isRoad then
+			return
+		end
+		local px, pz = Route.toLocal(node.piece.frame, lx, lz)
+		local s = Surface.sample(node.piece, px, pz, node.features)
+		if s and (not best or s.isRoad or s.height > best.height) then
+			best = s
+		end
+	end
+	local current = self.current
+	try(current)
+	if not best or not (best :: Surface.Sample).isRoad then
+		for node in self.active do
+			local p = node.piece
+			local dx, dz = lx - p.middleX, lz - p.middleZ
+			local reach = p.path.length / 2 + Profiles.EDGE + 5
+			if node ~= current and dx * dx + dz * dz < reach * reach then
+				try(node)
+			end
+		end
+	end
+	if best then
+		return (best :: Surface.Sample).height, (best :: Surface.Sample).grip, (best :: Surface.Sample).rolling
+	end
+	return Profiles.PLAIN, 0.6, 0.03
+end
+
+-- A safe place to put the car: its own lane, near where it is now.
+function World.spawn(self: World, x: number, z: number): CFrame
+	local piece = self.current.piece
+	local px, pz = Route.toLocal(piece.frame, x + self.originX, z + self.originZ)
+	local s = math.clamp((Shapes.project(piece.path, px, pz)), 4, piece.path.length - 4)
+	local profile = Profiles.list[piece.profile]
+	local d = if piece.profile == "Ramp" then 0
+		else (profile.median / 2 + profile.laneWidth * 0.5) * (if self.leftHand then -1 else 1)
+	local ax, ay, az, h = Shapes.at(piece.path, s, d)
+	return self:frame(piece) * frameOf(ax, ay, az, h)
+end
+
+-- True once the road around the car can be driven on.
+function World.isReady(self: World): boolean
+	return self.current.isReady
+end
+
+-- Green one way, then the other, with amber and a moment of red for all in between.
+local CYCLE = { { "Green", 9 }, { "Amber", 3 }, { "Red", 1.5 } }
+
+-- "Green", "Amber" or "Red" for traffic on an arm of a crossing. Arms 0 and 2 lie along the road.
+function World.signal(_: World, arm: number, now: number): string
+	local half = 0
+	for _, c in CYCLE do
+		half += c[2] :: number
+	end
+	local t = now % (half * 2)
+	local isMine = (t < half) == (arm % 2 == 0)
+	if not isMine then
+		return "Red"
+	end
+	t %= half
+	for _, c in CYCLE do
+		if t < (c[2] :: number) then
+			return c[1] :: string
+		end
+		t -= c[2] :: number
+	end
+	return "Red"
+end
+
+local GLOW = {
+	Red = Color3.fromRGB(255, 48, 40), Amber = Color3.fromRGB(255, 176, 40), Green = Color3.fromRGB(60, 255, 140),
+}
+
+function World.updateSignals(self: World, now: number)
+	local along, across = self:signal(0, now), self:signal(1, now)
+	local state = along .. across
+	if state == self.signalState then
+		return
+	end
+	self.signalState = state
+	for node in self.active do
+		for _, s in node.signals do
+			local name = string.sub(s.color, 7)
+			local isOn = (if s.arm % 2 == 0 then along else across) == name
+			s.part.Color = if isOn then GLOW[name] else Looks[s.color].color
+			s.part.Material = if isOn then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		end
+	end
+end
+
+function World.updateNight(self: World)
+	local night = Lighting.ClockTime < 6.3 or Lighting.ClockTime > 17.8
+	if night == self.isNight then
+		return
+	end
+	self.isNight = night
+	Lighting.OutdoorAmbient = if night then Color3.fromRGB(34, 38, 52) else self.dayAmbient
+	for node in self.active do
+		lightUp(self, node)
+	end
+end
+
+return World

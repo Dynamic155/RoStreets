@@ -31,7 +31,7 @@
       },
       "Atmosphere": {
         "$className": "Atmosphere",
-        "$properties": { "Density": 0.28, "Haze": 1.4, "Glare": 0.3, "Color": [0.8, 0.82, 0.86], "Decay": [0.55, 0.45, 0.4] }
+        "$properties": { "Density": 0.34, "Offset": 0.1, "Haze": 1.6, "Glare": 0.3, "Color": [0.8, 0.82, 0.86], "Decay": [0.55, 0.45, 0.4] }
       },
       "Bloom": {
         "$className": "BloomEffect",

@@ -29,7 +29,8 @@ local RobloxBody = load("src/shared/RobloxBody")
 local Settings = load("src/shared/Vehicle/Settings")
 local Vehicle = load("src/shared/Vehicle/Vehicle")
 
-local function newCar()
+-- ground: the exact road surface, as the game uses it. Without one the wheels cast rays at the floor.
+local function newCar(ground: any)
 	local settings = Settings.coupe()
 	local size = Vector3.new(1.8, 1.0, 4.5) / STUD
 	local mass = size.X * size.Y * size.Z
@@ -40,7 +41,7 @@ local function newCar()
 		FindFirstChild = function(_, name) return if name == "DriveForce" then force else torque end,
 	}
 	local inertia = Vector3.new(size.Y ^ 2 + size.Z ^ 2, size.X ^ 2 + size.Z ^ 2, size.X ^ 2 + size.Y ^ 2) * (mass / 12)
-	local vehicle = Vehicle.new(RobloxBody.new(chassis, {}, settings), settings, Settings.fullAssists())
+	local vehicle = Vehicle.new(RobloxBody.new(chassis, {}, settings, ground), settings, Settings.fullAssists())
 	local function run(seconds: number)
 		for _ = 1, seconds * 60 do
 			vehicle:simulate(1 / 60)
@@ -87,4 +88,39 @@ check("nose lifts under power", chassis.CFrame.LookVector.Y > 0.002, chassis.CFr
 vehicle.input.throttle, vehicle.input.brake = 0, 1
 run(0.5)
 check("nose dives under braking", chassis.CFrame.LookVector.Y < -0.005, chassis.CFrame.LookVector.Y)
+
+-- The same drive on the exact surface must match the drive on rays.
+local function sprint(ground: any): (number, number)
+	local v, c, go = newCar(ground)
+	v.input.throttle = 1
+	go(4)
+	return -c.AssemblyLinearVelocity.Z * STUD * 3.6, c.CFrame.Position.Y * STUD
+end
+local raySpeed, rayHeight = sprint(nil)
+local roadSpeed, roadHeight = sprint(function() return 0, 1, 0 end)
+check("exact road and rays agree, km/h apart", math.abs(raySpeed - roadSpeed) < 0.5, math.abs(raySpeed - roadSpeed))
+check("exact road and rays agree, mm apart", math.abs(rayHeight - roadHeight) < 0.003, math.abs(rayHeight - roadHeight) * 1000)
+
+-- Up the steepest hill in the game, through a pothole, and across a kerb.
+vehicle, chassis, run = newCar(function(_, z)
+	local t = math.clamp((z - 20) / 140, 0, 1)
+	return 7 * t * t * (3 - 2 * t), 1, 0
+end)
+vehicle.input.throttle = 1
+run(9)
+check("climbs the hill, m up", math.abs(chassis.CFrame.Position.Y * STUD - 7.42) < 0.15, chassis.CFrame.Position.Y * STUD)
+local lowest, highest = math.huge, -math.huge
+vehicle, chassis, run = newCar(function(x, z)
+	local r2 = ((x - 0.74) ^ 2 + (z - 60) ^ 2) / 0.36
+	local kerb = math.clamp((z - 90) / 0.22, 0, 1) * 0.13
+	return (if r2 < 1 then -0.07 * (1 - r2) ^ 1.5 else 0) + kerb, 1, 0
+end)
+vehicle.input.throttle = 1
+for _ = 1, 60 * 6 do
+	run(1 / 60)
+	local y = chassis.CFrame.Position.Y * STUD
+	lowest, highest = math.min(lowest, y), math.max(highest, y)
+end
+check("pothole and kerb: stays upright", chassis.CFrame.UpVector.Y > 0.99, chassis.CFrame.UpVector.Y)
+check("pothole and kerb: no wild jumps, m", lowest > 0.25 and highest < 1.0, highest)
 print("all checks passed")

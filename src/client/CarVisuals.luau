@@ -160,6 +160,14 @@ local function updateLights(self: any, dt: number)
 	end
 end
 
+-- After the world has moved, old tire marks and smoke would stretch across it.
+function CarVisuals.clearMarks(self: any)
+	for _, w in self.wheels do
+		w.mark:Clear()
+		w.smoke:Clear()
+	end
+end
+
 function CarVisuals.update(self: any, dt: number)
 	local chassis = self.chassis.CFrame
 	local body = self.body

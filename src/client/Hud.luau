@@ -12,7 +12,7 @@ local WHITE = Color3.fromRGB(245, 245, 245)
 local ACCENT = Color3.fromRGB(255, 126, 40)
 local SEGMENTS = 24
 
-local HELP = "W S  drive, brake, reverse\nA D  steer\nSpace  handbrake\nW + S  burnout\nL  lights    Q E  indicators    X  hazards\n1 2  doors    3  hood    4  boot\nC  camera    R  reset    T  assists    H  hide"
+local HELP = "W S  drive, brake, reverse\nA D  steer\nSpace  handbrake\nW + S  burnout\nL  lights    Q E  indicators    X  hazards\n1 2  doors    3  hood    4  boot\nC  camera    N  time of day    R  reset    T  assists    H  hide"
 
 local function label(parent: Instance, text: string, size: number, font: Font, position: UDim2, box: UDim2): TextLabel
 	local l = Instance.new("TextLabel")

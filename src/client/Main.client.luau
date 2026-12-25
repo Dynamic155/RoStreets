@@ -1,8 +1,10 @@
 --!strict
 local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Panels = require(Shared.Vehicle.Panels)
@@ -10,10 +12,12 @@ local Pedals = require(Shared.Vehicle.Pedals)
 local RobloxBody = require(Shared.RobloxBody)
 local Settings = require(Shared.Vehicle.Settings)
 local Vehicle = require(Shared.Vehicle.Vehicle)
+local Units = require(Shared.Units)
 local CarVisuals = require("./CarVisuals")
 local ChaseCamera = require("./ChaseCamera")
 local Controls = require("./Controls")
 local Hud = require("./Hud")
+local World = require("./World")
 
 local car = workspace:WaitForChild("Cars"):WaitForChild(`Car_{Players.LocalPlayer.UserId}`) :: Model
 while not car.PrimaryPart or #car:GetDescendants() < (car:GetAttribute("PartCount") :: number) do
@@ -24,7 +28,28 @@ chassis:WaitForChild("DriveForce")
 chassis:WaitForChild("DriveTorque")
 
 local settings = Settings.coupe()
-local vehicle = Vehicle.new(RobloxBody.new(chassis, car, settings), settings, Settings.fullAssists())
+-- Without a seed the server has laid out the test track instead.
+local seed = workspace:GetAttribute("RoadSeed") :: number?
+local world = if seed then World.new(seed, workspace:GetAttribute("DriveOnLeft") ~= false) else nil
+local ground: RobloxBody.Ground? = nil
+local ignore: { Instance } = {}
+if world then
+	local road = world
+	ground = function(x, z)
+		return road:ground(x, z)
+	end
+	table.insert(ignore, road.groundFolder)
+	local p = Units.toCar(chassis.Position)
+	road:update(p.x, p.z)
+	while not road:isReady() do
+		task.wait()
+	end
+	local pad = workspace:FindFirstChild("StartPad")
+	if pad then
+		pad:Destroy()
+	end
+end
+local vehicle = Vehicle.new(RobloxBody.new(chassis, car, settings, ground, ignore), settings, Settings.fullAssists())
 local pedals = Pedals.new()
 local panels = Panels.new()
 local visuals = CarVisuals.new(car, vehicle, panels)
@@ -57,7 +82,8 @@ task.delay(1, function()
 end)
 
 local function reset()
-	local spawnPoint = car:GetAttribute("Spawn") :: CFrame
+	local p = Units.toCar(chassis.Position)
+	local spawnPoint = if world then world:spawn(p.x, p.z) else car:GetAttribute("Spawn") :: CFrame
 	chassis.AssemblyLinearVelocity = Vector3.zero
 	chassis.AssemblyAngularVelocity = Vector3.zero
 	car:PivotTo(spawnPoint * CFrame.new(0, settings.centerOfMass.y / 0.28 + 0.2, 0))
@@ -101,6 +127,17 @@ local actions: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.Two] = toggle("DoorRight"),
 	[Enum.KeyCode.Three] = toggle("Hood"),
 	[Enum.KeyCode.Four] = toggle("Boot"),
+	[Enum.KeyCode.N] = function()
+		-- Afternoon, dusk, night, morning.
+		local times = { 16.5, 18.1, 23, 7.2 }
+		local now = 1
+		for i, t in times do
+			if math.abs(Lighting.ClockTime - t) < 0.6 then
+				now = i
+			end
+		end
+		TweenService:Create(Lighting, TweenInfo.new(0.8), { ClockTime = times[now % #times + 1] }):Play()
+	end,
 	[Enum.KeyCode.H] = function()
 		hud.help.Visible = not hud.help.Visible
 	end,
@@ -116,6 +153,18 @@ hud = Hud.new(Controls.touch, {
 
 RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	keys = Controls.read()
+	if world then
+		local p = Units.toCar(chassis.Position)
+		local move = world:shift(p.x, p.z)
+		if move then
+			chassis.CFrame += move
+			visuals:clearMarks()
+			p = Units.toCar(chassis.Position)
+		end
+		world:update(p.x, p.z)
+		world:updateSignals(workspace:GetServerTimeNow())
+		world:updateNight()
+	end
 	visuals:update(dt)
 	camera:update(dt)
 	hud:update(vehicle)
