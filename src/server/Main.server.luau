@@ -20,6 +20,9 @@ local function join(player: Player)
 	car.Name = `Car_{player.UserId}`
 	car:SetAttribute("Owner", player.UserId)
 	car:SetAttribute("Spawn", spawnPoint)
+	car:SetAttribute("Paint", Color3.fromRGB(168, 20, 28))
+	-- 1 puts the driver on the right, for driving on the left. The host will pick this later.
+	car:SetAttribute("DriverSide", 1)
 	-- Players have no character: they are always in their car.
 	car:PivotTo(spawnPoint * CFrame.new(0, settings.centerOfMass.y / 0.28 + 0.2, 0))
 	-- Lets the client wait until the whole car has arrived.

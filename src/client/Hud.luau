@@ -12,7 +12,7 @@ local WHITE = Color3.fromRGB(245, 245, 245)
 local ACCENT = Color3.fromRGB(255, 126, 40)
 local SEGMENTS = 24
 
-local HELP = "W S  drive, brake, reverse\nA D  steer\nSpace  handbrake\nW + S  burnout\nL  lights    Q E  indicators    X  hazards\nC  camera    R  reset    T  assists    H  hide"
+local HELP = "W S  drive, brake, reverse\nA D  steer\nSpace  handbrake\nW + S  burnout\nL  lights    Q E  indicators    X  hazards\n1 2  doors    3  hood    4  boot\nC  camera    R  reset    T  assists    H  hide"
 
 local function label(parent: Instance, text: string, size: number, font: Font, position: UDim2, box: UDim2): TextLabel
 	local l = Instance.new("TextLabel")
@@ -28,7 +28,7 @@ local function label(parent: Instance, text: string, size: number, font: Font, p
 	return l
 end
 
-function Hud.new(touch: { [string]: boolean })
+function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: () -> () } })
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "DriveHud"
 	gui.ResetOnSpawn = false
@@ -62,7 +62,7 @@ function Hud.new(touch: { [string]: boolean })
 	local status = label(dash, "", 14, FONT, UDim2.fromOffset(0, 100), UDim2.fromOffset(260, 18))
 	status.TextXAlignment = Enum.TextXAlignment.Right
 
-	local help = label(gui, HELP, 15, FONT, UDim2.new(0, 24, 1, -148), UDim2.fromOffset(420, 124))
+	local help = label(gui, HELP, 15, FONT, UDim2.new(0, 24, 1, -168), UDim2.fromOffset(420, 144))
 	help.TextXAlignment = Enum.TextXAlignment.Left
 	help.TextYAlignment = Enum.TextYAlignment.Bottom
 	help.LineHeight = 1.15
@@ -100,6 +100,25 @@ function Hud.new(touch: { [string]: boolean })
 						changed:Disconnect()
 					end
 				end)
+			end)
+		end
+		-- Small buttons down the left edge for everything that is not driving.
+		for i, button in buttons do
+			local b = Instance.new("TextButton")
+			b.Text = button.text
+			b.FontFace = FONT
+			b.TextSize = 14
+			b.TextColor3 = WHITE
+			b.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+			b.BackgroundTransparency = 0.5
+			b.Position = UDim2.fromOffset(24 + (i - 1) % 2 * 70, 60 + (i - 1) // 2 * 42)
+			b.Size = UDim2.fromOffset(64, 36)
+			b.Parent = gui
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0, 10)
+			corner.Parent = b
+			b.Activated:Connect(function()
+				button.run()
 			end)
 		end
 		pad("Left", "left", 24, false, 28)

@@ -1,23 +1,29 @@
 --!strict
--- Everything about the car that is seen but not felt: wheels, lights, smoke and tire marks.
+-- Everything about the car that is seen but not felt: body, wheels, lights, smoke and tire marks.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Units = require(ReplicatedStorage.Shared.Units)
 local MathUtil = require(ReplicatedStorage.Shared.Vehicle.MathUtil)
+local CarBody = require("./CarBody")
 
 local M = Units.METRES_PER_STUD
 local STEER_SPEED = 200 -- deg/s, display only
 local BLINK_TIME = 0.38
+local POP_ANGLE = math.rad(38) -- as modelled in tools/car_model.py
+local POP_SPEED = 2.2 -- lamps up in just under half a second
+local DRIVER_X = 0.36 -- m from the centre line
 
 local CarVisuals = {}
 CarVisuals.__index = CarVisuals
 
-function CarVisuals.new(car: Model, vehicle: any)
+-- Yields until the car is built.
+function CarVisuals.new(car: Model, vehicle: any, panels: any)
 	local chassis = car.PrimaryPart :: BasePart
-	local wheels = {}
+	local wheels, wheelNames = {}, {}
 	local com = vehicle.settings.centerOfMass
 	for _, axle in vehicle.axles do
 		for _, wheel in { axle.left, axle.right } do
-			local model = car:WaitForChild(axle.settings.name .. (if wheel.side < 0 then "Left" else "Right")) :: Model
+			local name = axle.settings.name .. (if wheel.side < 0 then "Left" else "Right")
+			table.insert(wheelNames, name)
 			local smokePoint = Instance.new("Attachment")
 			smokePoint.Parent = chassis
 			local smoke = Instance.new("ParticleEmitter")
@@ -47,7 +53,8 @@ function CarVisuals.new(car: Model, vehicle: any)
 			local m = wheel.localMount
 			table.insert(wheels, {
 				wheel = wheel,
-				model = model,
+				name = name,
+				turn = if wheel.side < 0 then CFrame.Angles(0, math.pi, 0) else CFrame.identity,
 				mount = CFrame.new((m.x - com.x) / M, (m.y - com.y) / M, -(m.z - com.z) / M),
 				spin = 0,
 				steer = 0,
@@ -61,18 +68,49 @@ function CarVisuals.new(car: Model, vehicle: any)
 		end
 	end
 
-	local lamps: { [string]: { BasePart } } = {}
-	for _, part in car:GetChildren() do
-		if part:IsA("BasePart") then
-			lamps[part.Name] = lamps[part.Name] or {}
-			table.insert(lamps[part.Name], part)
-		end
+	local body = CarBody.new(car, wheelNames)
+	local function lamp(part: Instance, face: Enum.NormalId, color: Color3, range: number, angle: number): SpotLight
+		local l = Instance.new("SpotLight")
+		l.Face = face
+		l.Color = color
+		l.Range = range
+		l.Angle = angle
+		l.Enabled = false
+		l.Parent = part
+		return l
 	end
+	local beams, glows = {}, {}
+	for _, part in body.byMaterial.Headlight or {} do
+		local beam = lamp(part, Enum.NormalId.Front, Color3.fromRGB(255, 240, 212), 120, 62)
+		beam.Brightness = 7
+		beam.Shadows = true
+		table.insert(beams, beam)
+	end
+	for _, part in body.byMaterial.TailLight or {} do
+		table.insert(glows, lamp(part, Enum.NormalId.Back, Color3.fromRGB(255, 30, 25), 18, 130))
+	end
+	local cabin = Instance.new("PointLight")
+	cabin.Color = Color3.fromRGB(255, 226, 180)
+	cabin.Range = 7
+	cabin.Brightness = 0.9
+	cabin.Enabled = false
+	local cabinPoint = Instance.new("Attachment")
+	cabinPoint.Position = Vector3.new(0, 0.62 / M, 0.35 / M)
+	cabinPoint.Parent = chassis
+	cabin.Parent = cabinPoint
+
 	return setmetatable({
 		chassis = chassis,
 		vehicle = vehicle,
 		wheels = wheels,
-		lamps = lamps,
+		body = body,
+		panels = panels,
+		beams = beams,
+		glows = glows,
+		cabin = cabin,
+		pop = 0,
+		driverX = DRIVER_X * ((car:GetAttribute("DriverSide") :: number?) or 1) / M,
+		origin = CFrame.new(-com.x / M, -com.y / M, com.z / M),
 		headlights = false,
 		left = false,
 		right = false,
@@ -81,9 +119,11 @@ function CarVisuals.new(car: Model, vehicle: any)
 end
 
 local function light(self: any, name: string, color: Color3, on: boolean)
-	for _, part in self.lamps[name] or {} do
-		part.Color = color
-		part.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	for _, part in self.body.byMaterial[name] or {} do
+		if part.Color ~= color then
+			part.Color = color
+			part.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		end
 	end
 end
 
@@ -91,9 +131,11 @@ local function updateLights(self: any, dt: number)
 	local vehicle = self.vehicle
 	-- Below walking pace the car holds itself, which should not show as braking.
 	local braking = vehicle.input.brake > 0.05 and (math.abs(vehicle.speedForward) > 0.5 or vehicle.input.brake > 0.5)
-	light(self, "Headlight", if self.headlights then Color3.fromRGB(255, 250, 235) else Color3.fromRGB(200, 205, 210), self.headlights)
-	for _, part in self.lamps.Headlight or {} do
-		(part:FindFirstChildOfClass("SpotLight") :: SpotLight).Enabled = self.headlights
+	self.pop = MathUtil.moveTowards(self.pop, if self.headlights then 1 else 0, POP_SPEED * dt)
+	local shining = self.headlights and self.pop > 0.7
+	light(self, "Headlight", if shining then Color3.fromRGB(255, 250, 235) else Color3.fromRGB(200, 205, 210), shining)
+	for _, beam in self.beams do
+		beam.Enabled = shining
 	end
 	light(
 		self,
@@ -101,11 +143,12 @@ local function updateLights(self: any, dt: number)
 		if braking then Color3.fromRGB(255, 25, 20) elseif self.headlights then Color3.fromRGB(150, 10, 12) else Color3.fromRGB(95, 8, 12),
 		braking or self.headlights
 	)
-	for _, part in self.lamps.TailLight or {} do
-		local glow = part:FindFirstChildOfClass("SurfaceLight") :: SurfaceLight
+	for _, glow in self.glows do
 		glow.Enabled = braking or self.headlights
 		glow.Brightness = if braking then 4 else 1
 	end
+	local doors = self.panels.list
+	self.cabin.Enabled = not doors.DoorLeft.isLatched or not doors.DoorRight.isLatched
 	local reversing = vehicle.drive.gear < 0
 	light(self, "ReverseLight", if reversing then Color3.fromRGB(255, 255, 250) else Color3.fromRGB(180, 180, 180), reversing)
 
@@ -118,7 +161,9 @@ local function updateLights(self: any, dt: number)
 end
 
 function CarVisuals.update(self: any, dt: number)
-	local body = self.chassis.CFrame
+	local chassis = self.chassis.CFrame
+	local body = self.body
+	local steering = 0
 	for _, w in self.wheels do
 		local wheel = w.wheel
 		-- Roblox pitches forward about -x, so rolling forwards is a negative angle.
@@ -126,7 +171,11 @@ function CarVisuals.update(self: any, dt: number)
 		w.steer = MathUtil.moveTowards(w.steer, wheel.steerAngle, STEER_SPEED * dt)
 		w.spring += (math.max(wheel.springLength, 0) - w.spring) * (1 - math.exp(-40 * dt))
 		local hub = w.mount * CFrame.new(0, -w.spring / M, 0) * CFrame.Angles(0, -math.rad(w.steer), 0)
-		w.model:PivotTo(body * hub * CFrame.Angles(w.spin, 0, 0))
+		body:place("Wheel" .. w.name, chassis * hub * CFrame.Angles(w.spin, 0, 0) * w.turn)
+		body:place("Caliper" .. w.name, chassis * hub * w.turn)
+		if math.abs(w.steer) > math.abs(steering) then
+			steering = w.steer
+		end
 
 		local slide = wheel:slide()
 		local ground = hub * CFrame.new(0, -wheel.radius / M + 0.06, 0)
@@ -137,6 +186,25 @@ function CarVisuals.update(self: any, dt: number)
 		w.mark.Enabled = slide > 0.05
 	end
 	updateLights(self, dt)
+
+	local origin = chassis * self.origin
+	body:place("Body", origin)
+	for name, panel in self.panels.list do
+		-- Axes flip under the mirror between the car's frame and Roblox's.
+		local axis = panel.spec.axis
+		body:hinge(name, origin, CFrame.fromAxisAngle(Vector3.new(-axis.x, -axis.y, axis.z), panel.angle))
+	end
+	local ease = self.pop * self.pop * (3 - 2 * self.pop)
+	for _, name in { "PopLeft", "PopRight" } do
+		body:hinge(name, origin, CFrame.Angles(POP_ANGLE * ease, 0, 0))
+	end
+	body:place("Driver", origin * CFrame.new(self.driverX, 0, 0))
+	-- The rim leans away from the driver at the top and turns about 14 times as far as the road wheels.
+	body:place(
+		"SteeringWheel",
+		origin * CFrame.new(self.driverX, 0.735 / M, -0.30 / M) * CFrame.Angles(-0.38, 0, 0) * CFrame.Angles(0, 0, -math.rad(steering * 14))
+	)
+	body:flush()
 end
 
 return CarVisuals

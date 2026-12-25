@@ -5,16 +5,20 @@ local UserInputService = game:GetService("UserInputService")
 local ChaseCamera = {}
 ChaseCamera.__index = ChaseCamera
 
-local VIEWS = {
+type View = { distance: number, height: number, look: number, eye: CFrame?, isInside: boolean? }
+local VIEWS: { View } = {
 	{ distance = 21, height = 7, look = 3.5 },
 	{ distance = 30, height = 11, look = 3.5 },
-	{ distance = 0, height = 0, look = 0 }, -- bonnet
+	{ distance = 0, height = 0, look = 0, eye = CFrame.new(0, 2.5, -2.4) }, -- bonnet
+	{ distance = 0, height = 0, look = 0, eye = CFrame.new(0, 2.32, 1.75), isInside = true },
 }
 
-function ChaseCamera.new(chassis: BasePart)
+-- driverX: studs from the centre line to the driver, positive to the right.
+function ChaseCamera.new(chassis: BasePart, driverX: number)
 	local look = chassis.CFrame.LookVector
 	return setmetatable({
 		chassis = chassis,
+		driverX = driverX,
 		view = 1,
 		yaw = math.atan2(-look.X, -look.Z),
 		height = chassis.Position.Y,
@@ -43,8 +47,18 @@ function ChaseCamera.update(self: any, dt: number)
 	local view = VIEWS[self.view]
 	camera.FieldOfView = 68 + 16 * math.clamp(speed / 240, 0, 1)
 
-	if view.distance == 0 then
-		camera.CFrame = cf * CFrame.new(0, 2.5, -2.4) * CFrame.Angles(math.rad(-3), 0, 0)
+	-- Hold the right mouse button to look around.
+	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
+		self.orbit -= UserInputService:GetMouseDelta().X * 0.006
+	else
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		self.orbit *= math.exp(-6 * dt)
+	end
+
+	if view.eye then
+		local offset = if view.isInside then CFrame.new(self.driverX, 0, 0) else CFrame.identity
+		camera.CFrame = cf * offset * view.eye * CFrame.Angles(0, self.orbit, 0) * CFrame.Angles(math.rad(-3), 0, 0)
 		return
 	end
 
@@ -56,15 +70,6 @@ function ChaseCamera.update(self: any, dt: number)
 	end
 	self.yaw = turnTowards(self.yaw, heading, 1 - math.exp(-7 * dt))
 	self.height += (cf.Position.Y - self.height) * (1 - math.exp(-12 * dt))
-
-	-- Hold the right mouse button to look around.
-	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
-		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
-		self.orbit -= UserInputService:GetMouseDelta().X * 0.006
-	else
-		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-		self.orbit *= math.exp(-6 * dt)
-	end
 
 	local target = Vector3.new(cf.Position.X, self.height + view.look, cf.Position.Z)
 	local back = CFrame.Angles(0, self.yaw + self.orbit, 0).LookVector * -view.distance
