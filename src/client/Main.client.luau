@@ -123,16 +123,19 @@ local function reset()
 	crash:repair()
 end
 
+local hud: any
 local function toggle(...: string): () -> ()
 	local names = { ... }
 	return function()
 		for _, name in names do
 			panels:toggle(name)
+			if panels.list[name].isBroken then
+				hud:say("The latch is broken. It will not stay shut")
+			end
 		end
 	end
 end
 
-local hud: any
 local function changeTraffic()
 	if not traffic then
 		return

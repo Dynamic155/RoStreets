@@ -72,6 +72,8 @@ Every car has a driver with their own patience, hurry and nerve, who looks ahead
 - **Bending it:** `Damage/Dent.luau` presses the real mesh in, squeezes what lies behind it and folds the edges. The ends crumple, the cabin holds.
 - **Marking it:** `Damage/Paintwork.luau` draws scratches, chips, the other car's paint and dirt on a picture wrapped round the body.
 - **Showing it:** `CarDamage.luau` rebuilds the bent parts in the background. `Crash.luau` adds sparks, shaking, sprung lids, broken lamps, bent wheels and, after too much, the wreck.
+- **Losing things:** `Damage/Loose.luau` finds the lamps, plates and mirrors in the mesh of any vehicle. A hit close by, or many small ones, knocks them off as physics objects. `HOLD` sets how firmly each kind sits.
+- **Broken latches:** a hard hit bends a door, the hood or the boot so that it never shuts again. It then swings with every turn, brake and gust (`Vehicle/Panels.luau`).
 
 `WRECK` and `TOUGHNESS` in `Crash.luau` set how much the car takes. `CRUSH` in `Dent.luau` sets how deep dents go.
 

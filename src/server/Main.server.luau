@@ -2,6 +2,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local PhysicsService = game:GetService("PhysicsService")
+
 local CarBuilder = require("./CarBuilder")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Settings = require(ReplicatedStorage.Shared.Vehicle.Settings)
@@ -9,6 +11,12 @@ local TestTrack = require("./TestTrack")
 
 -- Real gravity at 0.28 m per stud. Also set in the place; repeated here because the car depends on it.
 workspace.Gravity = 9.81 / 0.28
+
+-- What falls off in a crash lies on the road without getting under anyone's bumper.
+PhysicsService:RegisterCollisionGroup("Cars")
+PhysicsService:RegisterCollisionGroup("Bits")
+PhysicsService:CollisionGroupSetCollidable("Cars", "Bits", false)
+PhysicsService:CollisionGroupSetCollidable("Bits", "Bits", false)
 
 local spawnPoint: CFrame
 if Config.map == "TestTrack" then

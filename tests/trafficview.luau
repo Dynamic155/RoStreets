@@ -111,6 +111,7 @@ for _, piece in look.damage.pieces do
 	local shape = fake.shape(piece.text)
 	if piece.isBent and piece.positions then
 		for i, p in shape.positions do
+			if piece.hidden[i] then continue end
 			local moved = vector.magnitude(piece.positions[i] - p)
 			if p.z > 0.5 then rear = math.max(rear, moved) elseif p.z < -1 then front = math.max(front, moved) end
 		end

@@ -780,6 +780,125 @@ return Impact
         </Item>
         <Item class="ModuleScript" referent="67">
           <Properties>
+            <string name="Name">Loose</string>
+            <string name="Source"><![CDATA[--!strict
+--!native
+-- Finds what can come off a car: lamps, number plates and mirrors. Each is a separate lump in the mesh data, so
+-- nobody has to list them by hand, and it works for every vehicle.
+local Shape = require("./Shape")
+
+export type Part = {
+	name: string, -- such as "TailLight Left Back"
+	kind: string, -- Lamp, Plate, Mirror, Popup or Sign
+	center: vector, -- m, in the car's frame
+	hold: number, -- m/s of a hit right next to it that it survives
+	lumps: { Lump },
+}
+export type Lump = { piece: number, vertices: { number }, faces: { { number } } }
+export type Source = { material: string, group: string, shape: Shape.Shape }
+
+local Loose = {}
+
+local HOLD = { Plate = 3.5, Mirror = 3, Lamp = 5.5, Popup = 9, Sign = 4 }
+local LAMPS = { Headlight = true, TailLight = true, IndicatorLeft = true, IndicatorRight = true, ReverseLight = true }
+local POPUPS = { PopLeft = true, PopRight = true }
+
+type Found = { vertices: { number }, faces: { { number } }, low: vector, high: vector }
+
+-- Everything that hangs together, corners that only differ in shading included.
+local function lumps(shape: Shape.Shape): { Found }
+	local positions = shape.positions
+	local first: { [string]: number }, parent: { number } = {}, {}
+	for i, p in positions do
+		local key = string.format("%d %d %d", math.round(p.x * 2000), math.round(p.y * 2000), math.round(p.z * 2000))
+		local known = first[key]
+		if known then
+			parent[i] = known
+		else
+			first[key], parent[i] = i, i
+		end
+	end
+	local function root(i: number): number
+		while parent[i] ~= i do
+			parent[i] = parent[parent[i]]
+			i = parent[i]
+		end
+		return i
+	end
+	for _, f in shape.faces do
+		local a = root(f[1])
+		parent[root(f[2])] = a
+		parent[root(f[3])] = a
+	end
+	local byRoot: { [number]: Found }, out: { Found } = {}, {}
+	for i, p in positions do
+		local r = root(i)
+		local lump = byRoot[r]
+		if not lump then
+			lump = { vertices = {}, faces = {}, low = p, high = p }
+			byRoot[r] = lump
+			table.insert(out, lump)
+		end
+		table.insert(lump.vertices, i)
+		lump.low, lump.high = vector.min(lump.low, p), vector.max(lump.high, p)
+	end
+	for _, f in shape.faces do
+		table.insert(byRoot[root(f[1])].faces, f)
+	end
+	return out
+end
+
+-- half: half the width of the body without its mirrors, m.
+function Loose.find(sources: { Source }, half: number): { Part }
+	local parts: { [string]: Part }, order: { Part } = {}, {}
+	local function put(name: string, kind: string, piece: number, lump: Found)
+		local part = parts[name]
+		if not part then
+			part = { name = name, kind = kind, center = (lump.low + lump.high) / 2, hold = (HOLD :: any)[kind], lumps = {} }
+			parts[name] = part
+			table.insert(order, part)
+		end
+		table.insert(part.lumps, { piece = piece, vertices = lump.vertices, faces = lump.faces })
+	end
+	for index, source in sources do
+		if POPUPS[source.group] or source.group == "TaxiSign" then
+			-- Comes off whole.
+			local shape = source.shape
+			local all: { number } = {}
+			for i = 1, #shape.positions do
+				all[i] = i
+			end
+			put(source.group, if source.group == "TaxiSign" then "Sign" else "Popup", index, { vertices = all, faces = shape.faces, low = shape.low, high = shape.high })
+			continue
+		end
+		local isLamp = LAMPS[source.material]
+		local isPlate = source.material == "Plate"
+		local shape = source.shape
+		if not isLamp and not isPlate and math.max(shape.high.x, -shape.low.x) < half + 0.03 then
+			continue
+		end
+		for _, lump in lumps(shape) do
+			local middle, size = (lump.low + lump.high) / 2, lump.high - lump.low
+			local side = if middle.x < -0.05 then "Left" elseif middle.x > 0.05 then "Right" else "Middle"
+			local where = if middle.z < 0 then "Front" else "Back"
+			if isLamp then
+				put(`{source.material} {side} {where}`, "Lamp", index, lump)
+			elseif isPlate then
+				put(`Plate {where}`, "Plate", index, lump)
+			elseif math.max(lump.high.x, -lump.low.x) > half + 0.03 and math.max(size.x, size.y, size.z) < 0.6 and middle.y > 0.8 and middle.z < 0 then
+				put(`Mirror {side}`, "Mirror", index, lump)
+			end
+		end
+	end
+	return order
+end
+
+return Loose
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="68">
+          <Properties>
             <string name="Name">Paintwork</string>
             <string name="Source"><![CDATA[--!strict
 --!native
@@ -1072,7 +1191,7 @@ return Paintwork
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="68">
+        <Item class="ModuleScript" referent="69">
           <Properties>
             <string name="Name">Shape</string>
             <string name="Source"><![CDATA[--!strict
@@ -1189,11 +1308,11 @@ return Shape
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="69">
+      <Item class="Folder" referent="70">
         <Properties>
           <string name="Name">PropMesh</string>
         </Properties>
-        <Item class="ModuleScript" referent="70">
+        <Item class="ModuleScript" referent="71">
           <Properties>
             <string name="Name">Bench</string>
             <string name="Source"><![CDATA[return {
@@ -1203,7 +1322,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="71">
+        <Item class="ModuleScript" referent="72">
           <Properties>
             <string name="Name">Billboard</string>
             <string name="Source"><![CDATA[return {
@@ -1214,7 +1333,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="72">
+        <Item class="ModuleScript" referent="73">
           <Properties>
             <string name="Name">Bin</string>
             <string name="Source"><![CDATA[return {
@@ -1224,7 +1343,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="73">
+        <Item class="ModuleScript" referent="74">
           <Properties>
             <string name="Name">Branch</string>
             <string name="Source"><![CDATA[return {
@@ -1236,7 +1355,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="74">
+        <Item class="ModuleScript" referent="75">
           <Properties>
             <string name="Name">BrickGround</string>
             <string name="Source"><![CDATA[return {
@@ -1250,7 +1369,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="75">
+        <Item class="ModuleScript" referent="76">
           <Properties>
             <string name="Name">BrickMiddle</string>
             <string name="Source"><![CDATA[return {
@@ -1263,7 +1382,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="76">
+        <Item class="ModuleScript" referent="77">
           <Properties>
             <string name="Name">BrickRoof</string>
             <string name="Source"><![CDATA[return {
@@ -1276,7 +1395,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="77">
+        <Item class="ModuleScript" referent="78">
           <Properties>
             <string name="Name">BusStop</string>
             <string name="Source"><![CDATA[return {
@@ -1288,7 +1407,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="78">
+        <Item class="ModuleScript" referent="79">
           <Properties>
             <string name="Name">Bush</string>
             <string name="Source"><![CDATA[return {
@@ -1298,7 +1417,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="79">
+        <Item class="ModuleScript" referent="80">
           <Properties>
             <string name="Name">Chevron</string>
             <string name="Source"><![CDATA[return {
@@ -1309,7 +1428,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="80">
+        <Item class="ModuleScript" referent="81">
           <Properties>
             <string name="Name">ChevronLeft</string>
             <string name="Source"><![CDATA[return {
@@ -1320,7 +1439,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="81">
+        <Item class="ModuleScript" referent="82">
           <Properties>
             <string name="Name">Cone</string>
             <string name="Source"><![CDATA[return {
@@ -1331,7 +1450,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="82">
+        <Item class="ModuleScript" referent="83">
           <Properties>
             <string name="Name">Drain</string>
             <string name="Source"><![CDATA[return {
@@ -1341,7 +1460,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="83">
+        <Item class="ModuleScript" referent="84">
           <Properties>
             <string name="Name">Fence</string>
             <string name="Source"><![CDATA[return {
@@ -1350,7 +1469,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="84">
+        <Item class="ModuleScript" referent="85">
           <Properties>
             <string name="Name">FlatsGround</string>
             <string name="Source"><![CDATA[return {
@@ -1363,7 +1482,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="85">
+        <Item class="ModuleScript" referent="86">
           <Properties>
             <string name="Name">FlatsMiddle</string>
             <string name="Source"><![CDATA[return {
@@ -1377,7 +1496,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="86">
+        <Item class="ModuleScript" referent="87">
           <Properties>
             <string name="Name">FlatsRoof</string>
             <string name="Source"><![CDATA[return {
@@ -1390,7 +1509,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="87">
+        <Item class="ModuleScript" referent="88">
           <Properties>
             <string name="Name">Gantry</string>
             <string name="Source"><![CDATA[return {
@@ -1401,7 +1520,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="88">
+        <Item class="ModuleScript" referent="89">
           <Properties>
             <string name="Name">GlassGround</string>
             <string name="Source"><![CDATA[return {
@@ -1413,7 +1532,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="89">
+        <Item class="ModuleScript" referent="90">
           <Properties>
             <string name="Name">GlassMiddle</string>
             <string name="Source"><![CDATA[return {
@@ -1425,7 +1544,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="90">
+        <Item class="ModuleScript" referent="91">
           <Properties>
             <string name="Name">GlassRoof</string>
             <string name="Source"><![CDATA[return {
@@ -1437,7 +1556,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="91">
+        <Item class="ModuleScript" referent="92">
           <Properties>
             <string name="Name">GrassTuft</string>
             <string name="Source"><![CDATA[return {
@@ -1446,7 +1565,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="92">
+        <Item class="ModuleScript" referent="93">
           <Properties>
             <string name="Name">Grit</string>
             <string name="Source"><![CDATA[return {
@@ -1456,7 +1575,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="93">
+        <Item class="ModuleScript" referent="94">
           <Properties>
             <string name="Name">HighwayLamp</string>
             <string name="Source"><![CDATA[return {
@@ -1466,7 +1585,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="94">
+        <Item class="ModuleScript" referent="95">
           <Properties>
             <string name="Name">HouseA</string>
             <string name="Source"><![CDATA[return {
@@ -1483,7 +1602,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="95">
+        <Item class="ModuleScript" referent="96">
           <Properties>
             <string name="Name">HouseB</string>
             <string name="Source"><![CDATA[return {
@@ -1499,7 +1618,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="96">
+        <Item class="ModuleScript" referent="97">
           <Properties>
             <string name="Name">HouseC</string>
             <string name="Source"><![CDATA[return {
@@ -1515,7 +1634,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="97">
+        <Item class="ModuleScript" referent="98">
           <Properties>
             <string name="Name">Hydrant</string>
             <string name="Source"><![CDATA[return {
@@ -1525,7 +1644,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="98">
+        <Item class="ModuleScript" referent="99">
           <Properties>
             <string name="Name">LeavesA</string>
             <string name="Source"><![CDATA[return {
@@ -1536,7 +1655,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="99">
+        <Item class="ModuleScript" referent="100">
           <Properties>
             <string name="Name">LeavesB</string>
             <string name="Source"><![CDATA[return {
@@ -1547,7 +1666,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="100">
+        <Item class="ModuleScript" referent="101">
           <Properties>
             <string name="Name">Litter</string>
             <string name="Source"><![CDATA[return {
@@ -1557,7 +1676,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="101">
+        <Item class="ModuleScript" referent="102">
           <Properties>
             <string name="Name">Manhole</string>
             <string name="Source"><![CDATA[return {
@@ -1567,7 +1686,7 @@ return Shape
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="102">
+        <Item class="ModuleScript" referent="103">
           <Properties>
             <string name="Name">Manifest</string>
             <string name="Source"><![CDATA[--!strict
@@ -1632,7 +1751,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="103">
+        <Item class="ModuleScript" referent="104">
           <Properties>
             <string name="Name">Pine</string>
             <string name="Source"><![CDATA[return {
@@ -1642,7 +1761,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="104">
+        <Item class="ModuleScript" referent="105">
           <Properties>
             <string name="Name">Planter</string>
             <string name="Source"><![CDATA[return {
@@ -1653,7 +1772,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="105">
+        <Item class="ModuleScript" referent="106">
           <Properties>
             <string name="Name">PowerPole</string>
             <string name="Source"><![CDATA[return {
@@ -1663,7 +1782,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="106">
+        <Item class="ModuleScript" referent="107">
           <Properties>
             <string name="Name">RoadClosed</string>
             <string name="Source"><![CDATA[return {
@@ -1674,7 +1793,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="107">
+        <Item class="ModuleScript" referent="108">
           <Properties>
             <string name="Name">Rubble</string>
             <string name="Source"><![CDATA[return {
@@ -1684,7 +1803,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="108">
+        <Item class="ModuleScript" referent="109">
           <Properties>
             <string name="Name">ShopGround</string>
             <string name="Source"><![CDATA[return {
@@ -1697,7 +1816,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="109">
+        <Item class="ModuleScript" referent="110">
           <Properties>
             <string name="Name">ShopRoof</string>
             <string name="Source"><![CDATA[return {
@@ -1710,7 +1829,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="110">
+        <Item class="ModuleScript" referent="111">
           <Properties>
             <string name="Name">SlabGround</string>
             <string name="Source"><![CDATA[return {
@@ -1722,7 +1841,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="111">
+        <Item class="ModuleScript" referent="112">
           <Properties>
             <string name="Name">SlabMiddle</string>
             <string name="Source"><![CDATA[return {
@@ -1734,7 +1853,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="112">
+        <Item class="ModuleScript" referent="113">
           <Properties>
             <string name="Name">SlabRoof</string>
             <string name="Source"><![CDATA[return {
@@ -1746,7 +1865,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="113">
+        <Item class="ModuleScript" referent="114">
           <Properties>
             <string name="Name">SpeedSign</string>
             <string name="Source"><![CDATA[return {
@@ -1757,7 +1876,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="114">
+        <Item class="ModuleScript" referent="115">
           <Properties>
             <string name="Name">StoneGround</string>
             <string name="Source"><![CDATA[return {
@@ -1770,7 +1889,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="115">
+        <Item class="ModuleScript" referent="116">
           <Properties>
             <string name="Name">StoneMiddle</string>
             <string name="Source"><![CDATA[return {
@@ -1783,7 +1902,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="116">
+        <Item class="ModuleScript" referent="117">
           <Properties>
             <string name="Name">StoneRoof</string>
             <string name="Source"><![CDATA[return {
@@ -1796,7 +1915,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="117">
+        <Item class="ModuleScript" referent="118">
           <Properties>
             <string name="Name">StopSign</string>
             <string name="Source"><![CDATA[return {
@@ -1807,7 +1926,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="118">
+        <Item class="ModuleScript" referent="119">
           <Properties>
             <string name="Name">StreetLamp</string>
             <string name="Source"><![CDATA[return {
@@ -1817,7 +1936,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="119">
+        <Item class="ModuleScript" referent="120">
           <Properties>
             <string name="Name">TireScrap</string>
             <string name="Source"><![CDATA[return {
@@ -1826,7 +1945,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="120">
+        <Item class="ModuleScript" referent="121">
           <Properties>
             <string name="Name">TrafficLight</string>
             <string name="Source"><![CDATA[return {
@@ -1839,7 +1958,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="121">
+        <Item class="ModuleScript" referent="122">
           <Properties>
             <string name="Name">TrafficLightLeft</string>
             <string name="Source"><![CDATA[return {
@@ -1852,7 +1971,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="122">
+        <Item class="ModuleScript" referent="123">
           <Properties>
             <string name="Name">TreeRound</string>
             <string name="Source"><![CDATA[return {
@@ -1863,7 +1982,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="123">
+        <Item class="ModuleScript" referent="124">
           <Properties>
             <string name="Name">TreeSmall</string>
             <string name="Source"><![CDATA[return {
@@ -1874,7 +1993,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="124">
+        <Item class="ModuleScript" referent="125">
           <Properties>
             <string name="Name">TreeWide</string>
             <string name="Source"><![CDATA[return {
@@ -1885,7 +2004,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="125">
+        <Item class="ModuleScript" referent="126">
           <Properties>
             <string name="Name">WarnSign</string>
             <string name="Source"><![CDATA[return {
@@ -1898,11 +2017,11 @@ return {
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="126">
+      <Item class="Folder" referent="127">
         <Properties>
           <string name="Name">Road</string>
         </Properties>
-        <Item class="ModuleScript" referent="127">
+        <Item class="ModuleScript" referent="128">
           <Properties>
             <string name="Name">Dressing</string>
             <string name="Source"><![CDATA[--!strict
@@ -2292,7 +2411,7 @@ return Dressing
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="128">
+        <Item class="ModuleScript" referent="129">
           <Properties>
             <string name="Name">Profiles</string>
             <string name="Source"><![CDATA[--!strict
@@ -2352,7 +2471,7 @@ return Profiles
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="129">
+        <Item class="ModuleScript" referent="130">
           <Properties>
             <string name="Name">Rng</string>
             <string name="Source"><![CDATA[--!strict
@@ -2420,7 +2539,7 @@ return Rng
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="130">
+        <Item class="ModuleScript" referent="131">
           <Properties>
             <string name="Name">Route</string>
             <string name="Source"><![CDATA[--!strict
@@ -2633,7 +2752,7 @@ return Route
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="131">
+        <Item class="ModuleScript" referent="132">
           <Properties>
             <string name="Name">Shapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -2720,7 +2839,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="132">
+        <Item class="ModuleScript" referent="133">
           <Properties>
             <string name="Name">Surface</string>
             <string name="Source"><![CDATA[--!strict
@@ -2866,7 +2985,7 @@ return Surface
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="133">
+        <Item class="ModuleScript" referent="134">
           <Properties>
             <string name="Name">TileMesh</string>
             <string name="Source"><![CDATA[--!strict
@@ -3330,11 +3449,11 @@ return TileMesh
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="134">
+      <Item class="Folder" referent="135">
         <Properties>
           <string name="Name">RoadMarks</string>
         </Properties>
-        <Item class="ModuleScript" referent="135">
+        <Item class="ModuleScript" referent="136">
           <Properties>
             <string name="Name">Alligator</string>
             <string name="Source"><![CDATA[return {
@@ -3346,7 +3465,7 @@ return TileMesh
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="136">
+        <Item class="ModuleScript" referent="137">
           <Properties>
             <string name="Name">Crack</string>
             <string name="Source"><![CDATA[return {
@@ -3358,7 +3477,7 @@ return TileMesh
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="137">
+        <Item class="ModuleScript" referent="138">
           <Properties>
             <string name="Name">Dirt</string>
             <string name="Source"><![CDATA[return {
@@ -3370,7 +3489,7 @@ return TileMesh
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="138">
+        <Item class="ModuleScript" referent="139">
           <Properties>
             <string name="Name">Grit</string>
             <string name="Source"><![CDATA[return {
@@ -3382,7 +3501,7 @@ return TileMesh
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="139">
+        <Item class="ModuleScript" referent="140">
           <Properties>
             <string name="Name">Oil</string>
             <string name="Source"><![CDATA[return {
@@ -3394,7 +3513,7 @@ return TileMesh
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="140">
+        <Item class="ModuleScript" referent="141">
           <Properties>
             <string name="Name">Patch</string>
             <string name="Source"><![CDATA[return {
@@ -3406,7 +3525,7 @@ return TileMesh
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="141">
+        <Item class="ModuleScript" referent="142">
           <Properties>
             <string name="Name">Pothole</string>
             <string name="Source"><![CDATA[return {
@@ -3418,7 +3537,7 @@ return TileMesh
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="142">
+        <Item class="ModuleScript" referent="143">
           <Properties>
             <string name="Name">Puddle</string>
             <string name="Source"><![CDATA[return {
@@ -3430,7 +3549,7 @@ return TileMesh
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="143">
+        <Item class="ModuleScript" referent="144">
           <Properties>
             <string name="Name">Skid</string>
             <string name="Source"><![CDATA[return {
@@ -3442,7 +3561,7 @@ return TileMesh
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="144">
+        <Item class="ModuleScript" referent="145">
           <Properties>
             <string name="Name">WetLeaves</string>
             <string name="Source"><![CDATA[return {
@@ -3455,7 +3574,7 @@ return TileMesh
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="145">
+      <Item class="ModuleScript" referent="146">
         <Properties>
           <string name="Name">RobloxBody</string>
           <string name="Source"><![CDATA[--!strict
@@ -3527,7 +3646,7 @@ return RobloxBody
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="146">
+      <Item class="ModuleScript" referent="147">
         <Properties>
           <string name="Name">Surfaces</string>
           <string name="Source"><![CDATA[--!strict
@@ -3551,11 +3670,11 @@ end
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="147">
+      <Item class="Folder" referent="148">
         <Properties>
           <string name="Name">Traffic</string>
         </Properties>
-        <Item class="ModuleScript" referent="148">
+        <Item class="ModuleScript" referent="149">
           <Properties>
             <string name="Name">Kinds</string>
             <string name="Source"><![CDATA[--!strict
@@ -3646,7 +3765,7 @@ return Kinds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="149">
+        <Item class="ModuleScript" referent="150">
           <Properties>
             <string name="Name">Lanes</string>
             <string name="Source"><![CDATA[--!strict
@@ -4010,7 +4129,7 @@ return Lanes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="150">
+        <Item class="ModuleScript" referent="151">
           <Properties>
             <string name="Name">Signals</string>
             <string name="Source"><![CDATA[--!strict
@@ -4041,7 +4160,7 @@ return Signals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="151">
+        <Item class="ModuleScript" referent="152">
           <Properties>
             <string name="Name">Traffic</string>
             <string name="Source"><![CDATA[--!strict
@@ -5545,11 +5664,11 @@ return Traffic
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="152">
+      <Item class="Folder" referent="153">
         <Properties>
           <string name="Name">TrafficMesh</string>
         </Properties>
-        <Item class="ModuleScript" referent="153">
+        <Item class="ModuleScript" referent="154">
           <Properties>
             <string name="Name">Bus</string>
             <string name="Source"><![CDATA[return {
@@ -5567,7 +5686,7 @@ return Traffic
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="154">
+        <Item class="ModuleScript" referent="155">
           <Properties>
             <string name="Name">BusRight</string>
             <string name="Source"><![CDATA[return {
@@ -5585,7 +5704,7 @@ return Traffic
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="155">
+        <Item class="ModuleScript" referent="156">
           <Properties>
             <string name="Name">Hatch</string>
             <string name="Source"><![CDATA[return {
@@ -5602,7 +5721,7 @@ return Traffic
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="156">
+        <Item class="ModuleScript" referent="157">
           <Properties>
             <string name="Name">Manifest</string>
             <string name="Source"><![CDATA[--!strict
@@ -5620,7 +5739,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="157">
+        <Item class="ModuleScript" referent="158">
           <Properties>
             <string name="Name">Pickup</string>
             <string name="Source"><![CDATA[return {
@@ -5637,7 +5756,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="158">
+        <Item class="ModuleScript" referent="159">
           <Properties>
             <string name="Name">Sedan</string>
             <string name="Source"><![CDATA[return {
@@ -5654,7 +5773,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="159">
+        <Item class="ModuleScript" referent="160">
           <Properties>
             <string name="Name">Suv</string>
             <string name="Source"><![CDATA[return {
@@ -5671,7 +5790,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="160">
+        <Item class="ModuleScript" referent="161">
           <Properties>
             <string name="Name">TaxiSign</string>
             <string name="Source"><![CDATA[return {
@@ -5681,7 +5800,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="161">
+        <Item class="ModuleScript" referent="162">
           <Properties>
             <string name="Name">Truck</string>
             <string name="Source"><![CDATA[return {
@@ -5699,7 +5818,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="162">
+        <Item class="ModuleScript" referent="163">
           <Properties>
             <string name="Name">Van</string>
             <string name="Source"><![CDATA[return {
@@ -5716,7 +5835,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="163">
+        <Item class="ModuleScript" referent="164">
           <Properties>
             <string name="Name">WheelCar</string>
             <string name="Source"><![CDATA[return {
@@ -5727,7 +5846,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="164">
+        <Item class="ModuleScript" referent="165">
           <Properties>
             <string name="Name">WheelTruck</string>
             <string name="Source"><![CDATA[return {
@@ -5739,7 +5858,7 @@ return {
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="165">
+      <Item class="ModuleScript" referent="166">
         <Properties>
           <string name="Name">Units</string>
           <string name="Source"><![CDATA[--!strict
@@ -5781,11 +5900,11 @@ return Units
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="166">
+      <Item class="Folder" referent="167">
         <Properties>
           <string name="Name">Vehicle</string>
         </Properties>
-        <Item class="ModuleScript" referent="167">
+        <Item class="ModuleScript" referent="168">
           <Properties>
             <string name="Name">Curve</string>
             <string name="Source"><![CDATA[--!strict
@@ -5851,7 +5970,7 @@ return Curve
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="168">
+        <Item class="ModuleScript" referent="169">
           <Properties>
             <string name="Name">Drive</string>
             <string name="Source"><![CDATA[--!strict
@@ -5996,7 +6115,7 @@ return Drive
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="169">
+        <Item class="ModuleScript" referent="170">
           <Properties>
             <string name="Name">MathUtil</string>
             <string name="Source"><![CDATA[--!strict
@@ -6049,7 +6168,7 @@ return MathUtil
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="170">
+        <Item class="ModuleScript" referent="171">
           <Properties>
             <string name="Name">Panels</string>
             <string name="Source"><![CDATA[--!strict
@@ -6073,6 +6192,7 @@ type Spec = {
 	open: number, -- largest angle, rad
 	strut: number, -- Nm holding it up, for hood and boot
 	friction: number, -- Nm in the hinge
+	lift: number, -- share of the head-on wind pressure that gets under it once it is loose
 	hand: number, -- Nm of the push
 }
 
@@ -6081,6 +6201,7 @@ export type Panel = {
 	angle: number, -- 0 closed
 	speed: number,
 	isLatched: boolean,
+	isBroken: boolean, -- a crash has bent it: it never shuts again and swings as it likes
 	push: number, -- 1 opening, -1 closing
 	pushTime: number,
 }
@@ -6097,6 +6218,7 @@ local function door(side: number): Spec
 		open = math.rad(64),
 		strut = 0,
 		friction = 9,
+		lift = 0.03,
 		hand = 45,
 	}
 end
@@ -6114,6 +6236,7 @@ local SPECS: { [string]: Spec } = {
 		open = math.rad(56),
 		strut = 88,
 		friction = 8,
+		lift = 0.42,
 		hand = 130,
 	},
 	Boot = {
@@ -6126,6 +6249,7 @@ local SPECS: { [string]: Spec } = {
 		open = math.rad(66),
 		strut = 28,
 		friction = 4,
+		lift = 0.1,
 		hand = 45,
 	},
 }
@@ -6136,9 +6260,9 @@ Panels.__index = Panels
 function Panels.new()
 	local list: { [string]: Panel } = {}
 	for name, spec in SPECS do
-		list[name] = { spec = spec, angle = 0, speed = 0, isLatched = true, push = 0, pushTime = 0 }
+		list[name] = { spec = spec, angle = 0, speed = 0, isLatched = true, isBroken = false, push = 0, pushTime = 0 }
 	end
-	return setmetatable({ list = list, velocity = nil :: vector? }, Panels)
+	return setmetatable({ list = list, velocity = nil :: vector?, time = 0 }, Panels)
 end
 
 export type Panels = typeof(Panels.new())
@@ -6155,7 +6279,17 @@ function Panels.reset(self: Panels)
 	self.velocity = nil
 	for _, panel in self.list do
 		panel.angle, panel.speed, panel.push, panel.isLatched = 0, 0, 0, true
+		panel.isBroken = false
 	end
+end
+
+-- Throws a panel open. With isBroken its latch and struts are gone for good.
+function Panels.burst(self: Panels, name: string, speed: number, isBroken: boolean)
+	local panel = self.list[name]
+	panel.isBroken = panel.isBroken or isBroken
+	panel.isLatched = false
+	panel.push, panel.pushTime = 1, 0
+	panel.speed = math.max(panel.speed, speed)
 end
 
 local function rotate(p: vector, axis: vector, angle: number): vector
@@ -6163,7 +6297,7 @@ local function rotate(p: vector, axis: vector, angle: number): vector
 	return p * c + vector.cross(axis, p) * s + axis * (vector.dot(axis, p) * (1 - c))
 end
 
-local function simulatePanel(panel: Panel, pull: vector, spin: vector, wind: vector, dt: number)
+local function simulatePanel(panel: Panel, pull: vector, spin: vector, wind: vector, gust: number, dt: number)
 	local spec = panel.spec
 	local arm = rotate(spec.center, spec.axis, panel.angle)
 	local normal = rotate(spec.normal, spec.axis, panel.angle)
@@ -6177,7 +6311,14 @@ local function simulatePanel(panel: Panel, pull: vector, spin: vector, wind: vec
 	local torque = vector.dot(spec.axis, vector.cross(arm, force))
 
 	-- Gas struts lift once the panel is off its latch and over a small angle.
-	torque += spec.strut * MathUtil.inverseLerp(math.rad(6), math.rad(22), panel.angle)
+	if panel.isBroken then
+		-- Wind gets in under the edge, in gusts, until the panel stands up in it.
+		local pressure = 0.5 * AIR_DENSITY * wind.z * wind.z * (if wind.z < 0 then 1 else 0)
+		local under = 1 - math.clamp(panel.angle / math.rad(35), 0, 1)
+		torque += pressure * spec.area * spec.lift * under * (1 + gust) * vector.magnitude(arm)
+	else
+		torque += spec.strut * MathUtil.inverseLerp(math.rad(6), math.rad(22), panel.angle)
+	end
 	if panel.pushTime > 0 then
 		panel.pushTime -= dt
 		torque += panel.push * spec.hand
@@ -6186,7 +6327,7 @@ local function simulatePanel(panel: Panel, pull: vector, spin: vector, wind: vec
 
 	local inertia = spec.mass * vector.dot(arm, arm) * 1.33
 	panel.speed += torque / inertia * dt
-	panel.speed = MathUtil.moveTowards(panel.speed, 0, (spec.friction + math.abs(panel.speed) * 4) / inertia * dt)
+	panel.speed = MathUtil.moveTowards(panel.speed, 0, ((if panel.isBroken then spec.friction * 0.3 else spec.friction) + math.abs(panel.speed) * (if panel.isBroken then 1.5 else 4)) / inertia * dt)
 	panel.angle += panel.speed * dt
 
 	if panel.angle >= spec.open then
@@ -6194,7 +6335,10 @@ local function simulatePanel(panel: Panel, pull: vector, spin: vector, wind: vec
 		panel.speed = if panel.speed > 0.3 then -0.25 * panel.speed else 0
 	elseif panel.angle <= 0 then
 		panel.angle = 0
-		panel.speed = -0.2 * math.min(panel.speed, 0)
+		panel.speed = (if panel.isBroken then -0.38 else -0.2) * math.min(panel.speed, 0)
+	end
+	if panel.isBroken then
+		return
 	end
 	-- Shuts if it is being closed, or slams hard enough on its own.
 	if panel.angle < LATCH_ANGLE and panel.push < 0 then
@@ -6218,9 +6362,11 @@ function Panels.simulate(self: Panels, state: Types.State, gravity: number, dt: 
 	local pull = toLocal(v(0, -gravity, 0) - acceleration)
 	local spin = toLocal(state.angularVelocity)
 	local wind = -toLocal(state.velocity)
-	for _, panel in self.list do
+	self.time += dt
+	for name, panel in self.list do
 		if not panel.isLatched then
-			simulatePanel(panel, pull, spin, wind, dt)
+			local gust = math.noise(self.time * 2.7, #name) * 1.6
+			simulatePanel(panel, pull, spin, wind, gust, dt)
 		end
 	end
 end
@@ -6229,7 +6375,7 @@ return Panels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="171">
+        <Item class="ModuleScript" referent="172">
           <Properties>
             <string name="Name">Pedals</string>
             <string name="Source"><![CDATA[--!strict
@@ -6366,7 +6512,7 @@ return Pedals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="172">
+        <Item class="ModuleScript" referent="173">
           <Properties>
             <string name="Name">Settings</string>
             <string name="Source"><![CDATA[--!strict
@@ -6543,7 +6689,7 @@ return Settings
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="173">
+        <Item class="ModuleScript" referent="174">
           <Properties>
             <string name="Name">SteerLimit</string>
             <string name="Source"><![CDATA[--!strict
@@ -6615,7 +6761,7 @@ return SteerLimit
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="174">
+        <Item class="ModuleScript" referent="175">
           <Properties>
             <string name="Name">Tire</string>
             <string name="Source"><![CDATA[--!strict
@@ -6704,7 +6850,7 @@ return Tire
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="175">
+        <Item class="ModuleScript" referent="176">
           <Properties>
             <string name="Name">Types</string>
             <string name="Source"><![CDATA[--!strict
@@ -6739,7 +6885,7 @@ return {}
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="176">
+        <Item class="ModuleScript" referent="177">
           <Properties>
             <string name="Name">Vehicle</string>
             <string name="Source"><![CDATA[--!strict
@@ -7278,7 +7424,7 @@ return Vehicle
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="177">
+        <Item class="ModuleScript" referent="178">
           <Properties>
             <string name="Name">Wheel</string>
             <string name="Source"><![CDATA[--!strict
@@ -7619,15 +7765,15 @@ return Wheel
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="178">
+  <Item class="ServerScriptService" referent="179">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="179">
+    <Item class="Folder" referent="180">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="180">
+      <Item class="ModuleScript" referent="181">
         <Properties>
           <string name="Name">CarBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -7691,6 +7837,7 @@ function CarBuilder.build(settings: Settings.Vehicle): Model
 		part.Size = Vector3.new(hull[1], hull[2], hull[3]) / M
 		part.CFrame = at(0, hull[4], hull[5])
 		part.Transparency = 1
+		part.CollisionGroup = "Cars"
 		part.Massless = true
 		part.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.12, 0.02, 4, 4)
 		part.Parent = model
@@ -7706,13 +7853,15 @@ return CarBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="181">
+      <Item class="Script" referent="182">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
           <string name="Source"><![CDATA[--!strict
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local PhysicsService = game:GetService("PhysicsService")
 
 local CarBuilder = require("./CarBuilder")
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -7721,6 +7870,12 @@ local TestTrack = require("./TestTrack")
 
 -- Real gravity at 0.28 m per stud. Also set in the place; repeated here because the car depends on it.
 workspace.Gravity = 9.81 / 0.28
+
+-- What falls off in a crash lies on the road without getting under anyone's bumper.
+PhysicsService:RegisterCollisionGroup("Cars")
+PhysicsService:RegisterCollisionGroup("Bits")
+PhysicsService:CollisionGroupSetCollidable("Cars", "Bits", false)
+PhysicsService:CollisionGroupSetCollidable("Bits", "Bits", false)
 
 local spawnPoint: CFrame
 if Config.map == "TestTrack" then
@@ -7777,7 +7932,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="182">
+      <Item class="ModuleScript" referent="183">
         <Properties>
           <string name="Name">TestTrack</string>
           <string name="Source"><![CDATA[--!strict
@@ -7871,19 +8026,19 @@ return TestTrack
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="183">
+  <Item class="StarterPlayer" referent="184">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="184">
+    <Item class="StarterPlayerScripts" referent="185">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="185">
+      <Item class="Folder" referent="186">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="186">
+        <Item class="ModuleScript" referent="187">
           <Properties>
             <string name="Name">CarBody</string>
             <string name="Source"><![CDATA[--!strict
@@ -7944,7 +8099,7 @@ function CarBody.new(car: Model, wheelNames: { string })
 	local left = #manifest.meshes
 	local problem: string? = nil
 	local paintColor = (paint or LOOKS.Paint.color) :: Color3
-	local damage = Damage.new({ low = vector.create(-1.04, 0.13, -2.37), high = vector.create(1.04, 1.3, 2.17), axles = { -1.2, 1.2 }, picture = 1024, color = paintColor, rank = 1, seed = 1 })
+	local damage = Damage.new({ low = vector.create(-1.04, 0.13, -2.37), high = vector.create(1.04, 1.3, 2.17), wide = 0.87, axles = { -1.2, 1.2 }, picture = 1024, color = paintColor, rank = 1, seed = 1 })
 
 	local function add(group: string, part: MeshPart, center: Vector3)
 		part.Parent = folder
@@ -7965,7 +8120,7 @@ function CarBody.new(car: Model, wheelNames: { string })
 			part.Transparency = look.transparency or 0
 			part.CastShadow = entry.material ~= "Glass"
 			if SOFT[entry.group] and not FIRM[entry.material] then
-				damage:add(part, entry.material, (require :: any)(CarMesh:WaitForChild(entry.name)))
+				damage:add(part, entry.material, (require :: any)(CarMesh:WaitForChild(entry.name)), entry.group)
 			end
 			byMaterial[entry.material] = byMaterial[entry.material] or {}
 			table.insert(byMaterial[entry.material], part)
@@ -8041,7 +8196,7 @@ return CarBody
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="187">
+        <Item class="ModuleScript" referent="188">
           <Properties>
             <string name="Name">CarDamage</string>
             <string name="Source"><![CDATA[--!strict
@@ -8054,6 +8209,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Dent = require(Shared.Damage.Dent)
+local Loose = require(Shared.Damage.Loose)
 local Paintwork = require(Shared.Damage.Paintwork)
 local Shape = require(Shared.Damage.Shape)
 local MeshFactory = require("./MeshFactory")
@@ -8067,6 +8223,7 @@ local ROWS = 14 -- rows of dirt drawn in a frame
 
 type Piece = {
 	part: MeshPart,
+	group: string,
 	material: string,
 	text: string,
 	center: vector,
@@ -8074,8 +8231,11 @@ type Piece = {
 	positions: { vector }?,
 	normals: { vector }?,
 	waiting: { Dent.Dent },
+	hidden: { [number]: vector }, -- points of what came off, folded away
 	isBent: boolean,
 	isQueued: boolean,
+	isBusy: boolean, -- its mesh is being swapped this moment
+	isUrgent: boolean, -- something is about to come off it
 	isStale: boolean, -- shows a shape it no longer has
 	isDressed: boolean, -- wears the picture
 	live: MeshFactory.Live?,
@@ -8083,6 +8243,7 @@ type Piece = {
 }
 type Options = {
 	low: vector, high: vector, -- bounds of the body, m
+	wide: number, -- half the width without the mirrors, m
 	axles: { number },
 	picture: number, -- pixels along each side
 	color: Color3,
@@ -8093,9 +8254,19 @@ type Options = {
 local CarDamage = {}
 CarDamage.__index = CarDamage
 
+-- A blow that may shake something off. wear: how much of it stays behind as damage.
+type Shock = { point: vector, speed: number, width: number, wear: number }
+-- What comes off: parts in the world, where each belongs, how fast the car goes (m/s, its own frame) and which way out.
+export type Throw = (parts: { MeshPart }, frames: { CFrame }, owner: any, out: Vector3) -> ()
+
+CarDamage.throw = nil :: Throw?
+
 local queue: { Piece } = {}
+local shocked: { any } = {} -- vehicles with blows still to be judged
 local open: { Piece } = {} -- oldest first
-local isWorking = false
+local WORKERS = if isPhone then 1 else 3
+local workers = 0
+local isJudging = false
 local pictures = 0
 
 -- Every vehicle of a kind bends the same mesh, so the numbers are read once.
@@ -8116,8 +8287,13 @@ local function close(piece: Piece)
 		if piece.owner.isGone then
 			live.mesh:Destroy()
 		else
-			MeshFactory.close(piece.part, live)
+			piece.isBusy = true
+			local ok, problem = pcall(MeshFactory.close, piece.part, live)
+			piece.isBusy = false
 			piece.owner:dress(piece)
+			if not ok then
+				warn(`RoStreets: a mesh could not be closed. {problem}`)
+			end
 		end
 	end
 end
@@ -8153,6 +8329,9 @@ local function work(piece: Piece)
 	if not mustShow then
 		return
 	end
+	for i, p in piece.hidden do
+		positions[i] = p
+	end
 	local live = piece.live
 	if live then
 		MeshFactory.bend(live, shape, positions, normals)
@@ -8175,36 +8354,180 @@ local function work(piece: Piece)
 	end
 end
 
-local function run()
-	if isWorking then
-		return
-	end
-	isWorking = true
-	task.spawn(function()
-		local start = os.clock()
-		while #queue > 0 do
-			-- The player first, and paint before trim.
-			local best, least = 1, math.huge
-			for i, piece in queue do
-				local rank = piece.owner.rank * 2 + (if piece.material == "Paint" then 0 else 1)
-				if rank < least then
-					best, least = i, rank
-				end
-			end
-			local piece = table.remove(queue, best) :: Piece
-			piece.isQueued = false
-			if not piece.owner.isGone then
-				local ok, problem = pcall(work, piece)
-				if not ok then
-					warn(`RoStreets: a part could not be bent. {problem}`)
-				end
-			end
-			if os.clock() - start > BUDGET then
+-- What can come off is the same for every vehicle of a kind.
+local kinds: { [string]: { Loose.Part } } = {}
+
+local function partsOf(owner: any): { Loose.Part }
+	local key = owner.pieces[1].text .. #owner.pieces
+	local found = kinds[key]
+	if not found then
+		local sources: { Loose.Source } = {}
+		for i, piece in owner.pieces do
+			sources[i] = { material = piece.material, group = piece.group, shape = shapeOf(piece) }
+			if i % 4 == 0 then
 				task.wait()
-				start = os.clock()
 			end
 		end
-		isWorking = false
+		found = Loose.find(sources, owner.options.wide)
+		kinds[key] = found
+	end
+	return found
+end
+
+-- The player first, paint before trim, and whatever is about to lose a part before all else.
+local function pick(): Piece?
+	local best: number?, least = nil, math.huge
+	for i, piece in queue do
+		if not piece.isBusy then
+			local rank = if piece.isUrgent then 0 else piece.owner.rank * 2 + (if piece.material == "Paint" then 0 else 1)
+			if rank < least then
+				best, least = i, rank
+			end
+		end
+	end
+	return if best then table.remove(queue, best) else nil
+end
+
+local function run()
+	while workers < math.min(WORKERS, #queue) do
+		workers += 1
+		task.spawn(function()
+			local start = os.clock()
+			while #queue > 0 do
+				local piece = pick()
+				if piece then
+					piece.isQueued, piece.isUrgent = false, false
+					if not piece.owner.isGone then
+						piece.isBusy = true
+						local ok, problem = pcall(work, piece)
+						piece.isBusy = false
+						if not ok then
+							warn(`RoStreets: a part could not be bent. {problem}`)
+						end
+					end
+				end
+				if not piece or os.clock() - start > BUDGET then
+					task.wait()
+					start = os.clock()
+				end
+			end
+			workers -= 1
+		end)
+	end
+end
+
+local function enqueue(piece: Piece)
+	if not piece.isQueued then
+		piece.isQueued = true
+		table.insert(queue, piece)
+	end
+end
+
+-- Cuts a part out of the car's meshes and lets it go.
+local function drop(owner: any, loose: Loose.Part)
+	owner.fallen[loose.name] = true
+	local made: { MeshPart }, from: { Piece }, offsets: { vector } = {}, {}, {}
+	for _, lump in loose.lumps do
+		local piece: Piece = owner.pieces[lump.piece]
+		local shape = shapeOf(piece)
+		local part, middle = MeshFactory.cut(piece.positions or shape.positions, piece.normals or shape.normals, lump.vertices, lump.faces)
+		local like = piece.part
+		part.Name = piece.material
+		part.Material = if like.Material == Enum.Material.Neon then Enum.Material.SmoothPlastic else like.Material
+		part.Color = if piece.material == "Paint" then owner.options.color
+			elseif like.Material == Enum.Material.Neon then like.Color:Lerp(Color3.fromRGB(60, 60, 60), 0.6)
+			else like.Color
+		part.Reflectance = like.Reflectance
+		table.insert(made, part)
+		table.insert(from, piece)
+		table.insert(offsets, middle - (shape.low + shape.high) / 2)
+	end
+	-- A repair or a goodbye may have come in between.
+	if owner.isGone or not owner.fallen[loose.name] then
+		for _, part in made do
+			part:Destroy()
+		end
+		return
+	end
+	for _, lump in loose.lumps do
+		local piece: Piece = owner.pieces[lump.piece]
+		for _, i in lump.vertices do
+			piece.hidden[i] = loose.center
+		end
+		piece.isStale, piece.isUrgent = true, true
+		enqueue(piece)
+	end
+	run()
+	-- It leaves the car the moment its place there is empty.
+	for _, piece in from do
+		for _ = 1, 60 do
+			if owner.isGone or not (piece.isQueued or piece.isBusy) then
+				break
+			end
+			task.wait()
+		end
+	end
+	if owner.isGone then
+		for _, part in made do
+			part:Destroy()
+		end
+		return
+	end
+	local frames: { CFrame } = {}
+	for i, piece in from do
+		local at = offsets[i] / 0.28
+		frames[i] = piece.part.CFrame * CFrame.new(at.x, at.y, at.z)
+	end
+	-- Away from the middle of the car, and a little up.
+	local c = loose.center
+	local out = from[1].part.CFrame:VectorToWorldSpace(Vector3.new(c.x, 0.35, c.z * 0.5).Unit)
+	if CarDamage.throw then
+		CarDamage.throw(made, frames, owner, out)
+	else
+		for _, part in made do
+			part:Destroy()
+		end
+	end
+end
+
+-- Decides what the last blows have shaken off.
+local function judge(owner: any)
+	local shocks: { Shock } = owner.shocks
+	owner.shocks = {}
+	if owner.isGone or #owner.pieces == 0 then
+		return
+	end
+	for _, loose in partsOf(owner) do
+		for _, shock in shocks do
+			if owner.isGone or owner.fallen[loose.name] then
+				break
+			end
+			local far = math.max(0, vector.magnitude(loose.center - shock.point) - shock.width)
+			-- Right at the blow it takes all of it. The rest of the car just gets a jolt.
+			local felt = shock.speed * math.max(1 - far / 0.95, 0.27)
+			local worn = owner.worn[loose.name] or 0
+			if felt * (0.75 + 0.5 * math.random()) * (if shock.wear < 0.2 then 0.6 else 1) + worn > loose.hold then
+				drop(owner, loose)
+			else
+				owner.worn[loose.name] = worn + felt * shock.wear
+			end
+		end
+	end
+end
+
+local function judgeAll()
+	if isJudging then
+		return
+	end
+	isJudging = true
+	task.spawn(function()
+		while #shocked > 0 do
+			local ok, problem = pcall(judge, table.remove(shocked, 1))
+			if not ok then
+				warn(`RoStreets: a part could not come off. {problem}`)
+			end
+		end
+		isJudging = false
 	end)
 end
 
@@ -8217,6 +8540,10 @@ function CarDamage.new(options: Options)
 		paint = nil :: Paintwork.Paintwork?,
 		image = nil :: EditableImage?,
 		isGone = false,
+		velocity = Vector3.zero, -- studs/s; whoever moves the car keeps it up to date
+		shocks = {} :: { Shock },
+		fallen = {} :: { [string]: boolean }, -- by name, what has come off
+		worn = {} :: { [string]: number },
 		dirt = 0, -- wanted; the picture follows in steps
 		sweep = nil :: number?, -- the row that is being redrawn
 	}, CarDamage)
@@ -8224,19 +8551,12 @@ end
 
 export type CarDamage = typeof(CarDamage.new(nil :: any))
 
--- text: the mesh data the part was made from.
-function CarDamage.add(self: CarDamage, part: MeshPart, material: string, text: string)
+-- text: the mesh data the part was made from. group: what it moves with, such as "Hood".
+function CarDamage.add(self: CarDamage, part: MeshPart, material: string, text: string, group: string)
 	table.insert(self.pieces, {
-		part = part, material = material, text = text, center = vector.zero, reach = 0,
-		positions = nil, normals = nil, waiting = {}, isBent = false, isQueued = false, isStale = false, isDressed = false, live = nil, owner = self,
+		group = group, hidden = {}, part = part, material = material, text = text, center = vector.zero, reach = 0,
+		positions = nil, normals = nil, waiting = {}, isBent = false, isQueued = false, isBusy = false, isUrgent = false, isStale = false, isDressed = false, live = nil, owner = self,
 	})
-end
-
-local function enqueue(piece: Piece)
-	if not piece.isQueued then
-		piece.isQueued = true
-		table.insert(queue, piece)
-	end
 end
 
 -- Puts the picture on a part after its mesh has changed.
@@ -8272,6 +8592,18 @@ function CarDamage.prime(self: CarDamage)
 	run()
 end
 
+-- A blow in the car's frame that may knock something off. speed in m/s, width in m.
+function CarDamage.shake(self: CarDamage, point: vector, speed: number, width: number, wear: number)
+	if #self.shocks >= 6 then
+		return
+	end
+	table.insert(self.shocks, { point = point, speed = speed, width = width, wear = wear })
+	if not table.find(shocked, self) then
+		table.insert(shocked, self)
+	end
+	judgeAll()
+end
+
 -- A hit, in the car's frame in metres (Roblox axes). speed: the sudden change in m/s. width: half the size of what
 -- it hit, m. from: the colour that rubs off. Returns how deep it went, m.
 function CarDamage.hit(self: CarDamage, point: vector, push: vector, speed: number, width: number, from: { number }?): number
@@ -8295,7 +8627,7 @@ function CarDamage.hit(self: CarDamage, point: vector, push: vector, speed: numb
 		table.insert(piece.waiting, dent)
 		enqueue(piece)
 	end
-	run()
+	self:shake(point, speed, width, 0.4)
 	if self.paint then
 		self.paint:batter(point, -push, width + 0.12 + depth, math.min(1, 0.2 + depth / 0.28), from)
 	end
@@ -8343,13 +8675,15 @@ end
 function CarDamage.restore(self: CarDamage)
 	for _, piece in self.pieces do
 		piece.waiting = {}
-		if piece.isBent then
+		if piece.isBent or next(piece.hidden) ~= nil then
 			piece.isBent, piece.isStale = false, true
+			piece.hidden = {}
 			piece.positions, piece.normals = nil, nil
 			enqueue(piece)
 		end
 	end
 	run()
+	self.shocks, self.fallen, self.worn = {}, {}, {}
 	self.dirt, self.sweep = 0, nil
 	if self.paint then
 		self.paint:clean()
@@ -8382,7 +8716,7 @@ return CarDamage
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="188">
+        <Item class="ModuleScript" referent="189">
           <Properties>
             <string name="Name">CarVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -8624,7 +8958,7 @@ return CarVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="189">
+        <Item class="ModuleScript" referent="190">
           <Properties>
             <string name="Name">ChaseCamera</string>
             <string name="Source"><![CDATA[--!strict
@@ -8726,7 +9060,7 @@ return ChaseCamera
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="190">
+        <Item class="ModuleScript" referent="191">
           <Properties>
             <string name="Name">Controls</string>
             <string name="Source"><![CDATA[--!strict
@@ -8784,7 +9118,7 @@ return Controls
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="191">
+        <Item class="ModuleScript" referent="192">
           <Properties>
             <string name="Name">Crash</string>
             <string name="Source"><![CDATA[--!strict
@@ -8794,6 +9128,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Impact = require(Shared.Damage.Impact)
 local Settings = require(Shared.Vehicle.Settings)
 local Units = require(Shared.Units)
+local CarDamage = require("./CarDamage")
 local CrashEffects = require("./CrashEffects")
 
 local M = Units.METRES_PER_STUD
@@ -8837,6 +9172,9 @@ function Crash.new(parts: any)
 		lastStep = 1 / 60,
 	}, Crash)
 	self.smoke.Rate = 0
+	CarDamage.throw = function(meshes, frames, owner, out)
+		self.effects:drop(meshes, frames, owner.velocity, out)
+	end
 	return self
 end
 
@@ -8885,13 +9223,11 @@ local function widthAt(self: any, at: Vector3): number?
 		return 0.6
 	end
 	local params = OverlapParams.new()
-	params.FilterDescendantsInstances = { self.chassis.Parent }
+	params.FilterDescendantsInstances = { self.chassis.Parent, self.effects.folder }
 	params.RespectCanCollide = true
 	local least = math.huge
 	for _, part in workspace:GetPartBoundsInRadius(at, 0.5 / M, params) do
-		if part.Name ~= "Bit" then
-			least = math.min(least, math.max(part.Size.X, 0) * M, part.Size.Z * M)
-		end
+		least = math.min(least, part.Size.X * M, part.Size.Z * M)
 	end
 	return if least == math.huge then nil else math.clamp(least / 2, 0.1, 0.65)
 end
@@ -8920,19 +9256,16 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 	self.effects:crash(at, out, velocity, strength, { paint, paint, BITS[1], BITS[2], BITS[3] })
 	self.camera:jolt(0.25 + strength * 0.75)
 
-	-- Doors and lids spring open where the metal around them is pushed out of shape.
-	local function spring(name: string, speed: number)
-		local panel = self.panels.list[name]
-		if panel.isLatched then
-			panel.isLatched, panel.push, panel.pushTime, panel.speed = false, 1, 0, speed
+	-- Doors and lids spring open where the metal around them is pushed out of shape. Harder, and the latch is gone.
+	local function spring(name: string, opens: number, breaks: number)
+		if hit.speed > opens then
+			self.panels:burst(name, 1 + strength * 3.5, hit.speed > breaks)
 		end
 	end
 	local vehicle = self.vehicle
 	local front, rear = vehicle.axles[1], vehicle.axles[2]
 	if hit.point.z > 1.3 then
-		if hit.speed > 8 then
-			spring("Hood", 1.2 + strength * 2)
-		end
+		spring("Hood", 4.5, 7)
 		if hit.speed > 5 then
 			if hit.point.x < 0.3 then
 				self.visuals.broken.PopLeft = true
@@ -8942,11 +9275,17 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 			end
 		end
 	elseif hit.point.z < -1.5 then
-		if hit.speed > 7 then
-			spring("Boot", 1.5 + strength * 2)
+		spring("Boot", 4, 6.5)
+	elseif math.abs(hit.push.x) > 0.6 then
+		spring(if hit.point.x < 0 then "DoorLeft" else "DoorRight", 4, 6)
+	end
+	-- A big one twists the whole body, and the doors with it.
+	if hit.speed > 11 then
+		for _, name in { "DoorLeft", "DoorRight" } do
+			if math.random() < 0.45 then
+				spring(name, 11, 11)
+			end
 		end
-	elseif math.abs(hit.push.x) > 0.6 and hit.speed > 7 then
-		spring(if hit.point.x < 0 then "DoorLeft" else "DoorRight", 1 + strength * 2)
 	end
 	-- A knock near a wheel leaves it pointing slightly the wrong way.
 	if hit.speed > 5 and math.abs(math.abs(hit.point.z) - 1.2) < 0.9 then
@@ -8985,6 +9324,8 @@ local function rub(self: any, contact: Contact, origin: CFrame, velocity: Vector
 		return
 	end
 	self.visuals.body.damage:scrape(point, -flip(push), flip(along), 0.07, strength, if self.otherFor > 0 then self.other else nil)
+	-- Along a wall it is the mirror that goes first.
+	self.visuals.body.damage:shake(vector.create(point.x, 0.9, point.z), 2.5 + strength * 3, 0.15, 0.06)
 	if speed > 5 then
 		self.effects:sparkle(at, origin:VectorToWorldSpace(Vector3.new(-push.x, -push.y, push.z)), velocity, 1 + speed * 0.12)
 		self.camera:jolt(0.16)
@@ -9016,6 +9357,12 @@ function Crash.update(self: any, dt: number)
 		end
 	end
 	damage.dirt = math.min(0.9, damage.dirt + dirty / 4 * velocity.Magnitude * M * dt)
+	damage.velocity = velocity
+	for _, name in { "PopLeft", "PopRight" } do
+		if damage.fallen[name] then
+			self.visuals.broken[name] = true
+		end
+	end
 	damage:update()
 	self.smoke.Rate = if self.isWrecked then 26 elseif self.harm > 0.55 then (self.harm - 0.5) * 24 else 0
 end
@@ -9043,7 +9390,7 @@ return Crash
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="192">
+        <Item class="ModuleScript" referent="193">
           <Properties>
             <string name="Name">CrashEffects</string>
             <string name="Source"><![CDATA[--!strict
@@ -9054,6 +9401,11 @@ local CrashEffects = {}
 CrashEffects.__index = CrashEffects
 
 local MOST_BITS = 40
+local MOST_PARTS = 24 -- fallen parts lying about
+local M = 0.28
+-- The floor that things land on lies this far below the road one sees, in studs, so everything that falls gets a
+-- collider that is as much larger all round.
+local SINK = 0.06 / M
 
 local function emitter(parent: Instance, texture: string): ParticleEmitter
 	local e = Instance.new("ParticleEmitter")
@@ -9103,7 +9455,7 @@ function CrashEffects.new()
 	dust.Size = NumberSequence.new(1.4, 6)
 	dust.Transparency = NumberSequence.new(0.55, 1)
 	dust.EmissionDirection = Enum.NormalId.Front
-	return setmetatable({ folder = folder, anchor = anchor, sparks = sparks, dust = dust, bits = 0 }, CrashEffects)
+	return setmetatable({ folder = folder, anchor = anchor, sparks = sparks, dust = dust, bits = 0, parts = {} :: { BasePart } }, CrashEffects)
 end
 
 -- at: in studs. out: away from the car. velocity: of the car, studs/s.
@@ -9120,7 +9472,13 @@ function CrashEffects.crash(self: any, at: Vector3, out: Vector3, velocity: Vect
 	for _ = 1, math.min(math.floor(strength * 14), MOST_BITS - self.bits) do
 		local bit = Instance.new("Part")
 		bit.Name = "Bit"
-		bit.Size = Vector3.new(0.12 + math.random() * 0.5, 0.06, 0.1 + math.random() * 0.4)
+		local seen = Vector3.new(0.12 + math.random() * 0.5, 0.06, 0.1 + math.random() * 0.4)
+		bit.Size = seen + Vector3.one * SINK * 2
+		local shape = Instance.new("SpecialMesh")
+		shape.MeshType = Enum.MeshType.Brick
+		shape.Scale = seen / bit.Size
+		shape.Parent = bit
+		bit.CollisionGroup = "Bits"
 		bit.Color = colors[math.random(#colors)]
 		bit.Material = Enum.Material.SmoothPlastic
 		bit.CanTouch = false
@@ -9137,6 +9495,44 @@ function CrashEffects.crash(self: any, at: Vector3, out: Vector3, velocity: Vect
 			self.bits -= 1
 		end)
 		Debris:AddItem(bit, 5 + math.random() * 3)
+	end
+end
+
+-- Lets go of a mirror, a lamp or a plate. parts and frames: its meshes and where they are. velocity: of the car.
+function CrashEffects.drop(self: any, parts: { MeshPart }, frames: { CFrame }, velocity: Vector3, out: Vector3)
+	local base = frames[1]
+	local low: Vector3, high: Vector3 = Vector3.one * math.huge, Vector3.one * -math.huge
+	for i, part in parts do
+		local at = base:PointToObjectSpace(frames[i].Position)
+		low = low:Min(at - part.Size / 2) :: Vector3
+		high = high:Max(at + part.Size / 2) :: Vector3
+	end
+	local root = Instance.new("Part")
+	root.Name = "Bit"
+	root.Size = high - low + Vector3.one * SINK * 2
+	root.CFrame = base * CFrame.new((low + high) / 2)
+	root.Transparency = 1
+	root.CanTouch = false
+	root.CanQuery = false
+	root.CastShadow = false
+	root.CollisionGroup = "Bits"
+	root.CustomPhysicalProperties = PhysicalProperties.new(0.3, 0.55, 0.3)
+	for i, part in parts do
+		part.CFrame = frames[i]
+		part.Anchored = false
+		part.Massless = true
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0, weld.Part1 = root, part
+		weld.Parent = part
+		part.Parent = root
+	end
+	root.Parent = self.folder
+	local spread = Vector3.new(math.random() - 0.5, math.random(), math.random() - 0.5) * 8
+	root.AssemblyLinearVelocity = velocity * 0.85 + out * (6 + math.random() * 10) + spread
+	root.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 24
+	table.insert(self.parts, root)
+	if #self.parts > MOST_PARTS then
+		(table.remove(self.parts, 1) :: BasePart):Destroy()
 	end
 end
 
@@ -9168,7 +9564,7 @@ return CrashEffects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="193">
+        <Item class="ModuleScript" referent="194">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[--!strict
@@ -9407,7 +9803,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="194">
+        <Item class="ModuleScript" referent="195">
           <Properties>
             <string name="Name">Looks</string>
             <string name="Source"><![CDATA[--!strict
@@ -9476,7 +9872,7 @@ return Looks
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="195">
+        <Item class="LocalScript" referent="196">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -9604,16 +10000,19 @@ local function reset()
 	crash:repair()
 end
 
+local hud: any
 local function toggle(...: string): () -> ()
 	local names = { ... }
 	return function()
 		for _, name in names do
 			panels:toggle(name)
+			if panels.list[name].isBroken then
+				hud:say("The latch is broken. It will not stay shut")
+			end
 		end
 	end
 end
 
-local hud: any
 local function changeTraffic()
 	if not traffic then
 		return
@@ -9743,7 +10142,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="196">
+        <Item class="ModuleScript" referent="197">
           <Properties>
             <string name="Name">MeshFactory</string>
             <string name="Source"><![CDATA[--!strict
@@ -9918,6 +10317,29 @@ function MeshFactory.close(part: MeshPart, live: Live)
 	end
 end
 
+-- A few faces of a shape as a part of their own. positions: of the whole shape as it is now. Returns the part and
+-- where its middle was, in m. Yields.
+function MeshFactory.cut(positions: { vector }, normals: { vector }, vertices: { number }, faces: { { number } }): (MeshPart, vector)
+	local low: vector, high: vector = vector.one * math.huge, vector.one * -math.huge
+	for _, i in vertices do
+		low = vector.min(low, positions[i]) :: vector
+		high = vector.max(high, positions[i]) :: vector
+	end
+	local middle = (low + high) / 2
+	local index: { [number]: number } = {}
+	local points: { Vector3 }, turns: { Vector3 } = {}, {}
+	for k, i in vertices do
+		local q, n = (positions[i] - middle) / M, normals[i]
+		index[i] = k
+		points[k], turns[k] = Vector3.new(q.x, q.y, q.z), Vector3.new(n.x, n.y, n.z)
+	end
+	local own = table.create(#faces) :: { { number } }
+	for k, f in faces do
+		own[k] = { index[f[1]], index[f[2]], index[f[3]] }
+	end
+	return make(points, turns, own), middle
+end
+
 -- From a mesh in the car's frame: metres, z forward. Yields.
 function MeshFactory.fromMesh(mesh: { positions: { vector }, normals: { vector }, faces: { { number } } }): (MeshPart, Vector3)
 	local low: Vector3, high: Vector3 = Vector3.one * math.huge, Vector3.one * -math.huge
@@ -9977,7 +10399,7 @@ return MeshFactory
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="197">
+        <Item class="ModuleScript" referent="198">
           <Properties>
             <string name="Name">TrafficView</string>
             <string name="Source"><![CDATA[--!strict
@@ -10044,7 +10466,7 @@ type Look3D = {
 	parts: { MeshPart },
 	beam: SpotLight?,
 	hull: BasePart?,
-	pieces: { { part: MeshPart, material: string, text: string } }, -- of the body, for denting
+	pieces: { { part: MeshPart, material: string, text: string, group: string } }, -- of the body, for denting
 	damage: any,
 	impact: any,
 	color: Color3,
@@ -10161,7 +10583,7 @@ local function build(self: any, kind: any): Look3D
 			table.insert(into, { part = part, offset = CFrame.new(t.center * scale) })
 			table.insert(look.parts, part)
 			if into == look.body then
-				table.insert(look.pieces, { part = part, material = t.material, text = t.text })
+				table.insert(look.pieces, { part = part, material = t.material, text = t.text, group = name })
 			end
 			look.lights[t.material] = look.lights[t.material] or {}
 			table.insert(look.lights[t.material], part)
@@ -10290,6 +10712,9 @@ function TrafficView.feel(self: any, car: any, look: any, cf: CFrame, at: CFrame
 	if not look.impact or dt <= 0 then
 		return
 	end
+	if look.damage then
+		look.damage.velocity = velocity / M
+	end
 	local spin = look.hull.AssemblyAngularVelocity
 	-- The same axes the maths of the player's car uses: forward is +z.
 	local function mirror(p: Vector3): vector
@@ -10304,12 +10729,13 @@ function TrafficView.feel(self: any, car: any, look: any, cf: CFrame, at: CFrame
 	if not look.damage then
 		local half, wide = kind.length / 2 + 0.04, kind.width / 2 + 0.16
 		local damage = CarDamage.new({
-			low = vector.create(-wide, 0.12, -half), high = vector.create(wide, kind.height + 0.04, half), axles = { -kind.front, -kind.rear },
+			low = vector.create(-wide, 0.12, -half), high = vector.create(wide, kind.height + 0.04, half), axles = { -kind.front, -kind.rear }, wide = kind.width / 2,
 			picture = 512, color = look.color, rank = 2, seed = car.id,
 		})
 		for _, piece in look.pieces do
-			damage:add(piece.part, piece.material, piece.text)
+			damage:add(piece.part, piece.material, piece.text, piece.group)
 		end
+		damage.velocity = velocity / M
 		look.damage = damage
 	end
 	-- Heavy vehicles have more metal to bend for the same change in speed, and bend less.
@@ -10424,6 +10850,11 @@ function TrafficView.update(self: any, dt: number, now: number, player: any, eye
 		updateLights(self, car, l, night)
 		if l.damage then
 			l.damage:update()
+			-- A headlight that lies on the road shines no more.
+			local fallen = l.damage.fallen
+			if l.beam and fallen["Headlight Left Front"] and fallen["Headlight Right Front"] then
+				l.beam.Enabled = false
+			end
 		end
 		if l.beam and l.beam.Enabled ~= (self.lit[car] == true) then
 			l.beam.Enabled = self.lit[car] == true
@@ -10449,6 +10880,7 @@ local function loosen(self: any, car: any, speed: number)
 	hull.CanQuery = false
 	hull.CanTouch = false
 	hull.CastShadow = false
+	hull.CollisionGroup = "Cars"
 	local density = math.clamp(kind.mass * self.massPerKg / (size.X * size.Y * size.Z), 0.05, 20)
 	hull.CustomPhysicalProperties = PhysicalProperties.new(density, 0.75, 0.05, 3, 2)
 	hull.CFrame = CFrame.new((car.x - world.originX) / M, car.y / M, -(car.z - world.originZ) / M)
@@ -10462,6 +10894,7 @@ local function loosen(self: any, car: any, speed: number)
 	top.CanQuery = false
 	top.CanTouch = false
 	top.CastShadow = false
+	top.CollisionGroup = "Cars"
 	top.CustomPhysicalProperties = hull.CustomPhysicalProperties
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0, weld.Part1 = hull, top
@@ -10532,7 +10965,7 @@ return TrafficView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="198">
+        <Item class="ModuleScript" referent="199">
           <Properties>
             <string name="Name">World</string>
             <string name="Source"><![CDATA[--!strict
@@ -11168,7 +11601,7 @@ return World
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="199">
+  <Item class="Workspace" referent="200">
     <Properties>
       <string name="Name">Workspace</string>
       <token name="UseFixedSimulation">2</token>

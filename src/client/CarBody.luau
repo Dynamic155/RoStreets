@@ -56,7 +56,7 @@ function CarBody.new(car: Model, wheelNames: { string })
 	local left = #manifest.meshes
 	local problem: string? = nil
 	local paintColor = (paint or LOOKS.Paint.color) :: Color3
-	local damage = Damage.new({ low = vector.create(-1.04, 0.13, -2.37), high = vector.create(1.04, 1.3, 2.17), axles = { -1.2, 1.2 }, picture = 1024, color = paintColor, rank = 1, seed = 1 })
+	local damage = Damage.new({ low = vector.create(-1.04, 0.13, -2.37), high = vector.create(1.04, 1.3, 2.17), wide = 0.87, axles = { -1.2, 1.2 }, picture = 1024, color = paintColor, rank = 1, seed = 1 })
 
 	local function add(group: string, part: MeshPart, center: Vector3)
 		part.Parent = folder
@@ -77,7 +77,7 @@ function CarBody.new(car: Model, wheelNames: { string })
 			part.Transparency = look.transparency or 0
 			part.CastShadow = entry.material ~= "Glass"
 			if SOFT[entry.group] and not FIRM[entry.material] then
-				damage:add(part, entry.material, (require :: any)(CarMesh:WaitForChild(entry.name)))
+				damage:add(part, entry.material, (require :: any)(CarMesh:WaitForChild(entry.name)), entry.group)
 			end
 			byMaterial[entry.material] = byMaterial[entry.material] or {}
 			table.insert(byMaterial[entry.material], part)

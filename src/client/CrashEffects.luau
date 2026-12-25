@@ -6,6 +6,11 @@ local CrashEffects = {}
 CrashEffects.__index = CrashEffects
 
 local MOST_BITS = 40
+local MOST_PARTS = 24 -- fallen parts lying about
+local M = 0.28
+-- The floor that things land on lies this far below the road one sees, in studs, so everything that falls gets a
+-- collider that is as much larger all round.
+local SINK = 0.06 / M
 
 local function emitter(parent: Instance, texture: string): ParticleEmitter
 	local e = Instance.new("ParticleEmitter")
@@ -55,7 +60,7 @@ function CrashEffects.new()
 	dust.Size = NumberSequence.new(1.4, 6)
 	dust.Transparency = NumberSequence.new(0.55, 1)
 	dust.EmissionDirection = Enum.NormalId.Front
-	return setmetatable({ folder = folder, anchor = anchor, sparks = sparks, dust = dust, bits = 0 }, CrashEffects)
+	return setmetatable({ folder = folder, anchor = anchor, sparks = sparks, dust = dust, bits = 0, parts = {} :: { BasePart } }, CrashEffects)
 end
 
 -- at: in studs. out: away from the car. velocity: of the car, studs/s.
@@ -72,7 +77,13 @@ function CrashEffects.crash(self: any, at: Vector3, out: Vector3, velocity: Vect
 	for _ = 1, math.min(math.floor(strength * 14), MOST_BITS - self.bits) do
 		local bit = Instance.new("Part")
 		bit.Name = "Bit"
-		bit.Size = Vector3.new(0.12 + math.random() * 0.5, 0.06, 0.1 + math.random() * 0.4)
+		local seen = Vector3.new(0.12 + math.random() * 0.5, 0.06, 0.1 + math.random() * 0.4)
+		bit.Size = seen + Vector3.one * SINK * 2
+		local shape = Instance.new("SpecialMesh")
+		shape.MeshType = Enum.MeshType.Brick
+		shape.Scale = seen / bit.Size
+		shape.Parent = bit
+		bit.CollisionGroup = "Bits"
 		bit.Color = colors[math.random(#colors)]
 		bit.Material = Enum.Material.SmoothPlastic
 		bit.CanTouch = false
@@ -89,6 +100,44 @@ function CrashEffects.crash(self: any, at: Vector3, out: Vector3, velocity: Vect
 			self.bits -= 1
 		end)
 		Debris:AddItem(bit, 5 + math.random() * 3)
+	end
+end
+
+-- Lets go of a mirror, a lamp or a plate. parts and frames: its meshes and where they are. velocity: of the car.
+function CrashEffects.drop(self: any, parts: { MeshPart }, frames: { CFrame }, velocity: Vector3, out: Vector3)
+	local base = frames[1]
+	local low: Vector3, high: Vector3 = Vector3.one * math.huge, Vector3.one * -math.huge
+	for i, part in parts do
+		local at = base:PointToObjectSpace(frames[i].Position)
+		low = low:Min(at - part.Size / 2) :: Vector3
+		high = high:Max(at + part.Size / 2) :: Vector3
+	end
+	local root = Instance.new("Part")
+	root.Name = "Bit"
+	root.Size = high - low + Vector3.one * SINK * 2
+	root.CFrame = base * CFrame.new((low + high) / 2)
+	root.Transparency = 1
+	root.CanTouch = false
+	root.CanQuery = false
+	root.CastShadow = false
+	root.CollisionGroup = "Bits"
+	root.CustomPhysicalProperties = PhysicalProperties.new(0.3, 0.55, 0.3)
+	for i, part in parts do
+		part.CFrame = frames[i]
+		part.Anchored = false
+		part.Massless = true
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0, weld.Part1 = root, part
+		weld.Parent = part
+		part.Parent = root
+	end
+	root.Parent = self.folder
+	local spread = Vector3.new(math.random() - 0.5, math.random(), math.random() - 0.5) * 8
+	root.AssemblyLinearVelocity = velocity * 0.85 + out * (6 + math.random() * 10) + spread
+	root.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 24
+	table.insert(self.parts, root)
+	if #self.parts > MOST_PARTS then
+		(table.remove(self.parts, 1) :: BasePart):Destroy()
 	end
 end
 

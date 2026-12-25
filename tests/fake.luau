@@ -36,7 +36,7 @@ local function fakeMesh()
 	p.Anchored = true
 	return p, Vector3.new(0, 0, 0)
 end
-local bends = { opened = 0, bent = 0, closed = 0, open = 0, pictures = 0, written = 0 }
+local bends = { opened = 0, bent = 0, closed = 0, cut = 0, open = 0, pictures = 0, written = 0 }
 local function fakeShape(text) return load("src/shared/Damage/Shape").decode(decode(text)) end
 local fakeAssets = { CreateEditableImage = function(_, options)
 	bends.pictures += 1
@@ -55,6 +55,7 @@ load = function(path: string): any
 	if path:find("MeshFactory$") then
 		cache[path] = { shape = fakeShape,
 			open = function(part, shape, positions) bends.opened += 1 task.wait() assert(#positions == #shape.positions) return { mesh = fakeEditable(), positions = positions } end,
+			cut = function(positions, _, vertices, faces) bends.cut += 1 task.wait() local sum = vector.zero for _, i in vertices do sum += positions[i] end assert(#faces > 0) return Instance.new("MeshPart"), sum / #vertices end,
 			bend = function(live, shape, positions) bends.bent += 1 assert(#positions == #shape.positions) end,
 			close = function(_, live) bends.closed += 1 task.wait() live.mesh:Destroy() end,
 			fromText = fakeMesh, fromMesh = fakeMesh, decal = function() return Instance.new("Decal") end }

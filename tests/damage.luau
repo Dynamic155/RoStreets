@@ -8,6 +8,7 @@ local Settings = require("../src/shared/Vehicle/Settings")
 local load, task, roblox = fake.load, fake.task, fake.roblox
 local Impact, Dent, Shape, Paintwork = load("src/shared/Damage/Impact"), load("src/shared/Damage/Dent"), load("src/shared/Damage/Shape"), load("src/shared/Damage/Paintwork")
 local v = vector.create
+local Loose = load("src/shared/Damage/Loose")
 
 local function check(name, ok, value)
 	print((if ok then "ok   " else "FAIL ") .. name, value or "")
@@ -145,13 +146,34 @@ check("only the touched areas are redrawn, share", rects < 1024 * 1024 * 0.25, r
 paint:clean()
 check("a fresh car is clean again", painted() == 0)
 
+-- ---------------------------------------------------------------- What can fall off
+local function names(parts)
+	local out = {}
+	for _, part in parts do out[part.name] = part end
+	return out
+end
+for kind, half in { Hatch = 0.87, Sedan = 0.905, Suv = 0.94, Pickup = 0.94, Van = 0.98, Truck = 1.18, Bus = 1.25, BusRight = 1.25 } do
+	local sources = {}
+	for material, text in fs.readFile(`src/shared/TrafficMesh/{kind}.luau`):gmatch('(%w+) = "(.-)"') do
+		table.insert(sources, { material = material, group = kind, shape = Shape.refine(Shape.decode(decode(text)), 0.17, 15000) })
+	end
+	local found = Loose.find(sources, half)
+	local by = names(found)
+	for _, name in { "Mirror Left", "Mirror Right", "Plate Front", "Plate Back", "Headlight Left Front", "Headlight Right Front", "TailLight Left Back", "TailLight Right Back", "IndicatorLeft Left Front" } do
+		assert(by[name], `{kind} has no {name}`)
+	end
+	assert(#by["Mirror Left"].lumps == 2 and by["Mirror Left"].center.x < 0 and by["Mirror Left"].center.z < 0, kind .. " mirror")
+	assert(#found == 12, `{kind} has {#found} loose parts`)
+end
+check("every vehicle has its lamps, plates and mirrors to lose", true)
+
 -- ---------------------------------------------------------------- The whole chain, as the game runs it
 local CarDamage, Crash = load("src/client/CarDamage"), load("src/client/Crash")
 local Color3, CFrame, Vector3 = roblox.Color3, roblox.CFrame, roblox.Vector3
-local damage = CarDamage.new({ low = v(-1.04, 0.13, -2.37), high = v(1.04, 1.3, 2.17), axles = { -1.2, 1.2 }, picture = 1024, color = Color3.fromRGB(168, 20, 28), rank = 1, seed = 1 })
+local damage = CarDamage.new({ low = v(-1.04, 0.13, -2.37), high = v(1.04, 1.3, 2.17), wide = 0.87, axles = { -1.2, 1.2 }, picture = 1024, color = Color3.fromRGB(168, 20, 28), rank = 1, seed = 1 })
 for name, material in fs.readFile("src/shared/CarMesh/Manifest.luau"):gmatch('name = "([%w_]+)", group = "%w+", material = "(%w+)"') do
-	if name:find("^Body") or name:find("^Hood") or name:find("^Door") then
-		damage:add(roblox.Instance.new("MeshPart"), material, (fs.readFile(`src/shared/CarMesh/{name}.luau`):match('"(.-)"')) :: any)
+	if name:find("^Body") or name:find("^Hood") or name:find("^Door") or name:find("^Boot") or name:find("^Pop") then
+		damage:add(roblox.Instance.new("MeshPart"), material, (fs.readFile(`src/shared/CarMesh/{name}.luau`):match('"(.-)"')) :: any, (name:match("^%a+")))
 	end
 end
 roblox.implementMethod("ParticleEmitter", "Emit", function() end)
@@ -191,6 +213,8 @@ check("nothing is bent before the first hit", fake.bends.bent == 0 and crash.har
 drive(40, v(0, 0, -9), v(-0.5, 0.6, 2.3))
 check("a hit at 32 km/h dents the front", crash.harm > 0.2 and not crash.isWrecked, crash.harm)
 check("the hood springs open and a lamp breaks", not panels.list.Hood.isLatched and crash.visuals.broken.PopLeft == true)
+check("small parts near the blow came off, others did not", damage.fallen["Plate Front"] and not damage.fallen["Plate Back"] and not damage.fallen["TailLight Left Back"])
+check("and lie on the road as objects", #crash.effects.parts > 0 and fake.bends.cut >= #crash.effects.parts, #crash.effects.parts)
 check("the wheel is knocked out of line, degrees", math.abs(car.v.axles[1].left.bent) <= 2.5, car.v.axles[1].left.bent)
 drive(40, v(0, 0, -17), v(0.2, 0.6, 2.3))
 check("a hit at 61 km/h wrecks it", crash.isWrecked and said ~= nil)
@@ -202,5 +226,6 @@ crash:repair()
 for _ = 1, 200 do crash:update(1 / 60) task.wait() end
 bent = 0
 for _, piece in damage.pieces do if piece.isBent or piece.isStale then bent += 1 end end
+check("and has everything back", next(damage.fallen) == nil)
 check("a fresh car is straight again", bent == 0 and crash.harm == 0 and not crash.isWrecked)
 print("all checks passed")

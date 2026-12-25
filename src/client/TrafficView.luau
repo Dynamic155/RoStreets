@@ -62,7 +62,7 @@ type Look3D = {
 	parts: { MeshPart },
 	beam: SpotLight?,
 	hull: BasePart?,
-	pieces: { { part: MeshPart, material: string, text: string } }, -- of the body, for denting
+	pieces: { { part: MeshPart, material: string, text: string, group: string } }, -- of the body, for denting
 	damage: any,
 	impact: any,
 	color: Color3,
@@ -179,7 +179,7 @@ local function build(self: any, kind: any): Look3D
 			table.insert(into, { part = part, offset = CFrame.new(t.center * scale) })
 			table.insert(look.parts, part)
 			if into == look.body then
-				table.insert(look.pieces, { part = part, material = t.material, text = t.text })
+				table.insert(look.pieces, { part = part, material = t.material, text = t.text, group = name })
 			end
 			look.lights[t.material] = look.lights[t.material] or {}
 			table.insert(look.lights[t.material], part)
@@ -308,6 +308,9 @@ function TrafficView.feel(self: any, car: any, look: any, cf: CFrame, at: CFrame
 	if not look.impact or dt <= 0 then
 		return
 	end
+	if look.damage then
+		look.damage.velocity = velocity / M
+	end
 	local spin = look.hull.AssemblyAngularVelocity
 	-- The same axes the maths of the player's car uses: forward is +z.
 	local function mirror(p: Vector3): vector
@@ -322,12 +325,13 @@ function TrafficView.feel(self: any, car: any, look: any, cf: CFrame, at: CFrame
 	if not look.damage then
 		local half, wide = kind.length / 2 + 0.04, kind.width / 2 + 0.16
 		local damage = CarDamage.new({
-			low = vector.create(-wide, 0.12, -half), high = vector.create(wide, kind.height + 0.04, half), axles = { -kind.front, -kind.rear },
+			low = vector.create(-wide, 0.12, -half), high = vector.create(wide, kind.height + 0.04, half), axles = { -kind.front, -kind.rear }, wide = kind.width / 2,
 			picture = 512, color = look.color, rank = 2, seed = car.id,
 		})
 		for _, piece in look.pieces do
-			damage:add(piece.part, piece.material, piece.text)
+			damage:add(piece.part, piece.material, piece.text, piece.group)
 		end
+		damage.velocity = velocity / M
 		look.damage = damage
 	end
 	-- Heavy vehicles have more metal to bend for the same change in speed, and bend less.
@@ -442,6 +446,11 @@ function TrafficView.update(self: any, dt: number, now: number, player: any, eye
 		updateLights(self, car, l, night)
 		if l.damage then
 			l.damage:update()
+			-- A headlight that lies on the road shines no more.
+			local fallen = l.damage.fallen
+			if l.beam and fallen["Headlight Left Front"] and fallen["Headlight Right Front"] then
+				l.beam.Enabled = false
+			end
 		end
 		if l.beam and l.beam.Enabled ~= (self.lit[car] == true) then
 			l.beam.Enabled = self.lit[car] == true
@@ -467,6 +476,7 @@ local function loosen(self: any, car: any, speed: number)
 	hull.CanQuery = false
 	hull.CanTouch = false
 	hull.CastShadow = false
+	hull.CollisionGroup = "Cars"
 	local density = math.clamp(kind.mass * self.massPerKg / (size.X * size.Y * size.Z), 0.05, 20)
 	hull.CustomPhysicalProperties = PhysicalProperties.new(density, 0.75, 0.05, 3, 2)
 	hull.CFrame = CFrame.new((car.x - world.originX) / M, car.y / M, -(car.z - world.originZ) / M)
@@ -480,6 +490,7 @@ local function loosen(self: any, car: any, speed: number)
 	top.CanQuery = false
 	top.CanTouch = false
 	top.CastShadow = false
+	top.CollisionGroup = "Cars"
 	top.CustomPhysicalProperties = hull.CustomPhysicalProperties
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0, weld.Part1 = hull, top

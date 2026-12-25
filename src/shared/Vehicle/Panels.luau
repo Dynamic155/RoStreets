@@ -19,6 +19,7 @@ type Spec = {
 	open: number, -- largest angle, rad
 	strut: number, -- Nm holding it up, for hood and boot
 	friction: number, -- Nm in the hinge
+	lift: number, -- share of the head-on wind pressure that gets under it once it is loose
 	hand: number, -- Nm of the push
 }
 
@@ -27,6 +28,7 @@ export type Panel = {
 	angle: number, -- 0 closed
 	speed: number,
 	isLatched: boolean,
+	isBroken: boolean, -- a crash has bent it: it never shuts again and swings as it likes
 	push: number, -- 1 opening, -1 closing
 	pushTime: number,
 }
@@ -43,6 +45,7 @@ local function door(side: number): Spec
 		open = math.rad(64),
 		strut = 0,
 		friction = 9,
+		lift = 0.03,
 		hand = 45,
 	}
 end
@@ -60,6 +63,7 @@ local SPECS: { [string]: Spec } = {
 		open = math.rad(56),
 		strut = 88,
 		friction = 8,
+		lift = 0.42,
 		hand = 130,
 	},
 	Boot = {
@@ -72,6 +76,7 @@ local SPECS: { [string]: Spec } = {
 		open = math.rad(66),
 		strut = 28,
 		friction = 4,
+		lift = 0.1,
 		hand = 45,
 	},
 }
@@ -82,9 +87,9 @@ Panels.__index = Panels
 function Panels.new()
 	local list: { [string]: Panel } = {}
 	for name, spec in SPECS do
-		list[name] = { spec = spec, angle = 0, speed = 0, isLatched = true, push = 0, pushTime = 0 }
+		list[name] = { spec = spec, angle = 0, speed = 0, isLatched = true, isBroken = false, push = 0, pushTime = 0 }
 	end
-	return setmetatable({ list = list, velocity = nil :: vector? }, Panels)
+	return setmetatable({ list = list, velocity = nil :: vector?, time = 0 }, Panels)
 end
 
 export type Panels = typeof(Panels.new())
@@ -101,7 +106,17 @@ function Panels.reset(self: Panels)
 	self.velocity = nil
 	for _, panel in self.list do
 		panel.angle, panel.speed, panel.push, panel.isLatched = 0, 0, 0, true
+		panel.isBroken = false
 	end
+end
+
+-- Throws a panel open. With isBroken its latch and struts are gone for good.
+function Panels.burst(self: Panels, name: string, speed: number, isBroken: boolean)
+	local panel = self.list[name]
+	panel.isBroken = panel.isBroken or isBroken
+	panel.isLatched = false
+	panel.push, panel.pushTime = 1, 0
+	panel.speed = math.max(panel.speed, speed)
 end
 
 local function rotate(p: vector, axis: vector, angle: number): vector
@@ -109,7 +124,7 @@ local function rotate(p: vector, axis: vector, angle: number): vector
 	return p * c + vector.cross(axis, p) * s + axis * (vector.dot(axis, p) * (1 - c))
 end
 
-local function simulatePanel(panel: Panel, pull: vector, spin: vector, wind: vector, dt: number)
+local function simulatePanel(panel: Panel, pull: vector, spin: vector, wind: vector, gust: number, dt: number)
 	local spec = panel.spec
 	local arm = rotate(spec.center, spec.axis, panel.angle)
 	local normal = rotate(spec.normal, spec.axis, panel.angle)
@@ -123,7 +138,14 @@ local function simulatePanel(panel: Panel, pull: vector, spin: vector, wind: vec
 	local torque = vector.dot(spec.axis, vector.cross(arm, force))
 
 	-- Gas struts lift once the panel is off its latch and over a small angle.
-	torque += spec.strut * MathUtil.inverseLerp(math.rad(6), math.rad(22), panel.angle)
+	if panel.isBroken then
+		-- Wind gets in under the edge, in gusts, until the panel stands up in it.
+		local pressure = 0.5 * AIR_DENSITY * wind.z * wind.z * (if wind.z < 0 then 1 else 0)
+		local under = 1 - math.clamp(panel.angle / math.rad(35), 0, 1)
+		torque += pressure * spec.area * spec.lift * under * (1 + gust) * vector.magnitude(arm)
+	else
+		torque += spec.strut * MathUtil.inverseLerp(math.rad(6), math.rad(22), panel.angle)
+	end
 	if panel.pushTime > 0 then
 		panel.pushTime -= dt
 		torque += panel.push * spec.hand
@@ -132,7 +154,7 @@ local function simulatePanel(panel: Panel, pull: vector, spin: vector, wind: vec
 
 	local inertia = spec.mass * vector.dot(arm, arm) * 1.33
 	panel.speed += torque / inertia * dt
-	panel.speed = MathUtil.moveTowards(panel.speed, 0, (spec.friction + math.abs(panel.speed) * 4) / inertia * dt)
+	panel.speed = MathUtil.moveTowards(panel.speed, 0, ((if panel.isBroken then spec.friction * 0.3 else spec.friction) + math.abs(panel.speed) * (if panel.isBroken then 1.5 else 4)) / inertia * dt)
 	panel.angle += panel.speed * dt
 
 	if panel.angle >= spec.open then
@@ -140,7 +162,10 @@ local function simulatePanel(panel: Panel, pull: vector, spin: vector, wind: vec
 		panel.speed = if panel.speed > 0.3 then -0.25 * panel.speed else 0
 	elseif panel.angle <= 0 then
 		panel.angle = 0
-		panel.speed = -0.2 * math.min(panel.speed, 0)
+		panel.speed = (if panel.isBroken then -0.38 else -0.2) * math.min(panel.speed, 0)
+	end
+	if panel.isBroken then
+		return
 	end
 	-- Shuts if it is being closed, or slams hard enough on its own.
 	if panel.angle < LATCH_ANGLE and panel.push < 0 then
@@ -164,9 +189,11 @@ function Panels.simulate(self: Panels, state: Types.State, gravity: number, dt: 
 	local pull = toLocal(v(0, -gravity, 0) - acceleration)
 	local spin = toLocal(state.angularVelocity)
 	local wind = -toLocal(state.velocity)
-	for _, panel in self.list do
+	self.time += dt
+	for name, panel in self.list do
 		if not panel.isLatched then
-			simulatePanel(panel, pull, spin, wind, dt)
+			local gust = math.noise(self.time * 2.7, #name) * 1.6
+			simulatePanel(panel, pull, spin, wind, gust, dt)
 		end
 	end
 end

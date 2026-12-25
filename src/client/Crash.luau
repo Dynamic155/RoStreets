@@ -5,6 +5,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Impact = require(Shared.Damage.Impact)
 local Settings = require(Shared.Vehicle.Settings)
 local Units = require(Shared.Units)
+local CarDamage = require("./CarDamage")
 local CrashEffects = require("./CrashEffects")
 
 local M = Units.METRES_PER_STUD
@@ -48,6 +49,9 @@ function Crash.new(parts: any)
 		lastStep = 1 / 60,
 	}, Crash)
 	self.smoke.Rate = 0
+	CarDamage.throw = function(meshes, frames, owner, out)
+		self.effects:drop(meshes, frames, owner.velocity, out)
+	end
 	return self
 end
 
@@ -96,13 +100,11 @@ local function widthAt(self: any, at: Vector3): number?
 		return 0.6
 	end
 	local params = OverlapParams.new()
-	params.FilterDescendantsInstances = { self.chassis.Parent }
+	params.FilterDescendantsInstances = { self.chassis.Parent, self.effects.folder }
 	params.RespectCanCollide = true
 	local least = math.huge
 	for _, part in workspace:GetPartBoundsInRadius(at, 0.5 / M, params) do
-		if part.Name ~= "Bit" then
-			least = math.min(least, math.max(part.Size.X, 0) * M, part.Size.Z * M)
-		end
+		least = math.min(least, part.Size.X * M, part.Size.Z * M)
 	end
 	return if least == math.huge then nil else math.clamp(least / 2, 0.1, 0.65)
 end
@@ -131,19 +133,16 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 	self.effects:crash(at, out, velocity, strength, { paint, paint, BITS[1], BITS[2], BITS[3] })
 	self.camera:jolt(0.25 + strength * 0.75)
 
-	-- Doors and lids spring open where the metal around them is pushed out of shape.
-	local function spring(name: string, speed: number)
-		local panel = self.panels.list[name]
-		if panel.isLatched then
-			panel.isLatched, panel.push, panel.pushTime, panel.speed = false, 1, 0, speed
+	-- Doors and lids spring open where the metal around them is pushed out of shape. Harder, and the latch is gone.
+	local function spring(name: string, opens: number, breaks: number)
+		if hit.speed > opens then
+			self.panels:burst(name, 1 + strength * 3.5, hit.speed > breaks)
 		end
 	end
 	local vehicle = self.vehicle
 	local front, rear = vehicle.axles[1], vehicle.axles[2]
 	if hit.point.z > 1.3 then
-		if hit.speed > 8 then
-			spring("Hood", 1.2 + strength * 2)
-		end
+		spring("Hood", 4.5, 7)
 		if hit.speed > 5 then
 			if hit.point.x < 0.3 then
 				self.visuals.broken.PopLeft = true
@@ -153,11 +152,17 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 			end
 		end
 	elseif hit.point.z < -1.5 then
-		if hit.speed > 7 then
-			spring("Boot", 1.5 + strength * 2)
+		spring("Boot", 4, 6.5)
+	elseif math.abs(hit.push.x) > 0.6 then
+		spring(if hit.point.x < 0 then "DoorLeft" else "DoorRight", 4, 6)
+	end
+	-- A big one twists the whole body, and the doors with it.
+	if hit.speed > 11 then
+		for _, name in { "DoorLeft", "DoorRight" } do
+			if math.random() < 0.45 then
+				spring(name, 11, 11)
+			end
 		end
-	elseif math.abs(hit.push.x) > 0.6 and hit.speed > 7 then
-		spring(if hit.point.x < 0 then "DoorLeft" else "DoorRight", 1 + strength * 2)
 	end
 	-- A knock near a wheel leaves it pointing slightly the wrong way.
 	if hit.speed > 5 and math.abs(math.abs(hit.point.z) - 1.2) < 0.9 then
@@ -196,6 +201,8 @@ local function rub(self: any, contact: Contact, origin: CFrame, velocity: Vector
 		return
 	end
 	self.visuals.body.damage:scrape(point, -flip(push), flip(along), 0.07, strength, if self.otherFor > 0 then self.other else nil)
+	-- Along a wall it is the mirror that goes first.
+	self.visuals.body.damage:shake(vector.create(point.x, 0.9, point.z), 2.5 + strength * 3, 0.15, 0.06)
 	if speed > 5 then
 		self.effects:sparkle(at, origin:VectorToWorldSpace(Vector3.new(-push.x, -push.y, push.z)), velocity, 1 + speed * 0.12)
 		self.camera:jolt(0.16)
@@ -227,6 +234,12 @@ function Crash.update(self: any, dt: number)
 		end
 	end
 	damage.dirt = math.min(0.9, damage.dirt + dirty / 4 * velocity.Magnitude * M * dt)
+	damage.velocity = velocity
+	for _, name in { "PopLeft", "PopRight" } do
+		if damage.fallen[name] then
+			self.visuals.broken[name] = true
+		end
+	end
 	damage:update()
 	self.smoke.Rate = if self.isWrecked then 26 elseif self.harm > 0.55 then (self.harm - 0.5) * 24 else 0
 end

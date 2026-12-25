@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Dent = require(Shared.Damage.Dent)
+local Loose = require(Shared.Damage.Loose)
 local Paintwork = require(Shared.Damage.Paintwork)
 local Shape = require(Shared.Damage.Shape)
 local MeshFactory = require("./MeshFactory")
@@ -21,6 +22,7 @@ local ROWS = 14 -- rows of dirt drawn in a frame
 
 type Piece = {
 	part: MeshPart,
+	group: string,
 	material: string,
 	text: string,
 	center: vector,
@@ -28,8 +30,11 @@ type Piece = {
 	positions: { vector }?,
 	normals: { vector }?,
 	waiting: { Dent.Dent },
+	hidden: { [number]: vector }, -- points of what came off, folded away
 	isBent: boolean,
 	isQueued: boolean,
+	isBusy: boolean, -- its mesh is being swapped this moment
+	isUrgent: boolean, -- something is about to come off it
 	isStale: boolean, -- shows a shape it no longer has
 	isDressed: boolean, -- wears the picture
 	live: MeshFactory.Live?,
@@ -37,6 +42,7 @@ type Piece = {
 }
 type Options = {
 	low: vector, high: vector, -- bounds of the body, m
+	wide: number, -- half the width without the mirrors, m
 	axles: { number },
 	picture: number, -- pixels along each side
 	color: Color3,
@@ -47,9 +53,19 @@ type Options = {
 local CarDamage = {}
 CarDamage.__index = CarDamage
 
+-- A blow that may shake something off. wear: how much of it stays behind as damage.
+type Shock = { point: vector, speed: number, width: number, wear: number }
+-- What comes off: parts in the world, where each belongs, how fast the car goes (m/s, its own frame) and which way out.
+export type Throw = (parts: { MeshPart }, frames: { CFrame }, owner: any, out: Vector3) -> ()
+
+CarDamage.throw = nil :: Throw?
+
 local queue: { Piece } = {}
+local shocked: { any } = {} -- vehicles with blows still to be judged
 local open: { Piece } = {} -- oldest first
-local isWorking = false
+local WORKERS = if isPhone then 1 else 3
+local workers = 0
+local isJudging = false
 local pictures = 0
 
 -- Every vehicle of a kind bends the same mesh, so the numbers are read once.
@@ -70,8 +86,13 @@ local function close(piece: Piece)
 		if piece.owner.isGone then
 			live.mesh:Destroy()
 		else
-			MeshFactory.close(piece.part, live)
+			piece.isBusy = true
+			local ok, problem = pcall(MeshFactory.close, piece.part, live)
+			piece.isBusy = false
 			piece.owner:dress(piece)
+			if not ok then
+				warn(`RoStreets: a mesh could not be closed. {problem}`)
+			end
 		end
 	end
 end
@@ -107,6 +128,9 @@ local function work(piece: Piece)
 	if not mustShow then
 		return
 	end
+	for i, p in piece.hidden do
+		positions[i] = p
+	end
 	local live = piece.live
 	if live then
 		MeshFactory.bend(live, shape, positions, normals)
@@ -129,36 +153,180 @@ local function work(piece: Piece)
 	end
 end
 
-local function run()
-	if isWorking then
-		return
-	end
-	isWorking = true
-	task.spawn(function()
-		local start = os.clock()
-		while #queue > 0 do
-			-- The player first, and paint before trim.
-			local best, least = 1, math.huge
-			for i, piece in queue do
-				local rank = piece.owner.rank * 2 + (if piece.material == "Paint" then 0 else 1)
-				if rank < least then
-					best, least = i, rank
-				end
-			end
-			local piece = table.remove(queue, best) :: Piece
-			piece.isQueued = false
-			if not piece.owner.isGone then
-				local ok, problem = pcall(work, piece)
-				if not ok then
-					warn(`RoStreets: a part could not be bent. {problem}`)
-				end
-			end
-			if os.clock() - start > BUDGET then
+-- What can come off is the same for every vehicle of a kind.
+local kinds: { [string]: { Loose.Part } } = {}
+
+local function partsOf(owner: any): { Loose.Part }
+	local key = owner.pieces[1].text .. #owner.pieces
+	local found = kinds[key]
+	if not found then
+		local sources: { Loose.Source } = {}
+		for i, piece in owner.pieces do
+			sources[i] = { material = piece.material, group = piece.group, shape = shapeOf(piece) }
+			if i % 4 == 0 then
 				task.wait()
-				start = os.clock()
 			end
 		end
-		isWorking = false
+		found = Loose.find(sources, owner.options.wide)
+		kinds[key] = found
+	end
+	return found
+end
+
+-- The player first, paint before trim, and whatever is about to lose a part before all else.
+local function pick(): Piece?
+	local best: number?, least = nil, math.huge
+	for i, piece in queue do
+		if not piece.isBusy then
+			local rank = if piece.isUrgent then 0 else piece.owner.rank * 2 + (if piece.material == "Paint" then 0 else 1)
+			if rank < least then
+				best, least = i, rank
+			end
+		end
+	end
+	return if best then table.remove(queue, best) else nil
+end
+
+local function run()
+	while workers < math.min(WORKERS, #queue) do
+		workers += 1
+		task.spawn(function()
+			local start = os.clock()
+			while #queue > 0 do
+				local piece = pick()
+				if piece then
+					piece.isQueued, piece.isUrgent = false, false
+					if not piece.owner.isGone then
+						piece.isBusy = true
+						local ok, problem = pcall(work, piece)
+						piece.isBusy = false
+						if not ok then
+							warn(`RoStreets: a part could not be bent. {problem}`)
+						end
+					end
+				end
+				if not piece or os.clock() - start > BUDGET then
+					task.wait()
+					start = os.clock()
+				end
+			end
+			workers -= 1
+		end)
+	end
+end
+
+local function enqueue(piece: Piece)
+	if not piece.isQueued then
+		piece.isQueued = true
+		table.insert(queue, piece)
+	end
+end
+
+-- Cuts a part out of the car's meshes and lets it go.
+local function drop(owner: any, loose: Loose.Part)
+	owner.fallen[loose.name] = true
+	local made: { MeshPart }, from: { Piece }, offsets: { vector } = {}, {}, {}
+	for _, lump in loose.lumps do
+		local piece: Piece = owner.pieces[lump.piece]
+		local shape = shapeOf(piece)
+		local part, middle = MeshFactory.cut(piece.positions or shape.positions, piece.normals or shape.normals, lump.vertices, lump.faces)
+		local like = piece.part
+		part.Name = piece.material
+		part.Material = if like.Material == Enum.Material.Neon then Enum.Material.SmoothPlastic else like.Material
+		part.Color = if piece.material == "Paint" then owner.options.color
+			elseif like.Material == Enum.Material.Neon then like.Color:Lerp(Color3.fromRGB(60, 60, 60), 0.6)
+			else like.Color
+		part.Reflectance = like.Reflectance
+		table.insert(made, part)
+		table.insert(from, piece)
+		table.insert(offsets, middle - (shape.low + shape.high) / 2)
+	end
+	-- A repair or a goodbye may have come in between.
+	if owner.isGone or not owner.fallen[loose.name] then
+		for _, part in made do
+			part:Destroy()
+		end
+		return
+	end
+	for _, lump in loose.lumps do
+		local piece: Piece = owner.pieces[lump.piece]
+		for _, i in lump.vertices do
+			piece.hidden[i] = loose.center
+		end
+		piece.isStale, piece.isUrgent = true, true
+		enqueue(piece)
+	end
+	run()
+	-- It leaves the car the moment its place there is empty.
+	for _, piece in from do
+		for _ = 1, 60 do
+			if owner.isGone or not (piece.isQueued or piece.isBusy) then
+				break
+			end
+			task.wait()
+		end
+	end
+	if owner.isGone then
+		for _, part in made do
+			part:Destroy()
+		end
+		return
+	end
+	local frames: { CFrame } = {}
+	for i, piece in from do
+		local at = offsets[i] / 0.28
+		frames[i] = piece.part.CFrame * CFrame.new(at.x, at.y, at.z)
+	end
+	-- Away from the middle of the car, and a little up.
+	local c = loose.center
+	local out = from[1].part.CFrame:VectorToWorldSpace(Vector3.new(c.x, 0.35, c.z * 0.5).Unit)
+	if CarDamage.throw then
+		CarDamage.throw(made, frames, owner, out)
+	else
+		for _, part in made do
+			part:Destroy()
+		end
+	end
+end
+
+-- Decides what the last blows have shaken off.
+local function judge(owner: any)
+	local shocks: { Shock } = owner.shocks
+	owner.shocks = {}
+	if owner.isGone or #owner.pieces == 0 then
+		return
+	end
+	for _, loose in partsOf(owner) do
+		for _, shock in shocks do
+			if owner.isGone or owner.fallen[loose.name] then
+				break
+			end
+			local far = math.max(0, vector.magnitude(loose.center - shock.point) - shock.width)
+			-- Right at the blow it takes all of it. The rest of the car just gets a jolt.
+			local felt = shock.speed * math.max(1 - far / 0.95, 0.27)
+			local worn = owner.worn[loose.name] or 0
+			if felt * (0.75 + 0.5 * math.random()) * (if shock.wear < 0.2 then 0.6 else 1) + worn > loose.hold then
+				drop(owner, loose)
+			else
+				owner.worn[loose.name] = worn + felt * shock.wear
+			end
+		end
+	end
+end
+
+local function judgeAll()
+	if isJudging then
+		return
+	end
+	isJudging = true
+	task.spawn(function()
+		while #shocked > 0 do
+			local ok, problem = pcall(judge, table.remove(shocked, 1))
+			if not ok then
+				warn(`RoStreets: a part could not come off. {problem}`)
+			end
+		end
+		isJudging = false
 	end)
 end
 
@@ -171,6 +339,10 @@ function CarDamage.new(options: Options)
 		paint = nil :: Paintwork.Paintwork?,
 		image = nil :: EditableImage?,
 		isGone = false,
+		velocity = Vector3.zero, -- studs/s; whoever moves the car keeps it up to date
+		shocks = {} :: { Shock },
+		fallen = {} :: { [string]: boolean }, -- by name, what has come off
+		worn = {} :: { [string]: number },
 		dirt = 0, -- wanted; the picture follows in steps
 		sweep = nil :: number?, -- the row that is being redrawn
 	}, CarDamage)
@@ -178,19 +350,12 @@ end
 
 export type CarDamage = typeof(CarDamage.new(nil :: any))
 
--- text: the mesh data the part was made from.
-function CarDamage.add(self: CarDamage, part: MeshPart, material: string, text: string)
+-- text: the mesh data the part was made from. group: what it moves with, such as "Hood".
+function CarDamage.add(self: CarDamage, part: MeshPart, material: string, text: string, group: string)
 	table.insert(self.pieces, {
-		part = part, material = material, text = text, center = vector.zero, reach = 0,
-		positions = nil, normals = nil, waiting = {}, isBent = false, isQueued = false, isStale = false, isDressed = false, live = nil, owner = self,
+		group = group, hidden = {}, part = part, material = material, text = text, center = vector.zero, reach = 0,
+		positions = nil, normals = nil, waiting = {}, isBent = false, isQueued = false, isBusy = false, isUrgent = false, isStale = false, isDressed = false, live = nil, owner = self,
 	})
-end
-
-local function enqueue(piece: Piece)
-	if not piece.isQueued then
-		piece.isQueued = true
-		table.insert(queue, piece)
-	end
 end
 
 -- Puts the picture on a part after its mesh has changed.
@@ -226,6 +391,18 @@ function CarDamage.prime(self: CarDamage)
 	run()
 end
 
+-- A blow in the car's frame that may knock something off. speed in m/s, width in m.
+function CarDamage.shake(self: CarDamage, point: vector, speed: number, width: number, wear: number)
+	if #self.shocks >= 6 then
+		return
+	end
+	table.insert(self.shocks, { point = point, speed = speed, width = width, wear = wear })
+	if not table.find(shocked, self) then
+		table.insert(shocked, self)
+	end
+	judgeAll()
+end
+
 -- A hit, in the car's frame in metres (Roblox axes). speed: the sudden change in m/s. width: half the size of what
 -- it hit, m. from: the colour that rubs off. Returns how deep it went, m.
 function CarDamage.hit(self: CarDamage, point: vector, push: vector, speed: number, width: number, from: { number }?): number
@@ -249,7 +426,7 @@ function CarDamage.hit(self: CarDamage, point: vector, push: vector, speed: numb
 		table.insert(piece.waiting, dent)
 		enqueue(piece)
 	end
-	run()
+	self:shake(point, speed, width, 0.4)
 	if self.paint then
 		self.paint:batter(point, -push, width + 0.12 + depth, math.min(1, 0.2 + depth / 0.28), from)
 	end
@@ -297,13 +474,15 @@ end
 function CarDamage.restore(self: CarDamage)
 	for _, piece in self.pieces do
 		piece.waiting = {}
-		if piece.isBent then
+		if piece.isBent or next(piece.hidden) ~= nil then
 			piece.isBent, piece.isStale = false, true
+			piece.hidden = {}
 			piece.positions, piece.normals = nil, nil
 			enqueue(piece)
 		end
 	end
 	run()
+	self.shocks, self.fallen, self.worn = {}, {}, {}
 	self.dirt, self.sweep = 0, nil
 	if self.paint then
 		self.paint:clean()

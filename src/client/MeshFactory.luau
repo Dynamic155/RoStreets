@@ -170,6 +170,29 @@ function MeshFactory.close(part: MeshPart, live: Live)
 	end
 end
 
+-- A few faces of a shape as a part of their own. positions: of the whole shape as it is now. Returns the part and
+-- where its middle was, in m. Yields.
+function MeshFactory.cut(positions: { vector }, normals: { vector }, vertices: { number }, faces: { { number } }): (MeshPart, vector)
+	local low: vector, high: vector = vector.one * math.huge, vector.one * -math.huge
+	for _, i in vertices do
+		low = vector.min(low, positions[i]) :: vector
+		high = vector.max(high, positions[i]) :: vector
+	end
+	local middle = (low + high) / 2
+	local index: { [number]: number } = {}
+	local points: { Vector3 }, turns: { Vector3 } = {}, {}
+	for k, i in vertices do
+		local q, n = (positions[i] - middle) / M, normals[i]
+		index[i] = k
+		points[k], turns[k] = Vector3.new(q.x, q.y, q.z), Vector3.new(n.x, n.y, n.z)
+	end
+	local own = table.create(#faces) :: { { number } }
+	for k, f in faces do
+		own[k] = { index[f[1]], index[f[2]], index[f[3]] }
+	end
+	return make(points, turns, own), middle
+end
+
 -- From a mesh in the car's frame: metres, z forward. Yields.
 function MeshFactory.fromMesh(mesh: { positions: { vector }, normals: { vector }, faces: { { number } } }): (MeshPart, Vector3)
 	local low: Vector3, high: Vector3 = Vector3.one * math.huge, Vector3.one * -math.huge

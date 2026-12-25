@@ -59,6 +59,7 @@ function CarBuilder.build(settings: Settings.Vehicle): Model
 		part.Size = Vector3.new(hull[1], hull[2], hull[3]) / M
 		part.CFrame = at(0, hull[4], hull[5])
 		part.Transparency = 1
+		part.CollisionGroup = "Cars"
 		part.Massless = true
 		part.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.12, 0.02, 4, 4)
 		part.Parent = model
