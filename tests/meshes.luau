@@ -1,27 +1,7 @@
 -- Reads the mesh of every vehicle back and checks it. Run from the repo root: lune run tests/meshes
 local fs = require("@lune/fs")
 
-local ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-local digit = {}
-for i = 1, 64 do
-	digit[ALPHABET:byte(i)] = i - 1
-end
-local function decode(text: string): buffer
-	local body = text:gsub("=", "")
-	local out = buffer.create(#body * 3 // 4)
-	local bits, held, at = 0, 0, 0
-	for i = 1, #body do
-		held = bit32.bor(bit32.lshift(held, 6), digit[body:byte(i)])
-		bits += 6
-		if bits >= 8 then
-			bits -= 8
-			buffer.writeu8(out, at, bit32.extract(held, bits, 8))
-			held = bit32.extract(held, 0, math.max(bits, 1)) * (if bits > 0 then 1 else 0)
-			at += 1
-		end
-	end
-	return out
-end
+local decode = require("./base64")
 
 local total, worst, low, high = 0, 1, vector.one * math.huge, -vector.one * math.huge
 local count = 0

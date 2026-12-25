@@ -115,6 +115,7 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any)
 		left = false,
 		right = false,
 		blink = 0,
+		broken = {} :: { [string]: boolean }, -- lamps that a crash has smashed
 	}, CarVisuals)
 end
 
@@ -136,6 +137,18 @@ local function updateLights(self: any, dt: number)
 	light(self, "Headlight", if shining then Color3.fromRGB(255, 250, 235) else Color3.fromRGB(200, 205, 210), shining)
 	for _, beam in self.beams do
 		beam.Enabled = shining
+	end
+	for name in self.broken do
+		for _, piece in self.body.groups[name] or {} do
+			if piece.part.Material == Enum.Material.Neon then
+				piece.part.Color = Color3.fromRGB(70, 72, 74)
+				piece.part.Material = Enum.Material.SmoothPlastic
+			end
+			local beam = piece.part:FindFirstChildOfClass("SpotLight")
+			if beam then
+				beam.Enabled = false
+			end
+		end
 	end
 	light(
 		self,

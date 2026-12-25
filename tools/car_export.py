@@ -9,7 +9,7 @@ from mathutils import Matrix, Vector
 
 OUT = "src/shared/CarMesh"
 STUD = 0.28
-MAX_TRIANGLES = 9000  # keeps every module under Studio's script size limit
+MAX_TRIANGLES = 5000  # small enough to bend quickly in a crash
 COLORS = {
     "Paint": ((0.62, 0.03, 0.05), 0.22, 0.0), "PaintDark": ((0.30, 0.015, 0.025), 0.4, 0.0), "Glass": ((0.03, 0.04, 0.05), 0.03, 0.0),
     "Trim": ((0.012, 0.012, 0.013), 0.8, 0), "Plastic": ((0.03, 0.03, 0.032), 0.55, 0), "Chrome": ((0.75, 0.75, 0.77), 0.12, 1),
@@ -56,6 +56,8 @@ def run(merged, pivots, preview):
     total = 0
     manifest = []
     for (group, material), triangles in sorted(merged.items()):
+        # From nose to tail, so that a dent touches as few pieces as possible.
+        triangles = sorted(triangles, key=lambda tri: -sum(co.z for co, _ in tri))
         chunks = [triangles[i:i + MAX_TRIANGLES] for i in range(0, len(triangles), MAX_TRIANGLES)]
         for n, chunk in enumerate(chunks):
             name = f"{group}_{material}" + (str(n + 1) if len(chunks) > 1 else "")

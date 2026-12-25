@@ -160,15 +160,15 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	local bodyText = label(telemetry, "", 14, FONT, UDim2.fromOffset(2, 260), UDim2.fromOffset(380, 40))
 	bodyText.TextXAlignment = Enum.TextXAlignment.Left
 	bodyText.TextYAlignment = Enum.TextYAlignment.Top
-	local message = label(gui, "", 22, BOLD, UDim2.new(0.5, -160, 0.16, 0), UDim2.fromOffset(320, 30))
+	local message = label(gui, "", 22, BOLD, UDim2.new(0.5, -240, 0.16, 0), UDim2.fromOffset(480, 30))
 	message.TextTransparency = 1
 	return setmetatable({ message = message, messageFor = 0, telemetry = telemetry, cards = cards, bodyText = bodyText, speed = speed, gear = gear, bars = bars, status = status, help = help }, Hud)
 end
 
 -- A short message that fades by itself.
-function Hud.say(self: any, text: string)
+function Hud.say(self: any, text: string, seconds: number?)
 	self.message.Text = text
-	self.messageFor = 1.8
+	self.messageFor = seconds or 1.8
 end
 
 function Hud.toggleTelemetry(self: any)

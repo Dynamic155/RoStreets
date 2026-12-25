@@ -1,0 +1,206 @@
+-- Hits the car and looks at what happens to its speed, its metal and its paint.
+-- Run from the repo root: lune run tests/damage
+local fs = require("@lune/fs")
+local fake = require("./fake")
+local decode = require("./base64")
+local Rig = require("./rig")
+local Settings = require("../src/shared/Vehicle/Settings")
+local load, task, roblox = fake.load, fake.task, fake.roblox
+local Impact, Dent, Shape, Paintwork = load("src/shared/Damage/Impact"), load("src/shared/Damage/Dent"), load("src/shared/Damage/Shape"), load("src/shared/Damage/Paintwork")
+local v = vector.create
+
+local function check(name, ok, value)
+	print((if ok then "ok   " else "FAIL ") .. name, value or "")
+	assert(ok, name)
+end
+
+-- ---------------------------------------------------------------- Feeling a hit
+local settings = Settings.coupe()
+local mass, box, com = Settings.sprungMass(settings), settings.inertiaBox, settings.centerOfMass
+local inertia = v(box.y ^ 2 + box.z ^ 2, box.x ^ 2 + box.z ^ 2, box.x ^ 2 + box.y ^ 2) / 12
+local function sensor(car)
+	local impact = Impact.new(box, com, v(0.88, 0.5, 2.24), v(0, 0.66, 0.1), 0.09)
+	return function()
+		local b = car.b
+		local t = b.torque / mass
+		local twist = b.right * (vector.dot(t, b.right) / inertia.x) + b.up * (vector.dot(t, b.up) / inertia.y) + b.forward * (vector.dot(t, b.forward) / inertia.z)
+		return impact:step(b, b.velocity, b.omega, b.force / mass - v(0, 9.81, 0), twist, 1 / 60)
+	end
+end
+
+local false_ = 0
+for _, ground in {
+	function() return 0 end,
+	function(_, z) return if z > 40 and z % 25 < 6 then 0.13 else 0 end, -- kerbs
+	function(x, z) return 0.06 * math.sin(z * 1.3) + 0.03 * math.sin(x * 3) end,
+} do
+	local car = Rig.car(60, { ground = ground })
+	local feel = sensor(car)
+	car.setSpeed(90)
+	feel()
+	for i = 1, 60 * 12 do
+		car.v.input.steer = math.sin(i / 25)
+		car.v.input.throttle = if i % 200 < 120 then 1 else 0
+		car.v.input.brake = if i % 200 > 150 then 1 else 0
+		car.v.input.handbrake = if i % 330 > 300 then 1 else 0
+		car.step()
+		local hit, touch = feel()
+		if hit or touch then false_ += 1 end
+	end
+end
+check("driving hard, over kerbs and bumps, never counts as a hit", false_ == 0, false_)
+
+local worst, slowest = 0, 0
+for _, case in {
+	{ v(0.5, 0.6, 2.34), v(0, 0, -1), 12 }, { v(-0.88, 0.5, 0.8), v(1, 0, 0), 5 }, { v(0.88, 0.7, -1.5), vector.normalize(v(-1, 0, 0.4)), 7 },
+	{ v(-0.4, 0.5, -2.14), v(0, 0, 1), 9 }, { v(0.2, 1.16, -0.3), v(0, -1, 0), 4 },
+} do
+	local at, push, speed = case[1], case[2], case[3]
+	local car = Rig.car(60, {})
+	local feel = sensor(car)
+	car.setSpeed(60)
+	feel()
+	local found
+	for i = 1, 30 do
+		car.step()
+		if i > 5 and i <= 8 then
+			-- The blow is spread over three steps, as physics engines do.
+			local b = car.b
+			local function out(p) return b.right * p.x + b.up * p.y + b.forward * p.z end
+			local j = push * (speed / 3)
+			b.velocity += out(j)
+			b.omega += out(vector.cross(at - com, j) / inertia)
+		end
+		found = found or feel()
+	end
+	assert(found, "a hit went unnoticed")
+	worst = math.max(worst, vector.magnitude(found.point - at))
+	slowest = math.max(slowest, math.abs(found.speed - speed) / speed)
+	assert(vector.dot(found.push, push) > 0.97, "pushed the wrong way")
+end
+check("it finds where it was hit, m off", worst < 0.16, worst)
+check("and how hard, share off", slowest < 0.06, slowest)
+
+-- ---------------------------------------------------------------- Bending metal
+local function read(folder, name, material)
+	local text = fs.readFile(`src/shared/{folder}/{name}.luau`)
+	return Shape.decode(decode((text:match(if material then material .. ' = "(.-)"' else '"(.-)"'))))
+end
+local function area(p, f) return vector.cross(p[f[2]] - p[f[1]], p[f[3]] - p[f[1]]) end
+local flipped, all, deepest, cabin, bad = 0, 0, 0, 0, 0
+local meshes = { read("TrafficMesh", "Sedan", "Paint"), read("TrafficMesh", "Bus", "Paint"), read("TrafficMesh", "Truck", "Cargo") }
+for _, file in fs.readDir("src/shared/CarMesh") do
+	if file:find("Paint") then table.insert(meshes, read("CarMesh", (file:gsub("%.luau", "")))) end
+end
+for i, raw in meshes do
+	local shape = Shape.refine(raw, if i <= 3 then 0.17 else 0.12, 15000)
+	local before, after = vector.zero, vector.zero
+	local total0, total1 = 0, 0
+	for _, f in raw.faces do total0 += vector.magnitude(area(raw.positions, f)) end
+	for _, f in shape.faces do total1 += vector.magnitude(area(shape.positions, f)) end
+	assert(math.abs(total0 - total1) < total0 * 1e-3, "splitting triangles changed the surface")
+	local p, n = table.clone(shape.positions), table.clone(shape.normals)
+	local half = math.max(shape.high.z, -shape.low.z, 2.25)
+	for seed, d in { { v(0.3, 0.6, -half), v(0, 0, 1), 14 }, { v(-0.9, 0.6, 0.2), v(1, 0, 0), 9 }, { v(0.6, 0.6, half), v(0, 0, -1), 10 }, { v(0.3, 0.6, -half), v(0, 0, 1), 15 } } do
+		Dent.apply({ point = d[1], push = d[2], depth = Dent.depthFor(d[3]), width = 0.5, seed = seed * 7 }, p, n, shape.positions, half)
+	end
+	for k, x in p do
+		local moved = vector.magnitude(x - shape.positions[k])
+		deepest = math.max(deepest, moved)
+		if math.abs(shape.positions[k].z) < 0.8 then cabin = math.max(cabin, moved) end
+		if not (x.x == x.x and n[k].x == n[k].x) or math.abs(vector.magnitude(n[k]) - 1) > 1e-3 then bad += 1 end
+	end
+	for _, f in shape.faces do
+		local a = area(p, f)
+		all += vector.magnitude(a)
+		if vector.dot(a, n[f[1]] + n[f[2]] + n[f[3]]) < 0 then flipped += vector.magnitude(a) end
+	end
+end
+check("every point and normal is still sound", bad == 0, bad)
+check("surface left facing the wrong way, %", flipped / all * 100 < 4, flipped / all * 100)
+check("the ends crumple, m", deepest > 0.3 and deepest < 0.5, deepest)
+check("the cabin holds, m", cabin < 0.2, cabin)
+check("a light tap leaves the metal alone", Dent.depthFor(1) == 0)
+
+-- ---------------------------------------------------------------- Paint
+local paint = Paintwork.new(1024, v(-1.04, 0.13, -2.37), v(1.04, 1.3, 2.17), { 168, 20, 28 }, { -1.2, 1.2 }, 1)
+for i = 4, #meshes do
+	local uvs = paint:wrap(meshes[i].positions, meshes[i].normals, meshes[i].faces)
+	for _, uv in uvs do assert(uv.x >= 0 and uv.x <= 1 and uv.y >= 0 and uv.y <= 1, "off the picture") end
+end
+local function painted()
+	local count = 0
+	for i = 0, 1024 * 1024 - 1 do
+		if buffer.readu8(paint.base, i * 4 + 1) ~= 20 then count += 1 end
+	end
+	return count
+end
+check("a new car has clean paint", painted() == 0)
+paint:scrape(v(0.88, 0.6, 0.5), v(1, 0, 0), v(0, 0, 0.8), 0.06, 0.7, { 200, 200, 200 })
+paint:batter(v(-0.5, 0.6, -2.3), v(0, 0, -1), 0.5, 0.8)
+check("hits leave marks, pixels", painted() > 800, painted())
+local rects = 0
+for _, r in paint.changed do rects += (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1) end
+check("only the touched areas are redrawn, share", rects < 1024 * 1024 * 0.25, rects / 1024 / 1024)
+paint:clean()
+check("a fresh car is clean again", painted() == 0)
+
+-- ---------------------------------------------------------------- The whole chain, as the game runs it
+local CarDamage, Crash = load("src/client/CarDamage"), load("src/client/Crash")
+local Color3, CFrame, Vector3 = roblox.Color3, roblox.CFrame, roblox.Vector3
+local damage = CarDamage.new({ low = v(-1.04, 0.13, -2.37), high = v(1.04, 1.3, 2.17), axles = { -1.2, 1.2 }, picture = 1024, color = Color3.fromRGB(168, 20, 28), rank = 1, seed = 1 })
+for name, material in fs.readFile("src/shared/CarMesh/Manifest.luau"):gmatch('name = "([%w_]+)", group = "%w+", material = "(%w+)"') do
+	if name:find("^Body") or name:find("^Hood") or name:find("^Door") then
+		damage:add(roblox.Instance.new("MeshPart"), material, (fs.readFile(`src/shared/CarMesh/{name}.luau`):match('"(.-)"')) :: any)
+	end
+end
+roblox.implementMethod("ParticleEmitter", "Emit", function() end)
+roblox.implementProperty("Part", "Destroying", function() return { Once = function() end } end)
+fake.workspace_.GetPartBoundsInRadius = function() return {} end
+-- Lune's parts have no texture; keep it on the side.
+CarDamage.dress = function(_, piece) piece.isDressed = true end
+damage:prime()
+local car = Rig.car(60, {})
+local chassis = roblox.Instance.new("Part")
+chassis.Parent = roblox.Instance.new("Model")
+chassis.AssemblyLinearVelocity = Vector3.new(0, 0, -60)
+local panels = load("src/shared/Vehicle/Panels").new()
+local said
+local crash = Crash.new({
+	vehicle = car.v, chassis = chassis,
+	visuals = { body = { damage = damage }, broken = {}, origin = CFrame.new(), left = false, right = false }, panels = panels,
+	camera = { jolt = function() end }, hud = { say = function(_, text) said = text end },
+})
+crash.nearby = function() return Color3.fromRGB(200, 200, 200) end
+car.setSpeed(80)
+local function drive(steps, blow, at)
+	for i = 1, steps do
+		car.step()
+		if i == 3 and blow then
+			local b = car.b
+			b.velocity += blow
+			b.omega += vector.cross(at - com, blow) / inertia
+		end
+		crash:step(1 / 60)
+		crash:update(1 / 60)
+		task.wait()
+	end
+end
+drive(5)
+check("nothing is bent before the first hit", fake.bends.bent == 0 and crash.harm == 0)
+drive(40, v(0, 0, -9), v(-0.5, 0.6, 2.3))
+check("a hit at 32 km/h dents the front", crash.harm > 0.2 and not crash.isWrecked, crash.harm)
+check("the hood springs open and a lamp breaks", not panels.list.Hood.isLatched and crash.visuals.broken.PopLeft == true)
+check("the wheel is knocked out of line, degrees", math.abs(car.v.axles[1].left.bent) <= 2.5, car.v.axles[1].left.bent)
+drive(40, v(0, 0, -17), v(0.2, 0.6, 2.3))
+check("a hit at 61 km/h wrecks it", crash.isWrecked and said ~= nil)
+local bent = 0
+for _, piece in damage.pieces do if piece.isBent then bent += 1 end end
+check("parts that bent", bent > 10, bent)
+check("meshes left open stay within the limit", fake.bends.open <= 16, fake.bends.open)
+crash:repair()
+for _ = 1, 200 do crash:update(1 / 60) task.wait() end
+bent = 0
+for _, piece in damage.pieces do if piece.isBent or piece.isStale then bent += 1 end end
+check("a fresh car is straight again", bent == 0 and crash.harm == 0 and not crash.isWrecked)
+print("all checks passed")

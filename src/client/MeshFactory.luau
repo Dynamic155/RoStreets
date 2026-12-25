@@ -3,10 +3,13 @@
 -- A published game needs "Allow Mesh / Image APIs" turned on in Experience Settings > Security.
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shape = require(ReplicatedStorage:WaitForChild("Shared").Damage.Shape)
 
 local MeshFactory = {}
 local M = 0.28
 local HEADER = 32
+local PAD = 0.3 -- m around a mesh that may bend, so that its bounds never change
 
 -- Swaps an editable object for a finished copy, which costs far less memory.
 local function seal(object: Object): (any, boolean)
@@ -20,10 +23,22 @@ local function seal(object: Object): (any, boolean)
 	return content, false
 end
 
+-- Called when the device has no memory left for editable meshes. Should free some.
+MeshFactory.onPressure = nil :: (() -> ())?
+
+local function newMesh(): EditableMesh
+	local mesh = AssetService:CreateEditableMesh()
+	if not mesh and MeshFactory.onPressure then
+		MeshFactory.onPressure()
+		mesh = AssetService:CreateEditableMesh()
+	end
+	assert(mesh, "no memory left for meshes")
+	return mesh
+end
+
 -- positions are in studs around the mesh's own middle.
 local function make(positions: { Vector3 }, normals: { Vector3 }, faces: { { number } }): MeshPart
-	local mesh = AssetService:CreateEditableMesh()
-	assert(mesh, "no memory left for meshes")
+	local mesh = newMesh()
 	local vertexIds = mesh:BatchAdd(Enum.MeshAttribute.Vertex, positions)
 	local normalIds = mesh:BatchAdd(Enum.MeshAttribute.Normal, normals)
 	local corners, shading = table.create(#faces), table.create(#faces)
@@ -73,6 +88,86 @@ function MeshFactory.fromText(text: string): (MeshPart, Vector3)
 		at += 6
 	end
 	return make(positions, normals, faces), low + size / 2
+end
+
+function MeshFactory.shape(text: string): Shape.Shape
+	return Shape.decode(EncodingService:Base64Decode(buffer.fromstring(text)))
+end
+
+-- A mesh that is still open for changes.
+export type Live = { mesh: EditableMesh, vertices: { any }, normals: { any } }
+
+-- Numbers in metres to Roblox's own, around the middle of the shape.
+local function convert(shape: Shape.Shape, positions: { vector }, normals: { vector }): ({ Vector3 }, { Vector3 })
+	local middle = (shape.low + shape.high) / 2
+	local points, turns = table.create(#positions) :: { Vector3 }, table.create(#normals) :: { Vector3 }
+	for i, p in positions do
+		local q = (p - middle) / M
+		points[i] = Vector3.new(q.x, q.y, q.z)
+		local n = normals[i]
+		turns[i] = Vector3.new(n.x, n.y, n.z)
+	end
+	return points, turns
+end
+
+-- Moves the points of a mesh that is still open. Shows at once.
+function MeshFactory.bend(live: Live, shape: Shape.Shape, positions: { vector }, normals: { vector })
+	local points, turns = convert(shape, positions, normals)
+	live.mesh:BatchSetValues(live.vertices, points)
+	live.mesh:BatchSetValues(live.normals, turns)
+end
+
+local function show(part: MeshPart, content: Content)
+	local fresh = AssetService:CreateMeshPartAsync(content, { CollisionFidelity = Enum.CollisionFidelity.Box })
+	part:ApplyMesh(fresh)
+	part.Size = fresh.Size
+	fresh:Destroy()
+end
+
+-- Gives a part a new mesh that stays open for changes. Yields.
+function MeshFactory.open(part: MeshPart, shape: Shape.Shape, positions: { vector }, normals: { vector }): Live
+	local points, turns = convert(shape, positions, normals)
+	local mesh = newMesh()
+	local vertices = mesh:BatchAdd(Enum.MeshAttribute.Vertex, points)
+	local normalIds = mesh:BatchAdd(Enum.MeshAttribute.Normal, turns)
+	local corners, shading = table.create(#shape.faces), table.create(#shape.faces)
+	for i, f in shape.faces do
+		corners[i] = { vertices[f[1]], vertices[f[2]], vertices[f[3]] }
+		shading[i] = { normalIds[f[1]], normalIds[f[2]], normalIds[f[3]] }
+	end
+	local faces = mesh:BatchAdd(Enum.MeshAttribute.Face, corners)
+	mesh:BatchSetFaceAttributes(faces, shading)
+	local uvs, uses = shape.uvs, shape.corners
+	if uvs and uses then
+		local places = table.create(#uvs) :: { Vector2 }
+		for i, uv in uvs do
+			places[i] = Vector2.new(uv.x, uv.y)
+		end
+		local ids = mesh:BatchAdd(Enum.MeshAttribute.UV, places)
+		local wrapped = table.create(#uses)
+		for i, u in uses do
+			wrapped[i] = { ids[u[1]], ids[u[2]], ids[u[3]] }
+		end
+		mesh:BatchSetFaceAttributes(faces, wrapped)
+	end
+	-- Specks too small to see in two far corners hold the bounds, and so the middle, where they are.
+	local size = shape.high - shape.low
+	local corner = Vector3.new(size.x / 2 + PAD, size.y / 2 + PAD, size.z / 2 + PAD) / M
+	for _, at in { corner, -corner } do
+		local a, b, c = mesh:AddVertex(at), mesh:AddVertex(at * 0.9999), mesh:AddVertex(at * Vector3.new(0.9999, 1, 1))
+		mesh:AddTriangle(a, b, c)
+	end
+	show(part, Content.fromObject(mesh))
+	return { mesh = mesh, vertices = vertices, normals = normalIds }
+end
+
+-- Closes a mesh for changes, which frees most of its memory. It keeps its looks. Yields.
+function MeshFactory.close(part: MeshPart, live: Live)
+	local content, isSealed = seal(live.mesh)
+	if isSealed then
+		show(part, content)
+		live.mesh:Destroy()
+	end
 end
 
 -- From a mesh in the car's frame: metres, z forward. Yields.

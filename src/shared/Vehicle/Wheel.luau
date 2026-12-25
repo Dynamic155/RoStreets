@@ -45,6 +45,7 @@ function Wheel.new(axle: Settings.Axle, side: number)
 		hubSpeed = 0, -- of the wheel along the car's up axis, m/s
 		suspensionForce = 0, -- what the strut pushes the body up with
 		steerAngle = 0, -- degrees
+		bent = 0, -- degrees a crash has knocked it out of line
 
 		-- The road under it, read once per step.
 		strip = table.create(STRIP, 0) :: { number },
@@ -98,7 +99,7 @@ function Wheel.scan(self: Wheel, body: Types.Body, state: Types.State, com: vect
 	local hub = mount - state.up * self.springLength
 	local velocity = state.velocity + vector.cross(state.angularVelocity, hub - com)
 
-	local angle = math.rad(self.steerAngle)
+	local angle = math.rad(self.steerAngle + self.bent)
 	local heading = state.forward * math.cos(angle) + state.right * math.sin(angle)
 	self.ahead = MathUtil.normalize(vector.create(heading.x, 0, heading.z))
 	local ahead = self.ahead

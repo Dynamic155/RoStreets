@@ -28,6 +28,7 @@ local fakeInstance = { new = function(class: string)
 	local i = Instance.new(class)
 	return i
 end }
+local decode = require("./base64")
 local function fakeMesh()
 	made += 1
 	task.wait() -- the real one yields
@@ -35,20 +36,40 @@ local function fakeMesh()
 	p.Anchored = true
 	return p, Vector3.new(0, 0, 0)
 end
+local bends = { opened = 0, bent = 0, closed = 0, open = 0, pictures = 0, written = 0 }
+local function fakeShape(text) return load("src/shared/Damage/Shape").decode(decode(text)) end
+local fakeAssets = { CreateEditableImage = function(_, options)
+	bends.pictures += 1
+	return { Size = options.Size, Destroy = function() bends.pictures -= 1 end, WritePixelsBuffer = function(_, at, size, data)
+		assert(at.X >= 0 and at.Y >= 0 and at.X + size.X <= options.Size.X and at.Y + size.Y <= options.Size.Y, "drawn outside the picture")
+		assert(buffer.len(data) == size.X * size.Y * 4, "wrong number of pixels")
+		bends.written += 1
+	end }
+end }
+local function fakeEditable()
+	bends.open += 1
+	return { Destroy = function() bends.open -= 1 end }
+end
 load = function(path: string): any
 	if cache[path] ~= nil then return cache[path] end
 	if path:find("MeshFactory$") then
-		cache[path] = { fromText = fakeMesh, fromMesh = fakeMesh, decal = function() return Instance.new("Decal") end }
+		cache[path] = { shape = fakeShape,
+			open = function(part, shape, positions) bends.opened += 1 task.wait() assert(#positions == #shape.positions) return { mesh = fakeEditable(), positions = positions } end,
+			bend = function(live, shape, positions) bends.bent += 1 assert(#positions == #shape.positions) end,
+			close = function(_, live) bends.closed += 1 task.wait() live.mesh:Destroy() end,
+			fromText = fakeMesh, fromMesh = fakeMesh, decal = function() return Instance.new("Decal") end }
 		return cache[path]
 	end
 	local env = {
 		workspace = fakeWorkspace, Instance = fakeInstance, Vector3 = Vector3, CFrame = CFrame, Enum = roblox.Enum, Color3 = roblox.Color3,
-		UDim2 = roblox.UDim2, Vector2 = roblox.Vector2, PhysicalProperties = roblox.PhysicalProperties, Font = roblox.Font, task = task, warn = function(m) error(m) end,
-		game = { GetService = function(_, n) return if n == "Lighting" then Lighting elseif n == "UserInputService" then { TouchEnabled = false, KeyboardEnabled = true } else { WaitForChild = function() return node("src/shared") end } end },
+		UDim2 = roblox.UDim2, Vector2 = roblox.Vector2, PhysicalProperties = roblox.PhysicalProperties,
+		NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange, ColorSequence = roblox.ColorSequence,
+		Content = { fromObject = function(o) return o end }, OverlapParams = { new = function() return {} end }, Font = roblox.Font, task = task, warn = function(m) error(m) end,
+		game = { GetService = function(_, n) return if n == "Lighting" then Lighting elseif n == "AssetService" then fakeAssets elseif n == "Debris" then { AddItem = function() end } elseif n == "UserInputService" then { TouchEnabled = false, KeyboardEnabled = true } else { WaitForChild = function() return node("src/shared") end } end },
 		require = function(x) return if type(x) == "string" then load((path:match("^(.*)/") :: string) .. "/" .. x:gsub("^%./", "")) else load(x.__path) end,
 	}
 	local text = fs.readFile(path .. ".luau")
-	if path:find("World$") or path:find("TrafficView$") then
+	if path:find("World$") or path:find("TrafficView$") or path:find("CrashEffects$") then
 		text = text:gsub("folder%.Parent = workspace", "folder.Parent = __root"):gsub("ground%.Parent = workspace", "ground.Parent = __root")
 		;(env :: any).__root = workspace
 	end
@@ -58,5 +79,5 @@ end
 
 return {
 	load = load, roblox = roblox, task = task, Lighting = Lighting, root = workspace, workspace = fakeWorkspace,
-	made = function() return made end, moved = function() return world_.moved end,
+	shape = fakeShape, workspace_ = fakeWorkspace, bends = bends, decode = decode, made = function() return made end, moved = function() return world_.moved end,
 }

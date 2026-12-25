@@ -1,0 +1,253 @@
+--!strict
+-- Turns what hits the player's car into dents, scratches, sparks and, in the end, a wreck.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Impact = require(Shared.Damage.Impact)
+local Settings = require(Shared.Vehicle.Settings)
+local Units = require(Shared.Units)
+local CrashEffects = require("./CrashEffects")
+
+local M = Units.METRES_PER_STUD
+local WRECK = 15 -- m/s of sudden change that ends it at once: hitting a wall at 54 km/h
+local TOUGHNESS = 24 -- m/s of hits it takes in all
+local SCRAPE_SPEED = 1.5 -- m/s
+
+local Crash = {}
+Crash.__index = Crash
+
+type Contact = { point: vector, push: vector, speed: number, velocity: vector }
+
+-- parts: vehicle, chassis, visuals, camera, panels, hud.
+function Crash.new(parts: any)
+	local settings: Settings.Vehicle = parts.vehicle.settings
+	local com = settings.centerOfMass
+	local self = setmetatable({
+		vehicle = parts.vehicle,
+		chassis = parts.chassis,
+		visuals = parts.visuals,
+		camera = parts.camera,
+		panels = parts.panels,
+		hud = parts.hud,
+		impact = Impact.new(settings.inertiaBox, com, vector.create(0.88, 0.5, 2.24), vector.create(0, 0.66, 0.1), 0.09),
+		mass = Settings.sprungMass(settings),
+		box = settings.inertiaBox,
+		hits = {} :: { Contact },
+		scrapes = {} :: { Contact },
+		effects = CrashEffects.new(),
+		smoke = CrashEffects.engineSmoke(parts.chassis, Vector3.new(0, 0.4 / M, -1.5 / M)),
+		harm = 0, -- 0 fine, 1 wrecked
+		isWrecked = false,
+		other = nil :: any, -- the last car it touched
+		otherFor = 0,
+		-- Called once when the car is done for.
+		onWreck = function() end,
+		-- The colour of a car in traffic that is close enough to be the culprit.
+		nearby = function(): Color3?
+			return nil
+		end,
+		lastStep = 1 / 60,
+	}, Crash)
+	self.smoke.Rate = 0
+	return self
+end
+
+-- Before every physics step: feels what the last one did to the car.
+function Crash.step(self: any, dt: number)
+	local body = self.vehicle.body
+	local state = body:read()
+	local box = self.box
+	local inertia = vector.create(box.y * box.y + box.z * box.z, box.x * box.x + box.z * box.z, box.x * box.x + box.y * box.y) / 12
+	local t = body.torque / self.mass
+	local twist = state.right * (vector.dot(t, state.right) / inertia.x) + state.up * (vector.dot(t, state.up) / inertia.y) + state.forward * (vector.dot(t, state.forward) / inertia.z)
+	local push = body.force / self.mass - vector.create(0, body.gravity, 0)
+	local hit, touch = self.impact:step(state, state.velocity, state.angularVelocity, push, twist, self.lastStep)
+	self.lastStep = dt
+	local v = state.velocity
+	local moving = vector.create(vector.dot(v, state.right), vector.dot(v, state.up), vector.dot(v, state.forward))
+	if hit and #self.hits < 8 then
+		table.insert(self.hits, { point = hit.point, push = hit.push, speed = hit.speed, velocity = moving })
+	end
+	if touch and #self.scrapes < 12 then
+		-- What the surface sees slide past at that spot, turning included.
+		table.insert(self.scrapes, { point = touch.point, push = touch.push, speed = touch.speed, velocity = moving })
+	end
+	if self.isWrecked then
+		local input = self.vehicle.input
+		input.throttle, input.burnout = 0, 0
+		input.brake = math.max(input.brake, 0.25)
+	end
+end
+
+-- The car in traffic it is about to touch.
+function Crash.meet(self: any, color: Color3)
+	self.other = { math.round(color.R * 255), math.round(color.G * 255), math.round(color.B * 255) }
+	self.otherFor = 0.6
+end
+
+-- How wide the thing is that it hit, in m from the middle. Nil if there is nothing there after all.
+local function widthAt(self: any, at: Vector3): number?
+	if self.otherFor <= 0 then
+		local color = self.nearby()
+		if color then
+			self:meet(color)
+		end
+	end
+	if self.otherFor > 0 then
+		return 0.6
+	end
+	local params = OverlapParams.new()
+	params.FilterDescendantsInstances = { self.chassis.Parent }
+	params.RespectCanCollide = true
+	local least = math.huge
+	for _, part in workspace:GetPartBoundsInRadius(at, 0.5 / M, params) do
+		if part.Name ~= "Bit" then
+			least = math.min(least, math.max(part.Size.X, 0) * M, part.Size.Z * M)
+		end
+	end
+	return if least == math.huge then nil else math.clamp(least / 2, 0.1, 0.65)
+end
+
+local function flip(v: vector): vector
+	return vector.create(v.x, v.y, -v.z)
+end
+
+local BITS = { Color3.fromRGB(24, 24, 26), Color3.fromRGB(205, 210, 214), Color3.fromRGB(60, 62, 66) }
+
+local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
+	local point, push = flip(hit.point), flip(hit.push)
+	local at = origin * (Vector3.new(point.x, point.y, point.z) / M)
+	local damage = self.visuals.body.damage
+	local width = widthAt(self, at)
+	if not width then
+		return
+	end
+	local depth = damage:hit(point, push, hit.speed, width, if self.otherFor > 0 then self.other else nil)
+	if depth <= 0 then
+		return
+	end
+	local strength = math.clamp((hit.speed - 1) / 14, 0.05, 1)
+	local out = origin:VectorToWorldSpace(-Vector3.new(push.x, push.y, push.z))
+	local paint = self.visuals.body.damage.options.color
+	self.effects:crash(at, out, velocity, strength, { paint, paint, BITS[1], BITS[2], BITS[3] })
+	self.camera:jolt(0.25 + strength * 0.75)
+
+	-- Doors and lids spring open where the metal around them is pushed out of shape.
+	local function spring(name: string, speed: number)
+		local panel = self.panels.list[name]
+		if panel.isLatched then
+			panel.isLatched, panel.push, panel.pushTime, panel.speed = false, 1, 0, speed
+		end
+	end
+	local vehicle = self.vehicle
+	local front, rear = vehicle.axles[1], vehicle.axles[2]
+	if hit.point.z > 1.3 then
+		if hit.speed > 8 then
+			spring("Hood", 1.2 + strength * 2)
+		end
+		if hit.speed > 5 then
+			if hit.point.x < 0.3 then
+				self.visuals.broken.PopLeft = true
+			end
+			if hit.point.x > -0.3 then
+				self.visuals.broken.PopRight = true
+			end
+		end
+	elseif hit.point.z < -1.5 then
+		if hit.speed > 7 then
+			spring("Boot", 1.5 + strength * 2)
+		end
+	elseif math.abs(hit.push.x) > 0.6 and hit.speed > 7 then
+		spring(if hit.point.x < 0 then "DoorLeft" else "DoorRight", 1 + strength * 2)
+	end
+	-- A knock near a wheel leaves it pointing slightly the wrong way.
+	if hit.speed > 5 and math.abs(math.abs(hit.point.z) - 1.2) < 0.9 then
+		local axle = if hit.point.z > 0 then front else rear
+		local wheel = if hit.point.x < 0 then axle.left else axle.right
+		local most = if hit.point.z > 0 then 2.5 else 1
+		wheel.bent = math.clamp(wheel.bent + (if math.abs(hit.push.x) > 0.15 then math.sign(hit.push.x) else math.sign(hit.point.x)) * (hit.speed - 5) * 0.18, -most, most)
+	end
+
+	self.harm = math.min(1, self.harm + math.max(0, hit.speed - 2) / TOUGHNESS)
+	if hit.speed > WRECK then
+		self.harm = 1
+	end
+	if self.harm >= 1 and not self.isWrecked then
+		self.isWrecked = true
+		self.visuals.left, self.visuals.right = true, true
+		self.hud:say("Wrecked. Press R for a fresh car", 6)
+		self.onWreck()
+	end
+end
+
+local function rub(self: any, contact: Contact, origin: CFrame, velocity: Vector3, dt: number)
+	local v = contact.velocity
+	local push = contact.push
+	local slide = v - push * vector.dot(v, push)
+	local speed = vector.magnitude(slide)
+	if speed < SCRAPE_SPEED then
+		return
+	end
+	-- The mark starts where they touch and runs back along the body, against the way the car goes.
+	local along = -slide / speed * math.min(speed * 0.045, 1.1)
+	local strength = math.clamp(contact.speed * 0.55 + speed * 0.008, 0.15, 1)
+	local point = flip(contact.point)
+	local at = origin * (Vector3.new(point.x, point.y, point.z) / M)
+	if not widthAt(self, at) then
+		return
+	end
+	self.visuals.body.damage:scrape(point, -flip(push), flip(along), 0.07, strength, if self.otherFor > 0 then self.other else nil)
+	if speed > 5 then
+		self.effects:sparkle(at, origin:VectorToWorldSpace(Vector3.new(-push.x, -push.y, push.z)), velocity, 1 + speed * 0.12)
+		self.camera:jolt(0.16)
+	end
+end
+
+-- Every frame.
+function Crash.update(self: any, dt: number)
+	self.otherFor = math.max(0, self.otherFor - dt)
+	local origin = self.chassis.CFrame * self.visuals.origin
+	local velocity = self.chassis.AssemblyLinearVelocity
+	local hits, scrapes = self.hits, self.scrapes
+	self.hits, self.scrapes = {}, {}
+	for _, hit in hits do
+		take(self, hit, origin, velocity)
+	end
+	-- One mark a frame is plenty.
+	local rubbed = scrapes[#scrapes]
+	if rubbed then
+		rub(self, rubbed, origin, velocity, dt)
+	end
+
+	-- Dirt: a little from the road, a lot from anything softer.
+	local damage = self.visuals.body.damage
+	local dirty = 0
+	for _, wheel in self.vehicle.wheels do
+		if wheel.isGrounded then
+			dirty += if wheel.surfaceRolling > 0.005 then 1 / 500 else 1 / 90000
+		end
+	end
+	damage.dirt = math.min(0.9, damage.dirt + dirty / 4 * velocity.Magnitude * M * dt)
+	damage:update()
+	self.smoke.Rate = if self.isWrecked then 26 elseif self.harm > 0.55 then (self.harm - 0.5) * 24 else 0
+end
+
+-- A car that has just been moved must not feel that as a crash.
+function Crash.jump(self: any)
+	self.impact:reset()
+	table.clear(self.hits)
+	table.clear(self.scrapes)
+end
+
+-- A fresh car.
+function Crash.repair(self: any)
+	self:jump()
+	self.harm, self.isWrecked = 0, false
+	self.visuals.broken = {}
+	self.visuals.left, self.visuals.right = false, false
+	for _, wheel in self.vehicle.wheels do
+		wheel.bent = 0
+	end
+	self.visuals.body.damage:restore()
+end
+
+return Crash

@@ -23,11 +23,18 @@ function ChaseCamera.new(chassis: BasePart, driverX: number)
 		yaw = math.atan2(-look.X, -look.Z),
 		height = chassis.Position.Y,
 		orbit = 0,
+		shake = 0,
+		shakeTime = 0,
 	}, ChaseCamera)
 end
 
 function ChaseCamera.next(self: any)
 	self.view = self.view % #VIEWS + 1
+end
+
+-- strength: 0 to 1.
+function ChaseCamera.jolt(self: any, strength: number)
+	self.shake = math.min(1, math.max(self.shake, strength))
 end
 
 local function turnTowards(from: number, to: number, share: number): number
@@ -41,6 +48,11 @@ function ChaseCamera.update(self: any, dt: number)
 		return
 	end
 	camera.CameraType = Enum.CameraType.Scriptable
+	self.shake *= math.exp(-5 * dt)
+	self.shakeTime += dt * 24
+	local t, power = self.shakeTime, self.shake * self.shake
+	local jolt = CFrame.new(math.noise(t, 1) * power * 1.6, math.noise(t, 7) * power * 1.6, 0)
+		* CFrame.Angles(math.noise(t, 13) * power * 0.09, math.noise(t, 19) * power * 0.07, math.noise(t, 23) * power * 0.12)
 	local cf = self.chassis.CFrame
 	local velocity = self.chassis.AssemblyLinearVelocity
 	local speed = velocity.Magnitude
@@ -58,7 +70,7 @@ function ChaseCamera.update(self: any, dt: number)
 
 	if view.eye then
 		local offset = if view.isInside then CFrame.new(self.driverX, 0, 0) else CFrame.identity
-		camera.CFrame = cf * offset * view.eye * CFrame.Angles(0, self.orbit, 0) * CFrame.Angles(math.rad(-3), 0, 0)
+		camera.CFrame = cf * offset * view.eye * CFrame.Angles(0, self.orbit, 0) * CFrame.Angles(math.rad(-3), 0, 0) * jolt
 		return
 	end
 
@@ -78,7 +90,7 @@ function ChaseCamera.update(self: any, dt: number)
 	params.FilterDescendantsInstances = { self.chassis.Parent }
 	params.RespectCanCollide = true
 	local hit = workspace:Raycast(target, wanted - target, params)
-	camera.CFrame = CFrame.lookAt(if hit then hit.Position + hit.Normal * 0.5 else wanted, target)
+	camera.CFrame = CFrame.lookAt(if hit then hit.Position + hit.Normal * 0.5 else wanted, target) * jolt
 end
 
 return ChaseCamera

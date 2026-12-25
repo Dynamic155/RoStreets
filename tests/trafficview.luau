@@ -88,6 +88,37 @@ local hull = view.looks[target].hull
 local at = Vector3.new((target.x - w.originX) / M, 0, -(target.z - w.originZ) / M)
 check("it starts exactly where the car was, studs", ((hull.CFrame.Position - at) * Vector3.new(1, 0, 1)).Magnitude < 0.2)
 check("and moves as the car did", (hull.AssemblyLinearVelocity * M - Vector3.new(target.vx, 0, -target.vz)).Magnitude < 0.01)
+
+-- Physics throws it about: the car should bend where it was hit.
+roblox.implementMethod("ParticleEmitter", "Emit", function() end)
+load("src/client/CarDamage").dress = function(_, piece) piece.isDressed = true end
+hull.AssemblyAngularVelocity = Vector3.zero
+local function tick(change)
+	time += DT
+	hull.AssemblyLinearVelocity += change / M
+	view:update(DT, time, me, hull.CFrame * CFrame.new(0, 3, 20), false)
+	task.wait()
+end
+tick(Vector3.zero)
+local look = view.looks[target]
+check("sliding on the road is not a hit", look.damage == nil)
+local ahead = hull.CFrame.LookVector
+for _ = 1, 3 do tick(ahead * 4) end
+for _ = 1, 40 do tick(Vector3.zero) end
+check("a shove from behind dents it", look.damage ~= nil and look.damage.paint ~= nil)
+local rear, front = 0, 0
+for _, piece in look.damage.pieces do
+	local shape = fake.shape(piece.text)
+	if piece.isBent and piece.positions then
+		for i, p in shape.positions do
+			local moved = vector.magnitude(piece.positions[i] - p)
+			if p.z > 0.5 then rear = math.max(rear, moved) elseif p.z < -1 then front = math.max(front, moved) end
+		end
+	end
+end
+check("at the back and not at the front, m", rear > 0.1 and front < 0.02, rear)
+local before = fake.bends.pictures
 view:setDensity(0)
+check("its picture goes with it", fake.bends.pictures == before - 1)
 check("switching traffic off clears the road", #view.traffic.cars == 0 and next(view.looks) == nil)
 print("all checks passed")

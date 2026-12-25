@@ -27,7 +27,7 @@ function RobloxBody.new(chassis: BasePart, model: Model, settings: Settings.Vehi
 	-- Roblox has its own mass unit. Scaling by the ratio makes a newton move the car as a newton should.
 	local forceScale = chassis.AssemblyMass / Settings.sprungMass(settings) / M
 
-	local body = { gravity = workspace.Gravity * M }
+	local body = { gravity = workspace.Gravity * M, force = vector.zero, torque = vector.zero }
 
 	function body.read(_: Types.Body): Types.State
 		local origin = chassis.CFrame * toOrigin
@@ -55,6 +55,7 @@ function RobloxBody.new(chassis: BasePart, model: Model, settings: Settings.Vehi
 	end
 
 	function body.apply(_: Types.Body, force: vector, torque: vector)
+		body.force, body.torque = force, torque
 		drive.Force = Vector3.new(force.x, force.y, -force.z) * forceScale
 		turn.Torque = Units.axialToRoblox(torque) * (forceScale / M)
 	end

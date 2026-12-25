@@ -2,8 +2,8 @@
 
 An endless driving game for Roblox: a road that builds itself, live traffic in both directions, and points for distance, speed and near misses.
 
-**Now:** the coupe on an endless road through city, country and highway, with live traffic in both directions.
-**Next:** crashes with scratches and dirt, then scoring and polish.
+**Now:** the coupe on an endless road through city, country and highway, with live traffic in both directions, and crashes that dent, scratch and wreck.
+**Next:** scoring, runs that start and end, sound and polish.
 
 ## Play it
 
@@ -23,7 +23,7 @@ Open `RoStreets.rbxlx` in Roblox Studio and press Play.
 | G | Telemetry: load, slip, angle, pressure and heat of every tire |
 | V | Traffic: normal, heavy, off, light |
 | N | Time of day |
-| R | Back onto the road |
+| R | Back onto the road, with a fresh car |
 | T | Driving assists on or off |
 | H | Hide the key list |
 
@@ -66,6 +66,15 @@ Every car has a driver with their own patience, hurry and nerve, who looks ahead
 
 `Config.traffic` sets how busy the road is when the game starts.
 
+## How damage works
+
+- **Feeling it:** `Damage/Impact.luau` compares how the car moves with how its own forces should have moved it. What is left over is a hit, and the spin it caused tells where. So a wall, a car, a pole and the road all count, with no list of things to hit.
+- **Bending it:** `Damage/Dent.luau` presses the real mesh in, squeezes what lies behind it and folds the edges. The ends crumple, the cabin holds.
+- **Marking it:** `Damage/Paintwork.luau` draws scratches, chips, the other car's paint and dirt on a picture wrapped round the body.
+- **Showing it:** `CarDamage.luau` rebuilds the bent parts in the background. `Crash.luau` adds sparks, shaking, sprung lids, broken lamps, bent wheels and, after too much, the wreck.
+
+`WRECK` and `TOUGHNESS` in `Crash.luau` set how much the car takes. `CRUSH` in `Dent.luau` sets how deep dents go.
+
 ## Layout
 
 | Path | What it holds |
@@ -76,6 +85,7 @@ Every car has a driver with their own patience, hurry and nerve, who looks ahead
 | `src/shared/Config.luau` | Map, road seed and driving side |
 | `src/shared/Road` | Plans the road from a seed: route, surface, meshes and everything beside it. No Roblox calls |
 | `src/shared/Traffic` | Lanes, traffic lights, vehicles and drivers. No Roblox calls |
+| `src/shared/Damage` | Hits, dents and paint. No Roblox calls |
 | `src/shared/TrafficMesh` | The vehicles in traffic, written by `tools/traffic.py` |
 | `src/shared/PropMesh` | Buildings, trees, signs and debris, written by `tools/props.py` |
 | `src/shared/RoadMarks` | Potholes, cracks and stains, written by `tools/textures.py` |
@@ -96,6 +106,7 @@ luau tests/road.luau         # the road plan: joints, overlaps, repeatability
 luau tests/tiles.luau        # road meshes against the surface the wheels feel
 luau tests/dressing.luau     # nothing solid stands on the road
 luau -O2 --codegen tests/traffic.luau   # hours of traffic: crashes, red lights, jams, a parked or reckless player
+lune run tests/damage        # hits felt, metal bent, paint scratched, and a wreck
 lune run tests/trafficview   # traffic drawn on a streamed road, and rammed
 lune run tests/world         # 54 km through the streaming code
 lune run tests/meshes        # the mesh data of every vehicle

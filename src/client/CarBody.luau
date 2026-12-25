@@ -2,6 +2,7 @@
 -- Builds the modelled car from the mesh data in Shared/CarMesh and moves it with the chassis.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Damage = require("./CarDamage")
 local CarMesh = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CarMesh")
 local MeshFactory = require("./MeshFactory")
 local M = 0.28
@@ -39,6 +40,10 @@ CarBody.__index = CarBody
 
 type Piece = { part: MeshPart, offset: CFrame }
 
+-- What a crash can bend. Seats, wheels and dials keep their shape.
+local SOFT = { Body = true, DoorLeft = true, DoorRight = true, Hood = true, Boot = true, PopLeft = true, PopRight = true }
+local FIRM = { Seat = true, Carpet = true, Gauge = true }
+
 -- Yields while the meshes are made.
 function CarBody.new(car: Model, wheelNames: { string })
 	local manifest = require(CarMesh:WaitForChild("Manifest")) :: any
@@ -50,6 +55,8 @@ function CarBody.new(car: Model, wheelNames: { string })
 	local paint = car:GetAttribute("Paint")
 	local left = #manifest.meshes
 	local problem: string? = nil
+	local paintColor = (paint or LOOKS.Paint.color) :: Color3
+	local damage = Damage.new({ low = vector.create(-1.04, 0.13, -2.37), high = vector.create(1.04, 1.3, 2.17), axles = { -1.2, 1.2 }, picture = 1024, color = paintColor, rank = 1, seed = 1 })
 
 	local function add(group: string, part: MeshPart, center: Vector3)
 		part.Parent = folder
@@ -69,6 +76,9 @@ function CarBody.new(car: Model, wheelNames: { string })
 			part.Reflectance = look.reflectance or 0
 			part.Transparency = look.transparency or 0
 			part.CastShadow = entry.material ~= "Glass"
+			if SOFT[entry.group] and not FIRM[entry.material] then
+				damage:add(part, entry.material, (require :: any)(CarMesh:WaitForChild(entry.name)))
+			end
 			byMaterial[entry.material] = byMaterial[entry.material] or {}
 			table.insert(byMaterial[entry.material], part)
 			if entry.group == "Wheel" or entry.group == "Caliper" then
@@ -100,6 +110,7 @@ function CarBody.new(car: Model, wheelNames: { string })
 		warn(`RoStreets: some car meshes could not be built. If this is a published game, turn on "Allow Mesh / Image APIs". {problem}`)
 	end
 	folder.Parent = car
+	damage:prime()
 
 	local pivots: { [string]: CFrame } = {}
 	for group, p in manifest.pivots do
@@ -107,6 +118,7 @@ function CarBody.new(car: Model, wheelNames: { string })
 	end
 	return setmetatable({
 		folder = folder,
+		damage = damage,
 		groups = groups,
 		byMaterial = byMaterial,
 		pivots = pivots,

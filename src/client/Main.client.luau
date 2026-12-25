@@ -17,6 +17,7 @@ local Config = require(Shared.Config)
 local CarVisuals = require("./CarVisuals")
 local ChaseCamera = require("./ChaseCamera")
 local Controls = require("./Controls")
+local Crash = require("./Crash")
 local Hud = require("./Hud")
 local TrafficView = require("./TrafficView")
 local World = require("./World")
@@ -78,9 +79,14 @@ local function lookAtMe()
 	me.signal = if visuals.left == visuals.right then 0 elseif visuals.left then -1 else 1
 end
 
+local crash: any = nil
+
 -- Physics, at a fixed rate. Input is read once per frame below, not here.
 local function step(dt: number)
 	pedals:update(vehicle, keys, dt)
+	if crash then
+		crash:step(dt)
+	end
 	vehicle:simulate(dt)
 	panels:simulate(vehicle.body:read(), vehicle.body.gravity, dt)
 end
@@ -114,6 +120,7 @@ local function reset()
 	car:PivotTo(spawnPoint * CFrame.new(0, settings.centerOfMass.y / 0.28 + 0.2, 0))
 	vehicle:reset()
 	panels:reset()
+	crash:repair()
 end
 
 local function toggle(...: string): () -> ()
@@ -197,6 +204,17 @@ hud = Hud.new(Controls.touch, {
 	{ text = "Reset", run = reset },
 })
 
+crash = Crash.new({ vehicle = vehicle, chassis = chassis, visuals = visuals, camera = camera, panels = panels, hud = hud })
+if traffic then
+	traffic.effects = crash.effects
+	traffic.onHit = function(_, _, color)
+		crash:meet(color)
+	end
+	crash.nearby = function()
+		return traffic:looseNear(me)
+	end
+end
+
 RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	keys = Controls.read()
 	if world then
@@ -208,6 +226,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 			if traffic then
 				traffic:shift(move)
 			end
+			crash.effects:shift(move)
 			p = Units.toCar(chassis.Position)
 		end
 		world:update(p.x, p.z)
@@ -215,6 +234,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		world:updateNight()
 	end
 	visuals:update(dt)
+	crash:update(dt)
 	camera:update(dt)
 	local view = workspace.CurrentCamera
 	if world and traffic and view then
