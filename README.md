@@ -3,7 +3,7 @@
 An endless driving game for Roblox: a road that builds itself, live traffic in both directions, and points for distance, speed and near misses.
 
 **Now:** the coupe on an endless road through city, country and highway, with live traffic in both directions, crashes that dent, scratch and wreck, and scored runs that pay cash.
-**Next:** scoring, runs that start and end, sound and polish.
+**Next:** multiplayer.
 
 ## Play it
 
@@ -15,6 +15,8 @@ Open `RoStreets.rbxlx` in Roblox Studio and press Play.
 | A / D | Steer |
 | Space | Handbrake |
 | W + S from a stop | Burnout |
+| Shift | Nitrous, once a bottle is fitted |
+| F | Horn |
 | L | Headlights |
 | Q / E / X | Left, right and hazard lights |
 | 1 / 2 | Left and right door |
@@ -22,8 +24,9 @@ Open `RoStreets.rbxlx` in Roblox Studio and press Play.
 | C | Camera, including the driver's seat |
 | G | Telemetry: load, slip, angle, pressure and heat of every tire |
 | V | Traffic: normal, heavy, off, light |
-| N | Time of day |
-| R | Back onto the road, with a fresh car |
+| N | Time of day; the night pays a tenth more |
+| R | A new run, with a fresh car |
+| M | Garage |
 | T | Driving assists on or off |
 | H | Hide the key list |
 
@@ -84,6 +87,21 @@ The menus float over five sets built from plain parts, high above the road. The 
 - `client/Garage.luau` builds the rooms, `client/Style.luau` holds the look: masking tape, paper, marker, two typefaces.
 - `Vehicle/Nitro.luau` is the nitrous tank.
 
+## How it sounds
+
+Every sound is our own, made by `tools/sounds.py`. Until the files in `sounds/` are uploaded, free ones from Roblox's library stand in. See [docs/SOUNDS.md](docs/SOUNDS.md).
+
+- `client/CarSounds.luau` mixes the engine from eight recordings by revs and throttle, and the tires, wind and road from what the wheels feel.
+- `client/TrafficSounds.luau` gives the nearest cars an engine, tires and a horn, with the pitch falling as they pass.
+- `client/Sounds.luau` plays anything by name, `Sounds/Finds.luau` says what to look for in the library.
+
+## How it looks
+
+- `client/Sky.luau` holds the light of the four times of day and of the workshop. Change a look there.
+- `client/SpeedEffects.luau` draws the streaks, dust and dark edges at speed. `client/ChaseCamera.luau` leans, falls back and shakes with the car.
+- Buildings come from `tools/city.py`, trees from `tools/plants.py`, street furniture from `tools/props.py`. Shade is baked into their corners. Materials that end in `+` are small things that only show from close by.
+- Phones get shorter views, fewer cars, lamps and voices, and thinner smoke by themselves.
+
 ## How damage works
 
 - **Feeling it:** `Damage/Impact.luau` compares how the car moves with how its own forces should have moved it. What is left over is a hit, and the spin it caused tells where. So a wall, a car, a pole and the road all count, with no list of things to hit.
@@ -107,11 +125,13 @@ The menus float over five sets built from plain parts, high above the road. The 
 | `src/shared/Road` | Plans the road from a seed: route, surface, meshes and everything beside it. No Roblox calls |
 | `src/shared/Traffic` | Lanes, traffic lights, vehicles and drivers. No Roblox calls |
 | `src/shared/Garage` | What is for sale, and the settings. No Roblox calls |
+| `src/shared/Sounds` | Where each sound lies, its upload number and its stand-in |
+| `sounds` | Our sound files, ready to upload |
 | `src/shared/Wraps` | Pictures for the paint, written by `tools/livery.py` |
 | `src/shared/Scoring` | The rules of a run. No Roblox calls |
 | `src/shared/Damage` | Hits, dents and paint. No Roblox calls |
 | `src/shared/TrafficMesh` | The vehicles in traffic, written by `tools/traffic.py` |
-| `src/shared/PropMesh` | Buildings, trees, signs and debris, written by `tools/props.py` |
+| `src/shared/PropMesh` | Buildings, trees, signs and debris, written by `tools/props.py`, `tools/city.py` and `tools/plants.py` |
 | `src/shared/RoadMarks` | Potholes, cracks and stains, written by `tools/textures.py` |
 | `src/client/TrafficView.luau` | Draws traffic and hands cars to physics when they are hit |
 | `src/client/World.luau` | Builds the road ahead and clears it behind |
@@ -138,6 +158,7 @@ lune run tests/trafficview   # traffic drawn on a streamed road, and rammed
 lune run tests/world         # 54 km through the streaming code
 lune run tests/meshes        # the mesh data of every vehicle
 lune run tests/adapter       # units, axes and signs on the Roblox side
+lune run tests/sounds        # every sound exists, and the car makes the right one
 ```
 
 ## Credits

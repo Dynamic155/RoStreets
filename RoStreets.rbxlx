@@ -11958,6 +11958,7 @@ local UserInputService = game:GetService("UserInputService")
 local Units = require(ReplicatedStorage.Shared.Units)
 local MathUtil = require(ReplicatedStorage.Shared.Vehicle.MathUtil)
 local CarBody = require("./CarBody")
+local Suspension = require("./Suspension")
 
 local M = Units.METRES_PER_STUD
 local STEER_SPEED = 320 -- deg/s, display only
@@ -12034,6 +12035,12 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any)
 	end
 
 	local body = CarBody.new(car, wheelNames, garage)
+	-- Phones do without what is hardly seen on them.
+	if THICK == 1 then
+		for _, w in wheels do
+			w.links = Suspension.new(body.folder, w.wheel.side, w.wheel.axle.driveShare > 0)
+		end
+	end
 	local function lamp(part: Instance, face: Enum.NormalId, color: Color3, range: number, angle: number): SpotLight
 		local l = Instance.new("SpotLight")
 		l.Face = face
@@ -12234,6 +12241,9 @@ function CarVisuals.update(self: any, dt: number)
 		hub *= CFrame.Angles(0, 0, wheel.side * -camber)
 		body:place("Wheel" .. w.name, chassis * hub * CFrame.Angles(w.spin, 0, 0) * w.turn)
 		body:place("Caliper" .. w.name, chassis * hub * w.turn)
+		if w.links then
+			w.links:place(chassis, w.mount, hub, body.parts, body.frames)
+		end
 		if math.abs(w.steer) > math.abs(steering) then
 			steering = w.steer
 		end
@@ -16716,6 +16726,87 @@ return Style
         </Item>
         <Item class="ModuleScript" referent="341">
           <Properties>
+            <string name="Name">Suspension</string>
+            <string name="Source"><![CDATA[--!strict
+-- What holds the wheels: a strut with its spring, an arm and, at the back, a drive shaft. Seen through the arches and
+-- past a bare nose. Everything hangs from the wheel that is shown, never from the physics.
+local Suspension = {}
+Suspension.__index = Suspension
+
+local M = 0.28
+local COILS = 5
+local rgb = Color3.fromRGB
+local LAY = CFrame.Angles(0, math.rad(90), 0) -- a cylinder lies along x, a look along -z
+
+type Bar = { part: Part }
+
+local function rod(parent: Instance, radius: number, length: number, color: Color3, material: Enum.Material): Part
+	local part = Instance.new("Part")
+	part.Name = "Link"
+	part.Shape = Enum.PartType.Cylinder
+	part.Size = Vector3.new(length, radius * 2, radius * 2) / M
+	part.Color = color
+	part.Material = material
+	part.Anchored = true
+	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+	part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	part.Parent = parent
+	return part
+end
+
+-- side: -1 left, 1 right. isDriven: has a shaft.
+function Suspension.new(parent: Instance, side: number, isDriven: boolean)
+	local coils = {}
+	for i = 1, COILS do
+		coils[i] = rod(parent, 0.056, 0.012, rgb(206, 158, 38), Enum.Material.SmoothPlastic)
+	end
+	return setmetatable({
+		side = side,
+		coils = coils,
+		body = rod(parent, 0.027, 0.20, rgb(34, 35, 38), Enum.Material.SmoothPlastic),
+		piston = rod(parent, 0.011, 0.26, rgb(196, 198, 202), Enum.Material.Metal),
+		arm = rod(parent, 0.020, 0.36, rgb(52, 52, 55), Enum.Material.Metal),
+		link = rod(parent, 0.010, 0.34, rgb(112, 114, 118), Enum.Material.Metal),
+		shaft = if isDriven then rod(parent, 0.021, 0.44, rgb(74, 75, 79), Enum.Material.Metal) else nil,
+	}, Suspension)
+end
+
+local function lay(from: Vector3, to: Vector3, middle: Vector3): CFrame
+	return CFrame.lookAt(middle, middle + (to - from)) * LAY
+end
+
+-- chassis: of the car. mount: where the wheel's strut meets it. hub: the wheel's middle, both within the chassis.
+function Suspension.place(self: any, chassis: CFrame, mount: CFrame, hub: CFrame, parts: { BasePart }, frames: { CFrame })
+	local inward = -self.side / M
+	local function put(part: Part, from: Vector3, to: Vector3, share: number)
+		table.insert(parts, part)
+		table.insert(frames, chassis * lay(from, to, from:Lerp(to, share)))
+	end
+	local knuckle = hub.Position + Vector3.new(inward * 0.135, 0.02 / M, 0)
+	local top = mount.Position + Vector3.new(inward * 0.20, 0.03 / M, 0)
+	local length = (top - knuckle).Magnitude * M
+	-- The damper's body stands on the knuckle, its piston hangs from the car; the spring fills the room between.
+	put(self.body, knuckle, top, 0.10 / math.max(length, 0.2))
+	put(self.piston, knuckle, top, 1 - 0.13 / math.max(length, 0.2))
+	local low = math.min(0.13 / math.max(length, 0.2), 0.5)
+	for i, coil in self.coils do
+		put(coil, knuckle, top, low + (0.97 - low) * (i - 0.5) / COILS)
+	end
+	local below = hub.Position + Vector3.new(inward * 0.13, -0.10 / M, 0)
+	local pivot = Vector3.new(mount.Position.X + inward * 0.50, mount.Position.Y - 0.40 / M, mount.Position.Z)
+	put(self.arm, below, pivot, 0.5)
+	put(self.link, below + Vector3.new(0, 0.07, 0.11) / M, pivot + Vector3.new(0, 0.05, 0.13) / M, 0.5)
+	if self.shaft then
+		put(self.shaft, hub.Position + Vector3.new(inward * 0.10, 0, 0), Vector3.new(mount.Position.X + inward * 0.56, mount.Position.Y - 0.29 / M, mount.Position.Z), 0.5)
+	end
+end
+
+return Suspension
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="342">
+          <Properties>
             <string name="Name">Swipe</string>
             <string name="Source"><![CDATA[--!strict
 -- Three slanted bands that sweep over the screen, one after the other. Whatever has to change does so behind them.
@@ -16794,7 +16885,7 @@ return Swipe
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="342">
+        <Item class="ModuleScript" referent="343">
           <Properties>
             <string name="Name">TrafficSounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -16942,7 +17033,7 @@ return TrafficSounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="343">
+        <Item class="ModuleScript" referent="344">
           <Properties>
             <string name="Name">TrafficView</string>
             <string name="Source"><![CDATA[--!strict
@@ -17508,7 +17599,7 @@ return TrafficView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="344">
+        <Item class="ModuleScript" referent="345">
           <Properties>
             <string name="Name">World</string>
             <string name="Source"><![CDATA[--!strict
@@ -17543,6 +17634,7 @@ local TURNOVER = if isPhone then 25 else 60 -- of them put up or taken away in a
 local KEEP = 60 -- m further before a piece is cleared, so it never flickers at the edge
 local BUDGET = 0.003 -- s a frame may spend building
 local SHIFT_AT = 2500 -- m from the middle before the world is moved back
+local HILLS = 16
 local MARK_LIFT = 0.028
 
 type Item = { part: BasePart, offset: CFrame }
@@ -17704,6 +17796,27 @@ function World.new(seed: number, leftHand: boolean)
 		end
 	end
 
+	-- Hills all round where the land meets the sky. They keep their distance, as far things seem to.
+	local hills = {}
+	local rng = Random.new(seed % 100000)
+	for i = 1, HILLS do
+		local part = Instance.new("Part")
+		part.Name = "Hill"
+		part.Anchored = true
+		part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+		part.Material = Enum.Material.Grass
+		part.Color = Color3.fromRGB(74, 94, 58):Lerp(Color3.fromRGB(96, 98, 70), rng:NextNumber(0, 1))
+		local shape = Instance.new("SpecialMesh")
+		shape.MeshType = Enum.MeshType.Sphere
+		local high = rng:NextNumber(50, 130)
+		part.Size = Vector3.new(rng:NextNumber(320, 560), high, rng:NextNumber(200, 300)) / M
+		shape.Parent = part
+		part.Parent = ground
+		local angle = (i + rng:NextNumber(-0.35, 0.35)) / HILLS * 2 * math.pi
+		local away = rng:NextNumber(700, 860)
+		hills[i] = { part = part, offset = CFrame.new(math.sin(angle) * away / M, -(high * 0.12 + 4) / M, -math.cos(angle) * away / M) * CFrame.Angles(0, -angle, 0) }
+	end
+
 	local root: Node = {
 		piece = Route.start(seed), parent = nil, entry = 0, children = {}, features = {}, sink = 0, isReady = false,
 		signals = {}, lamps = {}, windows = {}, fine = {}, isNear = true, shown = 0,
@@ -17713,6 +17826,9 @@ function World.new(seed: number, leftHand: boolean)
 		folder = folder,
 		groundFolder = ground,
 		plain = plain,
+		hills = hills,
+		hillX = math.huge,
+		hillZ = math.huge,
 		plainX = math.huge,
 		plainZ = math.huge,
 		root = root,
@@ -17839,7 +17955,7 @@ local function plan(self: World, node: Node)
 			local gui = Instance.new("SurfaceGui")
 			gui.Face = Enum.NormalId.Front
 			gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-			gui.PixelsPerStud = if sign.width > 2 then 24 else 90
+			gui.PixelsPerStud = if sign.isSmall then 60 elseif sign.width > 2 then 24 else 90
 			gui.LightInfluence = 1
 			gui.MaxDistance = if sign.isSmall then 260 else 1200
 			gui.Adornee = part
@@ -17879,11 +17995,11 @@ end
 
 local function lightUp(self: World, node: Node)
 	local night = self.isNight
-	for _, part in node.lamps do
+	for i, part in node.lamps do
 		part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
 		part.Color = if night then Color3.fromRGB(255, 214, 160) else Looks.Lamp.color
 		local light = part:FindFirstChildOfClass("SpotLight")
-		if night and not light then
+		if night and not light and (not isPhone or i % 2 == 0) then
 			local new = Instance.new("SpotLight")
 			new.Face = Enum.NormalId.Bottom
 			new.Angle = 130
@@ -18075,6 +18191,13 @@ function World.update(self: World, x: number, z: number)
 	end
 
 	local px, pz = math.round(x / 57.344) * 57.344, math.round(z / 57.344) * 57.344
+	if math.abs(x - self.hillX) + math.abs(z - self.hillZ) > 4 then
+		self.hillX, self.hillZ = x, z
+		local middle = CFrame.new(x / M, 0, -z / M)
+		for _, hill in self.hills do
+			hill.part.CFrame = middle * hill.offset
+		end
+	end
 	if px ~= self.plainX or pz ~= self.plainZ then
 		self.plainX, self.plainZ = px, pz
 		for _, p in self.plain do
@@ -18204,7 +18327,7 @@ return World
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="345">
+  <Item class="Workspace" referent="346">
     <Properties>
       <string name="Name">Workspace</string>
       <token name="UseFixedSimulation">2</token>
@@ -18212,11 +18335,11 @@ return World
       <bool name="NeedsPivotMigration">false</bool>
       <bool name="StreamingEnabled">false</bool>
     </Properties>
-    <Item class="Terrain" referent="346">
+    <Item class="Terrain" referent="347">
       <Properties>
         <string name="Name">Terrain</string>
       </Properties>
-      <Item class="Clouds" referent="347">
+      <Item class="Clouds" referent="348">
         <Properties>
           <string name="Name">Clouds</string>
           <Color3 name="Color">

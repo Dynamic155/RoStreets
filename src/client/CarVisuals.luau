@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 local Units = require(ReplicatedStorage.Shared.Units)
 local MathUtil = require(ReplicatedStorage.Shared.Vehicle.MathUtil)
 local CarBody = require("./CarBody")
+local Suspension = require("./Suspension")
 
 local M = Units.METRES_PER_STUD
 local STEER_SPEED = 320 -- deg/s, display only
@@ -81,6 +82,12 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any)
 	end
 
 	local body = CarBody.new(car, wheelNames, garage)
+	-- Phones do without what is hardly seen on them.
+	if THICK == 1 then
+		for _, w in wheels do
+			w.links = Suspension.new(body.folder, w.wheel.side, w.wheel.axle.driveShare > 0)
+		end
+	end
 	local function lamp(part: Instance, face: Enum.NormalId, color: Color3, range: number, angle: number): SpotLight
 		local l = Instance.new("SpotLight")
 		l.Face = face
@@ -281,6 +288,9 @@ function CarVisuals.update(self: any, dt: number)
 		hub *= CFrame.Angles(0, 0, wheel.side * -camber)
 		body:place("Wheel" .. w.name, chassis * hub * CFrame.Angles(w.spin, 0, 0) * w.turn)
 		body:place("Caliper" .. w.name, chassis * hub * w.turn)
+		if w.links then
+			w.links:place(chassis, w.mount, hub, body.parts, body.frames)
+		end
 		if math.abs(w.steer) > math.abs(steering) then
 			steering = w.steer
 		end

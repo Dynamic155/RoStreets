@@ -30,6 +30,7 @@ local TURNOVER = if isPhone then 25 else 60 -- of them put up or taken away in a
 local KEEP = 60 -- m further before a piece is cleared, so it never flickers at the edge
 local BUDGET = 0.003 -- s a frame may spend building
 local SHIFT_AT = 2500 -- m from the middle before the world is moved back
+local HILLS = 16
 local MARK_LIFT = 0.028
 
 type Item = { part: BasePart, offset: CFrame }
@@ -191,6 +192,27 @@ function World.new(seed: number, leftHand: boolean)
 		end
 	end
 
+	-- Hills all round where the land meets the sky. They keep their distance, as far things seem to.
+	local hills = {}
+	local rng = Random.new(seed % 100000)
+	for i = 1, HILLS do
+		local part = Instance.new("Part")
+		part.Name = "Hill"
+		part.Anchored = true
+		part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+		part.Material = Enum.Material.Grass
+		part.Color = Color3.fromRGB(74, 94, 58):Lerp(Color3.fromRGB(96, 98, 70), rng:NextNumber(0, 1))
+		local shape = Instance.new("SpecialMesh")
+		shape.MeshType = Enum.MeshType.Sphere
+		local high = rng:NextNumber(50, 130)
+		part.Size = Vector3.new(rng:NextNumber(320, 560), high, rng:NextNumber(200, 300)) / M
+		shape.Parent = part
+		part.Parent = ground
+		local angle = (i + rng:NextNumber(-0.35, 0.35)) / HILLS * 2 * math.pi
+		local away = rng:NextNumber(700, 860)
+		hills[i] = { part = part, offset = CFrame.new(math.sin(angle) * away / M, -(high * 0.12 + 4) / M, -math.cos(angle) * away / M) * CFrame.Angles(0, -angle, 0) }
+	end
+
 	local root: Node = {
 		piece = Route.start(seed), parent = nil, entry = 0, children = {}, features = {}, sink = 0, isReady = false,
 		signals = {}, lamps = {}, windows = {}, fine = {}, isNear = true, shown = 0,
@@ -200,6 +222,9 @@ function World.new(seed: number, leftHand: boolean)
 		folder = folder,
 		groundFolder = ground,
 		plain = plain,
+		hills = hills,
+		hillX = math.huge,
+		hillZ = math.huge,
 		plainX = math.huge,
 		plainZ = math.huge,
 		root = root,
@@ -326,7 +351,7 @@ local function plan(self: World, node: Node)
 			local gui = Instance.new("SurfaceGui")
 			gui.Face = Enum.NormalId.Front
 			gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-			gui.PixelsPerStud = if sign.width > 2 then 24 else 90
+			gui.PixelsPerStud = if sign.isSmall then 60 elseif sign.width > 2 then 24 else 90
 			gui.LightInfluence = 1
 			gui.MaxDistance = if sign.isSmall then 260 else 1200
 			gui.Adornee = part
@@ -366,11 +391,11 @@ end
 
 local function lightUp(self: World, node: Node)
 	local night = self.isNight
-	for _, part in node.lamps do
+	for i, part in node.lamps do
 		part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
 		part.Color = if night then Color3.fromRGB(255, 214, 160) else Looks.Lamp.color
 		local light = part:FindFirstChildOfClass("SpotLight")
-		if night and not light then
+		if night and not light and (not isPhone or i % 2 == 0) then
 			local new = Instance.new("SpotLight")
 			new.Face = Enum.NormalId.Bottom
 			new.Angle = 130
@@ -562,6 +587,13 @@ function World.update(self: World, x: number, z: number)
 	end
 
 	local px, pz = math.round(x / 57.344) * 57.344, math.round(z / 57.344) * 57.344
+	if math.abs(x - self.hillX) + math.abs(z - self.hillZ) > 4 then
+		self.hillX, self.hillZ = x, z
+		local middle = CFrame.new(x / M, 0, -z / M)
+		for _, hill in self.hills do
+			hill.part.CFrame = middle * hill.offset
+		end
+	end
 	if px ~= self.plainX or pz ~= self.plainZ then
 		self.plainX, self.plainZ = px, pz
 		for _, p in self.plain do
