@@ -21,11 +21,12 @@ local BURNOUT_REAR_SHARE = 0.7
 local STABILITY_BRAKE = 1500 -- N m
 local CLUTCH_PLATES = 55 -- N m per rad/s between the wheels of a limited-slip axle
 local MIN_SLIDE_SPEED_SQUARED = 1
+local NITRO_PUSH = 0.75 -- extra torque on nitrous
 local LIFT_THROTTLE = 0.15
 local CONTROL_THROTTLE = 0.3
-local TURN_IN_TORQUE = 1000 -- N m, most the active differential moves to the outer wheel
-local TURN_IN_GAIN = 4000 -- N m per rad/s the body lags behind the steering
-local FRONT_BITE = 1.5 -- deg past its best angle a steered wheel may point; the front bites harder on turn-in
+local TURN_IN_TORQUE = 1500 -- N m, most the active differential moves to the outer wheel
+local TURN_IN_GAIN = 5600 -- N m per rad/s the body lags behind the steering
+local FRONT_BITE = 1.9 -- deg past its best angle a steered wheel may point; the front bites harder on turn-in
 
 -- The drift helper. Steering in opens the drift up, steering against it closes it.
 local DRIFT_ANGLE, DRIFT_OPEN, DRIFT_CLOSE = 33, 11, 13 -- deg
@@ -105,6 +106,7 @@ function Vehicle.new(body: Types.Body, settings: Settings.Vehicle, assists: Sett
 		stability = 0, -- 0..1, how hard stability control works
 		driftIntent = 0,
 		driftControl = 0,
+		nitro = 0, -- 0..1, how much nitrous goes into the engine
 		driftHold = 0, -- 0..1, how far the drift helper has taken hold
 		counterSteerSide = 1,
 		rearCounterSteered = 0,
@@ -120,6 +122,7 @@ export type Vehicle = typeof(Vehicle.new(nil :: any, nil :: any, nil :: any))
 function Vehicle.reset(self: Vehicle)
 	self.drive:reset()
 	self.speedForward, self.travelSpeed, self.acceleration = 0, 0, 0
+	self.nitro = 0
 	self.slideAngle, self.driftIntent, self.driftControl, self.driftHold = 0, 0, 0, 0
 	self.rearCounterSteered, self.handbrakeHeld = 0, 0
 	for _, wheel in self.wheels do
@@ -475,6 +478,9 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 		end
 
 		local driveTorque = self.drive:simulate(drivenWheels(self), input.throttle, self.travelSpeed, self.driftIntent, h)
+		if self.nitro > 0 and driveTorque * self.speedForward > 0 and input.throttle > 0 then
+			driveTorque *= 1 + NITRO_PUSH * self.nitro
+		end
 		if settings.speedLimit > 0 and driveTorque * self.speedForward > 0 then
 			driveTorque *= inverseLerp(settings.speedLimit, settings.speedLimit - 2, math.abs(self.speedForward) * 3.6)
 		end

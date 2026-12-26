@@ -47,7 +47,7 @@ function Runs.start()
 			r.combo = math.max(r.combo, number(sent.combo, 8))
 			r.drift = math.max(r.drift, number(sent.drift, 600))
 		end)
-		return { earned = earned, cash = record.cash, best = record.best, isBest = isBest }
+		return { earned = earned, cash = record.cash, best = record.best, isBest = isBest, runs = record.runs }
 	end
 end
 

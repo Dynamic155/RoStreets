@@ -4,6 +4,10 @@
 -- still works, but only until the server closes.
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Catalog = require(Shared.Garage.Catalog)
+local Options = require(Shared.Garage.Options)
 
 export type Record = {
 	cash: number,
@@ -13,6 +17,8 @@ export type Record = {
 	farthest: number,
 	combo: number,
 	drift: number, -- s, the longest one
+	garage: Catalog.Garage,
+	settings: { [string]: number },
 }
 
 local Save = {}
@@ -30,7 +36,7 @@ local opened, store: any = pcall(function()
 end)
 
 local function blank(): Record
-	return { cash = 0, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0 }
+	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, garage = Catalog.new(), settings = Options.read(nil) }
 end
 
 local function try(action: () -> any): (boolean, any)
@@ -47,7 +53,9 @@ end
 
 local function show(player: Player, record: Record)
 	for name, value in record :: any do
-		player:SetAttribute(name, value)
+		if type(value) == "number" then
+			player:SetAttribute(name, value)
+		end
 	end
 end
 
@@ -61,10 +69,12 @@ function Save.load(player: Player)
 		safe[player] = ok
 		if ok and type(found) == "table" then
 			for name in record :: any do
-				if type(found[name]) == "number" then
+				if type((record :: any)[name]) == "number" and type(found[name]) == "number" then
 					(record :: any)[name] = found[name]
 				end
 			end
+			record.garage = Catalog.read(found.garage)
+			record.settings = Options.read(found.settings)
 		elseif not ok then
 			warn(`RoStreets: the progress of {player.Name} could not be read and will not be saved this time. {found}`)
 		end

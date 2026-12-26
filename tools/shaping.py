@@ -1,4 +1,5 @@
 """Blender helpers shared by the scripts that model vehicles."""
+import contextlib
 import math
 
 import bpy
@@ -228,7 +229,21 @@ def corner_normals(obj, angle=38, reach=0.004):
     return normals
 
 
+fitted = None  # the option that parts being made belong to, such as "spoiler.wing"
+
+
+@contextlib.contextmanager
+def option(name):
+    """Everything kept inside belongs to a part that can be fitted or left off."""
+    global fitted
+    before, fitted = fitted, name
+    yield
+    fitted = before
+
+
 def keep(obj, group, material, name=None):
+    if fitted:
+        group = f"{group}#{fitted}"
     if name:
         obj.name = name
     parts.append((obj, group, material))

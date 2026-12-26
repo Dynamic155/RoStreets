@@ -15,11 +15,11 @@ local function event(class, name)
 	roblox.implementProperty(class, name, function(self) return { Connect = function(_, fn) pressed[self] = fn end } end)
 end
 event("TextButton", "Activated") event("TextButton", "MouseEnter") event("TextButton", "MouseLeave")
-load("src/client/Style").fit = function() end
 local tweens = 0
 fake.services.TweenService = { Create = function(_, target, _, goal)
 	return { Play = function() tweens += 1 for k, v in goal do target[k] = v end end, Completed = { Wait = function() task.wait() end } }
 end }
+load("src/client/Style").fit = function() end
 local screens = Instance.new("Folder")
 fake.services.UserInputService = { TouchEnabled = false, KeyboardEnabled = true }
 local players = { LocalPlayer = { WaitForChild = function() return screens end } }
@@ -61,7 +61,7 @@ local restarts, circled, hidden, said = 0, false, false, nil
 local Runs = load("src/client/Runs")
 local runs = Runs.new({
 	hud = { say = function(_, text) said = text end, hide = function(_, on) hidden = on end },
-	camera = { show = function(_, on) circled = on end }, restart = function() restarts += 1 end,
+	camera = { hold = function() end, show = function(_, on) circled = on end }, restart = function() restarts += 1 end,
 })
 local vehicle = { slideAngle = 0, wheels = { { isGrounded = true }, { isGrounded = true }, { isGrounded = true }, { isGrounded = true } } }
 local body = { x = 0, z = 0, h = 0, half = 2.24, width = 1.78, vx = 0, vz = 0 }
@@ -90,7 +90,7 @@ check("nothing counts after that", runs.score.total == total)
 task.wait(4.6)
 check("the report shows the whole score", runs.board.sum.Text == load("src/client/Style").count(total) and runs.board.card.Visible, runs.board.sum.Text)
 check("the server paid for it", player.attributes.cash == 500 + total // 10, player.attributes.cash)
-check("and the report says so", runs.board.cash.Text == "+$" .. load("src/client/Style").count(total // 10) and runs.board.record.Text == "New personal best", runs.board.cash.Text)
+check("and the report says so", runs.board.cash.Text == "+$" .. load("src/client/Style").count(total // 10) and runs.board.record.Text == "Best run yet" and runs.board.stamp.Visible, runs.board.cash.Text)
 runs:again()
 check("driving again gives a fresh car and score", restarts == 1 and runs.state == "Waiting" and runs.score.total == 0 and not circled and not hidden and not runs.board.card.Visible)
 check("without paying twice", player.attributes.runs == 1)
@@ -103,6 +103,12 @@ runs:wreck()
 runs:again() -- before the report
 task.wait(2.2)
 check("skipping the report pays once and shows none", player.attributes.runs == 3 and not runs.board.card.Visible, player.attributes.runs)
+local inGarage = false
+runs.garage = function() inGarage = true end
+drive(3, 30)
+local kept = player.attributes.cash
+runs:leave()
+check("back to the garage pays as well and starts nothing", inGarage and runs.state == "Waiting" and player.attributes.cash > kept)
 runs.finish.InvokeServer = function() error("gone") end
 drive(3, 30)
 fake.quiet = true

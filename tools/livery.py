@@ -1,11 +1,11 @@
-"""Draws the coupe's livery and writes src/shared/Livery.luau.
+"""Draws the coupe's wraps and writes them to src/shared/Wraps.
 
-Run from the repo root:  python3 tools/livery.py [preview.png]
+Run from the repo root:  python3 tools/livery.py [preview_folder]
 Needs: pip install numpy shapely pillow
 
 The picture has the same layout as Shared/Damage/Paintwork: the car seen from the left, the right, above, the front
 and the back. For every pixel it stores how much of the paint shows through and which colour covers it, so the paint
-itself can still be any colour. Shapes are in metres in the car's frame: x right, y up, z forward.
+itself can still be any colour. The covering colours are three inks, so a wrap can be printed in any colours too. Shapes are in metres in the car's frame: x right, y up, z forward.
 """
 import base64
 import math
@@ -21,7 +21,8 @@ from shapely.ops import unary_union
 SIZE = 1024
 # The same bounds as in src/client/CarBody.luau, here with z forward.
 LOW, HIGH = (-1.04, 0.10, -2.21), (1.04, 1.30, 2.40)
-DARK, PINK, LIGHT = (30, 28, 34), (226, 132, 176), (246, 190, 214)
+DARK, PINK, LIGHT = (255, 0, 0), (0, 255, 0), (0, 0, 255)  # the first ink, the second, and a lighter second
+A, B, C = DARK, PINK, LIGHT
 SMOOTH = 4
 
 
@@ -157,8 +158,114 @@ def layout():
     return s, [(1, 1, long, tall), (1, tall + 3, long, tall), (1, tall * 2 + 5, long, wide), (1, tall * 2 + wide + 7, wide, tall), (wide + 3, tall * 2 + wide + 7, wide, tall)]
 
 
-def draw():
-    """The covering colour with its opacity, SIZE x SIZE x 4."""
+def rect(z0, y0, z1, y1):
+    return Polygon([(z0, y0), (z1, y0), (z1, y1), (z0, y1)])
+
+
+def twin_stripes():
+    top = []
+    for side in (-1, 1):
+        top += [(A, rect(-2.3, side * 0.055, 2.45, side * 0.255)), (B, rect(-2.3, side * 0.275, 2.45, side * 0.292))]
+    end = [(ink, Polygon([(y, -1) for y in ()] or [(q, p) for p, q in shape.exterior.coords])) for ink, shape in top]
+    end = [(ink, Polygon([(min(x for x, _ in shape.exterior.coords), 0), (max(x for x, _ in shape.exterior.coords), 0), (max(x for x, _ in shape.exterior.coords), 1.4), (min(x for x, _ in shape.exterior.coords), 1.4)])) for ink, shape in end]
+    side = [(A, rect(-2.3, 0.270, 2.45, 0.335)), (B, rect(-2.3, 0.350, 2.45, 0.361))]
+    return side, top, end, end
+
+
+def two_tone():
+    # The lower half and the roof in the first ink, with a pinstripe along the join.
+    line = [(-2.4, 0.560), (-1.2, 0.545), (0.4, 0.505), (1.5, 0.470), (2.5, 0.455)]
+    low = Polygon(line + [(2.5, 0), (-2.4, 0)])
+    pin = LineString([(z, y + 0.016) for z, y in line]).buffer(0.005, cap_style=2)
+    roof = [(0.83, 0.888), (0.5, 0.882), (-0.6, 0.889), (-1.0, 0.908), (-1.30, 0.930), (-1.30, 1.4), (0.95, 1.4), (0.95, 0.905)]
+    side = [(A, low), (B, pin), (A, Polygon(roof))]
+    top = [(A, Polygon([(0.80, -0.715), (0.80, 0.715), (0.0, 0.70), (-0.90, 0.70), (-1.235, 0.60), (-1.235, -0.60), (-0.90, -0.70), (0.0, -0.70)]))]
+    front = [(A, rect(-1.2, 0, 1.2, 0.455)), (B, rect(-1.2, 0.466, 1.2, 0.476)), (A, rect(-0.75, 0.905, 0.75, 1.5))]
+    back = [(A, rect(-1.2, 0, 1.2, 0.560)), (B, rect(-1.2, 0.571, 1.2, 0.581)), (A, rect(-0.70, 0.925, 0.70, 1.5))]
+    return side, top, front, back
+
+
+def street_slash():
+    def shard(z, y, length, height, lean, cut=0.35):
+        return Polygon([(z, y), (z + length, y + height * cut), (z + length * 0.72 + lean, y + height), (z + lean * 1.2, y + height * 0.80)])
+    side = [
+        (A, Polygon([(-2.4, 0.0), (-2.4, 0.95), (-1.30, 0.95), (-0.62, 0.10), (-0.70, 0.0)])),
+        (B, Polygon([(-1.24, 0.95), (-1.06, 0.95), (-0.36, 0.08), (-0.56, 0.08)])),
+        (A, Polygon([(-0.98, 0.95), (-0.92, 0.95), (-0.22, 0.08), (-0.29, 0.08)])),
+        (B, shard(-2.25, 0.60, 0.85, 0.20, 0.10)), (C, shard(-2.05, 0.30, 0.62, 0.10, 0.06)),
+        (A, Polygon([(0.05, 0.20), (1.02, 0.335), (0.10, 0.262)])), (B, Polygon([(0.30, 0.375), (1.05, 0.400), (0.20, 0.420)])),
+    ]
+    top = [(A, Polygon([(-2.4, -1.1), (-2.4, 1.1), (-1.30, 1.1), (-1.30, -1.1)])), (B, Polygon([(-1.26, -1.1), (-1.26, 1.1), (-1.17, 1.1), (-1.17, -1.1)]))]
+    for s_ in (-1, 1):
+        top += [(A, Polygon([(2.45, s_ * 0.10), (0.95, s_ * 0.46), (2.45, s_ * 0.36)])), (B, Polygon([(2.45, s_ * 0.42), (1.10, s_ * 0.52), (2.45, s_ * 0.50)]))]
+    front = [(A, Polygon([(s_ * 0.10, 0.95), (s_ * 0.36, 0.95), (s_ * 0.36, 0.45), (s_ * 0.22, 0.45)])) for s_ in (-1, 1)]
+    return side, top, front, [(A, rect(-1.2, 0, 1.2, 1.5))]
+
+
+def checkers():
+    def field(z_from, z_to, y_from, y_to, size, ink):
+        # Squares that shrink towards the front.
+        out, col = [], 0
+        z = z_from
+        while z < z_to:
+            t = (z - z_from) / (z_to - z_from)
+            rows = int((y_to - y_from) / size) + 2
+            keep_ = 1 - t ** 1.2
+            for row in range(rows):
+                if (row + col) % 2 == 0:
+                    half = size / 2 * keep_
+                    cz, cy = z + size / 2, y_from + (row + 0.5) * size
+                    out.append((ink, rect(cz - half, cy - half, cz + half, cy + half)))
+            z += size
+            col += 1
+        return out
+    side = field(-2.4, 0.9, 0.06, 0.95, 0.118, A) + [(B, rect(-2.3, 0.150, 2.45, 0.178))]
+    top = field(-2.4, -0.2, -0.944, 0.944, 0.118, A)
+    back = [(A, rect(-1.18 + c * 0.118, 0.06 + r_ * 0.118, -1.18 + (c + 1) * 0.118, 0.06 + (r_ + 1) * 0.118)) for c in range(20) for r_ in range(9) if (r_ + c) % 2 == 0]
+    return side, top, [(B, rect(-1.2, 0.150, 1.2, 0.178))], back
+
+
+def camo():
+    rng = random.Random(5)
+
+    def blobs(w0, w1, h0, h1):
+        out = []
+        for ink, count, big in ((A, 17, 0.21), (B, 14, 0.16), (C, 10, 0.10)):
+            shapes = []
+            for _ in range(count):
+                z, y = rng.uniform(w0, w1), rng.uniform(h0, h1)
+                turn, n = rng.uniform(0, 6.3), 11
+                shapes.append(Polygon([(z + math.cos(turn + 2 * math.pi * k / n) * big * rng.uniform(0.55, 1.25) * 1.7, y + math.sin(turn + 2 * math.pi * k / n) * big * rng.uniform(0.45, 1.0) * 0.8) for k in range(n)]).buffer(0))
+            out.append((ink, unary_union(shapes)))
+        return out
+    return blobs(-2.3, 2.4, 0.1, 1.2), blobs(-2.3, 2.4, -1, 1), blobs(-1, 1, 0.1, 1), blobs(-1, 1, 0.1, 1)
+
+
+def project_car():
+    # Panels from three different donors, and filler that has not seen paint yet.
+    door = Polygon([(0.70, 0.92), (0.705, 0.40), (0.655, 0.265), (-0.50, 0.265), (-0.60, 0.42), (-0.62, 0.92)])
+    rng = random.Random(3)
+    side = [(A, door)]
+    for z, y, size in ((-1.62, 0.72, 0.15), (-0.95, 0.42, 0.11), (1.20, 0.78, 0.09)):
+        side.append((B, Polygon([(z + math.cos(k * 0.5236) * size * rng.uniform(0.7, 1.35) * 1.25, y + math.sin(k * 0.5236) * size * rng.uniform(0.6, 1.1)) for k in range(12)]).buffer(0.012)))
+    hood = Polygon([(0.80, -0.70), (0.86, -0.672), (1.52, -0.668), (1.66, -0.415), (2.085, -0.40), (2.085, 0.40), (1.66, 0.415), (1.52, 0.668), (0.86, 0.672), (0.80, 0.70)]).buffer(0.004)
+    lid = Polygon([(1.70, 0.45), (1.70, 0.735), (1.965, 0.735), (2.01, 0.45)])
+    return side, [(B, hood), (A, lid)], [], []
+
+
+WRAPS = {
+    "Stripes": twin_stripes, "TwoTone": two_tone, "Slash": street_slash, "Checkers": checkers, "Camo": camo, "Project": project_car,
+    "Sakura": lambda: (side_art(), top_art(), end_art(True), end_art(False)),
+}
+# What each is printed in to begin with. The same as in src/shared/Garage/Catalog.luau.
+INKS = {
+    "Stripes": ((28, 28, 30), (196, 44, 36)), "TwoTone": ((28, 28, 30), (214, 206, 188)), "Slash": ((28, 28, 30), (214, 62, 40)), "Checkers": ((28, 28, 30), (214, 62, 40)),
+    "Camo": ((58, 62, 48), (104, 98, 72)), "Project": ((52, 88, 120), (128, 126, 122)), "Sakura": ((30, 28, 34), (226, 132, 176)),
+}
+
+
+def draw(name):
+    """The covering inks with their opacity, SIZE x SIZE x 4."""
     s, views = layout()
     k = SMOOTH
     out = np.zeros((SIZE, SIZE, 4), np.float32)
@@ -170,7 +277,7 @@ def draw():
         lambda x, y: ((x - LOW[0]) * s, (HIGH[1] - y) * s),
         lambda x, y: ((x - LOW[0]) * s, (HIGH[1] - y) * s),
     ]
-    for (u, v, w, h), place, art in zip(views, to_pixel, (side_art(), side_art(), top_art(), end_art(True), end_art(False))):
+    for (u, v, w, h), place, art in zip(views, to_pixel, (lambda q: (q[0], q[0], q[1], q[2], q[3]))(WRAPS[name]())):
         color = np.zeros((h, w, 3), np.float32)
         cover = np.zeros((h, w), np.float32)
         for rgb, shape in art:
@@ -190,7 +297,7 @@ def draw():
     return out
 
 
-def write(art):
+def write(name, art):
     # Few enough shades for one byte each, then runs of the same byte.
     level = np.round(art[..., 3] * 7).astype(int)
     shade = np.round(art[..., :3] / 255 * 15).astype(int)
@@ -206,39 +313,43 @@ def write(art):
 
     nearest = {int(v): int(np.argmin(((split(keepers) - split(np.array([v]))) ** 2).sum(-1))) for v in values}
     flat = np.vectorize(nearest.get)(code).ravel()
-    exact = [(30, 28, 34), (226, 132, 176), (246, 190, 214)]
     palette = []
     for v in keepers:
-        rgb = [int(v // 256 % 16) * 17, int(v // 16 % 16) * 17, int(v % 16) * 17]
-        close = min(exact, key=lambda e: sum((a - b) ** 2 for a, b in zip(e, rgb)))
-        if sum((a - b) ** 2 for a, b in zip(close, rgb)) < 700:
-            rgb = list(close)
-        palette += [round(int(v) // 4096 / 7 * 255), *rgb]
+        palette += [round(int(v) // 4096 / 7 * 255), int(v // 256 % 16) * 17, int(v // 16 % 16) * 17, int(v % 16) * 17]
     data = bytearray()
     i = 0
     while i < len(flat):
         j = i
         while j < len(flat) and flat[j] == flat[i] and j - i < 65535:
             j += 1
-        data += bytes([flat[i], (j - i) & 255, (j - i) >> 8]) if j - i > 254 else bytes([flat[i], j - i, 255]) if False else bytes([flat[i], (j - i) & 255, (j - i) >> 8])
+        data += bytes([flat[i], (j - i) & 255, (j - i) >> 8])
         i = j
     text = base64.b64encode(bytes(data)).decode()
     chunks = [text[i:i + 190000] for i in range(0, len(text), 190000)]
     assert len(chunks) == 1, len(text)
-    with open("src/shared/Livery.luau", "w") as f:
-        f.write("--!strict\n-- Written by tools/livery.py. palette: opacity, red, green, blue for each shade. data: runs of a shade and a\n-- 16-bit length, in base64.\nreturn {\n")
+    with open(f"src/shared/Wraps/{name}.luau", "w") as f:
+        f.write("--!strict\n-- Written by tools/livery.py. palette: opacity and how much of each\n-- of the three inks, for each shade. data: runs of a shade and a\n-- 16-bit length, in base64.\nreturn {\n")
         f.write(f"\tsize = {SIZE},\n\tpalette = {{ {', '.join(map(str, palette))} }},\n\tdata = \"{text}\",\n}}\n")
-    print("livery", len(keepers), "shades", len(text) // 1024, "KB")
+    print(name, len(keepers), "shades", len(text) // 1024, "KB")
     return flat, np.array(palette).reshape(-1, 4)
 
 
-def picture(base=(226, 222, 230)):
-    art = draw()
+def picture(name=None, base=(206, 204, 198)):
+    if not name:
+        return np.full((SIZE, SIZE, 3), base, np.uint8)
+    art = draw(name)
+    first, second = (np.array(c, np.float32) for c in INKS[name])
+    third = second + (255 - second) * 0.5
+    share = art[..., :3] / np.maximum(art[..., :3].sum(-1, keepdims=True), 1e-3)
+    color = share[..., :1] * first + share[..., 1:2] * second + share[..., 2:] * third
     a = art[..., 3:4]
-    return (art[..., :3] * a + np.array(base, np.float32) * (1 - a)).astype(np.uint8)
+    return (color * a + np.array(base, np.float32) * (1 - a)).astype(np.uint8)
 
 
 if __name__ == "__main__":
-    write(draw())
-    if len(sys.argv) > 1:
-        Image.fromarray(picture()).save(sys.argv[1])
+    import os
+    os.makedirs("src/shared/Wraps", exist_ok=True)
+    for name in WRAPS:
+        write(name, draw(name))
+        if len(sys.argv) > 1:
+            Image.fromarray(picture(name)).save(f"{sys.argv[1]}/wrap_{name}.png")

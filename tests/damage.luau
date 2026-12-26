@@ -124,13 +124,23 @@ check("the cabin holds, m", cabin < 0.2, cabin)
 check("a light tap leaves the metal alone", Dent.depthFor(1) == 0)
 
 -- ---------------------------------------------------------------- Paint
-local Livery = load("src/shared/Livery")
-local livery = { size = Livery.size, palette = Livery.palette, runs = decode(Livery.data) }
+local livery
+for _, file in fs.readDir("src/shared/Wraps") do
+	local wrap = load("src/shared/Wraps/" .. (file:gsub("%.luau$", "")))
+	livery = { size = wrap.size, palette = wrap.palette, runs = decode(wrap.data), inks = { { 30, 28, 34 }, { 226, 132, 176 }, { 240, 190, 215 } } }
+	local count = 0
+	for i = 0, buffer.len(livery.runs) - 3, 3 do
+		count += buffer.readu16(livery.runs, i + 1)
+		assert(buffer.readu8(livery.runs, i) * 4 < #wrap.palette, file .. " uses a shade it does not have")
+	end
+	assert(count == 1024 * 1024, file .. " does not fill the picture")
+end
 local paint = Paintwork.new(1024, v(-1.04, 0.10, -2.40), v(1.04, 1.30, 2.21), { 226, 222, 230 }, { -1.51, 1.26 }, 1, livery)
 local pixels = 0
 for i = 0, buffer.len(livery.runs) - 3, 3 do pixels += buffer.readu16(livery.runs, i + 1) end
 check("the livery fills the picture exactly", pixels == 1024 * 1024, pixels)
 local new = buffer.tostring(paint.base)
+paint.changed = {}
 for i = 4, #meshes do
 	local uvs = paint:wrap(meshes[i].positions, meshes[i].normals, meshes[i].faces)
 	for _, uv in uvs do assert(uv.x >= 0 and uv.x <= 1 and uv.y >= 0 and uv.y <= 1, "off the picture") end
@@ -151,6 +161,15 @@ for _, r in paint.changed do rects += (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1) end
 check("only the touched areas are redrawn, share", rects < 1024 * 1024 * 0.25, rects / 1024 / 1024)
 paint:clean()
 check("a fresh car is clean again, livery and all", painted() == 0 and buffer.tostring(paint.base) == new)
+local begun = os.clock()
+paint:paint({ 28, 72, 160 }, livery, { flake = 0.5, pearl = { 200, 120, 220 } })
+check("the slowest paint job takes, s", os.clock() - begun < 1.5, os.clock() - begun)
+local pearl = buffer.tostring(paint.base)
+paint:scrape(v(0.88, 0.6, 0.5), v(1, 0, 0), v(0, 0, 0.8), 0.06, 0.7)
+paint:clean()
+check("pearl with a wrap comes clean as well", buffer.tostring(paint.base) == pearl and pearl ~= new)
+paint:paint({ 20, 20, 22 }, nil, { flake = 0 })
+check("plain paint is one colour everywhere", buffer.tostring(paint.base) == string.rep("\20\20\22\255", 1024 * 1024) and paint.fresh == nil)
 local plain = Paintwork.new(512, v(-1, 0, -2), v(1, 1.4, 2), { 168, 20, 28 }, { 0 }, 1)
 plain:chip(v(0, 0.6, -2), v(0, 0, -1), 0.4, 1)
 plain:clean()
@@ -181,7 +200,10 @@ check("every vehicle has its lamps, plates and mirrors to lose", true)
 local CarDamage, Crash = load("src/client/CarDamage"), load("src/client/Crash")
 local Color3, CFrame, Vector3 = roblox.Color3, roblox.CFrame, roblox.Vector3
 local damage = CarDamage.new({ low = v(-1.04, 0.10, -2.40), high = v(1.04, 1.30, 2.21), wide = 0.87, axles = { -1.51, 1.26 }, picture = 1024, color = Color3.fromRGB(226, 222, 230), rank = 1, seed = 1, livery = livery })
-for name, material in fs.readFile("src/shared/CarMesh/Manifest.luau"):gmatch('name = "([%w_]+)", group = "%w+", material = "(%w+)"') do
+local FITTED = { ["wheels.stock"] = true, ["diffuser.race"] = true, ["bar.lamps"] = true, ["spoiler.gt"] = true, ["skirts.street"] = true }
+for name, material, rest in fs.readFile("src/shared/CarMesh/Manifest.luau"):gmatch('name = "([%w_]+)", group = "%w+", material = "(%w+)"([^\n]*)') do
+	local option = rest:match('option = "([%w%.]+)"')
+	if option and not FITTED[option] then continue end
 	if name:find("^Body") or name:find("^Hood") or name:find("^Door") or name:find("^Boot") or name:find("^Pop") then
 		damage:add(roblox.Instance.new("MeshPart"), material, (fs.readFile(`src/shared/CarMesh/{name}.luau`):match('"(.-)"')) :: any, (name:match("^%a+")))
 	end
@@ -200,7 +222,7 @@ do
 	for _, name in { "Mirror Left", "Mirror Right", "Plate Front", "Plate Back", "PopLeft", "PopRight", "TailLight Left Back", "TailLight Right Back" } do
 		assert(by[name], "the player's car has no " .. name)
 	end
-	check("the player's car has its own parts to lose", count >= 10 and count <= 26, count)
+	check("the player's car has its own parts to lose", count >= 10 and count <= 28, count)
 end
 local car = Rig.car(60, {})
 local chassis = roblox.Instance.new("Part")

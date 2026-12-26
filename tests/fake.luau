@@ -16,6 +16,14 @@ end })
 local Lighting = { ClockTime = 16, OutdoorAmbient = roblox.Color3.new(0.4, 0.4, 0.5) }
 
 local cache = {}
+local fakeRandom = { new = function(seed)
+	local state = (seed or 1) * 7919 % 2147483647
+	local function next_() state = state * 48271 % 2147483647 return state / 2147483647 end
+	return {
+		NextNumber = function(_, a, b) return (a or 0) + next_() * ((b or 1) - (a or 0)) end,
+		NextInteger = function(_, a, b) return a + math.floor(next_() * (b - a + 1)) end,
+	}
+end }
 local services: { [string]: any } = {} -- a test may add its own
 local load
 local function node(path: string): any
@@ -65,15 +73,15 @@ load = function(path: string): any
 	end
 	local env = {
 		workspace = fakeWorkspace, Instance = fakeInstance, Vector3 = Vector3, CFrame = CFrame, Enum = roblox.Enum, Color3 = roblox.Color3,
-		UDim2 = roblox.UDim2, UDim = roblox.UDim, TweenInfo = { new = function() return {} end }, Vector2 = roblox.Vector2, PhysicalProperties = roblox.PhysicalProperties,
-		NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange, ColorSequence = roblox.ColorSequence,
+		UDim2 = roblox.UDim2, UDim = roblox.UDim, Random = fakeRandom, NumberSequenceKeypoint = roblox.NumberSequenceKeypoint, Rect = roblox.Rect, TweenInfo = { new = function() return {} end }, Vector2 = roblox.Vector2, PhysicalProperties = roblox.PhysicalProperties,
+		NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange, ColorSequence = roblox.ColorSequence, ColorSequenceKeypoint = roblox.ColorSequenceKeypoint,
 		Content = { fromObject = function(o) return o end }, OverlapParams = { new = function() return {} end }, Font = roblox.Font, task = task, warn = function(m) if not exports.quiet then error(m) end end,
 		game = { GetService = function(_, n) return if services[n] then services[n] elseif n == "Lighting" then Lighting elseif n == "AssetService" then fakeAssets elseif n == "Debris" then { AddItem = function() end } elseif n == "UserInputService" then { TouchEnabled = false, KeyboardEnabled = true } else { WaitForChild = function() return node("src/shared") end } end },
 		require = function(x) return if type(x) == "string" then load((path:match("^(.*)/") :: string) .. "/" .. x:gsub("^%./", "")) else load(x.__path) end,
 	}
 	local text = fs.readFile(path .. ".luau")
-	if path:find("World$") or path:find("TrafficView$") or path:find("CrashEffects$") then
-		text = text:gsub("folder%.Parent = workspace", "folder.Parent = __root"):gsub("ground%.Parent = workspace", "ground.Parent = __root")
+	if path:find("World$") or path:find("TrafficView$") or path:find("CrashEffects$") or path:find("Garage$") then
+		text = text:gsub("folder%.Parent = workspace", "folder.Parent = __root"):gsub("ground%.Parent = workspace", "ground.Parent = __root"):gsub("set%.folder%.Parent = workspace", "set.folder.Parent = __root")
 		;(env :: any).__root = workspace
 	end
 	cache[path] = luau.load(text, { debugName = path, environment = env :: any, injectGlobals = true })()

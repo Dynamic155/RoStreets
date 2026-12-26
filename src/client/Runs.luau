@@ -21,6 +21,9 @@ function Runs.new(parts: any)
 		hud = parts.hud,
 		camera = parts.camera,
 		restart = parts.restart,
+		garage = parts.garage or function() end, -- goes into the garage; called behind the swipe
+		onPaid = parts.onPaid or function() end, -- with the new balance
+		onNear = parts.onNear or function() end,
 		begin = ReplicatedStorage:WaitForChild("BeginRun") :: RemoteEvent,
 		finish = ReplicatedStorage:WaitForChild("FinishRun") :: RemoteFunction,
 		state = "Waiting", -- then Driving, then Over
@@ -32,6 +35,8 @@ function Runs.new(parts: any)
 	}, Runs)
 	self.board = ScoreHud.new(function()
 		self:again()
+	end, function()
+		self:leave()
 	end)
 	self.board:reset()
 	return self
@@ -45,6 +50,9 @@ local function settle(self: any, score: any): any
 	if not ok then
 		warn(`RoStreets: the run could not be sent. {answer}`)
 		return nil
+	end
+	if answer then
+		self.onPaid(answer.cash)
 	end
 	return answer
 end
@@ -78,6 +86,7 @@ function Runs.update(self: any, dt: number, body: any, vehicle: any, traffic: an
 	if traffic then
 		self.passes:step(dt, body, traffic.cars, function(gap: number, passing: number)
 			score:near(gap, passing, pay)
+			self.onNear(gap)
 		end)
 	end
 	self.board:update(score, dt)
@@ -112,8 +121,8 @@ function Runs.wreck(self: any)
 	end)
 end
 
--- Ends whatever is going on and starts afresh, behind the swipe.
-function Runs.again(self: any)
+-- Ends whatever is going on, pays for it and does what comes next behind the swipe.
+local function wrapUp(self: any, next_: () -> (), back: boolean?)
 	if Swipe.isBusy then
 		return
 	end
@@ -137,7 +146,8 @@ function Runs.again(self: any)
 		self.camera:show(false)
 		self.hud:hide(false)
 		self.board:reset()
-	end)
+		next_()
+	end, back)
 	self.state = "Waiting"
 	if isOwed and old.total >= WORTH then
 		local start = os.clock()
@@ -148,6 +158,16 @@ function Runs.again(self: any)
 			self.hud:say(`Last run   {Style.count(old.total)} points   +${Style.count(answer.earned)}`, 3)
 		end
 	end
+end
+
+-- Starts afresh.
+function Runs.again(self: any)
+	wrapUp(self, function() end)
+end
+
+-- Calls it a day.
+function Runs.leave(self: any)
+	wrapUp(self, self.garage, true)
 end
 
 -- Whether the driver may drive.

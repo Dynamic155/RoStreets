@@ -1,0 +1,88 @@
+--!strict
+-- Sells and fits parts. The client asks, the server decides, and answers with how things stand.
+local HttpService = game:GetService("HttpService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Catalog = require(Shared.Garage.Catalog)
+local Options = require(Shared.Garage.Options)
+local Save = require("./Save")
+
+local Shop = {}
+
+local MOST = 12 -- requests a second
+
+local busy: { [Player]: { at: number, count: number } } = {}
+
+local function isTooMuch(player: Player): boolean
+	local now = os.clock()
+	local seen = busy[player]
+	if not seen or now - seen.at > 1 then
+		busy[player] = { at = now, count = 1 }
+		return false
+	end
+	seen.count += 1
+	return seen.count > MOST
+end
+
+local actions: { [string]: (Save.Record, any, any) -> boolean } = {
+	-- Only looks. The first question a client asks.
+	look = function()
+		return true
+	end,
+	buy = function(record, id)
+		if type(id) ~= "string" then
+			return false
+		end
+		local ok, price = Catalog.buy(record.garage, record.cash, id)
+		record.cash -= price
+		return ok
+	end,
+	fit = function(record, slot, id)
+		return type(slot) == "string" and type(id) == "string" and Catalog.fit(record.garage, slot, id)
+	end,
+	paint = function(record, paint)
+		record.garage.paint = Catalog.paint(record.garage, paint)
+		return true
+	end,
+	settings = function(record, settings)
+		record.settings = Options.read(settings)
+		return true
+	end,
+}
+
+function Shop.start()
+	local remote = Instance.new("RemoteFunction")
+	remote.Name = "Shop"
+	remote.OnServerInvoke = function(player: Player, action: any, a: any, b: any): any
+		local run = if type(action) == "string" then actions[action] else nil
+		if not run or isTooMuch(player) then
+			return nil
+		end
+		-- The first question may come before the save has been read.
+		local start = os.clock()
+		while not Save.get(player) and os.clock() - start < 20 do
+			task.wait(0.1)
+		end
+		local ok = false
+		Save.change(player, function(record)
+			ok = run(record, a, b)
+		end)
+		local record = Save.get(player)
+		if not record then
+			return nil
+		end
+		return { ok = ok, cash = record.cash, garage = record.garage, settings = record.settings }
+	end
+	remote.Parent = ReplicatedStorage
+end
+
+function Shop.leave(player: Player)
+	busy[player] = nil
+end
+
+-- For everyone else who will see this car one day.
+function Shop.describe(garage: Catalog.Garage): string
+	return HttpService:JSONEncode({ parts = garage.parts, paint = garage.paint })
+end
+
+return Shop

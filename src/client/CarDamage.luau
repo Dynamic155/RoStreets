@@ -52,6 +52,7 @@ type Options = {
 	rank: number, -- 1 for the player, who goes first; 2 for traffic
 	seed: number,
 	livery: Paintwork.Livery?,
+	finish: Paintwork.Finish?,
 }
 
 local CarDamage = {}
@@ -209,7 +210,12 @@ end
 local kinds: { [string]: { Loose.Part } } = {}
 
 local function partsOf(owner: any): { Loose.Part }
-	local key = owner.pieces[1].text .. #owner.pieces
+	-- Cars with other parts fitted have other things to lose.
+	local sizes = {}
+	for i, piece in owner.pieces do
+		sizes[i] = #piece.text
+	end
+	local key = table.concat(sizes, " ")
 	local found = kinds[key]
 	if not found then
 		local sources: { Loose.Source } = {}
@@ -421,7 +427,8 @@ end
 export type CarDamage = typeof(CarDamage.new(nil :: any))
 
 -- text: the mesh data the part was made from. group: what it moves with, such as "Hood".
-function CarDamage.add(self: CarDamage, part: MeshPart, material: string, text: string, group: string)
+-- Returns what to hand to remove and refit.
+function CarDamage.add(self: CarDamage, part: MeshPart, material: string, text: string, group: string): any
 	local original: MeshPart? = nil
 	if self.rank == 1 and material ~= "Paint" then
 		original = part:Clone()
@@ -431,6 +438,43 @@ function CarDamage.add(self: CarDamage, part: MeshPart, material: string, text: 
 		group = group, hidden = {}, part = part, material = material, text = text, center = vector.zero, reach = 0,
 		positions = nil, normals = nil, waiting = {}, isBent = false, isQueued = false, isBusy = false, isUrgent = false, isStale = false, isDressed = false, live = nil, owner = self,
 	})
+	local piece = self.pieces[#self.pieces]
+	if material == "Paint" and self.paint then
+		enqueue(piece)
+		run()
+	end
+	return piece
+end
+
+-- Takes a part off that stays in the shop. Only for a car that is whole.
+function CarDamage.remove(self: CarDamage, piece: any)
+	local at = table.find(self.pieces, piece)
+	if at then
+		table.remove(self.pieces, at)
+	end
+end
+
+-- Puts such a part back on.
+function CarDamage.refit(self: CarDamage, piece: any)
+	if not table.find(self.pieces, piece) then
+		table.insert(self.pieces, piece)
+	end
+end
+
+-- A new coat of paint, over whatever was there.
+function CarDamage.respray(self: CarDamage, color: Color3, livery: Paintwork.Livery?, finish: Paintwork.Finish?)
+	local o = self.options
+	o.color, o.livery, o.finish = color, livery, finish
+	self.dirt, self.sweep = 0, nil
+	if self.paint then
+		self.paint:paint({ math.round(color.R * 255), math.round(color.G * 255), math.round(color.B * 255) }, livery, finish)
+	else
+		for _, piece in self.pieces do
+			if piece.material == "Paint" then
+				piece.part.Color = color
+			end
+		end
+	end
 end
 
 -- Puts the picture on a part after its mesh has changed.
@@ -456,6 +500,9 @@ function CarDamage.prime(self: CarDamage)
 	pictures += 1
 	local color = { math.round(o.color.R * 255), math.round(o.color.G * 255), math.round(o.color.B * 255) }
 	local paint = Paintwork.new(o.picture, o.low, o.high, color, o.axles, o.seed, o.livery)
+	if o.finish then
+		paint:paint(color, o.livery, o.finish)
+	end
 	self.paint, self.image = paint, image
 	image:WritePixelsBuffer(Vector2.zero, image.Size, paint:compose({ x0 = 0, y0 = 0, x1 = o.picture - 1, y1 = o.picture - 1 }))
 	for _, piece in self.pieces do

@@ -3,12 +3,12 @@
 local MathUtil = require("./MathUtil")
 local lerp, inverseLerp, moveTowards = MathUtil.lerp, MathUtil.inverseLerp, MathUtil.moveTowards
 
-local BASE_REACH = 1 -- share of the tightest turn a quick key press asks for
+local BASE_REACH = 1.05 -- share of the tightest turn a quick key press asks for
 local MAX_REACH = 1.2
 local REACH_GROWTH = 3
 local REACH_DECAY = 0.5
 local REACH_BACK = 1.5
-local LEAD = 3 -- how hard the wheels turn in while the body is still catching up
+local LEAD = 3.8 -- how hard the wheels turn in while the body is still catching up
 local MIN_LEAD_SPEED = 3
 
 local SteerLimit = {}

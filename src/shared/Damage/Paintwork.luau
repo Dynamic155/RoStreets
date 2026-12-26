@@ -6,9 +6,11 @@
 local Rng = require("../Road/Rng")
 
 type View = { u: number, v: number, w: number, h: number } -- pixels
--- A pattern on the paint, as tools/livery.py writes it. palette: opacity, red, green and blue of each shade.
--- runs: a shade in one byte and a length in two, over and over.
-export type Livery = { size: number, palette: { number }, runs: buffer }
+-- A pattern on the paint, as tools/livery.py writes it. palette: opacity and the share of each of three inks, for
+-- each shade. runs: a shade in one byte and a length in two, over and over. inks: what colours it is printed in.
+export type Livery = { size: number, palette: { number }, runs: buffer, inks: { { number } } }
+-- flake: how much the paint sparkles. pearl: the colour it turns to towards the top.
+export type Finish = { flake: number, pearl: { number }? }
 export type Rect = { x0: number, y0: number, x1: number, y1: number }
 
 local Paintwork = {}
@@ -31,39 +33,9 @@ function Paintwork.new(size: number, low: vector, high: vector, color: { number 
 		{ u = 1, v = tall * 2 + wide + 7, w = wide, h = tall },
 		{ u = wide + 3, v = tall * 2 + wide + 7, w = wide, h = tall },
 	}
-	local count = size * size
-	local base = buffer.create(count * 4)
-	local r, g, b = color[1], color[2], color[3]
-	local pixel = bit32.bor(r, bit32.lshift(g, 8), bit32.lshift(b, 16), bit32.lshift(255, 24))
-	for i = 0, count - 1 do
-		buffer.writeu32(base, i * 4, pixel)
-	end
-	local fresh: buffer? = nil
-	if livery then
-		assert(livery.size == size, "the livery is drawn for another size of picture")
-		local palette, runs = livery.palette, livery.runs
-		local shades = table.create(#palette // 4) :: { number }
-		for s = 0, #palette // 4 - 1 do
-			local a = palette[s * 4 + 1] / 255
-			local function mix(c: number, k: number): number
-				return math.round(c + (palette[s * 4 + k] - c) * a)
-			end
-			shades[s + 1] = bit32.bor(mix(r, 2), bit32.lshift(mix(g, 3), 8), bit32.lshift(mix(b, 4), 16), bit32.lshift(255, 24))
-		end
-		local at = 0
-		for i = 0, buffer.len(runs) - 3, 3 do
-			local shade, length = shades[buffer.readu8(runs, i) + 1], buffer.readu16(runs, i + 1)
-			for k = at, math.min(at + length, count) - 1 do
-				buffer.writeu32(base, k * 4, shade)
-			end
-			at += length
-		end
-		local copy = buffer.create(count * 4)
-		buffer.copy(copy, 0, base)
-		fresh = copy
-	end
-	return setmetatable({
-		fresh = fresh, -- the livery without a scratch
+	local base = buffer.create(size * size * 4)
+	local self = setmetatable({
+		fresh = nil :: buffer?, -- the paint without a scratch, unless it is one plain colour
 		size = size,
 		low = low,
 		high = high,
@@ -77,9 +49,103 @@ function Paintwork.new(size: number, low: vector, high: vector, color: { number 
 		seed = seed % 97,
 		changed = {} :: { Rect },
 	}, Paintwork)
+	self:paint(color, livery)
+	return self
 end
 
 export type Paintwork = typeof(Paintwork.new(1, vector.zero, vector.one, { 0 }, { 0 }, 1))
+
+-- A new coat all over. Whatever was on the old one is gone.
+function Paintwork.paint(self: any, color: { number }, livery: Livery?, finish: Finish?)
+	local size, base = self.size, self.base
+	local count = size * size
+	self.color = color
+	local r, g, b = color[1], color[2], color[3]
+	local pixel = bit32.bor(r, bit32.lshift(g, 8), bit32.lshift(b, 16), bit32.lshift(255, 24))
+	-- One pixel, then two, then four.
+	buffer.writeu32(base, 0, pixel)
+	local done = 4
+	while done < count * 4 do
+		buffer.copy(base, done, base, 0, math.min(done, count * 4 - done))
+		done *= 2
+	end
+	local pearl, flake = if finish then finish.pearl else nil, if finish then finish.flake else 0
+	if pearl or flake > 0 then
+		local specks = table.create(64, 0)
+		for view, v: View in self.views do
+			for y = v.v, v.v + v.h - 1 do
+				-- From the sills to the roof, and from the middle of the car out to its sides.
+				local t = (y - v.v) / v.h
+				t = if view == TOP then 1 - math.abs(t * 2 - 1) * 0.35 else math.clamp(1.15 - t * 1.5, 0, 1)
+				t = t * t * (3 - 2 * t) * 0.85
+				-- Every shade a speck in this row can have, mixed beforehand.
+				for k = 0, 63 do
+					local spark = (k / 63 - 0.5) * flake
+					local mixed = 255 * 16777216
+					for c = 0, 2 do
+						local plain = color[c + 1]
+						if pearl then
+							plain += (pearl[c + 1] - plain) * t
+						end
+						mixed += math.clamp(math.floor(plain * (1 + spark * 0.5) + spark * 26 + 0.5), 0, 255) * 256 ^ c
+					end
+					specks[k + 1] = mixed
+				end
+				local roll, at = y * 7919 + view, (y * size + v.u) * 4
+				for _ = 1, v.w do
+					roll = (roll * 16807 + 11) % 2147483647
+					buffer.writeu32(base, at, specks[roll // 1024 % 64 + 1])
+					at += 4
+				end
+			end
+		end
+	end
+	if livery then
+		assert(livery.size == size, "the livery is drawn for another size of picture")
+		local palette, runs, inks = livery.palette, livery.runs, livery.inks
+		local shades, cover = {} :: { { number } }, {} :: { number }
+		for s = 0, #palette // 4 - 1 do
+			local total = math.max(palette[s * 4 + 2] + palette[s * 4 + 3] + palette[s * 4 + 4], 1)
+			local mix = { 0, 0, 0 }
+			for ink = 1, 3 do
+				local share = palette[s * 4 + 1 + ink] / total
+				for c = 1, 3 do
+					mix[c] += inks[ink][c] * share
+				end
+			end
+			shades[s + 1], cover[s + 1] = mix, palette[s * 4 + 1] / 255
+		end
+		local at = 0
+		for i = 0, buffer.len(runs) - 3, 3 do
+			local shade, length = buffer.readu8(runs, i) + 1, buffer.readu16(runs, i + 1)
+			local a, mix = cover[shade], shades[shade]
+			if a >= 1 then
+				local whole = bit32.bor(math.round(mix[1]), bit32.lshift(math.round(mix[2]), 8), bit32.lshift(math.round(mix[3]), 16), bit32.lshift(255, 24))
+				for k = at, math.min(at + length, count) - 1 do
+					buffer.writeu32(base, k * 4, whole)
+				end
+			elseif a > 0 then
+				for k = at, math.min(at + length, count) - 1 do
+					for c = 0, 2 do
+						local under = buffer.readu8(base, k * 4 + c)
+						buffer.writeu8(base, k * 4 + c, math.round(under + (mix[c + 1] - under) * a))
+					end
+				end
+			end
+			at += length
+		end
+	end
+	if livery or pearl or flake > 0 then
+		local fresh = self.fresh or buffer.create(count * 4)
+		buffer.copy(fresh, 0, base)
+		self.fresh = fresh
+	else
+		self.fresh = nil
+	end
+	self.dirt = 0
+	table.clear(self.changed)
+	table.insert(self.changed, { x0 = 0, y0 = 0, x1 = size - 1, y1 = size - 1 })
+end
 
 -- Which side a surface belongs to.
 function Paintwork.view(n: vector): number

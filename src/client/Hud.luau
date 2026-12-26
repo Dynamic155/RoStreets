@@ -1,122 +1,88 @@
 --!strict
--- Speed, gear and revs, a key list, and on-screen pedals for touch.
+-- What the driver needs to see: speed, gear, revs and nitrous, a key list, and on-screen pedals for touch.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local Style = require("./Style")
 
 local Hud = {}
 Hud.__index = Hud
 
-local FONT = Font.fromEnum(Enum.Font.GothamMedium)
-local BOLD = Font.fromEnum(Enum.Font.GothamBold)
-local WHITE = Color3.fromRGB(245, 245, 245)
-local ACCENT = Color3.fromRGB(255, 126, 40)
-local SEGMENTS = 24
+local FONT, WHITE, ACCENT = Style.text, Style.chalk, Style.tape
+local REDLINE = 0.86 -- share of the revs
+local WIDE = 264
 
-local HELP = "W S  drive, brake, reverse\nA D  steer\nSpace  handbrake\nW + S  burnout\nL  lights    Q E  indicators    X  hazards\n1 2  doors    3  hood    4  boot\nG  telemetry    V  traffic    C  camera    N  time of day    R  new run    T  assists    H  hide"
+local HELP = {
+	{ "W S", "gas, brake" }, { "A D", "steer" }, { "Space", "handbrake, drift" }, { "Shift", "nitrous" }, { "C", "camera" }, { "L", "lights" }, { "Q E X", "signals" }, { "1 2 3 4", "doors, hood, boot" }, { "R", "new run" }, { "M", "garage" }, { "H", "hide this" },
+}
 
 local function label(parent: Instance, text: string, size: number, font: Font, position: UDim2, box: UDim2): TextLabel
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 1
-	l.FontFace = font
-	l.Text = text
-	l.TextSize = size
-	l.TextColor3 = WHITE
-	l.TextStrokeTransparency = 0.75
-	l.Position = position
-	l.Size = box
-	l.Parent = parent
-	return l
+	return Style.make("TextLabel", parent, { FontFace = font, Text = text, TextSize = size, Position = position, Size = box })
 end
 
 function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: () -> () } })
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "DriveHud"
-	gui.ResetOnSpawn = false
-	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	local gui = Style.screen("DriveHud", 1)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 
-	local dash = Instance.new("Frame")
-	dash.BackgroundTransparency = 1
-	dash.AnchorPoint = if isTouch then Vector2.new(0.5, 0) else Vector2.new(1, 1)
-	dash.Position = if isTouch then UDim2.new(0.5, 0, 0, 8) else UDim2.new(1, -28, 1, -24)
-	dash.Size = UDim2.fromOffset(260, 118)
-	dash.Parent = gui
-	local speed = label(dash, "0", 72, BOLD, UDim2.fromOffset(0, 0), UDim2.fromOffset(180, 72))
-	speed.TextXAlignment = Enum.TextXAlignment.Right
-	local unit = label(dash, "km/h", 18, FONT, UDim2.fromOffset(190, 42), UDim2.fromOffset(70, 22))
-	unit.TextXAlignment = Enum.TextXAlignment.Left
-	local gear = label(dash, "1", 28, BOLD, UDim2.fromOffset(190, 10), UDim2.fromOffset(70, 30))
-	gear.TextXAlignment = Enum.TextXAlignment.Left
-	gear.TextColor3 = ACCENT
-
-	local bars = {}
-	for i = 1, SEGMENTS do
-		local bar = Instance.new("Frame")
-		bar.BorderSizePixel = 0
-		bar.Position = UDim2.fromOffset((i - 1) * 260 / SEGMENTS, 82)
-		bar.Size = UDim2.fromOffset(260 / SEGMENTS - 3, 14)
-		bar.Parent = dash
-		bars[i] = bar
+	-- On a phone the thumbs are at the bottom, so the dials go to the top.
+	local dash = Style.corner(gui, if isTouch then 0.5 else 1, if isTouch then 0 else 1, WIDE + 80, 190)
+	local x = 40
+	local speed = Style.words(dash, "0", 104, Style.black, Style.chalk, x, 14, 196, { TextXAlignment = Enum.TextXAlignment.Right })
+	Style.edge(speed, 2)
+	local unit = Style.words(dash, "km/h", 20, Style.bold, Style.chalk, x + 206, 92, 70)
+	Style.edge(unit)
+	-- The gear, written on a bit of tape.
+	local plate = Style.strip(dash, Style.tape, 3, { Position = UDim2.fromOffset(x + 206, 46), Size = UDim2.fromOffset(46, 42), Rotation = 4 })
+	local gear = Style.words(plate, "1", 30, Style.marker, Style.ink, 0, 2, 46, { TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 2 })
+	local function gauge(y: number, h: number): (Frame, Frame)
+		local back = Style.make("Frame", dash, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(WIDE, h), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.35 })
+		return back, Style.make("Frame", back, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.chalk, ZIndex = 2 })
 	end
-	local status = label(dash, "", 14, FONT, UDim2.fromOffset(0, 100), UDim2.fromOffset(260, 18))
-	status.TextXAlignment = Enum.TextXAlignment.Right
+	local revBack, revs = gauge(136, 12)
+	Style.make("Frame", revBack, { Position = UDim2.fromScale(REDLINE, 0), Size = UDim2.fromScale(1 - REDLINE, 1), BackgroundColor3 = Style.red, BackgroundTransparency = 0.35 })
+	local tank, left = gauge(153, 7)
+	left.BackgroundColor3 = Style.blue
+	tank.Visible = false
+	local status = Style.words(dash, "", 17, Style.bold, Style.tape, x, if isTouch then 164 else 2, WIDE)
+	Style.edge(status)
 
-	local help = label(gui, HELP, 15, FONT, UDim2.new(0, 24, 1, -168), UDim2.fromOffset(420, 144))
-	help.TextXAlignment = Enum.TextXAlignment.Left
-	help.TextYAlignment = Enum.TextYAlignment.Bottom
-	help.LineHeight = 1.15
-	help.Visible = not isTouch
+	local side = Style.corner(gui, 0, 1, 420, 320)
+	local help = Style.make("Frame", side, { BackgroundTransparency = 1, Position = UDim2.fromOffset(40, 320 - 30 - #HELP * 23), Size = UDim2.fromOffset(360, #HELP * 23), Visible = not isTouch })
+	for i, line in HELP do
+		Style.edge(Style.words(help, line[1], 17, Style.black, Style.chalk, 0, (i - 1) * 23, 80))
+		Style.edge(Style.words(help, line[2], 17, Style.text, Style.chalk, 84, (i - 1) * 23, 260))
+	end
 
 	if isTouch then
-		local function pad(text: string, name: string, x: number, fromRight: boolean, y: number)
-			local b = Instance.new("TextButton")
-			b.Text = text
-			b.FontFace = BOLD
-			b.TextSize = 18
-			b.TextColor3 = WHITE
-			b.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
-			b.BackgroundTransparency = 0.45
-			b.AutoButtonColor = false
-			b.AnchorPoint = Vector2.new(if fromRight then 1 else 0, 1)
-			b.Position = UDim2.new(if fromRight then 1 else 0, if fromRight then -x else x, 1, -y)
-			b.Size = UDim2.fromOffset(88, 88)
-			b.Parent = gui
-			local corner = Instance.new("UICorner")
-			corner.CornerRadius = UDim.new(0, 18)
-			corner.Parent = b
-			b.InputBegan:Connect(function(input)
+		local function pad(text: string, name: string, px: number, fromRight: boolean, y: number): TextButton
+			local b = Style.make("TextButton", gui, {
+				Text = text, FontFace = Style.black, TextSize = 20, BackgroundColor3 = Style.ink, BackgroundTransparency = 0.45, AnchorPoint = Vector2.new(if fromRight then 1 else 0, 1),
+				Position = UDim2.new(if fromRight then 1 else 0, if fromRight then -px else px, 1, -y), Size = UDim2.fromOffset(88, 88),
+			})
+			Style.make("UIStroke", b, { Color = Style.chalk, Thickness = 2, Transparency = 0.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Miter })
+			b.InputBegan:Connect(function(input: InputObject)
 				if input.UserInputType ~= Enum.UserInputType.Touch then
 					return
 				end
 				touch[name] = true
-				b.BackgroundTransparency = 0.15
+				b.BackgroundColor3, b.TextColor3 = Style.tape, Style.ink
 				-- Follow this finger, so sliding off the button still releases it.
 				local changed: RBXScriptConnection
 				changed = input.Changed:Connect(function()
 					if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
 						touch[name] = false
-						b.BackgroundTransparency = 0.45
+						b.BackgroundColor3, b.TextColor3 = Style.ink, Style.chalk
 						changed:Disconnect()
 					end
 				end)
 			end)
+			return b
 		end
 		-- Small buttons down the left edge for everything that is not driving.
 		for i, button in buttons do
-			local b = Instance.new("TextButton")
-			b.Text = button.text
-			b.FontFace = FONT
-			b.TextSize = 14
-			b.TextColor3 = WHITE
-			b.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
-			b.BackgroundTransparency = 0.5
-			b.Position = UDim2.fromOffset(24 + (i - 1) % 2 * 70, 60 + (i - 1) // 2 * 42)
-			b.Size = UDim2.fromOffset(64, 36)
-			b.Parent = gui
-			local corner = Instance.new("UICorner")
-			corner.CornerRadius = UDim.new(0, 10)
-			corner.Parent = b
+			local b = Style.make("TextButton", gui, {
+				Text = button.text, FontFace = Style.bold, TextSize = 15, BackgroundColor3 = Style.ink, BackgroundTransparency = 0.5, Position = UDim2.fromOffset(24 + (i - 1) % 2 * 74, 50 + (i - 1) // 2 * 40), Size = UDim2.fromOffset(68, 34),
+			})
 			b.Activated:Connect(function()
 				button.run()
 			end)
@@ -126,25 +92,28 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 		pad("Gas", "gas", 24, true, 28)
 		pad("Brake", "brake", 124, true, 28)
 		pad("Drift", "handbrake", 24, true, 128)
+		tank:SetAttribute("Button", true)
+		local push = pad("Nitro", "nitro", 124, true, 128)
+		push.Visible = false
+		tank:GetPropertyChangedSignal("Visible"):Connect(function()
+			push.Visible = tank.Visible
+		end)
 	end
 	-- One card per wheel, laid out like the car seen from above.
 	local telemetry = Instance.new("Frame")
 	telemetry.BackgroundTransparency = 1
-	telemetry.Position = UDim2.fromOffset(24, 60)
+	telemetry.Position = UDim2.new(1, -420, 0, 40)
 	telemetry.Size = UDim2.fromOffset(380, 300)
 	telemetry.Visible = false
 	telemetry.Parent = gui
 	local cards = {}
 	for i = 1, 4 do
 		local card = Instance.new("Frame")
-		card.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+		card.BackgroundColor3 = Style.ink
 		card.BackgroundTransparency = 0.3
 		card.Position = UDim2.fromOffset((i - 1) % 2 * 190, (i - 1) // 2 * 128)
 		card.Size = UDim2.fromOffset(182, 120)
 		card.Parent = telemetry
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, 8)
-		corner.Parent = card
 		-- Fills up with the tire's grip in use: white below the peak, orange at it, red when it slides.
 		local use = Instance.new("Frame")
 		use.BorderSizePixel = 0
@@ -160,9 +129,12 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	local bodyText = label(telemetry, "", 14, FONT, UDim2.fromOffset(2, 260), UDim2.fromOffset(380, 40))
 	bodyText.TextXAlignment = Enum.TextXAlignment.Left
 	bodyText.TextYAlignment = Enum.TextYAlignment.Top
-	local message = label(gui, "", 22, BOLD, UDim2.new(0.5, -240, 0.3, 0), UDim2.fromOffset(480, 30))
-	message.TextTransparency = 1
-	return setmetatable({ gui = gui, message = message, messageFor = 0, telemetry = telemetry, cards = cards, bodyText = bodyText, speed = speed, gear = gear, bars = bars, status = status, help = help }, Hud)
+	local message = Style.words(gui, "", 26, Style.marker, Style.chalk, 0, 0, 700, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.26), TextXAlignment = Enum.TextXAlignment.Center, TextTransparency = 1, Rotation = -1 })
+	local edge = Style.edge(message, 2)
+	return setmetatable({
+		gui = gui, message = message, edge = edge, messageFor = 0, telemetry = telemetry, cards = cards, bodyText = bodyText,
+		speed = speed, unit = unit, gear = gear, revs = revs, tank = tank, left = left, status = status, help = help, isMph = false,
+	}, Hud)
 end
 
 -- A short message that fades by itself.
@@ -202,25 +174,31 @@ local function updateTelemetry(self: any, vehicle: any)
 	)
 end
 
-function Hud.update(self: any, vehicle: any, dt: number)
+-- nitro: the tank, or one that holds nothing.
+function Hud.update(self: any, vehicle: any, dt: number, nitro: any)
 	self.messageFor = math.max(0, self.messageFor - dt)
-	self.message.TextTransparency = 1 - math.min(self.messageFor * 2.5, 1)
-	self.message.TextStrokeTransparency = 1 - math.min(self.messageFor * 2.5, 1) * 0.3
+	local shown = math.min(self.messageFor * 2.5, 1)
+	self.message.TextTransparency = 1 - shown
+	self.edge.Transparency = 1 - shown * 0.75
 	if self.telemetry.Visible then
 		updateTelemetry(self, vehicle)
 	end
-	self.speed.Text = tostring(math.floor(vector.magnitude(vehicle.body:read().velocity) * 3.6 + 0.5))
+	local rate = if self.isMph then 2.236936 else 3.6
+	self.speed.Text = tostring(math.floor(vector.magnitude(vehicle.body:read().velocity) * rate + 0.5))
+	self.unit.Text = if self.isMph then "mph" else "km/h"
 	local drive = vehicle.drive
 	self.gear.Text = if drive.gear < 0 then "R" else tostring(drive.gear)
-	local share = drive.rpm / drive.engine.maxRpm
-	for i, bar in self.bars do
-		local lit = i / SEGMENTS <= share
-		bar.BackgroundColor3 = if i > SEGMENTS * 0.88 then Color3.fromRGB(255, 50, 45) elseif i > SEGMENTS * 0.7 then ACCENT else WHITE
-		bar.BackgroundTransparency = if lit then 0 else 0.8
+	local share = math.clamp(drive.rpm / drive.engine.maxRpm, 0, 1)
+	self.revs.Size = UDim2.fromScale(share, 1)
+	self.revs.BackgroundColor3 = if share > REDLINE then Style.red else Style.chalk
+	if self.tank.Visible ~= (nitro.seconds > 0) then
+		self.tank.Visible = nitro.seconds > 0
 	end
+	self.left.Size = UDim2.fromScale(nitro.left, 1)
+	self.left.BackgroundColor3 = if nitro.wasEmptied then Style.grey elseif nitro.isOpen then Style.chalk else Style.blue
 	local lines = {}
 	if vehicle.assists.steering == 0 then
-		table.insert(lines, "Assists off")
+		table.insert(lines, "Helpers off")
 	end
 	for _, wheel in vehicle.wheels do
 		if wheel.isAntiLockActive then
@@ -229,7 +207,7 @@ function Hud.update(self: any, vehicle: any, dt: number)
 		end
 	end
 	if vehicle.slideAngle > 12 and vehicle.speedForward > 5 then
-		table.insert(lines, `Drift {math.floor(vehicle.slideAngle)}°`)
+		table.insert(lines, `Sideways {math.floor(vehicle.slideAngle)}°`)
 	end
 	self.status.Text = table.concat(lines, "   ")
 end

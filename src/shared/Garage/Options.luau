@@ -1,0 +1,59 @@
+--!strict
+-- The settings a player can change, and what each may be. No Roblox calls.
+export type Option = { id: string, name: string, about: string, start: number, choices: { { any } } } -- { shown, value }
+
+local function off(name: string, id: string, about: string): Option
+	return { id = id, name = name, about = about, start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } }
+end
+
+local Options = {}
+
+Options.list = {
+	{ id = "opens", name = "Game opens in", about = "Where you start when you join", start = 0, choices = { { "Garage", 0 }, { "Road", 1 } } },
+	{ id = "traffic", name = "Traffic", about = "Busier roads pay more", start = 1, choices = { { "Off", 0 }, { "Light", 0.45 }, { "Normal", 1 }, { "Heavy", 2 } } },
+	{ id = "mph", name = "Speed in", about = "What the dial reads", start = 0, choices = { { "km/h", 0 }, { "mph", 1 } } },
+	{ id = "shake", name = "Camera shake", about = "Knocks, crashes and nitrous", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
+	{ id = "wide", name = "Field of view", about = "How much you see beside the car", start = 0, choices = { { "Narrow", -8 }, { "Normal", 0 }, { "Wide", 10 } } },
+	off("Steering help", "steering", "Turns no further than the tires can hold"),
+	off("Drift help", "drift", "Holds a slide while you stay on the gas"),
+	off("Traction control", "traction", "Keeps the rear wheels from spinning"),
+	off("Anti-lock brakes", "brakes", "Lets you steer while braking hard"),
+	{ id = "hints", name = "Key hints", about = "The list of keys while driving", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
+} :: { Option }
+
+-- Reads saved or sent settings. What is missing or wrong becomes what it was at the start.
+function Options.read(saved: any): { [string]: number }
+	local out = {}
+	for _, option in Options.list do
+		out[option.id] = option.start
+		local value = if type(saved) == "table" then saved[option.id] else nil
+		for _, choice in option.choices do
+			if choice[2] == value then
+				out[option.id] = value :: number
+			end
+		end
+	end
+	return out
+end
+
+function Options.shown(option: Option, value: number): string
+	for _, choice in option.choices do
+		if choice[2] == value then
+			return choice[1]
+		end
+	end
+	return ""
+end
+
+-- The choice after (or before) this one, round and round.
+function Options.step(option: Option, value: number, way: number): number
+	local n = #option.choices
+	for i, choice in option.choices do
+		if choice[2] == value then
+			return option.choices[(i - 1 + way) % n + 1][2]
+		end
+	end
+	return option.start
+end
+
+return Options

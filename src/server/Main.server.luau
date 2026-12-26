@@ -8,6 +8,7 @@ local CarBuilder = require("./CarBuilder")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Runs = require("./Runs")
 local Save = require("./Save")
+local Shop = require("./Shop")
 local Settings = require(ReplicatedStorage.Shared.Vehicle.Settings)
 local TestTrack = require("./TestTrack")
 
@@ -44,6 +45,7 @@ cars.Parent = workspace
 
 Save.start()
 Runs.start()
+Shop.start()
 
 local function join(player: Player)
 	task.spawn(Save.load, player)
@@ -52,7 +54,6 @@ local function join(player: Player)
 	car.Name = `Car_{player.UserId}`
 	car:SetAttribute("Owner", player.UserId)
 	car:SetAttribute("Spawn", spawnPoint)
-	car:SetAttribute("Paint", Color3.fromRGB(226, 222, 230))
 	-- 1 puts the driver on the right, for driving on the left.
 	car:SetAttribute("DriverSide", if Config.driveOnLeft then 1 else -1)
 	-- Players have no character: they are always in their car.
@@ -72,6 +73,7 @@ for _, player in Players:GetPlayers() do
 end
 Players.PlayerRemoving:Connect(function(player)
 	Runs.leave(player)
+	Shop.leave(player)
 	task.spawn(Save.leave, player)
 	local car = cars:FindFirstChild(`Car_{player.UserId}`)
 	if car then

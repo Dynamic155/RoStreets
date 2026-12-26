@@ -6,10 +6,12 @@ local MathUtil = require(ReplicatedStorage.Shared.Vehicle.MathUtil)
 local CarBody = require("./CarBody")
 
 local M = Units.METRES_PER_STUD
-local STEER_SPEED = 200 -- deg/s, display only
+local STEER_SPEED = 320 -- deg/s, display only
 local BLINK_TIME = 0.38
 local POP_ANGLE = math.rad(38) -- as modelled in tools/car_model.py
 local POP_SPEED = 2.2 -- lamps up in just under half a second
+local SHOW_STEER = 22 -- deg
+local SHOW_SPRING = 0.275 -- m
 local DRIVER_X = 0.36 -- m from the centre line
 -- The dials: how far they lean back, and from where to where the needles swing. The marks are part of the model.
 local DIAL_TILT, DIAL_SWEEP = -0.20, math.rad(250)
@@ -19,7 +21,7 @@ local CarVisuals = {}
 CarVisuals.__index = CarVisuals
 
 -- Yields until the car is built.
-function CarVisuals.new(car: Model, vehicle: any, panels: any)
+function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any)
 	local chassis = car.PrimaryPart :: BasePart
 	local wheels, wheelNames = {}, {}
 	local com = vehicle.settings.centerOfMass
@@ -71,7 +73,7 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any)
 		end
 	end
 
-	local body = CarBody.new(car, wheelNames)
+	local body = CarBody.new(car, wheelNames, garage)
 	local function lamp(part: Instance, face: Enum.NormalId, color: Color3, range: number, angle: number): SpotLight
 		local l = Instance.new("SpotLight")
 		l.Face = face
@@ -84,19 +86,53 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any)
 	end
 	local beams, glows = {}, {}
 	for _, part in body.byMaterial.Headlight or {} do
+		if not part.Name:find("^Pop") then
+			continue
+		end
 		local beam = lamp(part, Enum.NormalId.Front, Color3.fromRGB(255, 240, 212), 120, 62)
 		beam.Brightness = 7
 		beam.Shadows = true
 		table.insert(beams, beam)
 	end
 	for _, part in body.byMaterial.TailLight or {} do
+		if part.Name ~= "Body_TailLight" then
+			continue
+		end
 		table.insert(glows, lamp(part, Enum.NormalId.Back, Color3.fromRGB(255, 30, 25), 18, 130))
 	end
 	local cabin = Instance.new("PointLight")
 	cabin.Range = 7
 	local cabinPoint = Instance.new("Attachment")
-	cabinPoint.Position = Vector3.new(0, 0.62 / M, 0.35 / M)
-	cabinPoint.Parent = chassis
+	-- On the dash itself, so that it goes wherever the body is shown.
+	for _, piece in body.groups.Body do
+		if piece.part.Name == "Body_Carpet" then
+			cabinPoint.CFrame = piece.offset:Inverse() * CFrame.new(0, 0.62 / M, 0.10 / M)
+			cabinPoint.Parent = piece.part
+		end
+	end
+	-- Flames from the two pipes while the nitrous flows.
+	local flames, flash = {}, Instance.new("PointLight")
+	for _, x in { 0.235, 0.345 } do
+		local pipe = Instance.new("Attachment")
+		pipe.CFrame = CFrame.new((x - com.x) / M, (0.232 - com.y) / M, (2.21 + com.z) / M) * CFrame.Angles(math.rad(90), 0, 0)
+		pipe.Parent = chassis
+		local flame = Instance.new("ParticleEmitter")
+		flame.Enabled = false
+		flame.Rate = 90
+		flame.Lifetime = NumberRange.new(0.05, 0.11)
+		flame.Speed = NumberRange.new(16, 24)
+		flame.SpreadAngle = Vector2.new(5, 5)
+		flame.LockedToPart = true
+		flame.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.42), NumberSequenceKeypoint.new(0.4, 0.62), NumberSequenceKeypoint.new(1, 0) })
+		flame.Transparency = NumberSequence.new(0.25, 1)
+		flame.Color = ColorSequence.new(Color3.fromRGB(120, 170, 255), Color3.fromRGB(255, 150, 70))
+		flame.LightEmission = 1
+		flame.Texture = "rbxasset://textures/particles/fire_main.dds"
+		flame.Parent = pipe
+		table.insert(flames, flame)
+		flash.Parent = pipe
+	end
+	flash.Color, flash.Range, flash.Brightness, flash.Enabled = Color3.fromRGB(130, 160, 255), 14, 2.5, false
 	cabin.Parent = cabinPoint
 
 	return setmetatable({
@@ -108,6 +144,11 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any)
 		beams = beams,
 		glows = glows,
 		cabin = cabin,
+		flames = flames,
+		flash = flash,
+		-- In the garage: where the car stands, instead of on the road, and what is held open for a look.
+		stage = nil :: CFrame?,
+		opened = {} :: { [string]: number },
 		pop = 0,
 		dials = { NeedleRpm = 0, NeedleSpeed = 0 } :: { [string]: number }, -- 0 to 1
 		isInside = false, -- the camera sits in the car
@@ -163,9 +204,9 @@ local function updateLights(self: any, dt: number)
 		glow.Brightness = if braking then 4 else 1
 	end
 	local doors = self.panels.list
-	-- A pink glow round the dash, and a white lamp with a door open.
+	-- A glow round the dash, and a white lamp with a door open.
 	local isOpen = not doors.DoorLeft.isLatched or not doors.DoorRight.isLatched
-	self.cabin.Color = if isOpen then Color3.fromRGB(255, 226, 180) else Color3.fromRGB(255, 120, 190)
+	self.cabin.Color = if isOpen then Color3.fromRGB(255, 226, 180) else Color3.fromRGB(255, 255, 255):Lerp(self.body.colors.Glow, 0.85)
 	self.cabin.Brightness = if isOpen then 0.9 else 0.45
 	-- The banner on the windscreen is film that can be seen through from behind.
 	for _, name in { "Banner", "Film" } do
@@ -193,15 +234,27 @@ function CarVisuals.clearMarks(self: any)
 end
 
 function CarVisuals.update(self: any, dt: number)
-	local chassis = self.chassis.CFrame
+	local stage = self.stage
+	local chassis: CFrame = self.chassis.CFrame
+	if stage then
+		-- On its wheels, as high as its springs hold it.
+		local first = self.wheels[1]
+		chassis = stage * CFrame.new(0, (first.wheel.radius + first.spring) / M - first.mount.Y, 0)
+	end
 	local body = self.body
 	local steering = 0
+	local push = if stage then 0 else self.vehicle.nitro
+	for _, flame in self.flames do
+		flame.Enabled = push > 0.2
+	end
+	self.flash.Enabled = push > 0.2
 	for _, w in self.wheels do
 		local wheel = w.wheel
 		-- Roblox pitches forward about -x, so rolling forwards is a negative angle.
 		w.spin = (w.spin - wheel.shownAngularVelocity * dt) % (2 * math.pi)
-		w.steer = MathUtil.moveTowards(w.steer, wheel.steerAngle, STEER_SPEED * dt)
-		w.spring += (math.max(wheel.springLength, 0) - w.spring) * (1 - math.exp(-40 * dt))
+		-- Parked for show, the front wheels are turned a little.
+		w.steer = MathUtil.moveTowards(w.steer, if stage then (if wheel.axle.position < 0 then 0 else SHOW_STEER) else wheel.steerAngle, STEER_SPEED * dt)
+		w.spring += ((if stage then SHOW_SPRING else math.max(wheel.springLength, 0)) - w.spring) * (1 - math.exp(-40 * dt))
 		local hub = w.mount * CFrame.new(0, -w.spring / M, 0) * CFrame.Angles(0, -math.rad(w.steer), 0)
 		-- The top of the wheel leans in further the more its strut is pressed.
 		local axle = wheel.axle
@@ -214,7 +267,7 @@ function CarVisuals.update(self: any, dt: number)
 			steering = w.steer
 		end
 
-		local slide = wheel:slide()
+		local slide = if stage then 0 else wheel:slide()
 		local ground = hub * CFrame.new(0, -wheel.radius / M + 0.06, 0)
 		w.smokePoint.CFrame = ground
 		w.smoke.Rate = slide * 45
@@ -229,7 +282,7 @@ function CarVisuals.update(self: any, dt: number)
 	for name, panel in self.panels.list do
 		-- Axes flip under the mirror between the car's frame and Roblox's.
 		local axis = panel.spec.axis
-		body:hinge(name, origin, CFrame.fromAxisAngle(Vector3.new(-axis.x, -axis.y, axis.z), panel.angle))
+		body:hinge(name, origin, CFrame.fromAxisAngle(Vector3.new(-axis.x, -axis.y, axis.z), if stage then self.opened[name] or 0 else panel.angle))
 	end
 	local ease = self.pop * self.pop * (3 - 2 * self.pop)
 	for _, name in { "PopLeft", "PopRight" } do

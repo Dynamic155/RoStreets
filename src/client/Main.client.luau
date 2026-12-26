@@ -8,6 +8,8 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Panels = require(Shared.Vehicle.Panels)
+local Catalog = require(Shared.Garage.Catalog)
+local Nitro = require(Shared.Vehicle.Nitro)
 local Pedals = require(Shared.Vehicle.Pedals)
 local RobloxBody = require(Shared.RobloxBody)
 local Settings = require(Shared.Vehicle.Settings)
@@ -19,7 +21,9 @@ local ChaseCamera = require("./ChaseCamera")
 local Controls = require("./Controls")
 local Crash = require("./Crash")
 local Hud = require("./Hud")
+local Menu = require("./Menu")
 local Runs = require("./Runs")
+local Stock = require("./Stock")
 local TrafficView = require("./TrafficView")
 local World = require("./World")
 
@@ -54,9 +58,11 @@ if world then
 	end
 end
 local vehicle = Vehicle.new(RobloxBody.new(chassis, car, settings, ground), settings, Settings.fullAssists())
+local stock = Stock.new()
+local nitro = Nitro.new(0)
 local pedals = Pedals.new()
 local panels = Panels.new()
-local visuals = CarVisuals.new(car, vehicle, panels)
+local visuals = CarVisuals.new(car, vehicle, panels, stock.garage)
 local camera = ChaseCamera.new(chassis, visuals.driverX)
 local keys = Controls.read()
 
@@ -85,6 +91,7 @@ end
 
 local crash: any = nil
 local runs: any = nil
+local menu: any = nil
 
 -- Physics, at a fixed rate. Input is read once per frame below, not here.
 local function step(dt: number)
@@ -125,6 +132,7 @@ local function reset()
 	car:PivotTo(spawnPoint * CFrame.new(0, settings.centerOfMass.y / 0.28 + 0.2, 0))
 	vehicle:reset()
 	panels:reset()
+	nitro:refill()
 	crash:repair()
 end
 
@@ -166,6 +174,9 @@ local function changeTraffic()
 end
 local actions: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.R] = again,
+	[Enum.KeyCode.M] = function()
+		runs:leave()
+	end,
 	[Enum.KeyCode.C] = function()
 		camera:next()
 	end,
@@ -183,8 +194,9 @@ local actions: { [Enum.KeyCode]: () -> () } = {
 		visuals.left, visuals.right = on, on
 	end,
 	[Enum.KeyCode.T] = function()
-		local strength = if vehicle.assists.steering > 0 then 0 else 1
-		vehicle.assists = { steering = strength, traction = strength, drift = strength, brakes = strength }
+		-- All off, or back to what the settings say.
+		local set, isOn = stock.settings, vehicle.assists.steering > 0
+		vehicle.assists = if isOn then { steering = 0, traction = 0, drift = 0, brakes = 0 } else { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
 	end,
 	[Enum.KeyCode.One] = toggle("DoorLeft"),
 	[Enum.KeyCode.Two] = toggle("DoorRight"),
@@ -217,10 +229,42 @@ hud = Hud.new(Controls.touch, {
 	{ text = "View", run = actions[Enum.KeyCode.C] },
 	{ text = "Traffic", run = changeTraffic },
 	{ text = "New run", run = again },
+	{ text = "Garage", run = actions[Enum.KeyCode.M] },
 })
 
 crash = Crash.new({ vehicle = vehicle, chassis = chassis, visuals = visuals, camera = camera, panels = panels, hud = hud })
-runs = Runs.new({ hud = hud, camera = camera, restart = reset })
+runs = Runs.new({ hud = hud, camera = camera, restart = reset, garage = function()
+	menu:open("Main")
+	hud:hide(true)
+	runs.board.board.Visible = false
+end, onPaid = function(cash)
+	stock.cash = cash
+	menu:count()
+end, onNear = function(gap)
+	-- Daring fills the tank.
+	nitro:reward(if gap < 0.45 then 0.16 else 0.08)
+end })
+
+-- What the player has set, wherever it matters.
+local function applySettings()
+	local set = stock.settings
+	vehicle.assists = { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
+	hud.isMph, runs.board.isMph = set.mph == 1, set.mph == 1
+	hud.help.Visible = set.hints == 1 and not UserInputService.TouchEnabled
+	camera.shaking, camera.wide = set.shake, set.wide
+	if traffic and busy ~= set.traffic then
+		busy = set.traffic
+		traffic:setDensity(busy)
+	end
+end
+menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, play = function()
+	nitro:fit(Catalog.tanks[stock.garage.parts.nitro] or 0)
+	applySettings()
+	reset()
+	visuals:clearMarks()
+	runs.board:reset()
+	hud:hide(false)
+end })
 crash.onWreck = function()
 	runs:wreck()
 end
@@ -238,7 +282,23 @@ if traffic then
 end
 
 RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	keys = if runs:isLocked() then { forward = 0, backward = 0, handbrake = 0, steer = 0, analog = false } else Controls.read()
+	local isParked = menu:isOpen()
+	keys = if isParked or runs:isLocked() then { forward = 0, backward = 0, handbrake = 0, steer = 0, nitro = 0, analog = false } else Controls.read()
+	if isParked then
+		-- The road waits. The car is shown in the garage, whole and freshly painted.
+		menu:update(dt)
+		visuals.isInside = false
+		visuals:update(dt)
+		visuals.body.damage:update()
+		visuals.body.damage:update()
+		camera:update(dt)
+		return
+	end
+	vehicle.nitro = nitro:step(keys.nitro > 0, vehicle.input.throttle > 0.2 and vehicle.speedForward > 2, dt)
+	camera.rush = vehicle.nitro
+	if vehicle.slideAngle > 15 and vehicle.speedForward > 8 then
+		nitro:reward(0.05 * dt)
+	end
 	if world then
 		local p = Units.toCar(chassis.Position)
 		local move = world:shift(p.x, p.z)
@@ -270,8 +330,19 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		lookAtMe()
 	end
 	runs:update(math.min(dt, 0.1), me, vehicle, if traffic then traffic.traffic else nil, payFor(busy))
-	hud:update(vehicle, dt)
+	hud:update(vehicle, dt, nitro)
 end)
+
+-- In through the garage, or straight onto the road for those who would rather.
+if stock.settings.opens == 1 then
+	nitro:fit(Catalog.tanks[stock.garage.parts.nitro] or 0)
+	menu.gui.Enabled = false
+	applySettings()
+else
+	menu:open("Main")
+	hud:hide(true)
+	runs.board.board.Visible = false
+end
 
 actions[Enum.KeyCode.ButtonY] = actions[Enum.KeyCode.C]
 actions[Enum.KeyCode.ButtonSelect] = again
@@ -281,11 +352,17 @@ actions[Enum.KeyCode.DPadLeft] = actions[Enum.KeyCode.Q]
 actions[Enum.KeyCode.DPadRight] = actions[Enum.KeyCode.E]
 
 UserInputService.InputBegan:Connect(function(input, handled)
+	if menu:isOpen() then
+		menu:key(input.KeyCode)
+		return
+	end
 	local action = actions[input.KeyCode]
 	if runs.state == "Over" then
 		-- Nothing left to do but start again.
 		if input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA or input.KeyCode == Enum.KeyCode.ButtonSelect then
 			again()
+		elseif input.KeyCode == Enum.KeyCode.G or input.KeyCode == Enum.KeyCode.M or input.KeyCode == Enum.KeyCode.ButtonB then
+			runs:leave()
 		end
 	elseif action and not handled then
 		action()

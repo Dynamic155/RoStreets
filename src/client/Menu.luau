@@ -1,0 +1,924 @@
+--!strict
+-- The menus: what is written over the workshop, and moving about in it. The rooms are in Garage, the goods in
+-- Shared/Garage/Catalog, and what this player has in Stock.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Catalog = require(Shared.Garage.Catalog)
+local Options = require(Shared.Garage.Options)
+local Garage = require("./Garage")
+local Style = require("./Style")
+local Swipe = require("./Swipe")
+
+local Menu = {}
+Menu.__index = Menu
+
+local Key = Enum.KeyCode
+local MARGIN = 64
+local rgb = Color3.fromRGB
+local CENTER, RIGHT = Enum.TextXAlignment.Center, Enum.TextXAlignment.Right
+
+-- The camera for each page of the booth: eye and look in metres, in the car's own frame (x right, y up, -z ahead).
+type View = { eye: Vector3, look: Vector3, fov: number?, open: { [string]: number }? }
+local VIEWS: { [string]: View } = {
+	paint = { eye = Vector3.new(-3.7, 1.35, -3.9), look = Vector3.new(0, 0.55, -0.1) },
+	wraps = { eye = Vector3.new(-4.4, 1.5, -1.6), look = Vector3.new(0, 0.55, 0) },
+	wheels = { eye = Vector3.new(-3.1, 0.62, -2.5), look = Vector3.new(-0.7, 0.36, -1.35) },
+	front = { eye = Vector3.new(-1.7, 0.95, -4.7), look = Vector3.new(0, 0.50, -1.4) },
+	hood = { eye = Vector3.new(-1.7, 1.75, -3.9), look = Vector3.new(0, 0.70, -1.0) },
+	sides = { eye = Vector3.new(-4.3, 0.85, -1.2), look = Vector3.new(0, 0.50, 0) },
+	rear = { eye = Vector3.new(-2.4, 1.35, 4.4), look = Vector3.new(0, 0.72, 1.4) },
+	cabin = { eye = Vector3.new(-2.2, 1.35, 0.55), look = Vector3.new(0.1, 0.75, -0.35), open = { DoorLeft = 1.05 } },
+	banner = { eye = Vector3.new(-1.3, 1.45, -3.6), look = Vector3.new(0, 1.0, -0.2) },
+	plush = { eye = Vector3.new(-1.3, 1.55, 3.0), look = Vector3.new(0.1, 0.95, 0.8) },
+	nitro = { eye = Vector3.new(-1.2, 1.95, 3.9), look = Vector3.new(0, 0.62, 1.4), open = { Boot = 1.05 } },
+}
+
+-- parts: stock, visuals, camera, play (starts driving; called behind the swipe).
+function Menu.new(parts: any)
+	local gui = Style.screen("Menu", 20)
+	local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	local self: any = setmetatable({
+		stock = parts.stock,
+		visuals = parts.visuals,
+		camera = parts.camera,
+		play = parts.play,
+		settle = parts.settle or function() end, -- applies changed settings
+		isTouch = isTouch,
+		gui = gui,
+		room = nil :: string?,
+		screens = {} :: { [string]: any },
+		-- In the booth.
+		page = 1, tab = 1, pick = 1,
+		trying = nil :: any, -- parts and paint that are being looked at
+		spin = 0, -- how far the camera was turned around the car
+		tilt = 0,
+	}, Menu)
+	self:tag()
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	parts.stock.onChange = function()
+		self:count()
+		if self.room == "Customize" then
+			self:refresh()
+		end
+	end
+	return self
+end
+
+-- ---------------------------------------------------------------- Bits every screen uses
+
+-- The price tag with the cash on it, hung in the corner.
+function Menu.tag(self: any)
+	local corner = Style.corner(self.gui, 1, 0, 300, 130)
+	local tag = Style.make("Frame", corner, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -44, 0, 34), Size = UDim2.fromOffset(200, 62), BackgroundColor3 = Style.paper, Rotation = 2.5 })
+	Style.make("Frame", tag, { Position = UDim2.fromOffset(13, 24), Size = UDim2.fromOffset(14, 14), BackgroundColor3 = Style.ink, Rotation = 45 })
+	self.money = Style.words(tag, "", 34, Style.marker, Style.ink, 38, 9, 148, { TextXAlignment = RIGHT })
+	self:count()
+end
+
+function Menu.count(self: any)
+	self.money.Text = `${Style.count(self.stock.cash)}`
+end
+
+local function screen(self: any, name: string): any
+	local root = Style.make("Frame", self.gui, { Name = name, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false })
+	local made = { root = root, corners = {} }
+	self.screens[name] = made
+	return made
+end
+
+local function corner(self: any, on: any, ax: number, ay: number, w: number, h: number): any
+	local frame = Style.corner(self.gui, ax, ay, w, h)
+	frame.Parent = on.root
+	return frame
+end
+
+-- A column of big words with a strip of tape behind the chosen one.
+type Entry = { name: string, note: string?, run: (() -> ())?, isLocked: boolean? }
+local function column(parent: any, entries: { Entry }, y: number, size: number, step: number, onPick: (number) -> (), onRun: (number) -> ()): any
+	local tape = Style.strip(parent, Style.tape, 12, { Size = UDim2.fromOffset(200, step - 6), Position = UDim2.fromOffset(MARGIN - 22, y), Rotation = -1 })
+	local note = Style.words(parent, "", math.floor(size * 0.52), Style.marker, Style.chalk, 0, 0, 340, { Rotation = -4, ZIndex = 3 })
+	Style.edge(note)
+	local list: any = { entries = entries, at = 0, labels = {}, tape = tape, note = note }
+	for i, entry in entries do
+		local label = Style.make("TextButton", parent, {
+			Text = entry.name, TextSize = size, FontFace = Style.black, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 2,
+			Position = UDim2.fromOffset(MARGIN, y + (i - 1) * step), Size = UDim2.fromOffset(math.max(180, #entry.name * size * 0.56), step - 6),
+		})
+		Style.edge(label)
+		if entry.isLocked then
+			label.TextColor3 = Style.grey
+			Style.make("Frame", label, { Position = UDim2.fromScale(-0.02, 0.56), Size = UDim2.new(0, #entry.name * size * 0.44, 0, 4), BackgroundColor3 = Style.red, Rotation = -2, ZIndex = 3 })
+		end
+		label.MouseEnter:Connect(function()
+			onPick(i)
+		end)
+		label.Activated:Connect(function()
+			onPick(i)
+			onRun(i)
+		end)
+		list.labels[i] = label
+	end
+	-- Moves the tape. Returns whether that was a change.
+	function list.choose(i: number, isAtOnce: boolean?): boolean
+		if i == list.at then
+			return false
+		end
+		local old = list.labels[list.at]
+		if old then
+			old.TextColor3 = if entries[list.at].isLocked then Style.grey else Style.chalk
+			old:FindFirstChildOfClass("UIStroke").Enabled = true
+			Style.move(old, 0.18, { Position = UDim2.fromOffset(MARGIN, y + (list.at - 1) * step) })
+		end
+		list.at = i
+		local label, entry = list.labels[i], entries[i]
+		label.TextColor3 = Style.ink
+		label:FindFirstChildOfClass("UIStroke").Enabled = false
+		local width = #entry.name * size * 0.50 + 54
+		local goal = { Position = UDim2.fromOffset(MARGIN - 22, y + (i - 1) * step), Size = UDim2.fromOffset(width, step - 6), Rotation = if i % 2 == 0 then 0.8 else -1 }
+		if isAtOnce then
+			for key, value in goal do
+				tape[key] = value
+			end
+		else
+			Style.move(tape, 0.18, goal)
+			Style.move(label, 0.18, { Position = UDim2.fromOffset(MARGIN + 8, y + (i - 1) * step) })
+		end
+		note.Text = entry.note or ""
+		note.Position = UDim2.fromOffset(MARGIN + width + 2, y + (i - 1) * step + step * 0.10)
+		return true
+	end
+	return list
+end
+
+local function hint(parent: any, text: string)
+	Style.edge(Style.words(parent, text, 17, Style.text, Style.chalk, MARGIN, 0, 900))
+end
+
+-- ---------------------------------------------------------------- Main, Play, Credits
+
+local function buildList(self: any, name: string, title: string, titleSize: number, entries: { Entry }, y: number)
+	local on = screen(self, name)
+	local top = corner(self, on, 0, 0, 760, 720)
+	local head = Style.words(top, title, titleSize, Style.marker, Style.chalk, MARGIN - 6, 44, 700, { Rotation = -2 })
+	Style.edge(head, 2)
+	on.list = column(top, entries, y, 50, 68, function(i)
+		on.list.choose(i)
+	end, function(i)
+		local run = entries[i].run
+		if run then
+			run()
+		end
+	end)
+	on.list.choose(1, true)
+	function on.open()
+		if name ~= "Main" then
+			on.list.choose(1, true)
+		end
+	end
+	function on.key(key: Enum.KeyCode)
+		local at, n = on.list.at, #entries
+		if key == Key.Down or key == Key.S or key == Key.DPadDown then
+			on.list.choose(at % n + 1)
+		elseif key == Key.Up or key == Key.W or key == Key.DPadUp then
+			on.list.choose((at - 2) % n + 1)
+		elseif key == Key.Return or key == Key.Space or key == Key.ButtonA then
+			local run = entries[at].run
+			if run then
+				run()
+			end
+		elseif (key == Key.Escape or key == Key.Backspace or key == Key.ButtonB) and name ~= "Main" then
+			self:go("Main", true)
+		end
+	end
+	if not self.isTouch then
+		hint(corner(self, on, 0, 1, 900, 60), if name == "Main" then "Arrows to choose     Enter to go" else "Arrows to choose     Enter to go     Backspace to go back")
+	end
+	return on, top
+end
+
+local CREDITS = {
+	{ "Game", "Dynamic155" },
+	{ "Car handling based on", "Vehicle Fundamentals by Prototype Everything" },
+	{ "Typefaces", "Titillium Web, Permanent Marker" },
+	{ "Test driver", "the cat on the rear shelf" },
+}
+
+local function build(self: any, name: string)
+	if name == "Main" then
+		buildList(self, "Main", "RoStreets", 76, {
+			{ name = "Play", note = "one more run", run = function() self:go("Play") end },
+			{ name = "Customize", note = "she needs work", run = function() self:go("Customize") end },
+			{ name = "Settings", note = "mind the fuse box", run = function() self:go("Settings") end },
+			{ name = "Credits", note = "who did this?", run = function() self:go("Credits") end },
+		}, 236)
+	elseif name == "Play" then
+		buildList(self, "Play", "Which door?", 52, {
+			{ name = "Singleplayer", note = "door's open", run = function() self:drive() end },
+			{ name = "Multiplayer", note = "not yet", isLocked = true, run = function() self:refuse() end },
+			{ name = "Back", run = function() self:go("Main", true) end },
+		}, 200)
+	elseif name == "Credits" then
+		local on = screen(self, name)
+		local top = corner(self, on, 0, 0, 760, 720)
+		for i, line in CREDITS do
+			local y = 92 + (i - 1) * 104
+			Style.edge(Style.words(top, line[1], 20, Style.text, Style.tape, MARGIN, y, 500))
+			Style.edge(Style.words(top, line[2], if #line[2] > 24 then 28 else 40, Style.black, Style.chalk, MARGIN, y + 24, 640))
+		end
+		on.list = column(top, { { name = "Back", run = function() self:go("Main", true) end } }, 560, 38, 56, function() end, function()
+			self:go("Main", true)
+		end)
+		on.list.choose(1, true)
+		function on.key(key: Enum.KeyCode)
+			if key == Key.Return or key == Key.Escape or key == Key.Backspace or key == Key.ButtonB or key == Key.ButtonA or key == Key.Space then
+				self:go("Main", true)
+			end
+		end
+	elseif name == "Settings" then
+		self:buildSettings()
+	elseif name == "Customize" then
+		self:buildBooth()
+	end
+end
+
+-- Shakes the head: this cannot be had.
+function Menu.refuse(self: any)
+	local list = self.screens.Play.list
+	local label = list.labels[list.at]
+	local home = label.Position
+	for i, off in { 10, -8, 5, 0 } do
+		Style.move(label, 0.05, { Position = home + UDim2.fromOffset(off, 0) }, Enum.EasingStyle.Linear, nil, (i - 1) * 0.05)
+	end
+end
+
+-- ---------------------------------------------------------------- Settings
+
+-- A form on a clipboard, the current line gone over with a highlighter.
+function Menu.buildSettings(self: any)
+	local on = screen(self, "Settings")
+	local side = corner(self, on, 0, 0.5, 700, 700)
+	local count = #Options.list
+	local W, STEP = 560, 47
+	local board = Style.make("Frame", side, { Position = UDim2.fromOffset(44, 30), Size = UDim2.fromOffset(W + 44, 640), BackgroundColor3 = rgb(118, 82, 50), Rotation = -0.8 })
+	Style.make("Frame", board, { Position = UDim2.fromOffset(14, 22), Size = UDim2.fromOffset(W + 16, 604), BackgroundColor3 = Style.paper })
+	Style.make("Frame", board, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -10), Size = UDim2.fromOffset(150, 44), BackgroundColor3 = rgb(132, 134, 136), ZIndex = 4 })
+	Style.make("Frame", board, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 22), Size = UDim2.fromOffset(170, 10), BackgroundColor3 = rgb(94, 96, 98), ZIndex = 4 })
+	local sheet = Style.make("Frame", board, { BackgroundTransparency = 1, Position = UDim2.fromOffset(34, 40), Size = UDim2.fromOffset(W - 24, 580) })
+	local pen = Style.strip(sheet, rgb(250, 220, 84), 6, { Position = UDim2.fromOffset(-10, 0), Size = UDim2.fromOffset(W - 4, STEP - 8) })
+	local rows = {}
+	on.at = 1
+	local about = Style.words(sheet, "", 20, Style.marker, Style.blue, 0, 10 + count * STEP + 8, 380, { Rotation = -1 })
+	local function show(i: number)
+		on.at = i
+		Style.move(pen, 0.14, { Position = UDim2.fromOffset(-10, 4 + (i - 1) * STEP) })
+		about.Text = Options.list[i].about
+	end
+	local function turn(i: number, way: number)
+		local option = Options.list[i]
+		self.stock:set(option.id, Options.step(option, self.stock.settings[option.id], way))
+		rows[i].Text = Options.shown(option, self.stock.settings[option.id])
+		self.settle()
+	end
+	for i, option in Options.list do
+		local y = 4 + (i - 1) * STEP
+		local line = Style.make("TextButton", sheet, { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(W - 24, STEP - 6), ZIndex = 2 })
+		Style.words(line, option.name, 22, Style.bold, Style.ink, 0, 5, 300, { ZIndex = 2 })
+		rows[i] = Style.words(line, Options.shown(option, self.stock.settings[option.id]), 24, Style.marker, Style.ink, 250, 4, 280, { TextXAlignment = RIGHT, ZIndex = 2 })
+		Style.make("Frame", sheet, { Position = UDim2.fromOffset(0, y + STEP - 5), Size = UDim2.fromOffset(W - 24, 1), BackgroundColor3 = Style.shade })
+		line.MouseEnter:Connect(function()
+			show(i)
+		end)
+		line.Activated:Connect(function()
+			show(i)
+			turn(i, 1)
+		end)
+	end
+	local back = Style.make("TextButton", sheet, { Text = "Done", TextSize = 24, FontFace = Style.black, TextColor3 = Style.paper, BackgroundTransparency = 0, BackgroundColor3 = Style.ink, Position = UDim2.fromOffset(W - 144, 12 + count * STEP), Size = UDim2.fromOffset(120, 46), Rotation = 1 })
+	back.Activated:Connect(function()
+		self:go("Main", true)
+	end)
+	show(1)
+	function on.open()
+		for i, option in Options.list do
+			rows[i].Text = Options.shown(option, self.stock.settings[option.id])
+		end
+	end
+	function on.key(key: Enum.KeyCode)
+		if key == Key.Down or key == Key.S or key == Key.DPadDown then
+			show(on.at % count + 1)
+		elseif key == Key.Up or key == Key.W or key == Key.DPadUp then
+			show((on.at - 2) % count + 1)
+		elseif key == Key.Right or key == Key.D or key == Key.DPadRight or key == Key.Return or key == Key.ButtonA or key == Key.Space then
+			turn(on.at, 1)
+		elseif key == Key.Left or key == Key.A or key == Key.DPadLeft then
+			turn(on.at, -1)
+		elseif key == Key.Escape or key == Key.Backspace or key == Key.ButtonB then
+			self:go("Main", true)
+		end
+	end
+end
+
+-- ---------------------------------------------------------------- The booth
+
+local PAINT_TABS = { { "Body", "body" }, { "Finish", "finish" }, { "Wheels", "rims" }, { "Details", "details" }, { "Cabin glow", "glow" } }
+local WRAP_TABS = { { "Wrap", "wrap" }, { "First colour", "ink1" }, { "Second colour", "ink2" } }
+local TAGS, CHIPS = 8, #Catalog.colors + 1
+
+local function same(a: { number }, b: { number }): boolean
+	return a[1] == b[1] and a[2] == b[2] and a[3] == b[3]
+end
+
+local function copy(garage: any): any
+	return { parts = table.clone(garage.parts), paint = table.clone(garage.paint) }
+end
+
+-- The tabs of a page: what is shown and what it changes.
+local function tabsOf(page: Catalog.Page): { { any } }
+	if page.id == "paint" then
+		return PAINT_TABS
+	elseif page.id == "wraps" then
+		return WRAP_TABS
+	end
+	local tabs = {}
+	for i, id in page.slots do
+		tabs[i] = { Catalog.slots[id].name, id }
+	end
+	return tabs
+end
+
+-- What lies on the counter: goods with a price, or paint chips.
+local function goods(self: any): ({ Catalog.Item }?, string)
+	local page = Catalog.pages[self.page]
+	local what = tabsOf(page)[self.tab][2]
+	if what == "finish" then
+		return Catalog.finishes, what
+	elseif what == "wrap" then
+		return Catalog.wraps, what
+	elseif page.id == "paint" or page.id == "wraps" then
+		return nil, what
+	end
+	return Catalog.slots[what].items, what
+end
+
+local function current(self: any, what: string): string
+	local garage = self.stock.garage
+	return if what == "finish" then garage.paint.finish elseif what == "wrap" then garage.paint.wrap else garage.parts[what]
+end
+
+function Menu.buildBooth(self: any)
+	local on = screen(self, "Customize")
+	local side = corner(self, on, 0, 0, 420, 560)
+	local entries: { Entry } = {}
+	for i, page in Catalog.pages do
+		entries[i] = { name = page.name }
+	end
+	on.list = column(side, entries, 48, 32, 47, function() end, function(i)
+		self:turnPage(i)
+	end)
+
+	-- Along the bottom: tabs, then what there is, then one button.
+	local low = corner(self, on, 0, 1, 1180, 250)
+	on.low = low
+	on.tabs, on.tags, on.chips = {}, {}, {}
+	on.line = Style.make("Frame", low, { Size = UDim2.fromOffset(60, 5), Position = UDim2.fromOffset(MARGIN, 68), BackgroundColor3 = Style.red, Rotation = -1 })
+	for i = 1, 5 do
+		local tab = Style.make("TextButton", low, { TextSize = 21, FontFace = Style.bold, Position = UDim2.fromOffset(MARGIN + (i - 1) * 140, 36), Size = UDim2.fromOffset(130, 32), TextXAlignment = Enum.TextXAlignment.Left })
+		Style.edge(tab)
+		tab.Activated:Connect(function()
+			self:turnTab(i)
+		end)
+		on.tabs[i] = tab
+	end
+	on.note = Style.words(low, "", 24, Style.marker, Style.chalk, MARGIN, 0, 700, { Rotation = -1 })
+	Style.edge(on.note)
+
+	for i = 1, TAGS do
+		local x = MARGIN + (i - 1) * 132
+		local tag = Style.make("TextButton", low, { BackgroundTransparency = 0, BackgroundColor3 = Style.paper, Position = UDim2.fromOffset(x, 88), Size = UDim2.fromOffset(124, 92) })
+		-- A hole for the string.
+		Style.make("Frame", tag, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 7), Size = UDim2.fromOffset(9, 9), BackgroundColor3 = Style.ink, Rotation = 45 })
+		local name = Style.words(tag, "", 18, Style.bold, Style.ink, 9, 20, 108, { TextWrapped = true, Size = UDim2.fromOffset(108, 40), TextYAlignment = Enum.TextYAlignment.Top, LineHeight = 0.85 })
+		local price = Style.words(tag, "", 21, Style.marker, Style.ink, 9, 62, 106)
+		tag.Activated:Connect(function()
+			self:tap(i)
+		end)
+		on.tags[i] = { frame = tag, name = name, price = price, x = x }
+	end
+	for i = 1, CHIPS do
+		local x = MARGIN + (i - 1) * 60
+		local chip = Style.make("TextButton", low, { BackgroundTransparency = 0, BackgroundColor3 = Style.paper, Position = UDim2.fromOffset(x, 88), Size = UDim2.fromOffset(54, 92) })
+		local color = Style.make("Frame", chip, { Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(46, 66) })
+		if i <= #Catalog.colors then
+			local c = Catalog.colors[i][2]
+			color.BackgroundColor3 = rgb(c[1], c[2], c[3])
+		else
+			local all = {}
+			for k = 0, 6 do
+				all[k + 1] = ColorSequenceKeypoint.new(k / 6, Color3.fromHSV(k / 6, 0.75, 0.9))
+			end
+			color.BackgroundColor3 = Color3.new(1, 1, 1)
+			Style.make("UIGradient", color, { Color = ColorSequence.new(all), Rotation = 90 })
+			Style.words(chip, "Mix", 15, Style.bold, Style.ink, 0, 70, 54, { TextXAlignment = CENTER })
+		end
+		chip.Activated:Connect(function()
+			self:tap(i)
+		end)
+		on.chips[i] = { frame = chip, x = x }
+	end
+
+	-- Bottom right, by the thumb.
+	local right = corner(self, on, 1, 1, 330, 130)
+	local button = Style.make("TextButton", right, { Position = UDim2.fromOffset(0, 40), Size = UDim2.fromOffset(280, 58) })
+	on.buttonBack = Style.strip(button, Style.red, 21, { Size = UDim2.fromScale(1, 1) })
+	on.buttonText = Style.words(button, "", 26, Style.black, Style.chalk, 0, 12, 280, { TextXAlignment = CENTER, ZIndex = 2 })
+	button.Activated:Connect(function()
+		self:take()
+	end)
+	on.button = button
+	local back = corner(self, on, 1, 0, 300, 170)
+	local out = Style.make("TextButton", back, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -44, 0, 112), Size = UDim2.fromOffset(200, 34), Text = if self.isTouch then "Out of the booth" else "Out of the booth   Backspace", TextSize = 18, TextXAlignment = RIGHT })
+	Style.edge(out)
+	out.Activated:Connect(function()
+		self:go("Main", true)
+	end)
+	if not self.isTouch then
+		hint(corner(self, on, 0, 1, 900, 42), "Up, down: part of the car     Q, E: tab     Left, right: choose     Enter: buy     Hold right mouse: look around")
+	end
+	self:buildMixer(on)
+
+	function on.open()
+		self.trying = copy(self.stock.garage)
+		self.spin, self.tilt = 0, 0
+		on.list.choose(self.page, true)
+		self:turnTab(1, true)
+	end
+	function on.close()
+		self:putBack()
+		self.visuals.opened = {}
+	end
+	function on.key(key: Enum.KeyCode)
+		local n = #Catalog.pages
+		if key == Key.Down or key == Key.S or key == Key.DPadDown then
+			self:turnPage(self.page % n + 1)
+		elseif key == Key.Up or key == Key.W or key == Key.DPadUp then
+			self:turnPage((self.page - 2) % n + 1)
+		elseif key == Key.Right or key == Key.D or key == Key.DPadRight then
+			self:choose(self.pick + 1)
+		elseif key == Key.Left or key == Key.A or key == Key.DPadLeft then
+			self:choose(self.pick - 1)
+		elseif key == Key.E or key == Key.ButtonR1 then
+			self:turnTab(self.tab + 1)
+		elseif key == Key.Q or key == Key.ButtonL1 then
+			self:turnTab(self.tab - 1)
+		elseif key == Key.Return or key == Key.ButtonA or key == Key.Space then
+			self:take()
+		elseif key == Key.Escape or key == Key.Backspace or key == Key.ButtonB then
+			self:go("Main", true)
+		end
+	end
+end
+
+-- A card to mix a colour on: shade and strength on the square, hue along the bar.
+function Menu.buildMixer(self: any, on: any)
+	local card = Style.make("Frame", on.low, { Position = UDim2.fromOffset(MARGIN + 700, -196), Size = UDim2.fromOffset(300, 262), BackgroundColor3 = Style.paper, Rotation = 1.2, Visible = false, ZIndex = 5 })
+	local field = Style.make("TextButton", card, { Position = UDim2.fromOffset(14, 14), Size = UDim2.fromOffset(272, 168), BackgroundTransparency = 0, ZIndex = 5 })
+	local white = Style.make("Frame", field, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 6 })
+	Style.make("UIGradient", white, { Transparency = NumberSequence.new(0, 1) })
+	local black = Style.make("Frame", field, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), ZIndex = 7 })
+	Style.make("UIGradient", black, { Transparency = NumberSequence.new(1, 0), Rotation = 90 })
+	local dot = Style.make("Frame", field, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1, Rotation = 45, ZIndex = 8 })
+	Style.make("UIStroke", dot, { Color = Style.chalk, Thickness = 3, LineJoinMode = Enum.LineJoinMode.Miter })
+	local bar = Style.make("TextButton", card, { Position = UDim2.fromOffset(14, 194), Size = UDim2.fromOffset(272, 24), BackgroundTransparency = 0, BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 5 })
+	local all = {}
+	for k = 0, 6 do
+		all[k + 1] = ColorSequenceKeypoint.new(k / 6, Color3.fromHSV(math.min(k / 6, 0.9999), 1, 1))
+	end
+	Style.make("UIGradient", bar, { Color = ColorSequence.new(all) })
+	local slider = Style.make("Frame", bar, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromOffset(8, 34), BackgroundColor3 = Style.ink, ZIndex = 6 })
+	local code = Style.make("TextBox", card, { Position = UDim2.fromOffset(14, 224), Size = UDim2.fromOffset(272, 30), TextColor3 = Style.ink, FontFace = Style.bold, TextSize = 20, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5 })
+	local mixer = { card = card, h = 0, s = 0, v = 1, held = nil :: string? }
+	on.mixer = mixer
+
+	local function show()
+		field.BackgroundColor3 = Color3.fromHSV(mixer.h, 1, 1)
+		dot.Position = UDim2.fromScale(mixer.s, 1 - mixer.v)
+		slider.Position = UDim2.fromScale(mixer.h, 0.5)
+		code.Text = `#{Color3.fromHSV(mixer.h, mixer.s, mixer.v):ToHex():upper()}`
+	end
+	local function send()
+		local c = Color3.fromHSV(mixer.h, mixer.s, mixer.v)
+		self:mix({ math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255) })
+	end
+	function mixer.start(c: { number })
+		mixer.h, mixer.s, mixer.v = rgb(c[1], c[2], c[3]):ToHSV()
+		show()
+	end
+	local function drag(x: number, y: number)
+		if mixer.held == "field" then
+			mixer.s = math.clamp((x - field.AbsolutePosition.X) / field.AbsoluteSize.X, 0, 1)
+			mixer.v = 1 - math.clamp((y - field.AbsolutePosition.Y) / field.AbsoluteSize.Y, 0, 1)
+		elseif mixer.held == "bar" then
+			mixer.h = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 0.9999)
+		else
+			return
+		end
+		show()
+		send()
+	end
+	local targets: { [string]: any } = { field = field, bar = bar }
+	for name, target in targets do
+		target.InputBegan:Connect(function(input: InputObject)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				mixer.held = name
+				drag(input.Position.X, input.Position.Y)
+			end
+		end)
+	end
+	UserInputService.InputChanged:Connect(function(input)
+		if mixer.held and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			drag(input.Position.X, input.Position.Y)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			mixer.held = nil
+		end
+	end)
+	code.FocusLost:Connect(function()
+		local ok, c = pcall(Color3.fromHex, code.Text)
+		if ok then
+			mixer.h, mixer.s, mixer.v = c:ToHSV()
+			send()
+		end
+		show()
+	end)
+end
+
+-- Shows what is being tried on the car.
+local function wear(self: any, isPaint: boolean)
+	if isPaint then
+		-- Painting takes a moment; while a colour is being dragged, only the newest counts.
+		self.wantsPaint = true
+	else
+		task.spawn(function()
+			self.visuals.body:fit(self.trying.parts)
+		end)
+	end
+end
+
+-- Takes off everything that was only tried.
+function Menu.putBack(self: any)
+	local garage, trying = self.stock.garage, self.trying
+	if not trying then
+		return
+	end
+	local isRefit, isRepaint = false, false
+	for slot, id in garage.parts do
+		isRefit = isRefit or trying.parts[slot] ~= id
+	end
+	for name, value in garage.paint do
+		local other = trying.paint[name]
+		isRepaint = isRepaint or (if type(value) == "table" then not same(value, other) else value ~= other)
+	end
+	self.trying = copy(garage)
+	if isRefit then
+		wear(self, false)
+	end
+	if isRepaint then
+		wear(self, true)
+	end
+end
+
+function Menu.turnPage(self: any, i: number)
+	if i == self.page and self.trying then
+		return
+	end
+	self.page = i
+	self.screens.Customize.list.choose(i)
+	self:turnTab(1, true)
+end
+
+function Menu.turnTab(self: any, i: number, isNew: boolean?)
+	local on = self.screens.Customize
+	local page = Catalog.pages[self.page]
+	local tabs = tabsOf(page)
+	-- Colours for a wrap only make sense with a wrap on.
+	local count = if page.id == "wraps" and self.stock.garage.paint.wrap == "" then 1 else #tabs
+	i = math.clamp(i, 1, count)
+	if i == self.tab and not isNew then
+		return
+	end
+	self:putBack()
+	self.tab = i
+	local x = MARGIN
+	for k, tab in on.tabs do
+		tab.Visible = k <= count and count > 1
+		if k <= count then
+			local w = #tabs[k][1] * 10.5 + 26
+			tab.Text, tab.Position, tab.Size = tabs[k][1], UDim2.fromOffset(x, 36), UDim2.fromOffset(w, 32)
+			tab.TextColor3 = if k == i then Style.chalk else Style.grey
+			if k == i then
+				Style.move(on.line, 0.18, { Position = UDim2.fromOffset(x - 4, 68), Size = UDim2.fromOffset(w - 18, 5) })
+			end
+			x += w
+		end
+	end
+	on.line.Visible = count > 1
+	-- Start at what is on the car.
+	local list, what = goods(self)
+	self.pick = 1
+	if list then
+		for k, thing in list do
+			if thing.id == current(self, what) then
+				self.pick = k
+			end
+		end
+	else
+		self.pick = CHIPS
+		for k, entry in Catalog.colors do
+			if same(entry[2], self.stock.garage.paint[what]) then
+				self.pick = k
+			end
+		end
+		on.mixer.start(self.stock.garage.paint[what])
+	end
+	self:refresh()
+	self:look()
+end
+
+-- Draws the counter as it is now.
+function Menu.refresh(self: any)
+	local on = self.screens.Customize
+	if not on or not self.trying then
+		return
+	end
+	local garage = self.stock.garage
+	local list, what = goods(self)
+	for i, tag in on.tags do
+		local thing = if list then list[i] else nil
+		tag.frame.Visible = thing ~= nil
+		if thing then
+			local isPicked = i == self.pick
+			local isOn = current(self, what) == thing.id
+			tag.name.Text = thing.name
+			tag.price.Text = if isOn then "on the car" elseif Catalog.owns(garage, thing.id) then (if thing.price > 0 then "yours" else "free") else `${Style.count(thing.price)}`
+			tag.price.TextColor3 = if isOn then Style.blue elseif Catalog.owns(garage, thing.id) or self.stock.cash >= thing.price then Style.ink else Style.red
+			tag.frame.BackgroundColor3 = if isPicked then Style.tape else Style.paper
+			Style.move(tag.frame, 0.15, { Position = UDim2.fromOffset(tag.x, if isPicked then 74 else 88), Rotation = if isPicked then -2 else 0 })
+		end
+	end
+	for i, chip in on.chips do
+		chip.frame.Visible = list == nil
+		if not list then
+			local isPicked = i == self.pick
+			chip.frame.BackgroundColor3 = if isPicked then Style.tape else Style.paper
+			Style.move(chip.frame, 0.15, { Position = UDim2.fromOffset(chip.x, if isPicked then 74 else 88), Rotation = if isPicked then -3 else 0 })
+		end
+	end
+	local isMixing = not list and self.pick == CHIPS
+	on.mixer.card.Visible = isMixing and garage.owned.mixer == true
+
+	local thing: Catalog.Item? = if list then list[self.pick] elseif isMixing then Catalog.mixer else nil
+	on.note.Text = if thing then thing.note or "" else Catalog.colors[self.pick][1]
+	local isForSale = thing ~= nil and not Catalog.owns(garage, thing.id)
+	on.button.Visible = isForSale
+	if isForSale and thing then
+		local short = thing.price - self.stock.cash
+		on.buttonText.Text = if short > 0 then `${Style.count(short)} short` else `Buy   ${Style.count(thing.price)}`
+		Style.paint(on.buttonBack, if short > 0 then Style.ink else Style.red)
+	end
+end
+
+-- Looks at one of the goods. What is owned goes on for good, what is not is only held up against the car.
+function Menu.choose(self: any, i: number)
+	local list, what = goods(self)
+	i = math.clamp(i, 1, if list then #list else CHIPS)
+	if i == self.pick then
+		return
+	end
+	self.pick = i
+	local trying, stock = self.trying, self.stock
+	if list then
+		local id = list[i].id
+		if what == "finish" or what == "wrap" then
+			trying.paint[what] = id
+			local inks = if what == "wrap" then Catalog.inks[id] else nil
+			if inks then
+				trying.paint.ink1, trying.paint.ink2 = inks[1], inks[2]
+			end
+			wear(self, true)
+			if Catalog.owns(stock.garage, id) then
+				stock:paint(trying.paint)
+			end
+		else
+			trying.parts[what] = id
+			wear(self, false)
+			if Catalog.owns(stock.garage, id) then
+				stock:fit(what, id)
+			end
+		end
+	elseif i <= #Catalog.colors then
+		self:dip(what, Catalog.colors[i][2])
+	else
+		self.screens.Customize.mixer.start(trying.paint[what])
+	end
+	self:refresh()
+end
+
+-- A colour, right away.
+function Menu.dip(self: any, what: string, color: { number })
+	self.trying.paint[what] = color
+	self.stock:paint(self.trying.paint)
+	wear(self, true)
+end
+
+function Menu.mix(self: any, color: { number })
+	local list, what = goods(self)
+	if not list and self.stock.garage.owned.mixer then
+		self:dip(what, color)
+	end
+end
+
+-- A tag or a chip was pressed: once to look, once more to buy.
+function Menu.tap(self: any, i: number)
+	if i == self.pick then
+		self:take()
+	else
+		self:choose(i)
+	end
+end
+
+-- Buys what is being looked at.
+function Menu.take(self: any)
+	local on = self.screens.Customize
+	local list, what = goods(self)
+	local thing = if list then list[self.pick] elseif self.pick == CHIPS then Catalog.mixer else nil
+	if not thing or Catalog.owns(self.stock.garage, thing.id) or self.isBuying then
+		return
+	end
+	if self.stock.cash < thing.price then
+		for i, off in { 9, -7, 4, 0 } do
+			Style.move(on.button, 0.05, { Position = UDim2.fromOffset(off, 40) }, Enum.EasingStyle.Linear, nil, (i - 1) * 0.05)
+		end
+		return
+	end
+	self.isBuying = true
+	local pick, tab, page = self.pick, self.tab, self.page
+	local ok = self.stock:buy(thing.id)
+	self.isBuying = false
+	if ok then
+		if what == "finish" or what == "wrap" then
+			local paint = table.clone(self.stock.garage.paint)
+			paint[what] = thing.id
+			local inks = if what == "wrap" then Catalog.inks[thing.id] else nil
+			if inks then
+				paint.ink1, paint.ink2 = inks[1], inks[2]
+			end
+			self.stock:paint(paint)
+		elseif list then
+			self.stock:fit(what, thing.id)
+		end
+		-- Somebody quick may have gone on already.
+		if self.room == "Customize" and (pick ~= self.pick or tab ~= self.tab or page ~= self.page) then
+			self:putBack()
+		elseif self.room == "Customize" and what == "wrap" then
+			self:turnTab(1, true)
+		end
+	end
+	self:refresh()
+end
+
+-- ---------------------------------------------------------------- Moving about
+
+-- Points the camera at whatever is being worked on.
+function Menu.look(self: any, isAtOnce: boolean?)
+	local name = self.room
+	if name ~= "Customize" then
+		self.camera:hold(Garage.shot(name), Garage.shots[name].fov, isAtOnce)
+		return
+	end
+	local page = Catalog.pages[self.page]
+	local what = tabsOf(page)[self.tab][2]
+	local view = VIEWS[what] or VIEWS[page.id]
+	if what == "rims" then
+		view = VIEWS.wheels
+	elseif what == "glow" then
+		view = VIEWS.cabin
+	end
+	self.visuals.opened = view.open or {}
+	self.view = view
+	local stage = Garage.stage("Customize") :: CFrame
+	local turn = CFrame.Angles(0, self.spin, 0) * CFrame.new(view.eye / 0.28)
+	local eye = turn.Position + Vector3.new(0, self.tilt / 0.28, 0)
+	local frame = CFrame.lookAt((stage * CFrame.new(eye)).Position, (stage * CFrame.new(view.look / 0.28)).Position)
+	-- Aims a little to the left of the car and below it, so that it stands clear of the writing.
+	self.camera:hold(frame * CFrame.Angles(math.rad(-4), math.rad(7), 0), 45, isAtOnce)
+end
+
+local function enter(self: any, name: string)
+	local old: any = self.screens[self.room or ""]
+	if old then
+		old.root.Visible = false
+		if old.close then
+			(old :: any).close()
+		end
+	end
+	Garage.open(name)
+	self.room = name
+	if not self.screens[name] then
+		build(self, name)
+	end
+	self.visuals.stage = Garage.stage(name) or self.visuals.stage
+	local on: any = self.screens[name]
+	local begin: (() -> ())? = on.open
+	if begin then
+		begin()
+	end
+	on.root.Visible = true
+	self:look(true)
+end
+
+-- To another room, behind the swipe. back: the other way.
+function Menu.go(self: any, name: string, back: boolean?)
+	if not Swipe.isBusy then
+		Swipe.run(function()
+			enter(self, name)
+		end, back)
+	end
+end
+
+-- Shows the menu. Call it where nobody can see the change, or at the very start.
+function Menu.open(self: any, name: string?)
+	Garage.light(true)
+	self.gui.Enabled = true
+	enter(self, name or "Main")
+end
+
+function Menu.close(self: any)
+	local on: any = self.screens[self.room or ""]
+	if on then
+		on.root.Visible = false
+		local finish: (() -> ())? = on.close
+		if finish then
+			finish()
+		end
+	end
+	self:spray()
+	self.room = nil
+	self.visuals.stage = nil
+	self.gui.Enabled = false
+	Garage.light(false)
+	self.camera:hold(nil)
+end
+
+-- Out through the open door.
+function Menu.drive(self: any)
+	if not Swipe.isBusy then
+		Swipe.run(function()
+			self:close()
+			self.play()
+		end)
+	end
+end
+
+function Menu.isOpen(self: any): boolean
+	return self.room ~= nil
+end
+
+function Menu.key(self: any, key: Enum.KeyCode)
+	local on: any = self.screens[self.room or ""]
+	local press: ((Enum.KeyCode) -> ())? = if on then on.key else nil
+	if press and not Swipe.isBusy and not UserInputService:GetFocusedTextBox() then
+		press(key)
+	end
+end
+
+-- Puts the newest paint on the car, if there is any.
+function Menu.spray(self: any)
+	if self.wantsPaint and self.trying then
+		self.wantsPaint = false
+		self.sprayIn = 0.1
+		self.visuals.body:respray(self.trying.paint)
+	end
+end
+
+-- Every frame while a menu is open.
+function Menu.update(self: any, dt: number)
+	self.sprayIn = (self.sprayIn or 0) - dt
+	if self.sprayIn <= 0 then
+		self:spray()
+	end
+	if self.room == "Customize" and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
+		local delta = UserInputService:GetMouseDelta()
+		self.spin -= delta.X * 0.006
+		self.tilt = math.clamp(self.tilt + delta.Y * 0.006, -0.9, 1.3)
+		self:look()
+	else
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	end
+end
+
+return Menu

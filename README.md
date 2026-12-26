@@ -41,7 +41,7 @@ When syncing with `rojo serve` instead, copy the settings listed in `build.sh` o
 
 **Before publishing:** turn on Experience Settings > Security > Allow Mesh / Image APIs. The car's meshes are built in code and need it.
 
-The car is modelled by a script. To change its shape, edit `tools/car_model.py` and run `python3 tools/car_model.py`. Add a folder name to get pictures of it, and `SHOTS=cockpit,dash,rear` to pick which. The livery is drawn by `tools/livery.py` into `src/shared/Livery.luau`. Colours of the other materials are in `LOOKS` in `src/client/CarBody.luau`.
+The car is modelled by a script. To change its shape, edit `tools/car_model.py` and run `python3 tools/car_model.py`. Add a folder name to get pictures of it, and `SHOTS=cockpit,dash,rear` to pick which. Parts that can be fitted are made inside `with option("spoiler.gt"):`; list them in `FIT=` to see them in the pictures. Wraps are drawn by `tools/livery.py` into `src/shared/Wraps`. Colours of the other materials are in `LOOKS` in `src/client/CarBody.luau`.
 
 ## How the car works
 
@@ -68,11 +68,21 @@ Every car has a driver with their own patience, hurry and nerve, who looks ahead
 
 ## How runs work
 
-A run begins when the car sets off and ends with a wreck, or with R. Points come from distance, speed, near misses, the oncoming lane and drifting. Tricks raise a combo of up to x8 that fades with time, faster when slow, and is lost with any knock. Ten points are worth a dollar.
+A run begins when the car sets off and ends with a wreck, with R for a new one, or with M for the garage. Points come from distance, speed, near misses, the oncoming lane and drifting. Tricks raise a combo of up to x8 that fades with time, faster when slow, and is lost with any knock. Ten points are worth a dollar.
 
 - `Scoring/Score.luau` holds every rule and number, `Scoring/Passes.luau` finds the near misses.
 - `client/Runs.luau` runs the show, `client/ScoreHud.luau` draws it, `client/Swipe.luau` is the sweep between screens.
 - `server/Runs.luau` checks that a score is possible and pays, `server/Save.luau` keeps cash and records. Saving needs a published place, with "Enable Studio Access to API Services" turned on to try it in Studio.
+
+## How the garage works
+
+The menus float over five sets built from plain parts, high above the road. The car in them is the real one, shown on a stage.
+
+- `Garage/Catalog.luau` is the price list: every part, finish, wrap and colour, and the rules for what may be fitted. A new part needs a model in `tools/car_model.py` and a line here.
+- `Garage/Options.luau` lists the settings.
+- `server/Shop.luau` takes the money and decides, `client/Stock.luau` asks it, `client/Menu.luau` is what the player sees.
+- `client/Garage.luau` builds the rooms, `client/Style.luau` holds the look: masking tape, paper, marker, two typefaces.
+- `Vehicle/Nitro.luau` is the nitrous tank.
 
 ## How damage works
 
@@ -96,6 +106,8 @@ A run begins when the car sets off and ends with a wreck, or with R. Points come
 | `src/shared/Config.luau` | Map, road seed and driving side |
 | `src/shared/Road` | Plans the road from a seed: route, surface, meshes and everything beside it. No Roblox calls |
 | `src/shared/Traffic` | Lanes, traffic lights, vehicles and drivers. No Roblox calls |
+| `src/shared/Garage` | What is for sale, and the settings. No Roblox calls |
+| `src/shared/Wraps` | Pictures for the paint, written by `tools/livery.py` |
 | `src/shared/Scoring` | The rules of a run. No Roblox calls |
 | `src/shared/Damage` | Hits, dents and paint. No Roblox calls |
 | `src/shared/TrafficMesh` | The vehicles in traffic, written by `tools/traffic.py` |
@@ -119,6 +131,7 @@ luau tests/tiles.luau        # road meshes against the surface the wheels feel
 luau tests/dressing.luau     # nothing solid stands on the road
 luau -O2 --codegen tests/traffic.luau   # hours of traffic: crashes, red lights, jams, a parked or reckless player
 luau tests/score.luau         # what earns points, and the combo
+lune run tests/garage        # buying, painting and fitting, through the real menu and server
 lune run tests/runs          # whole runs, with the screens and the server
 lune run tests/damage        # hits felt, metal bent, paint scratched, and a wreck
 lune run tests/trafficview   # traffic drawn on a streamed road, and rammed

@@ -1,0 +1,210 @@
+-- Shops, paints and fits, with the real screens, the real car body and the real server code.
+-- Run from the repo root: lune run tests/garage
+local fs = require("@lune/fs")
+local fake = require("./fake")
+local load, task, roblox = fake.load, fake.task, fake.roblox
+local Instance, Key = roblox.Instance, roblox.Enum.KeyCode
+
+local function check(name, ok, value)
+	print((if ok then "ok   " else "FAIL ") .. name, if value == nil then "" else value)
+	assert(ok, name)
+end
+
+-- What Lune leaves out: events, tweens (they jump to the end) and remotes.
+local pressed = {}
+local function event(class, name)
+	pcall(roblox.implementProperty, class, name, function(self)
+		pressed[self] = pressed[self] or {}
+		return { Connect = function(_, fn) pressed[self][name] = fn end }
+	end)
+end
+for _, class in { "TextButton", "TextBox" } do
+	for _, name in { "Activated", "MouseEnter", "MouseLeave", "InputBegan", "FocusLost" } do event(class, name) end
+end
+fake.services.TweenService = { Create = function(_, target, _, goal)
+	return { Play = function() for k, v in goal do target[k] = v end end, Completed = { Wait = function() task.wait() end } }
+end }
+fake.services.Lighting = { FindFirstChildOfClass = function() return nil end, ClockTime = 16, Brightness = 2.5 }
+fake.services.EncodingService = { Base64Decode = function(_, b) return fake.decode(buffer.tostring(b)) end }
+fake.services.UserInputService = {
+	TouchEnabled = false, KeyboardEnabled = true, InputChanged = { Connect = function() end }, InputEnded = { Connect = function() end },
+	GetFocusedTextBox = function() return nil end, IsMouseButtonPressed = function() return false end,
+}
+load("src/client/Style").fit = function() end
+local screens = Instance.new("Folder")
+local players = { LocalPlayer = { WaitForChild = function() return screens end } }
+fake.services.Players = players
+local stored = {}
+fake.services.DataStoreService = { GetDataStore = function() return {
+	GetAsync = function(_, key) return stored[key] end, UpdateAsync = function(_, key, edit) stored[key] = (edit(stored[key])) end,
+} end }
+local function file(path)
+	return setmetatable({ __path = path }, { __index = function(_, k)
+		if k == "WaitForChild" then return function(_, n) return file(path .. "/" .. n) end end
+		if k == "FindFirstChild" then return function(_, n) return if fs.isFile(`{path}/{n}.luau`) then file(path .. "/" .. n) else nil end end
+		return file(path .. "/" .. k)
+	end })
+end
+local remote = {}
+local slow = 0 -- frames an answer takes
+remote.InvokeServer = function(self, ...) for _ = 1, slow do task.wait() end return self.OnServerInvoke(remote.player, ...) end
+fake.services.ReplicatedStorage = { Shared = file("src/shared"), WaitForChild = function(self, n) return if n == "Shared" then self.Shared else remote end }
+
+local Catalog, Options = load("src/shared/Garage/Catalog"), load("src/shared/Garage/Options")
+
+-- ---------------------------------------------------------------- The rules
+local ids = {}
+for name, slot in Catalog.slots do
+	for _, thing in slot.items do
+		if thing.id ~= "" then
+			assert(not ids[thing.id], thing.id .. " is sold twice")
+			ids[thing.id] = name
+		end
+	end
+	assert(slot.needed == nil or slot.items[1].id == slot.needed)
+end
+local modelled = {}
+for option in fs.readFile("src/shared/CarMesh/Manifest.luau"):gmatch('option = "([%w%.]+)"') do modelled[option] = true end
+for id in ids do check(`{id} exists as a model`, modelled[id]) end
+for option in modelled do assert(ids[option], option .. " is modelled but not sold") end
+for _, wrap in Catalog.wraps do assert(wrap.id == "" or (fs.isFile(`src/shared/Wraps/{wrap.id:gsub("^wrap%.", "")}.luau`) and Catalog.inks[wrap.id])) end
+for _, page in Catalog.pages do for _, slot in page.slots do ids[Catalog.slots[slot].name] = true assert(Catalog.slots[slot]) end end
+
+local plain = Catalog.new()
+local onIt = 0
+for name, id in plain.parts do if id ~= (Catalog.slots[name].needed or "") then onIt += 1 end end
+check("a new car is plain", onIt == 0 and plain.paint.wrap == "" and plain.paint.finish == "finish.gloss" and next(plain.owned) == nil)
+check("nothing is fitted that is not owned", not Catalog.fit(plain, "spoiler", "spoiler.gt"))
+check("nor in the wrong place", not Catalog.fit(plain, "bar", "wheels.stock") and not Catalog.fit(plain, "wheels", ""))
+local paint = Catalog.paint(plain, { body = { 1, 2, 3 }, rims = { 178, 26, 26 }, finish = "finish.chrome", wrap = "wrap.Camo", glow = "red", details = { 0 / 0, 1, 1 } })
+check("a mixed colour needs the mixer, a plain one does not", paint.body[1] == 226 and paint.rims[1] == 178)
+check("finishes and wraps need paying for", paint.finish == "finish.gloss" and paint.wrap == "")
+for _, junk in { 5, "x", {}, { parts = 3, paint = "no", owned = { mixer = 1 } }, { parts = { bar = {}, wheels = "nope" }, owned = { ["bar.hoop"] = true } } } do
+	local read = Catalog.read(junk)
+	assert(read.parts.wheels == "wheels.stock" and not read.owned.mixer, "a broken save got through")
+end
+check("a broken save becomes a plain car", true)
+check("settings keep to what there is", Options.read({ traffic = 99, mph = 1 }).traffic == 1 and Options.read({ mph = 1 }).mph == 1)
+
+-- ---------------------------------------------------------------- The server
+local Save = load("src/server/Save")
+fake.newInstance = function(class) return if class == "RemoteFunction" then remote else nil end
+load("src/server/Shop").start()
+fake.newInstance = nil
+local function newPlayer(id) return setmetatable({ UserId = id, Name = "P" .. id, Parent = players, attributes = {} }, { __index = { SetAttribute = function(self, k, v) self.attributes[k] = v end } }) end
+local player = newPlayer(7)
+remote.player = player
+stored.Player_7 = { cash = 2000, best = 5 } -- saved before there was a garage
+Save.load(player)
+check("an old save gets a plain car and keeps its cash", Save.get(player).cash == 2000 and Save.get(player).garage.parts.wheels == "wheels.stock")
+check("somebody new starts with a little", (function() local p = newPlayer(9) Save.load(p) return Save.get(p).cash end)() == Catalog.start)
+local answer = remote:InvokeServer("buy", "spoiler.gt")
+check("no credit", answer.ok == false and answer.cash == 2000)
+for _, bad in { { "buy", "nothing" }, { "buy", 5 }, { "fit", "bar", "bar.hoop" }, { "steal" }, { 7 }, { "paint", "x" }, { "settings", 3 } } do
+	local reply = remote:InvokeServer(bad[1], bad[2], bad[3])
+	assert(reply == nil or reply.cash == 2000, "nonsense cost or earned money")
+end
+check("nonsense changes nothing", Save.get(player).garage.parts.bar == "")
+for _ = 1, 40 do remote:InvokeServer("look") end
+check("too many questions go unanswered", remote:InvokeServer("look") == nil)
+task.wait(1.1)
+
+-- ---------------------------------------------------------------- The car
+local CarBody = load("src/client/CarBody")
+load("src/client/CarDamage").dress = function(_, piece) piece.isDressed = true end
+local stock = load("src/client/Stock").new()
+local car = Instance.new("Model")
+local begun = os.clock()
+local body = CarBody.new(car, { "A", "B", "C", "D" }, stock.garage)
+local function count(group, pattern)
+	local n = 0
+	for _, piece in body.groups[group] or {} do if piece.part.Name:find(pattern) then n += 1 assert(piece.part.Parent ~= nil) end end
+	return n
+end
+check("only what is on the car is built", next(body.isOn) ~= nil and not body.fitted.Body_bar_hoop_Accent, `{os.clock() - begun} s`)
+check("each wheel has its rim", count("WheelA", "wheels_stock") >= 2 and count("WheelD", "wheels_stock") >= 2)
+local pieces = #body.damage.pieces
+body:fit({ wheels = "wheels.drift", bar = "bar.lamps", spoiler = "spoiler.duck", diffuser = "diffuser.race" })
+check("new parts go on and old ones come off", count("WheelB", "wheels_drift") >= 2 and count("WheelB", "wheels_stock") == 0 and count("Body", "bar_lamps") >= 2 and count("Boot", "spoiler_duck") == 1 and count("Body", "diffuser_stock") == 0)
+check("a crash can bend them", #body.damage.pieces > pieces)
+body:fit({ wheels = "wheels.stock", diffuser = "diffuser.stock" })
+check("and off again without a trace", #body.damage.pieces == pieces and count("Body", "bar_lamps") == 0 and count("WheelC", "wheels_stock") >= 2 and #body.byMaterial.Headlight == 2, #body.byMaterial.Headlight)
+-- Quickly through the shelf: the last one wins.
+for _, id in { "spoiler.duck", "spoiler.street", "spoiler.gt" } do task.spawn(function() body:fit({ wheels = "wheels.stock", diffuser = "diffuser.stock", spoiler = id }) end) end
+task.wait(0.4)
+check("in a hurry, only the last part stays on", count("Boot", "spoiler_gt") >= 2 and count("Boot", "spoiler_street") == 0 and count("Boot", "spoiler_duck") == 0)
+body:fit(stock.garage.parts)
+
+-- ---------------------------------------------------------------- The menu
+load("src/client/Swipe").run = function(change) change() end
+local driven, applied, held = 0, 0, 0
+local visuals = { opened = {}, body = body, stage = nil }
+local menu = load("src/client/Menu").new({ stock = stock, visuals = visuals, camera = { hold = function(_, frame) held += 1 end }, settle = function() applied += 1 end, play = function() driven += 1 end })
+menu:open("Main")
+check("the menu opens in the workshop with the car", menu:isOpen() and visuals.stage ~= nil and fake.services.Lighting.ClockTime == 0)
+menu:key(Key.Return)
+check("Play leads to the doors", menu.room == "Play")
+menu:key(Key.Down) menu:key(Key.Return)
+check("multiplayer stays shut", menu.room == "Play" and driven == 0)
+menu:key(Key.Backspace) menu:key(Key.Down) menu:key(Key.Return)
+check("Customize leads to the booth", menu.room == "Customize")
+local function frames(n) for _ = 1, n do menu:update(1 / 60) body.damage:update() task.wait() end end
+menu:key(Key.Right) menu:key(Key.Right) menu:key(Key.Right) menu:key(Key.Right)
+frames(20)
+check("a plain colour goes on at once, for nothing", stock.garage.paint.body[1] == 178 and body.damage.options.color:ToHex():lower() == "b21a1a" and stock.cash == 2000)
+menu:turnTab(2)
+menu:choose(3)
+frames(10)
+check("a finish can be looked at first", body.paint.finish == "finish.matte" and stock.garage.paint.finish == "finish.gloss")
+menu:key(Key.Return) frames(10)
+check("then bought", stock.cash == 1500 and stock.garage.paint.finish == "finish.matte", stock.cash)
+menu:choose(6) frames(10)
+menu:key(Key.Return)
+check("chrome is too dear", stock.cash == 1500 and stock.garage.paint.finish == "finish.matte")
+menu:turnTab(1) frames(10)
+check("and comes off again", body.paint.finish == "finish.matte")
+menu:turnPage(4) menu:choose(2) task.wait(0.2)
+check("a push bar is held up against the car", count("Body", "bar_hoop") == 1 and stock.garage.parts.bar == "")
+slow = 5
+menu:key(Key.Return)
+slow = 0
+check("and stays when bought", stock.cash == 1050 and stock.garage.parts.bar == "bar.hoop")
+menu:choose(3) task.wait(0.2) menu:turnPage(5) task.wait(0.2)
+check("one that was not bought is taken off", count("Body", "bar_bash") == 0 and count("Body", "bar_hoop") == 1)
+menu:turnPage(2) menu:choose(2) frames(6)
+check("a wrap can be looked at", body.damage.options.livery ~= nil and stock.garage.paint.wrap == "")
+menu:key(Key.Return) frames(6)
+check("bought, its colours can be changed", stock.garage.paint.wrap == "wrap.Stripes" and stock.cash == 350)
+menu:turnTab(2) menu:choose(12) frames(6)
+check("in any plain colour", menu.tab == 2 and stock.garage.paint.ink1[1] == 104)
+for page = 1, #Catalog.pages do
+	menu:turnPage(page)
+	for tab = 1, 5 do menu:turnTab(tab) for pick = 1, 17 do menu:choose(pick) end end
+end
+check("every page, tab and tag can be reached", true)
+menu:key(Key.Backspace)
+frames(6)
+check("leaving puts everything back", menu.room == "Main" and body.paint.wrap == "wrap.Stripes" and body.paint.finish == "finish.matte")
+menu:go("Settings") menu:key(Key.Down) menu:key(Key.Right)
+check("a setting changes at once", stock.settings.traffic == 2 and applied == 1)
+menu:go("Credits") menu:key(Key.Escape)
+local until_ = os.clock() + 20
+task.wait(0.5)
+while next(stock.waiting) and os.clock() < until_ do task.wait(0.2) end
+task.wait(1.6)
+while next(stock.waiting) and os.clock() < until_ do task.wait(0.2) end
+menu:go("Play") menu:key(Key.Return)
+check("and out onto the road", driven == 1 and not menu:isOpen() and visuals.stage == nil and fake.services.Lighting.ClockTime == 16)
+local record = Save.get(player)
+local differ = 0
+for slot, id in stock.garage.parts do if record.garage.parts[slot] ~= id then differ += 1 end end
+for name, value in stock.garage.paint do
+	local other = record.garage.paint[name]
+	if type(value) == "table" then for i = 1, 3 do if value[i] ~= other[i] then differ += 1 end end elseif value ~= other then differ += 1 end
+end
+check("the server knows all of it", differ == 0 and record.garage.parts.bar == "bar.hoop" and record.garage.paint.wrap == "wrap.Stripes" and record.settings.traffic == 2 and record.cash == 350, differ)
+Save.leave(player)
+local again = newPlayer(7)
+Save.load(again)
+check("and so does the save", Save.get(again).garage.parts.bar == "bar.hoop" and Save.get(again).garage.owned["finish.matte"] and Save.get(again).settings.traffic == 2)
+print("all checks passed")

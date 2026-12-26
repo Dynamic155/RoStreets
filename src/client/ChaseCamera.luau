@@ -21,6 +21,13 @@ function ChaseCamera.new(chassis: BasePart, driverX: number)
 		driverX = driverX,
 		view = 1,
 		isInside = false,
+		held = nil :: CFrame?, -- a place to stand in the garage
+		at = CFrame.identity,
+		lens = 50,
+		sway = Vector2.zero,
+		rush = 0, -- 0 to 1, how hard the nitrous pushes
+		wide = 0, -- deg, added to the lens by the player
+		shaking = 1, -- share of the shaking the player wants
 		isShowing = false, -- circles the car instead of following it
 		circle = 0,
 		showFrom = CFrame.identity,
@@ -55,6 +62,20 @@ function ChaseCamera.show(self: any, isShowing: boolean)
 	end
 end
 
+-- Glides to a place and stays there, or jumps with isAtOnce. nil: back to the car.
+function ChaseCamera.hold(self: any, frame: CFrame?, lens: number?, isAtOnce: boolean?)
+	if self.held and not frame then
+		self:show(false)
+	end
+	self.held = frame
+	if frame then
+		self.lens = lens or self.lens
+		if isAtOnce then
+			self.at = frame
+		end
+	end
+end
+
 -- strength: 0 to 1.
 function ChaseCamera.jolt(self: any, strength: number)
 	self.shake = math.min(1, math.max(self.shake, strength))
@@ -73,7 +94,19 @@ function ChaseCamera.update(self: any, dt: number)
 	camera.CameraType = Enum.CameraType.Scriptable
 	self.shake *= math.exp(-5 * dt)
 	self.shakeTime += dt * 24
-	local t, power = self.shakeTime, self.shake * self.shake
+	local held = self.held
+	if held then
+		self.at = self.at:Lerp(held, 1 - math.exp(-7 * dt))
+		-- Leans after the mouse a little, so that the room has depth.
+		local screen = camera.ViewportSize
+		local mouse = UserInputService:GetMouseLocation()
+		local wanted = if UserInputService.MouseEnabled then Vector2.new(math.clamp(mouse.X / screen.X - 0.5, -0.5, 0.5), math.clamp(mouse.Y / screen.Y - 0.5, -0.5, 0.5)) else Vector2.zero
+		self.sway = self.sway:Lerp(wanted, 1 - math.exp(-4 * dt))
+		camera.CFrame = self.at * CFrame.new(self.sway.X * 0.7, -self.sway.Y * 0.4, 0) * CFrame.Angles(-self.sway.Y * 0.02, -self.sway.X * 0.035, 0)
+		camera.FieldOfView = self.lens
+		return
+	end
+	local t, power = self.shakeTime, math.max(self.shake * self.shake, self.rush * 0.045) * self.shaking
 	local jolt = CFrame.new(math.noise(t, 1) * power * 1.6, math.noise(t, 7) * power * 1.6, 0)
 		* CFrame.Angles(math.noise(t, 13) * power * 0.09, math.noise(t, 19) * power * 0.07, math.noise(t, 23) * power * 0.12)
 	local cf = self.chassis.CFrame
@@ -96,7 +129,8 @@ function ChaseCamera.update(self: any, dt: number)
 		return
 	end
 	local view = VIEWS[self.view]
-	camera.FieldOfView = 68 + 16 * math.clamp(speed / 240, 0, 1)
+	self.lean = (self.lean or 0) + (self.rush - (self.lean or 0)) * (1 - math.exp(-5 * dt))
+	camera.FieldOfView = 68 + self.wide + 16 * math.clamp(speed / 240, 0, 1) + 9 * self.lean
 
 	-- Hold the right mouse button to look around.
 	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
