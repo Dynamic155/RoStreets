@@ -530,6 +530,15 @@ local builders: { [string]: (Set) -> () } = {
 	Hall = function(s)
 		booth(s, 18, 15, 5.6)
 	end,
+	-- And for whatever they have in tow.
+	Yard = function(s)
+		booth(s, 34, 44, 6.4)
+		for _, x in { -4.6, 4.6 } do
+			for _, z in { -13, -5, 3, 11 } do
+				s:tube(x, 5.9, z, 5, COLD, 1.25, "z")
+			end
+		end
+	end,
 	Settings = function(s)
 		-- The office: where the bills are, and the fuse box.
 		s:shell(6, 5.4, 2.9, rgb(98, 82, 64), rgb(158, 150, 126), Mat.Plaster, rgb(96, 84, 62))
@@ -627,7 +636,7 @@ function Garage.open(name: string)
 		return
 	end
 	if not sets[name] then
-		local index = ({ Main = 0, Play = 1, Customize = 2, Settings = 3, Credits = 4, Hall = 5 } :: { [string]: number })[name]
+		local index = ({ Main = 0, Play = 1, Customize = 2, Settings = 3, Credits = 4, Hall = 5, Yard = 6 } :: { [string]: number })[name]
 		local set = newSet(index, name)
 		builders[name](set)
 		set.folder.Parent = workspace
@@ -646,8 +655,13 @@ function Garage.shot(name: string, eye: Vector3?, look: Vector3?, far: number?):
 	return CFrame.lookAt(set:at(from.X, from.Y, from.Z).Position, set:at(to.X, to.Y, to.Z).Position)
 end
 
--- Where the car stands in a set, on the floor. Nil if there is none in it. A long one stands elsewhere.
-function Garage.stage(name: string, far: number?): CFrame?
+-- Where the car stands in a set, on the floor. Nil if there is none in it. A long one stands elsewhere, and one with a
+-- trailer behind it in a place of its own.
+function Garage.stage(name: string, far: number?, isTowing: boolean?): CFrame?
+	if isTowing then
+		Garage.open("Yard")
+		return sets.Yard:at(0, 0, 6) * CFrame.Angles(0, math.rad(180), 0)
+	end
 	local at = if (far or 1) > LONG and BIG[name] then BIG[name] else STAGES[name]
 	local set = sets[name]
 	if (far or 1) > HUGE and set == sets.Customize then

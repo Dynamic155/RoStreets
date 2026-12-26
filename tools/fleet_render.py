@@ -1,5 +1,6 @@
 """Pictures of a car straight from its finished modules, borrowed parts and all.
-python3 tools/fleet_render.py hatch folder    FIT=... SHOTS=front,rear,side,open,seat"""
+python3 tools/fleet_render.py hatch folder    FIT=... SHOTS=front,rear,side,open,seat,tow
+TRAILER=trailer.boat hangs one behind it."""
 import base64
 import json
 import math
@@ -108,6 +109,44 @@ def run(name, folder, out, pivots=None, spec=None, *_):
             o.matrix_world = TURN @ place
             scene.collection.objects.link(o)
             groups.setdefault(group, []).append((o, place))
+    towed = os.environ.get("TRAILER")
+    if towed:
+        entry = re.search(r'id = "%s"(.*?)\n\t\}' % re.escape(towed), open("src/shared/Garage/Trailers.luau").read(), re.S)[1]
+        size_of = lambda key: float(re.search(r"\b" + key + r" = ([\d.]+)", entry)[1])
+        hubs = [float(v) for v in re.search(r"hubs = \{ ([^}]+) \}", entry)[1].split(",")]
+        big = "isSemi = true" in entry
+        behind = -1.72 if big else float(re.search(name + r" = \{.*?hitch = \{ [\d.]+, ([-\d.]+)", open("src/shared/Garage/Fleet.luau").read(), re.S)[1])
+        for key, (c, rough, metal) in {"WoodDark": ((0.25, 0.16, 0.08), 0.8, 0), "Wood": ((0.42, 0.28, 0.16), 0.8, 0), "BoatWhite": ((0.8, 0.8, 0.77), 0.2, 0), "Rust": ((0.22, 0.09, 0.05), 0.9, 0), "Accent": ((0.03, 0.03, 0.035), 0.5, 0)}.items():
+            m = mats["Metal"].copy()
+            b = m.node_tree.nodes["Principled BSDF"]
+            b.inputs["Base Color"].default_value, b.inputs["Roughness"].default_value, b.inputs["Metallic"].default_value = (*c, 1), rough, metal
+            mats[key] = m
+        kind = {"trailer.utility": "utility", "trailer.boat": "boat", "trailer.box": "box", "trailer.carrier": "carrier", "semi.flat": "flat", "semi.box": "semibox", "semi.tank": "tank"}[towed]
+        for m in re.finditer(r'\{ name = "([^"]+)", group = "([^"]+)", material = "([^"]+)"(?:, from = "([^"]+)", mesh = "([^"]+)")?(?:, size = vector.create\(([^)]+)\))?(?:, move = vector.create\(([^)]+)\))?(, turned = true)? \}', open("src/shared/TrailerMesh/Manifest.luau").read()):
+            full, group, material, source, mesh, size, move, turned = m.groups()
+            isWheel = group == ("WheelBig" if big else "WheelSmall")
+            if group != kind and not isWheel:
+                continue
+            points, normals, faces = decode(source or "TrailerMesh", mesh or full)
+            s = [float(v) for v in size.split(",")] if size else (1, 1, 1)
+            t = [float(v) for v in move.split(",")] if move else (0, 0, 0)
+            if turned:
+                points, normals = [(-p[0], p[1], -p[2]) for p in points], [(-n[0], n[1], -n[2]) for n in normals]
+            points = [(p[0] * s[0] + t[0], p[1] * s[1] + t[1], -p[2] * s[2] + t[2]) for p in points]
+            me = bpy.data.meshes.new("p")
+            me.from_pydata(points, [], [(a, c, b) for a, b, c in faces])
+            me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+            me.normals_split_custom_set_from_vertices([Vector((n[0], n[1], -n[2])).normalized() for n in normals])
+            me.materials.append(mats[material])
+            base = Matrix.Translation((0, 0, behind))
+            places = [base]
+            if isWheel:
+                k = size_of("wheel") / (0.5 if big else 0.3)
+                places = [base @ Matrix.Translation((side * size_of("track") / 2, size_of("wheel"), z)) @ (Matrix.Rotation(math.pi, 4, "Y") if side < 0 else Matrix.Identity(4)) @ Matrix.Scale(k, 4) for z in hubs for side in (-1, 1)]
+            for place in places:
+                o = bpy.data.objects.new("p", me)
+                o.matrix_world = TURN @ place
+                scene.collection.objects.link(o)
     ground = bpy.data.meshes.new("g")
     ground.from_pydata([(-40, -40, 0), (40, -40, 0), (40, 40, 0), (-40, 40, 0)], [], [(0, 1, 2, 3)])
     g = bpy.data.materials.new("g")
@@ -146,6 +185,10 @@ def run(name, folder, out, pivots=None, spec=None, *_):
         scene.render.filepath = os.path.join(out, f"{name}_{tag}.png")
         bpy.ops.render.render(write_still=True, scene=scene.name)
     wanted = os.environ.get("SHOTS", "front,rear,side,open").split(",")
+    if "tow" in wanted and towed:
+        tail = size_of("tail") - behind
+        shot("tow", (-3 - tail * 0.62, 1.2 + tail * 0.16, -tail * 1.0), (0, 1.0 if not big else 1.7, 1.2 - tail * 0.40), 38)
+        shot("hook", (-2.2, 1.5, behind - 2.4), (0, 0.6, behind), 40)
     if "side" in wanted:
         shot("side", (8 * far, 1.1, 0.0), (0, mid + 0.05, 0.0), 50)
     if "front" in wanted:

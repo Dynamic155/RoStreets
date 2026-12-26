@@ -167,7 +167,7 @@ body:fit(stock.garage.parts)
 load("src/client/Swipe").run = function(change) change() end
 local driven, applied, held = 0, 0, 0
 local lit, written = nil, nil
-local visuals = { spec = Cars.find("coupe"), fit = function(_, parts) body:fit(parts) end, opened = {}, body = body, stage = nil, light = function(_, color) lit = color end, letter = function(_, text, isGold) written = text body:letter(text or "SST 001", isGold == true) end }
+local visuals = { spec = Cars.find("coupe"), fit = function(_, parts) body:fit(parts) end, opened = {}, body = body, stage = nil, trailer = { isOut = true }, light = function(_, color) lit = color end, letter = function(_, text, isGold) written = text body:letter(text or "SST 001", isGold == true) end }
 local Rules = load("src/shared/Net/Rules")
 local joined = 0
 local asked, party = {}, { room = nil }

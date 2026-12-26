@@ -204,9 +204,10 @@ local function dye(self: any, part: BasePart, material: string)
 	end
 end
 
-local function build(self: any, entry: any)
+-- One mesh out of a manifest: the part, where it belongs, its middle and what it was made from. source: the folder.
+function CarBody.shape(source: Instance, entry: any): (MeshPart, CFrame, Vector3, any)
 	-- Some meshes are another car's: grown or shrunk, perhaps turned round, and put where they belong in this one.
-	local home = if entry.from then ReplicatedStorage.Shared:WaitForChild(entry.from) else self.source
+	local home = if entry.from then ReplicatedStorage.Shared:WaitForChild(entry.from) else source
 	local text = (require :: any)(home:WaitForChild(entry.mesh or entry.name))
 	local part, center = meshOf(text)
 	local at = CFrame.new(center)
@@ -224,8 +225,13 @@ local function build(self: any, entry: any)
 		end
 		at = CFrame.new(center) * (if entry.turned then CFrame.Angles(0, math.pi, 0) else CFrame.identity)
 	end
-	local look = LOOKS[entry.material]
 	part.Name = entry.name
+	return part, at, center, text
+end
+
+local function build(self: any, entry: any)
+	local part, at, center, text = CarBody.shape(self.source, entry)
+	local look = LOOKS[entry.material]
 	part.Transparency = look.transparency or 0
 	part.CastShadow = entry.material ~= "Glass"
 	dye(self, part, entry.material)
@@ -493,6 +499,24 @@ function CarBody.fit(self: any, parts: { [string]: string })
 			end
 		end
 	end
+end
+
+-- How a material looks on this car, and what the paint is like, for what it tows.
+function CarBody.lookOf(self: any, material: string): Look?
+	local look: any = LOOKS[material]
+	if material == "Paint" then
+		local finish = FINISHES[self.paint.finish] or FINISHES["finish.gloss"]
+		look = { material = finish.material, reflectance = finish.reflectance, color = look.color }
+	end
+	return if look then { color = self.colors[material] or look.color, material = look.material, reflectance = look.reflectance, transparency = look.transparency } else nil
+end
+
+-- One more plate with this car's letters, on something it tows. Returns the letters.
+function CarBody.addSign(self: any, plate: any): (BasePart, any)
+	local part, label = write(self, plate)
+	local sign = { label = label, plate = plate, home = CFrame.identity }
+	table.insert(self.signs, sign)
+	return part, sign
 end
 
 -- Works out the colours of everything that is not body paint.

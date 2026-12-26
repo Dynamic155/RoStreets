@@ -37,6 +37,7 @@ function ChaseCamera.new(chassis: BasePart, car: any, driverX: number)
 		last = Vector3.zero,
 		rough = 0, -- 0 to 1, how uneven the ground is
 		rush = 0, -- 0 to 1, how hard the nitrous pushes
+		trailer = nil :: any, -- what is in tow, from Shared/Garage/Trailers: something to stand behind
 		wide = 0, -- deg, added to the lens by the player
 		shaking = 1, -- share of the shaking the player wants
 		isShowing = false, -- circles the car instead of following it
@@ -150,7 +151,8 @@ function ChaseCamera.update(self: any, dt: number)
 		self.circle += 0.22 * dt
 		self.showFor += dt
 		local middle = cf.Position + Vector3.new(0, 1.5, 0)
-		local out = Vector3.new(math.sin(self.circle) * 19, 5.5, math.cos(self.circle) * 19)
+		local away = 19 + (if self.trailer then self.trailer.tail * 0.7 / M else 0)
+		local out = Vector3.new(math.sin(self.circle) * away, away * 0.29, math.cos(self.circle) * away)
 		local params = RaycastParams.new()
 		params.FilterDescendantsInstances = { self.chassis.Parent }
 		params.RespectCanCollide = true
@@ -191,8 +193,10 @@ function ChaseCamera.update(self: any, dt: number)
 	self.height += (cf.Position.Y - self.height) * (1 - math.exp(-12 * dt))
 
 	local target = Vector3.new(cf.Position.X, self.height + view.look, cf.Position.Z)
-	local back = CFrame.Angles(0, self.yaw + self.orbit, 0).LookVector * -(view.distance * (1 + (0.13 * self.pull + 0.05 * self.rush) * self.shaking))
-	local wanted = target + back + Vector3.new(0, view.height - view.look, 0)
+	local trailer = self.trailer
+	local further, higher = if trailer then trailer.tail * 0.95 / M else 0, if trailer then trailer.height * 0.55 / M else 0
+	local back = CFrame.Angles(0, self.yaw + self.orbit, 0).LookVector * -((view.distance + further) * (1 + (0.13 * self.pull + 0.05 * self.rush) * self.shaking))
+	local wanted = target + back + Vector3.new(0, view.height + higher - view.look, 0)
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = { self.chassis.Parent }
 	params.RespectCanCollide = true

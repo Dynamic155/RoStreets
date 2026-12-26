@@ -120,6 +120,7 @@ function Vehicle.new(body: Types.Body, settings: Settings.Vehicle, assists: Sett
 		-- What a load pushes the body with: world axes, about the centre of mass. See Cargo.
 		loadForce = vector.zero,
 		loadTorque = vector.zero,
+		isTowing = false, -- nobody helps to hold a slide with a trailer on
 	}, Vehicle)
 end
 
@@ -179,7 +180,7 @@ local function updateDriftHold(self: Vehicle, input: Types.Input, velocity: vect
 	local speed = math.sqrt(velocity.x ^ 2 + velocity.z ^ 2)
 	local isDriving = input.throttle >= CONTROL_THROTTLE and input.brake < 0.1
 	local isSliding = velocity.z > 0 and speed > 6 and rearSlide >= (if self.driftHold > 0 then 5 else 8)
-	if self.assists.drift > 0 and isDriving and isSliding and (self.driftHold > 0 or self.driftIntent > 0.5) then
+	if self.assists.drift > 0 and not self.isTowing and isDriving and isSliding and (self.driftHold > 0 or self.driftIntent > 0.5) then
 		self.driftHold = moveTowards(self.driftHold, 1, 5 * dt)
 		-- Whoever holds it this way means it, with or without steering against it.
 		self.driftControl = math.max(self.driftControl, self.driftHold)

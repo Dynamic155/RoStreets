@@ -631,12 +631,12 @@ local function loosen(self: any, car: any, speed: number)
 end
 
 -- Call before the physics of a frame. dt: how far ahead to look for hits.
-function TrafficView.beforePhysics(self: any, body: any, dt: number)
+function TrafficView.beforePhysics(self: any, body: any, dt: number, onTouch: ((any, number, Color3) -> ())?)
 	if not self.isReady then
 		return
 	end
 	local traffic: Traffic.Traffic = self.traffic
-	local onHit: (any, number, Color3) -> () = self.onHit or function() end
+	local onHit: (any, number, Color3) -> () = onTouch or self.onHit or function() end
 	for _, car in traffic:touching(body, dt) do
 		local speed = math.sqrt((car.vx - body.vx) ^ 2 + (car.vz - body.vz) ^ 2)
 		loosen(self, car, speed)

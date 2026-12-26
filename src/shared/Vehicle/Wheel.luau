@@ -219,7 +219,7 @@ function Wheel.advance(
 		if squash > SIDEWALL then
 			load += RIM_STIFFNESS * (squash - SIDEWALL) * springBack(rate)
 		end
-		load = math.clamp(load, 0, 30000)
+		load = math.clamp(load, 0, math.max(30000, (tire.stiffness - 300000) * 0.24)) -- a lorry's carry more
 	end
 	self.squash = math.max(squash, 0)
 	self.load = load

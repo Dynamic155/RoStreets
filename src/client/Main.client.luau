@@ -10,6 +10,7 @@ local CarShape = require(Shared.CarShape)
 local Panels = require(Shared.Vehicle.Panels)
 local Catalog = require(Shared.Garage.Catalog)
 local Tune = require(Shared.Vehicle.Tune)
+local Deliveries = require("./Deliveries")
 local Draft = require(Shared.Scoring.Draft)
 local Nitro = require(Shared.Vehicle.Nitro)
 local Pedals = require(Shared.Vehicle.Pedals)
@@ -30,6 +31,7 @@ local ForceLines = require("./ForceLines")
 local Hud = require("./Hud")
 local Market = require("./Market")
 local Menu = require("./Menu")
+local Jobs = require(Shared.Scoring.Jobs)
 local Offers = require(Shared.Garage.Offers)
 local Party = require("./Party")
 local PartyHud = require("./PartyHud")
@@ -185,7 +187,7 @@ local function payFor(density: number): number
 	-- So does whatever is still in the bed: up to a fifth for a full load.
 	local view = visuals.cargo
 	local cargo = if view then 1 + 0.2 * view.cargo:left() else 1
-	return base * (if Sky.time == Sky.NIGHT then 1.1 else 1) * cargo
+	return base * (if Sky.time == Sky.NIGHT then 1.1 else 1) * cargo * Jobs.bonus(visuals.trailer.spec)
 end
 
 -- The room, if there is one. isOut: on its road. rider: in somebody else's car.
@@ -213,6 +215,7 @@ end
 local crash: any = nil
 local dressCar: () -> ()
 local runs: any = nil
+local jobs: any = nil
 local menu: any = nil
 local admin: any = nil
 local forces: any = nil -- lines for the admins
@@ -228,6 +231,10 @@ local function isLost(): boolean
 	local at = chassis.CFrame.Position
 	local far = math.abs(at.X) + math.abs(at.Y) + math.abs(at.Z)
 	return far ~= far or far > 1e5 or at.Y * 0.28 < -15
+end
+
+local function flat(): (number, number, number)
+	return 0, 1, 0
 end
 
 -- Physics, at a fixed rate. Input is read once per frame below, not here.
@@ -253,6 +260,14 @@ local function step(dt: number)
 			cargo:simulate(state, com, vehicle.body.gravity, panels.list.Boot.angle, dt)
 			vehicle.loadForce, vehicle.loadTorque = cargo:pushOn(state)
 		end
+	end
+	if visuals.trailer.towing and not (menu and menu:isOpen()) then
+		local force, torque = visuals.trailer:pull(state, vehicle, vehicle.input.brake, ground or flat, vehicle.body.gravity, dt)
+		if not view then
+			vehicle.loadForce, vehicle.loadTorque = vector.zero, vector.zero
+		end
+		vehicle.loadForce += force
+		vehicle.loadTorque += torque
 	end
 	vehicle:simulate(dt)
 	panels:simulate(state, vehicle.body.gravity, dt)
@@ -281,9 +296,13 @@ local function reset(to: CFrame?)
 	if world and isLost() then
 		p = vector.create(lastX - world.originX, 0, lastZ - world.originZ)
 	end
+	local tail = if visuals.trailer.spec then visuals.trailer.spec.tail else 0
+	if world and tail > 0 and math.abs(p.x + world.originX) < 30 and math.abs(p.z + world.originZ) < 14 + tail then
+		p = vector.create(p.x, 0, 14 + tail - world.originZ) -- where the road begins there has to be some of it behind the car
+	end
 	local spawnPoint = to or (if world then world:spawn(p.x, p.z) else workspace:GetAttribute("Spawn") :: CFrame)
 	if world and traffic then
-		traffic.traffic:clearAround(spawnPoint.X * 0.28 + world.originX, -spawnPoint.Z * 0.28 + world.originZ, 14)
+		traffic.traffic:clearAround(spawnPoint.X * 0.28 + world.originX, -spawnPoint.Z * 0.28 + world.originZ, 14 + tail)
 	end
 	chassis.AssemblyLinearVelocity = Vector3.zero
 	chassis.AssemblyAngularVelocity = Vector3.zero
@@ -294,6 +313,8 @@ local function reset(to: CFrame?)
 	draft:clear()
 	crash:repair()
 	visuals:reload()
+	visuals.trailer:reset()
+	jobs:drop("That was the end of that delivery")
 	ears:start()
 	chassis.Anchored = false
 end
@@ -373,6 +394,9 @@ local actions: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.Three] = toggle("Hood"),
 	[Enum.KeyCode.Four] = toggle("Boot"),
 	[Enum.KeyCode.V] = changeTraffic,
+	[Enum.KeyCode.J] = function()
+		jobs:take()
+	end,
 	[Enum.KeyCode.G] = function()
 		hud:toggleTelemetry()
 	end,
@@ -407,6 +431,11 @@ hud = Hud.new(Controls.touch, {
 	{ text = "Garage", run = actions[Enum.KeyCode.M] },
 })
 
+jobs = Deliveries.new({ hud = hud, onPaid = function(cash)
+	stock.cash = cash
+	menu:count()
+end })
+
 -- Back in the workshop, by the door of the room if one has been out with others.
 local partyHud: any = nil
 function goIndoors()
@@ -420,6 +449,7 @@ function goIndoors()
 		task.spawn(party.ask, party, "park") -- the others are still out
 	end
 	chassis.Anchored = true
+	jobs:drop()
 	menu:open(if isIn then "Lobby" elseif wasOut then "Rooms" else "Main")
 	hud:hide(true)
 	runs.board.board.Visible = false
@@ -470,7 +500,7 @@ end, chance = {
 local function applySettings()
 	local set = stock.settings
 	vehicle.assists = { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
-	hud.isMph, runs.board.isMph = set.mph == 1, set.mph == 1
+	hud.isMph, runs.board.isMph, jobs.isMph = set.mph == 1, set.mph == 1, set.mph == 1
 	hud.help.Visible = set.hints == 1 and not UserInputService.TouchEnabled
 	camera.shaking, camera.wide = set.shake, set.wide
 	rushing.amount = set.rush
@@ -924,11 +954,13 @@ if party then
 	end
 end
 crash.onWreck = function()
+	jobs:drop("The load is done for as well")
 	runs:wreck()
 	ears:die()
 end
 crash.onNoise = function(strength)
 	ears:crash(strength)
+	jobs:knock(strength)
 end
 crash.onScrape = function(strength)
 	ears:scrape(strength)
@@ -1021,6 +1053,7 @@ local function ride(dt: number)
 		partyHud:update(dt, party, me, 0)
 		return
 	end
+	jobs:hide()
 	-- A moment ahead of the pictures, so that nothing trembles.
 	party:update(dt, friend.body, nil)
 	local move = follow(friend.chassis.CFrame.Position)
@@ -1028,6 +1061,7 @@ local function ride(dt: number)
 		camera.last = friend.chassis.AssemblyLinearVelocity
 	end
 	friend.visuals.isInside = camera.isInside
+	camera.trailer = friend.visuals.trailer.spec
 	camera:update(dt)
 	local view = workspace.CurrentCamera
 	if view then
@@ -1058,6 +1092,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 			others:quiet()
 		end
 		rushing:hide(true)
+		jobs:hide()
 		if admin then
 			admin:update(dt, {}, nil, Draft)
 		end
@@ -1093,6 +1128,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		local move = follow(chassis.CFrame.Position)
 		if move then
 			chassis.CFrame += move
+			visuals.trailer:shift(move)
 			visuals:clearMarks()
 		end
 	end
@@ -1124,9 +1160,27 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 			party:update(dt, me, report)
 			partyHud:update(dt, party, me, raced())
 		end
+		local others_, behind = traffic.traffic.others, visuals.trailer:reckon(world)
+		if not isOut then
+			table.clear(others_)
+		end
+		if behind then
+			table.insert(others_, behind)
+		end
 		traffic:update(dt, workspace:GetServerTimeNow(), me, view.CFrame, world.isNight)
 		-- This runs before the physics of the frame; look just past the end of it.
 		traffic:beforePhysics(me, math.min(dt, 0.1) + 1 / 60)
+		if behind then
+			traffic:beforePhysics(behind, math.min(dt, 0.1) + 1 / 60, function(_, speed: number)
+				local strength = math.clamp(speed / 14, 0.1, 1)
+				ears:crash(strength)
+				camera:jolt(strength * 0.4)
+				jobs:knock(strength)
+				runs:bump()
+			end)
+		end
+		camera.trailer = visuals.trailer.spec
+		jobs:update(dt, visuals.trailer, runs.state == "Driving" and not runs:isLocked() and not isRace())
 		-- Tucked in behind somebody, or just pulling out.
 		if runs:isLocked() then
 			draft:clear()
@@ -1317,6 +1371,7 @@ if party then
 end
 
 actions[Enum.KeyCode.ButtonY] = actions[Enum.KeyCode.C]
+actions[Enum.KeyCode.ButtonR3] = actions[Enum.KeyCode.J]
 actions[Enum.KeyCode.ButtonSelect] = again
 actions[Enum.KeyCode.DPadUp] = actions[Enum.KeyCode.L]
 actions[Enum.KeyCode.DPadDown] = toggle("DoorLeft", "DoorRight")

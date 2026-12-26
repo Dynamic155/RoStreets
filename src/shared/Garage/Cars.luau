@@ -36,6 +36,7 @@ export type Car = {
 	tubes: { { vector } }, -- the light under the car, from end to end, z backwards
 	under: { live: boolean, box: vector, middle: vector? }, -- live: a solid rear axle. box: where the shaft to it begins, and middle where it rests on the way
 	bed: ((parts: Parts) -> Cargo.Bed)?,
+	hitch: vector?, -- where a trailer couples, z ahead; without one it tows nothing
 }
 
 local v = vector.create
@@ -91,7 +92,7 @@ Cars.list = {
 			{ v(-0.80, 0.402, -1.18), v(-0.80, 0.402, 0.86) }, { v(0.80, 0.402, -1.18), v(0.80, 0.402, 0.86) },
 			{ v(-0.38, 0.405, -2.25), v(0.38, 0.405, -2.25) }, { v(-0.38, 0.405, 2.45), v(0.38, 0.405, 2.45) },
 		},
-		under = { live = true, box = v(0, 0.42, 0.40) },
+		under = { live = true, box = v(0, 0.42, 0.40) }, hitch = v(0, 0.52, -2.99),
 		bed = function(parts)
 			-- A tool box or stacks take the front of it.
 			local front = if parts.bed == "bed.box" then -1.46 elseif parts.exhaust == "pipes.stacks" then -1.24 else -1.03
@@ -144,7 +145,7 @@ for _, one in REST do
 		pipes = function(parts)
 			return pipes[parts.exhaust :: string] or pipes["exhaust.stock"]
 		end,
-		tubes = at.tubes,
+		tubes = at.tubes, hitch = if at.is_cab then v(0, 1.12, -1.72) elseif at.hitch[1] > 0 then v(0, at.hitch[1], at.hitch[2]) else nil,
 		under = if at.is_cab then { live = true, box = v(0, 0.60, 0.9) }
 			elseif at.mid then { live = false, box = v(0, at.bottom + 0.12, at.axles[2] + 0.55) }
 			else { live = false, box = v(0, at.bottom + 0.02, at.axles[1] - 0.72), middle = v(0, at.bottom + 0.02, -0.55) },

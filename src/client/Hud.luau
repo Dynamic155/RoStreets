@@ -12,7 +12,7 @@ local REDLINE = 0.86 -- share of the revs
 local WIDE = 264
 
 local HELP = {
-	{ "W S", "gas, brake" }, { "A D", "steer" }, { "Space", "handbrake, drift" }, { "Shift", "nitrous" }, { "Tuck in", "follow close, then pull out for a slingshot" }, { "C", "camera" }, { "L", "lights" }, { "Q E X", "signals" }, { "F", "horn" }, { "N", "time of day" }, { "1 2 3 4", "doors, hood, boot" }, { "R", "new run" }, { "M", "garage" }, { "H", "hide this" },
+	{ "W S", "gas, brake" }, { "A D", "steer" }, { "Space", "handbrake, drift" }, { "Shift", "nitrous" }, { "Tuck in", "follow close, then pull out for a slingshot" }, { "C", "camera" }, { "L", "lights" }, { "Q E X", "signals" }, { "F", "horn" }, { "N", "time of day" }, { "1 2 3 4", "doors, hood, boot" }, { "J", "take a delivery, with a trailer" }, { "R", "new run" }, { "M", "garage" }, { "H", "hide this" },
 }
 
 local function label(parent: Instance, text: string, size: number, font: Font, position: UDim2, box: UDim2): TextLabel

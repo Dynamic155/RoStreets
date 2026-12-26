@@ -285,6 +285,9 @@ function Party.update(self: any, dt: number, me: any, mine: (() -> any)?)
 		friend:update(dt, now, world, me, isContact and riding == nil and not (m and m.rides))
 		if friend:isHere() and not (m and m.rides) then
 			table.insert(self.bodies, friend.body)
+			if friend.behind then
+				table.insert(self.bodies, friend.behind)
+			end
 		end
 	end
 	if traffic then

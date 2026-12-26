@@ -1,6 +1,7 @@
 --!strict
 -- Everything the garage sells, and what is true of one player's car. No Roblox calls: colours are { r, g, b }.
 local FleetBooks = require("./FleetBooks")
+local Trailers = require("./Trailers")
 
 export type Item = { id: string, name: string, price: number, note: string?, pass: string? } -- pass: comes with one, instead of a price
 export type Slot = { id: string, name: string, needed: string?, items: { Item } } -- needed: what is on the car if nothing else is
@@ -208,7 +209,7 @@ truck.slots = {
 } :: { [string]: Slot }
 truck.pages = {
 	{ id = "paint", name = "Paint", slots = {} }, { id = "wraps", name = "Wraps", slots = {} }, { id = "wheels", name = "Wheels", slots = { "wheels" } },
-	{ id = "front", name = "Front", slots = { "nose", "hood", "roof" } }, { id = "sides", name = "Sides", slots = { "steps", "arches" } }, { id = "bed", name = "Bed", slots = { "load", "bed", "tow" } },
+	{ id = "front", name = "Front", slots = { "nose", "hood", "roof" } }, { id = "sides", name = "Sides", slots = { "steps", "arches" } }, { id = "bed", name = "Bed", slots = { "load", "bed", "tow", "trailer" } },
 	{ id = "cabin", name = "Cabin", slots = { "seats", "harness", "cage", "plush" } }, { id = "engine", name = "Engine", slots = { "charger", "intake", "exhaust", "cooling", "tune" } }, { id = "chassis", name = "Chassis", slots = { "drive", "ride", "nitro" } },
 } :: { Page }
 truck.wraps = {
@@ -262,6 +263,30 @@ end
 for id, inks in FleetBooks.inks do
 	Catalog.inks[id] = inks
 end
+-- Whatever is towed. It brings a tow ball along if there is none, and has models of its own.
+for id, book in Catalog.books do
+	local isLorry = id == "lorry"
+	if not book.slots.tow and not isLorry then
+		continue
+	end
+	local items = { none("Nothing in tow") }
+	for _, one in Trailers.list do
+		if one.isSemi == isLorry then
+			table.insert(items, item(one.id, one.name, one.price, one.note))
+			book.unseen[one.id] = true
+		end
+	end
+	book.slots.trailer = { id = "trailer", name = "Trailer", items = items }
+	if not isLorry then
+		local mounted = book.mounted
+		book.mounted = function(parts, on)
+			mounted(parts, on)
+			if (parts.trailer or "") ~= "" and (parts.tow or "") == "" then
+				on["tow.ball"] = true
+			end
+		end
+	end
+end
 for _, book in Catalog.books do
 	book.items, book.slotOf = { [Catalog.mixer.id] = Catalog.mixer }, {}
 	for name, slot in book.slots do
@@ -285,9 +310,9 @@ function Catalog.book(car: string?): Book
 	return Catalog.books[car or "coupe"] or coupe
 end
 
--- What is bought once for every car: finishes and the colour mixer.
+-- What is bought once for every car: finishes, the colour mixer and the light trailers.
 function Catalog.isShared(id: string): boolean
-	return id == Catalog.mixer.id or string.find(id, "^finish%.") ~= nil
+	return id == Catalog.mixer.id or string.find(id, "^finish%.") ~= nil or string.find(id, "^trailer%.") ~= nil
 end
 
 local function copyOf(paint: Paint): Paint

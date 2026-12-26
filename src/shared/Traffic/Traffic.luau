@@ -22,6 +22,7 @@ export type Body = {
 	signal: number, -- -1 left, 1 right, 0 none
 	isPlayer: boolean?,
 	serial: number?, -- of another player, in a room
+	isTrailer: boolean?, -- behind a player's car: in the way, but nobody of their own
 }
 
 type Change = { off: number, length: number, done: number }
@@ -1335,6 +1336,9 @@ local function spawnOne(self: Traffic, eye: Eye, lanes: { Lane }, weights: { num
 	end
 	-- Nor right in front of someone else, and each player only looks after their own surroundings.
 	for _, other in self.others do
+		if other.isTrailer then
+			continue
+		end
 		local away = math.sqrt((x - other.x) ^ 2 + (z - other.z) ^ 2)
 		if away < (if isFirst then 60 else 100) or away < d - 60 then
 			return false
@@ -1398,6 +1402,9 @@ local function populate(self: Traffic, eye: Eye)
 		-- It pools around everyone: a car stays for as long as it is near anybody, and goes when nobody would see it.
 		local nearest, isWatched, owner = math.huge, false, nil :: Body?
 		for _, other in self.others do
+			if other.isTrailer then
+				continue
+			end
 			local away = math.sqrt((car.x - other.x) ^ 2 + (car.z - other.z) ^ 2)
 			nearest = math.min(nearest, away)
 			isWatched = isWatched or not (away > 220 or isHidden(eyeOf(other), car.x, car.z, 60))

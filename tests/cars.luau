@@ -154,6 +154,18 @@ for page = 1, 9 do
 end
 task.wait(1)
 check("every shelf can be reached", true)
+menu:turnPage(6) menu:turnTab(4) menu:choose(1)
+check("trailers are looked at in a hall of their own", truck.trailer.isOut and truck.trailer.id == "" and stock.garage.parts.trailer == "")
+local stood = truck.stage
+menu:choose(5)
+for _ = 1, 300 do if truck.trailer.id == "trailer.carrier" then break end task.wait() end
+truck:update(1 / 60)
+local tow = truck.trailer
+local there = tow.pieces[1].part.CFrame.Position - truck.stage.Position
+check("the carrier stands behind the pickup", tow.id == "trailer.carrier" and #tow.pieces > 50 and there.Magnitude * 0.28 < 12 and truck.stage == stood and menu.screens.Customize.note.Text:find("2.5 t, $450", 1, true) ~= nil, menu.screens.Customize.note.Text)
+check("and it can be bought", stock.garage.parts.trailer == "" and menu.screens.Customize.button.Visible)
+menu:turnTab(1) task.wait(0.2)
+check("put back when one looks at something else", not tow.isOut and tow.id == "" and #tow.pieces == 0)
 menu:key(Key.Backspace)
 task.wait(0.5)
 menu:go("Shop") menu:key(Key.Down) task.wait(0.4)
@@ -271,6 +283,9 @@ end
 do
 	local Loose = load("src/shared/Damage/Loose")
 	local mine = stock.garage
+	-- These garages are only made up, so the server is not asked about them.
+	local askServer = stock.ask
+	stock.ask = function() return true end
 	for _, spec in Cars.list do
 		if spec.id == "coupe" or spec.id == "truck" then continue end
 		showCar(spec.id)
@@ -318,6 +333,7 @@ do
 		menu:go("Main")
 	end
 	stock.car, stock.garage = "truck", mine
+	stock.ask = askServer
 	showCar("truck")
 end
 

@@ -2,6 +2,7 @@
 -- Every tuning value of the car. Units are SI: metres, kilograms, newtons, seconds.
 -- Car frame: x right, y up, z forward, origin on the ground under the car.
 local Curve = require("./Curve")
+local Trailers = require("../Garage/Trailers")
 local Tire = require("./Tire")
 local key = Curve.key
 
@@ -189,6 +190,8 @@ function Settings.truck(parts: { [string]: string }?): Vehicle
 	local isAllDriven = fitted.drive == "drive.all"
 	local function axle(name: string, position: number, isRear: boolean): Axle
 		local rate = (if isRear then 36000 else 43000) * ride.stiff
+		-- The nose of a trailer rests on the back.
+		local nose = if isRear then Trailers.weightOn(fitted.trailer) * 9.81 / 2 / rate else 0
 		-- Stiffer springs give less, so they are made shorter to stand at the same height.
 		local rest = 0.365 + ride.height
 		local give = (if isRear then 0.116 else 0.134) / ride.stiff
@@ -201,7 +204,7 @@ function Settings.truck(parts: { [string]: string }?): Vehicle
 			wheelMass = 32,
 			unsprungMass = if isRear then 68 else 56,
 			shortest = rest - 0.125,
-			longest = rest + give,
+			longest = rest + give + nose,
 			rest = rest,
 			bumpStop = 0.045,
 			springRate = rate,

@@ -11,6 +11,7 @@ local CargoView = require("./CargoView")
 local Cargo = require(ReplicatedStorage.Shared.Vehicle.Cargo)
 local Settings = require(ReplicatedStorage.Shared.Vehicle.Settings)
 local Vehicle = require(ReplicatedStorage.Shared.Vehicle.Vehicle)
+local TrailerView = require("./TrailerView")
 local Underglow = require("./Underglow")
 
 local M = Units.METRES_PER_STUD
@@ -151,6 +152,7 @@ function CarVisuals.new(car: Model, spec: any, vehicle: any, panels: any, garage
 		spec = spec,
 		cargo = nil :: any, -- a CargoView, on a pickup
 		underbody = nil :: any,
+		trailer = nil :: any, -- a TrailerView
 		chassis = chassis,
 		vehicle = vehicle,
 		wheels = wheels,
@@ -185,6 +187,8 @@ function CarVisuals.new(car: Model, spec: any, vehicle: any, panels: any, garage
 		self.cargo = CargoView.new(body.folder, Cargo.new((spec.bed :: any)(garage.parts)))
 		self:reload()
 	end
+	self.trailer = TrailerView.new(self, not garage.isFriend)
+	self.trailer:fit(garage.parts.trailer or "")
 	return self
 end
 
@@ -206,6 +210,9 @@ function CarVisuals.fit(self: any, parts: { [string]: string })
 	self:plumb(parts)
 	if self.cargo and (old.load ~= parts.load or old.bed ~= parts.bed or old.exhaust ~= parts.exhaust) then
 		task.spawn(self.reload, self)
+	end
+	if old.trailer ~= parts.trailer then
+		task.spawn(self.trailer.fit, self.trailer, parts.trailer or "")
 	end
 	self.body:fit(parts)
 end
@@ -463,6 +470,7 @@ function CarVisuals.update(self: any, dt: number)
 	if self.cargo then
 		self.cargo:place(origin, body.parts, body.frames)
 	end
+	self.trailer:place(origin, stage ~= nil, dt, body.parts, body.frames)
 	body:flush()
 end
 

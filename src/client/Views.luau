@@ -76,4 +76,11 @@ function Views.of(id: string): { [string]: View }
 	return all
 end
 
+-- The same for what is in tow. hitch: of the car, z ahead. trailer: from Shared/Garage/Trailers, or nil for just the hook.
+function Views.trailer(hitch: vector, trailer: any?): View
+	local tail, height = if trailer then trailer.tail else 2.5, if trailer then trailer.height else 1
+	local middle = tail / 2 - 1 - hitch.z
+	return { eye = Vector3.new(-2.8 - tail * 0.72, 1.0 + height * 0.65, middle + tail * 0.72), look = Vector3.new(0, height * 0.42, middle - tail * 0.06) }
+end
+
 return Views

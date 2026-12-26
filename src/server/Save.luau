@@ -108,9 +108,12 @@ function Save.give(record: Record, id: string)
 	end
 	local garage = Catalog.new(id)
 	garage.passes = record.garage.passes
-	for thing in record.garage.owned do
-		if Catalog.isShared(thing) then
-			garage.owned[thing] = true
+	-- From all of them, because not every car knows every thing.
+	for _, other in record.garages do
+		for thing in other.owned do
+			if Catalog.isShared(thing) then
+				garage.owned[thing] = true
+			end
 		end
 	end
 	record.garages[id] = garage

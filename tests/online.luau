@@ -30,6 +30,8 @@ fake.preset("src/server/Save", { get = function(p) return records[p] end, change
 local one, two = line.join(players, 1, "One"), line.join(players, 2, "Two")
 for _, p in { one, two } do records[p] = { cash = 0, earned = 0, car = "coupe", garage = Catalog.new("coupe"), plate = "" } end
 records[two].car, records[two].garage = "truck", Catalog.new("truck")
+-- Both have something in tow.
+records[two].garage.parts.trailer = "trailer.carrier"
 fake.services.Players = setmetatable({ LocalPlayer = one }, { __index = players })
 one.Parent, two.Parent = fake.services.Players, fake.services.Players
 
@@ -47,8 +49,9 @@ load("src/server/Rooms").start()
 
 -- ---------------------------------------------------------------- The first player
 local function blank(extra) return setmetatable(extra or {}, { __index = function() return function() end end }) end
-local stock: any = blank({ car = "coupe", garages = { coupe = Catalog.new("coupe") }, settings = load("src/shared/Garage/Options").read(nil), plate = "", chances = 0, cash = 0 })
-stock.garage = stock.garages.coupe
+local stock: any = blank({ car = "van", garages = { van = Catalog.new("van") }, settings = load("src/shared/Garage/Options").read(nil), plate = "", chances = 0, cash = 0 })
+stock.garage = stock.garages.van
+stock.garage.parts.trailer = "trailer.utility"
 local parts, open, went = nil, true, nil
 local menu: any
 local keys = { forward = 0, backward = 0, handbrake = 0, steer = 0, nitro = 0, analog = false }
@@ -66,6 +69,7 @@ for name, module in {
 			drive = function(_, isRoom, ride) swipe.run(function() open = false local ok, problem = p.play(isRoom, ride) if ok == false then print("sent back:", problem) open = true end end) end })
 		return menu
 	end },
+	Deliveries = { new = function() return blank() end },
 	Hud = { new = function() return blank({ help = {}, telemetry = {}, say = function(_, text) table.insert(said, text) end }) end },
 	Runs = { new = function(p) runs = blank({ closed = 0, isBuying = false, isOffering = false, parts = p, state = "Driving", score = score, board = { board = {}, reset = function() end }, isLocked = function() return false end, close = function() runs.closed += 1 end, leave = function() p.restart() p.garage() end }) return runs end },
 	Controls = { touch = false, read = function() return keys end },
@@ -239,6 +243,11 @@ check("their car stands on the first one's road, a pickup with all its parts", s
 check("in the right place", apart() < 0.3, apart())
 local flat = shown().chassis.CFrame.LookVector
 check("the right way round", math.abs(math.atan2(flat.X, -flat.Z) - friend.body.h) < 0.05, math.atan2(flat.X, -flat.Z))
+local theirs, own = shown().visuals.trailer, parts.visuals.trailer
+check("with what they have in tow behind it", theirs.id == "trailer.carrier" and theirs.towing.isHitched and theirs.hull == nil and math.abs(theirs.towing.fold) < 0.05 and shown().behind ~= nil, theirs.towing and theirs.towing.fold)
+check("and one's own behind one's own", own.id == "trailer.utility" and own.towing.isHitched and own.hull.CanCollide and math.abs(own.towing.fold) < 0.3 and #first.view.traffic.others == 3, own.towing.fold)
+local toBox = (own.hull.CFrame.Position - chassis.CFrame.Position).Magnitude * STUD
+check("on the hook", toBox > 3.5 and toBox < 6.5, toBox)
 check("one traffic for the two", #first.view.traffic.cars > 8 and sums.both / sums.seen > 0.3, `{sums.both} of {sums.seen}`)
 
 -- The friend drives past.
@@ -248,6 +257,9 @@ run(6, function() if shown().isShown then table.insert(offs, apart()) end end)
 table.sort(offs)
 -- This test builds the road for both on one thread, so now and then everything stops for a moment.
 check("it glides along with them", offs[math.floor(#offs * 0.9)] < 1.5 and friend.v > 5, `{offs[#offs // 2]}, at worst {offs[#offs]}`)
+local box = theirs.pieces[1].part.CFrame.Position
+local far = (box - shown().chassis.CFrame.Position).Magnitude * STUD
+check("and their trailer with them", far > 1 and far < 11 and math.abs(theirs.towing.along - friend.v) < 3 and math.abs(theirs.towing.fold) < 0.6, `{far}, {theirs.towing.along} and {friend.v}`)
 check("each car has one driver", sums.twice / math.max(sums.both, 1) < 0.05, `{sums.twice} of {sums.both}`)
 check("and is in the same place for both", sums.off / sums.offs < 1.5, sums.off / sums.offs)
 
@@ -288,7 +300,7 @@ local before = Vector3.new(friend.body.x, 0, friend.body.z)
 run(5)
 local eye = camera.CFrame.Position
 local seat = Vector3.new((friend.body.x - first.world.originX) / STUD, eye.Y, -(friend.body.z - first.world.originZ) / STUD)
-check("the picture goes with them", (Vector3.new(friend.body.x, 0, friend.body.z) - before).Magnitude > 20 and (eye - seat).Magnitude < 45, (eye - seat).Magnitude)
+check("the picture goes with them", (Vector3.new(friend.body.x, 0, friend.body.z) - before).Magnitude > 20 and (eye - seat).Magnitude < 70, (eye - seat).Magnitude)
 check("a passenger drives no traffic", first.view.traffic.onlyWatches and #first.view.traffic:news() == 0 and #first.view.traffic.cars > 5, #first.view.traffic.cars)
 friend.party:ask("park")
 friend.party:quit()

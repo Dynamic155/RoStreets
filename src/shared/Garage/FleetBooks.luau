@@ -68,12 +68,12 @@ type Row = { slots: { [string]: Slot }, front: { string }, sides: { string }, re
 local ROWS: { [string]: Row } = {
 	hatch = {
 		engine = "coupe", rims = "coupe", body = { 226, 102, 22 },
-		front = { "bar", "splitter", "hood", "roof" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser", "tow" }, chassis = { "drive", "ride", "nitro" },
+		front = { "bar", "splitter", "hood", "roof" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser", "tow", "trailer" }, chassis = { "drive", "ride", "nitro" },
 		slots = { drive = drives("drive.front", "Front wheels"), exhaust = exhaust(item("exhaust.sport", "Centre twins", 800), item("exhaust.big", "Cannon", 1100, "One very big pipe")) },
 	},
 	muscle = {
 		engine = "truck", rims = "coupe", body = { 28, 72, 160 },
-		front = { "bar", "splitter", "hood" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "louvers", "diffuser", "tow" }, chassis = { "drive", "ride", "nitro" },
+		front = { "bar", "splitter", "hood" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "louvers", "diffuser", "tow", "trailer" }, chassis = { "drive", "ride", "nitro" },
 		slots = {
 			drive = drives("drive.rear", "Rear wheels"), louvers = { id = "louvers", name = "Louvers", items = { none("Bare window"), item("louvers.rear", "Window slats", 750, "You did not need to see behind you") } },
 			exhaust = exhaust(item("exhaust.dual", "Dual twins", 1000), item("exhaust.side", "Side pipes", 2300, "Along the sills, right by your feet")),
@@ -89,17 +89,17 @@ local ROWS: { [string]: Row } = {
 	},
 	offroad = {
 		engine = "truck", rims = "truck", body = { 104, 98, 72 },
-		front = { "bar", "hood", "roof" }, sides = { "fenders", "steps" }, rear = { "spoiler", "tow" }, chassis = { "ride", "nitro" },
+		front = { "bar", "hood", "roof" }, sides = { "fenders", "steps" }, rear = { "spoiler", "tow", "trailer" }, chassis = { "ride", "nitro" },
 		slots = { exhaust = exhaust(item("exhaust.dual", "Twins", 900), item("exhaust.side", "Side pipes", 1900, "Out in front of the rear wheels")) },
 	},
 	van = {
 		engine = "coupe", rims = "coupe", body = { 150, 160, 170 },
-		front = { "bar", "splitter", "hood", "roof" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser", "tow" }, chassis = { "drive", "ride", "nitro" },
+		front = { "bar", "splitter", "hood", "roof" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser", "tow", "trailer" }, chassis = { "drive", "ride", "nitro" },
 		slots = { drive = drives("drive.front", "Front wheels"), exhaust = exhaust(item("exhaust.sport", "Side twins", 800), item("exhaust.big", "Cannon", 1100, "The school run will never be the same")) },
 	},
 	lorry = {
 		engine = "truck", rims = "truck", body = { 178, 26, 26 },
-		front = { "bar", "visor", "horns" }, sides = { "fairing" }, rear = { "roof" }, chassis = { "nitro" },
+		front = { "bar", "visor", "horns" }, sides = { "fairing", "roof" }, rear = { "trailer" }, chassis = { "nitro" },
 		slots = {
 			roof = { id = "roof", name = "Roof", items = { none("Bare roof"), item("fairing.roof", "Air deflector", 2400, "Painted with the cab"), item("roof.bar", "Light bar", 900) } },
 			fairing = { id = "fairing", name = "Side panels", items = { none("Bare tanks"), item("fairing.side", "Side panels", 1600, "Over the tanks, painted with the cab") } },
@@ -121,7 +121,7 @@ function FleetBooks.build(coupe: any, truck: any): { [string]: any }
 		local slots: { [string]: Slot } = {}
 		for _, list: { string } in { row.front, row.sides, row.rear, row.chassis } do
 			for _, name in list do
-				slots[name] = row.slots[name] or FRONT[name]
+				slots[name] = row.slots[name] or FRONT[name] -- trailers are added by the catalog
 			end
 		end
 		slots.exhaust, slots.nitro = row.slots.exhaust, coupe.slots.nitro
@@ -139,7 +139,7 @@ function FleetBooks.build(coupe: any, truck: any): { [string]: any }
 		end
 		local pages = { { id = "paint", name = "Paint", slots = {} :: { string } }, { id = "wraps", name = "Wraps", slots = {} :: { string } }, { id = "wheels", name = "Wheels", slots = { "wheels" } } }
 		for _, id: string in { "front", "sides", "rear" } do
-			table.insert(pages, { id = id, name = (if car == "lorry" and id == "rear" then "Roof" else TITLES[id]) :: string, slots = (row :: any)[id] })
+			table.insert(pages, { id = id, name = (if car == "lorry" and id == "rear" then "Trailer" else TITLES[id]) :: string, slots = (row :: any)[id] })
 		end
 		table.insert(pages, { id = "cabin", name = "Cabin", slots = if car == "lorry" then { "harness", "plush" } else { "cage", "harness", "plush" } })
 		table.insert(pages, { id = "engine", name = "Engine", slots = { "charger", "intake", "exhaust", "cooling", "tune" } })

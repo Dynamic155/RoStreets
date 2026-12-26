@@ -39,6 +39,8 @@ function Remote.new(member: any, folder: Instance, isLeft: boolean)
 		x = 0, y = 0, z = 0, turn = CFrame.identity, -- where it is shown; metres that never shift
 		isShown = false, isSolid = false, ghostFor = 0,
 		body = { x = 0, y = 0, z = 0, h = 0, v = 0, vx = 0, vz = 0, a = 0, half = 2.2, width = 1.8, signal = 0, isPlayer = true, serial = member.serial, state = "Drive" },
+		behind = nil :: any, -- their trailer, as traffic sees it
+		pose = { position = vector.zero, right = vector.zero, up = vector.zero, forward = vector.zero, velocity = vector.zero, angularVelocity = vector.zero } :: any,
 		tag = nil :: any, loops = nil :: any, building = 0, isGone = false, isRidden = false, isSliding = false,
 	}, Remote)
 	self:dress(member)
@@ -148,7 +150,7 @@ function Remote.strip(self: any)
 		self.model:Destroy()
 	end
 	self.model, self.chassis, self.visuals, self.tag, self.loops = nil, nil, nil, nil, nil
-	self.isShown, self.isSolid = false, false
+	self.isShown, self.isSolid, self.behind = false, false, nil
 end
 
 function Remote.destroy(self: any)
@@ -285,6 +287,27 @@ function Remote.update(self: any, dt: number, now: number, world: any, me: any, 
 		panel.isLatched = angle < 0.02
 	end
 	visuals.headlights, visuals.left, visuals.right = s.lights, s.left, s.right
+	local trailer = visuals.trailer
+	if trailer.towing then
+		-- It follows by itself; only what is behind their car is worked out here.
+		local at, state = chassis.CFrame, self.pose
+		local p, r, u, f = at.Position * M, at.RightVector, at.UpVector, at.LookVector
+		state.position = vector.create(p.X, p.Y, -p.Z)
+		state.right, state.up, state.forward = vector.create(r.X, r.Y, -r.Z), vector.create(u.X, u.Y, -u.Z), vector.create(f.X, f.Y, -f.Z)
+		state.velocity, state.angularVelocity = vector.create(s.vx, s.vy, s.vz), vector.create(0, -s.yaw, 0)
+		local steps = math.clamp(math.ceil(dt * 90), 1, 6)
+		for i = 1, steps do
+			local late = state.velocity * (dt * (i - steps) / steps)
+			state.position += late
+			trailer:pull(state, nil, s.brake, function(gx: number, gz: number): (number, number, number)
+				return world:ground(gx, gz)
+			end, 9.81, dt / steps)
+			state.position -= late
+		end
+		self.behind = trailer:reckon(world)
+	else
+		self.behind = nil
+	end
 	visuals:update(dt)
 	visuals.body.damage.velocity = Vector3.new(s.vx, s.vy, -s.vz) / M
 	visuals.body.damage:update()
@@ -345,6 +368,7 @@ function Remote.shift(self: any, move: Vector3)
 	if self.chassis and self.isShown then
 		self.chassis.CFrame += move
 		self.visuals:clearMarks()
+		self.visuals.trailer:shift(move)
 	end
 end
 

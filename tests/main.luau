@@ -43,7 +43,7 @@ local stand = {
 	Controls = { touch = false, read = function() return keys end },
 	Sky = blank({ NIGHT = 2, time = 0, names = { [0] = "Day", "Sunset", "Night", "Morning" } }),
 	SpeedEffects = { new = function() return blank() end }, CarSounds = { new = function(vehicle) return blank({ vehicle = vehicle }) end },
-	PartyHud = { new = function() return blank() end }, Market = blank(), Progress = blank(), World = blank(), TrafficView = blank(), TrafficSounds = blank(), AdminMenu = { new = function() return blank({ on = {}, isAdmin = true }) end },
+	Deliveries = { new = function() return blank() end }, PartyHud = { new = function() return blank() end }, Market = blank(), Progress = blank(), World = blank(), TrafficView = blank(), TrafficSounds = blank(), AdminMenu = { new = function() return blank({ on = {}, isAdmin = true }) end },
 }
 for name, module in stand do fake.preset("src/client/" .. name, module) end
 load("src/client/Sounds").files = function() return {} end
@@ -173,5 +173,45 @@ for _, spec in Cars.list do
 	run(5)
 	check(`{spec.name} drives`, kmh() > 40 and kmh() < 145 and chassis.CFrame.UpVector.Y > 0.98, kmh())
 	keys.forward, keys.backward = 0, 0
+end
+
+-- With something in tow: it hangs on the hook, follows, and holds the car back.
+local Trailers = load("src/shared/Garage/Trailers")
+for car_, trailer in { van = "trailer.utility", truck = "trailer.carrier", hatch = "trailer.boat", offroad = "trailer.box", lorry = "semi.tank" } do
+	menu:open()
+	local garage = Catalog.new(car_)
+	garage.parts.trailer = trailer
+	stock.garages[car_], stock.car, stock.garage = garage, car_, garage
+	menuParts.showCar(car_)
+	local visuals = menu.visuals
+	visuals:fit(garage.parts)
+	for _ = 1, 400 do task.wait() end
+	local hung = visuals.trailer
+	check(`{Cars.find(car_).name} has it on the hook`, hung.id == trailer and #hung.pieces > 10 and hung.hull ~= nil and not hung.hull.CanCollide, #hung.pieces)
+	visuals.stage = nil
+	open = false
+	menuParts.play()
+	run(2)
+	check("it stands still with it", chassis.AssemblyLinearVelocity.Magnitude < 0.6 and hung.towing.isHitched, chassis.AssemblyLinearVelocity.Magnitude)
+	keys.forward = 1
+	run(6)
+	local spec = Trailers.find(trailer)
+	local tail = hung.hull.CFrame.Position
+	local back = (tail - chassis.CFrame.Position).Magnitude * STUD
+	check("it pulls away", kmh() > 14 and kmh() < 100 and hung.hull.CanCollide, kmh())
+	check("and the trailer is right behind", tail.Z > chassis.CFrame.Position.Z and math.abs(back - (spec.tail + 0.5) / 2 - 2.5) < 2 and math.abs(hung.towing.fold) < 0.03, back)
+	check("as fast as the car", math.abs(hung.towing.along * 3.6 - kmh()) < 2, hung.towing.along * 3.6 - kmh())
+	keys.steer = 0.4
+	run(1.5)
+	keys.steer, keys.forward, keys.handbrake = 0, 0, 0
+	run(1)
+	keys.backward = 1
+	for _ = 1, 40 do if kmh() * -1 < 0 and chassis.AssemblyLinearVelocity.Magnitude * STUD > 0.8 then run(0.1) end end
+	check("round a bend and to a stop upright", chassis.CFrame.UpVector.Y > 0.95 and math.abs(hung.towing.fold) < 1, hung.towing.fold)
+	keys.backward = 0
+	garage.parts.trailer = ""
+	visuals:fit(garage.parts)
+	task.wait()
+	check("and off again without a trace", #hung.pieces == 0 and hung.hull == nil and #visuals.body.signs <= 3, #visuals.body.signs)
 end
 print("all checks passed")

@@ -3,6 +3,7 @@
 -- and heights follow from its weight, so that every one of them stands level on its wheels.
 local Curve = require("./Curve")
 local Settings = require("./Settings")
+local Trailers = require("../Garage/Trailers")
 local key = Curve.key
 
 type Parts = { [string]: string }
@@ -77,13 +78,16 @@ function Fleet.build(car: string, parts: Parts?): Settings.Vehicle
 	local isAll = fitted.drive == "drive.all" and row.allDrive ~= nil
 	local drive = if isAll then row.allDrive :: { number } else row.drive
 	local base = row.axles[1] - row.axles[2]
+	-- With a trailer on the hook the back gets springs that carry its nose as well.
+	local nose = Trailers.weightOn(fitted.trailer)
 	local function axle(i: number): Settings.Axle
 		local isRear = i == 2
 		-- What one spring of this end carries.
 		local reach = if isRear then row.axles[1] - row.com.z else row.com.z - row.axles[2]
 		local carried = row.mass * reach / base / 2 - row.unsprung
-		local rate = carried * (2 * math.pi * row.bounce[i]) ^ 2 * ride.stiff
-		local critical = 2 * math.sqrt(rate * carried)
+		local laden = carried + (if isRear then nose * 0.5 else 0)
+		local rate = laden * (2 * math.pi * row.bounce[i]) ^ 2 * ride.stiff
+		local critical = 2 * math.sqrt(rate * laden)
 		local rest = 0.29 * (row.radius / 0.35) ^ 0.8 + ride.height
 		local travel = if ride.height < 0 then row.travel * 0.7 else row.travel
 		return {
@@ -91,7 +95,7 @@ function Fleet.build(car: string, parts: Parts?): Settings.Vehicle
 			position = row.axles[i], trackWidth = row.track,
 			mountHeight = row.hub + rest - ride.height, wheelRadius = row.radius,
 			wheelMass = row.wheel, unsprungMass = row.unsprung,
-			shortest = rest - travel, longest = rest + carried * 9.81 / rate, rest = rest, bumpStop = row.travel * 0.42,
+			shortest = rest - travel, longest = rest + laden * 9.81 / rate, rest = rest, bumpStop = row.travel * 0.42,
 			springRate = rate, bump = critical * 0.40, rebound = critical * 0.62, bumpFast = critical * 0.12, reboundFast = critical * 0.52, knee = 0.12,
 			antiRollRate = row.mass * row.stiff * (if (drive[1] > 0) == isRear then 1 else 0.6),
 			driveShare = drive[i], limitedSlip = if drive[i] > 0 then 0.5 else 0,

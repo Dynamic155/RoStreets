@@ -10,6 +10,7 @@ local Cargo = require(Shared.Vehicle.Cargo)
 local Catalog = require(Shared.Garage.Catalog)
 local Offers = require(Shared.Garage.Offers)
 local Options = require(Shared.Garage.Options)
+local Trailers = require(Shared.Garage.Trailers)
 local Tune = require(Shared.Vehicle.Tune)
 local Garage = require("./Garage")
 local Market = require("./Market")
@@ -816,6 +817,10 @@ function Menu.refresh(self: any)
 	if what == "load" and thing and thing.id ~= "" then
 		on.note.Text = `{thing.note or thing.name}. {math.round(Cargo.weight(thing.id))} kg, and it pays`
 	end
+	if what == "trailer" and thing and thing.id ~= "" then
+		local one = Trailers.find(thing.id) :: any
+		on.note.Text = `{thing.note}. {string.format("%.1f", one.mass / 1000)} t, ${one.pay} a km for a delivery`
+	end
 	local isForSale = thing ~= nil and not Catalog.owns(garage, thing.id)
 	local pass = passFor(self, thing, what)
 	if what == "under" then
@@ -860,7 +865,7 @@ function Menu.choose(self: any, i: number)
 			if Catalog.owns(stock.garage, id) then
 				stock:fit(what, id)
 			end
-			if what == "charger" then
+			if what == "charger" or what == "trailer" then
 				self:look()
 			end
 		end
@@ -968,6 +973,11 @@ end
 -- Points the camera at whatever is being worked on.
 function Menu.look(self: any, isAtOnce: boolean?)
 	local name = self.room
+	local isTowing = name == "Customize" and tabsOf(self, bookOf(self).pages[self.page])[self.tab][2] == "trailer"
+	if (self.visuals.trailer.isOut == true) ~= isTowing then
+		-- Trailers have a hall of their own.
+		self.visuals.trailer.isOut, isAtOnce = isTowing, true
+	end
 	if name ~= "Customize" and name ~= "Shop" and name ~= "Cars" then
 		self.camera:hold(Garage.shot(name, nil, nil, self.visuals.spec.far), Garage.shots[name].fov, isAtOnce)
 		return
@@ -982,7 +992,9 @@ function Menu.look(self: any, isAtOnce: boolean?)
 		what = tabsOf(self, page)[self.tab][2]
 		view = views[what] or views[page.id]
 	end
-	if what == "rims" then
+	if what == "trailer" then
+		view = Views.trailer(self.visuals.spec.hitch, Trailers.find(self.trying and self.trying.parts.trailer))
+	elseif what == "rims" then
 		view = views.wheels
 	elseif what == "glow" then
 		view = views.cabin
@@ -991,7 +1003,8 @@ function Menu.look(self: any, isAtOnce: boolean?)
 	end
 	self.visuals.opened = view.open or {}
 	self.view = view
-	local stage = Garage.stage(name, self.visuals.spec.far) :: CFrame
+	local stage = Garage.stage(name, self.visuals.spec.far, isTowing) :: CFrame
+	self.visuals.stage = stage
 	local turn = CFrame.Angles(0, self.spin, 0) * CFrame.new(view.eye / 0.28)
 	local eye = turn.Position + Vector3.new(0, self.tilt / 0.28, 0)
 	local frame = CFrame.lookAt((stage * CFrame.new(eye)).Position, (stage * CFrame.new(view.look / 0.28)).Position)
