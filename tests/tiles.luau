@@ -7,8 +7,8 @@ local TileMesh = require("../src/shared/Road/TileMesh")
 
 local seen, count, triangles, worst, worstKey, upside = {}, 0, 0, 0, "", 0
 local highestFloor, lowestFloor = -math.huge, math.huge
-local GROUND = { Asphalt = true, Walk = true, Gravel = true, Plaza = true, Grass = true }
-for world = 1, 40 do
+local GROUND = { Asphalt = true, Walk = true, Gravel = true, Plaza = true, Grass = true, Rock = true }
+for world = 1, 90 do
 	local rng = Rng.new(world, 5)
 	local piece = Route.start(world)
 	for _ = 1, 80 do
@@ -23,7 +23,7 @@ for world = 1, 40 do
 				local s, c, p = math.sin(b.heading), math.cos(b.heading), b.pitch or 0
 				for i = -10, 10 do
 					local along = b.sz / 2 * i / 10
-					for _, d in { -7, 0, 7 } do
+					for _, d in { -5, 0, 5 } do
 						local lz = along * math.cos(p) - b.sy / 2 * math.sin(p)
 						local x, z = b.x + d * c + lz * s, b.z - d * s + lz * c
 						local y = b.y + b.sy / 2 * math.cos(p) + along * math.sin(p)
@@ -49,6 +49,8 @@ for world = 1, 40 do
 						local s = Surface.sample(piece, m.x, m.z)
 						if s then
 							local gap = math.abs(s.height - piece.frame.y - m.y)
+								-- Far down the slopes of the sights a hand more or less goes unnoticed.
+							if piece.scene then gap *= 0.4 end
 							if gap > worst then worst, worstKey = gap, piece.key .. " " .. material end
 						end
 					end

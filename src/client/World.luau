@@ -59,7 +59,9 @@ type Node = {
 local World = {}
 World.__index = World
 
-local tiles: { [string]: { meshes: Template, boxes: { TileMesh.Box } } } = {}
+local tiles: { [string]: { meshes: Template, boxes: { TileMesh.Box }, water: { TileMesh.Sheet } } } = {}
+local LAND = { Grass = true, Plaza = true, Rock = true }
+local SHADES = { Rail = true, Barrier = true, TunnelRoof = true, TunnelTile = true, Portal = true, Turf = true, SteelRed = true, SteelGreen = true, SteelWhite = true, Rock = true }
 local propTemplates: { [string]: Template } = {}
 local marks: { [string]: BasePart } = {}
 
@@ -103,10 +105,10 @@ local function tileFor(piece: Route.Piece, leftHand: boolean)
 		for material, mesh in tile.meshes do
 			local part, center = MeshFactory.fromMesh(mesh)
 			dress(part, material)
-			part.CastShadow = material == "Rail" or material == "Barrier"
+			part.CastShadow = SHADES[material] == true
 			table.insert(meshes, { part = part, offset = CFrame.new(center), material = material })
 		end
-		return { meshes = meshes, boxes = tile.boxes }
+		return { meshes = meshes, boxes = tile.boxes, water = tile.water }
 	end)
 end
 
@@ -281,8 +283,17 @@ local function plan(self: World, node: Node)
 		for _, item in tile.meshes do
 			local part = item.part:Clone()
 			-- Ground of side streets lies a touch lower, so overlapping lawns do not flicker.
-			local drop = if item.material == "Grass" or item.material == "Plaza" then node.sink else 0
+			local drop = if LAND[item.material] then node.sink else 0
 			part.CFrame = origin * CFrame.new(0, -drop / M, 0) * item.offset
+			part.Parent = folder
+		end
+		for _, w in tile.water do
+			local part = Instance.new("Part")
+			part.Size = Vector3.new(math.min(w.sx / M, 2047), 0.2, math.min(w.sz / M, 2047))
+			part.CFrame = origin * frameOf(w.x, w.y, w.z, w.heading) * CFrame.new(0, -0.1, 0)
+			part.Anchored = true
+			part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+			dress(part, "Water")
 			part.Parent = folder
 		end
 		for _, b in tile.boxes do
@@ -290,6 +301,7 @@ local function plan(self: World, node: Node)
 		end
 	end)
 
+	local lamps = 0 -- in a tunnel
 	for _, prop in dressing.props do
 		table.insert(jobs, function()
 			local template = propFor(prop.name)
@@ -310,6 +322,13 @@ local function plan(self: World, node: Node)
 					table.insert(node.lamps, part)
 				elseif item.material == "GlassLit" or item.material == "ShopWall" then
 					table.insert(node.windows, part)
+				elseif item.material == "AlwaysLit" then
+					lamps += 1
+					if not isPhone or lamps % 2 == 0 then
+						local light = Instance.new("PointLight")
+						light.Color, light.Range, light.Brightness, light.Shadows = Color3.fromRGB(255, 222, 170), 44, 1.5, false
+						light.Parent = part
+					end
 				end
 				if item.isFine then
 					table.insert(node.fine, part)
@@ -743,6 +762,22 @@ end
 -- What kind of road the car is on.
 function World.profile(self: World): string
 	return self.current.piece.profile
+end
+
+-- What there is to see here, and which part of it. nil on an ordinary road.
+function World.scene(self: World): (string?, string?)
+	return self.current.piece.scene, self.current.piece.part
+end
+
+-- Whether a point, in physics metres, is inside a tunnel.
+function World.isUnder(self: World, x: number, z: number): boolean
+	local piece = self.current.piece
+	if piece.scene ~= "Tunnel" then
+		return false
+	end
+	local px, pz = Route.toLocal(piece.frame, x + self.originX, z + self.originZ)
+	local t = Shapes.project(piece.path, px, pz) / piece.path.length
+	return piece.part == "Tunnel" or (piece.part == "TunnelIn" and t > 0.66) or (piece.part == "TunnelOut" and t < 0.34)
 end
 
 -- True once the road around the car can be driven on.

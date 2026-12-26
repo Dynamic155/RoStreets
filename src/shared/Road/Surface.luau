@@ -1,5 +1,6 @@
 --!strict
 -- The exact height and grip of the road at any point. The wheels feel this, not the meshes, so there are no seams.
+local Lays = require("./Lays")
 local Profiles = require("./Profiles")
 local Route = require("./Route")
 local Shapes = require("./Shapes")
@@ -55,6 +56,52 @@ local function ground(p: Profiles.Profile, a: number, y: number, isCity: boolean
 	}
 end
 
+-- How far along the change from one lay to the next a piece has come. In and out of a tunnel the land has to be up before
+-- the portal.
+function Surface.share(piece: Route.Piece, s: number): number
+	local t = s / piece.path.length
+	if piece.part == "TunnelIn" then
+		return smooth(t / 0.62)
+	elseif piece.part == "TunnelOut" then
+		return smooth((t - 0.38) / 0.62)
+	end
+	return smooth(t)
+end
+
+-- The inside of a hairpin: how high its middle is above the road at s, and how much of that counts there.
+function Surface.knoll(piece: Route.Piece, s: number): (number?, number?)
+	if piece.part ~= "Hairpin" then
+		return nil, nil
+	end
+	return piece.path.rise / 2 - 1.5 - Shapes.height(piece.path, s), math.sin(math.pi * s / piece.path.length) ^ 2
+end
+
+local BANK = 25 -- m from each end of a bridge to the water's edge
+local INSIDE = { from = "Knoll", to = "Knoll" }
+
+-- Height above the road's line at s, d out to one side, in a scenic stretch. nil past the end of the land.
+function Surface.land(piece: Route.Piece, profile: Profiles.Profile, s: number, d: number): number?
+	local path = piece.path
+	local side = if d < 0 then -1 else 1
+	local y = piece.frame.y + Shapes.height(path, s)
+	local outer = Profiles.outer(profile)
+	local reach = Lays.reach(path, s, side)
+	local out = math.abs(d) - outer
+	if out <= 0 then
+		return 0
+	end
+	if piece.part and string.sub(piece.part, 1, 6) == "Bridge" then
+		-- The land drops away to the river; the road goes on without it.
+		local over = math.min(1, math.min(s, path.length - s) / BANK)
+		local bank = Lays.at({ from = "Fall", to = "Fall" }, 0, out, y, EDGE - outer)
+		return bank + (-1.4 - y - bank) * over
+	end
+	local isInside = piece.part == "Hairpin" and side * path.bend > 0
+	local lay = if isInside then INSIDE elseif side < 0 then piece.left :: Lays.Side else piece.right :: Lays.Side
+	local knoll, weight = Surface.knoll(piece, s)
+	return Lays.at(lay, Surface.share(piece, s), math.min(out, reach - outer), y, reach - outer, knoll, weight, EDGE - outer)
+end
+
 -- How deep a point lies inside the pavement corner of a crossing. Negative is on the asphalt.
 function Surface.cornerDepth(piece: Route.Piece, x: number, z: number): number
 	local hw, r = Profiles.asphalt(Profiles.list[piece.profile]), piece.corner
@@ -108,6 +155,12 @@ function Surface.sample(piece: Route.Piece, x: number, z: number, features: { Fe
 			isCity = if t < 0.5 then isCity else piece.toProfile == "City"
 		end
 		result = ground(profile, math.abs(d), base + Shapes.height(piece.path, s), isCity)
+		if piece.scene and math.abs(d) > Profiles.outer(profile) then
+			result.height = base + Shapes.height(piece.path, s) + (Surface.land(piece, profile, s, d) :: number)
+			if result.height < Lays.SEA - 0.5 then
+				result.grip, result.rolling = 0.35, 0.3 -- in the water
+			end
+		end
 
 		if piece.side and not result.isRoad then
 			local sideX = (piece :: any).sideX

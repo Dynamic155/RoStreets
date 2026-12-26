@@ -4,6 +4,7 @@ local Buildings = require("./Buildings")
 local Profiles = require("./Profiles")
 local Rng = require("./Rng")
 local Route = require("./Route")
+local Scenery = require("./Scenery")
 local Shapes = require("./Shapes")
 local Surface = require("./Surface")
 
@@ -28,6 +29,11 @@ local NAMES = {
 }
 
 local POSTERS = { "SLIPSTREAM FM\n99.5", "SLOW DOWN\nLIVE LONGER", "DAWN PATROL\nCOFFEE", "GRIPWELL\nTIRES", "NIGHT OWL\nDINER  NEXT EXIT", "YOUR AD HERE" }
+-- What it says on the places one can stop at, and where things are made.
+local OWN: { [string]: { string } } = {
+	Diner = { "NIGHT OWL DINER", "SUNNY SIDE UP", "LAST STOP DINER", "BLUE PLATE DINER" }, Motel = { "THE WAYSIDE", "STARLIGHT MOTEL", "PILLOW & KEY", "ROOMS 24H" },
+	Warehouse = { "DOCK SIX STORAGE", "HEAVY & SONS", "COLD CHAIN CO.", "NORTH FREIGHT", "PALLET HOUSE" }, Factory = { "ROCHE & VALE WORKS", "OLD TOWN FOUNDRY", "SPRING & COIL", "THE BISCUIT WORKS" }, Stadium = { "SLIPSTREAM ARENA" },
+}
 local PLACES = { "City Centre", "Harbour", "Airport", "Old Town", "North Ridge", "Stadium", "Riverside", "Hill Park" }
 
 -- How likely each thing on the road is, per 100 m.
@@ -102,11 +108,12 @@ function Dressing.build(piece: Route.Piece, leftHand: boolean, isStart: boolean?
 	local function nameShops(base: Prop, kind: string)
 		for _, spot in BUILDINGS[kind].names do
 			local pick = NAMES[rng:int(1, #NAMES)]
+			local own = OWN[kind]
 			local x, z = spot[1], spot[3] + 0.012
 			local sin, cos = math.sin(base.heading), math.cos(base.heading)
 			table.insert(out.signs, {
 				x = base.x + x * cos + z * sin, y = base.y + spot[2], z = base.z - x * sin + z * cos, heading = base.heading,
-				width = spot[4], height = spot[5], text = if kind == "Glass" then "ONE MERIDIAN" else pick[1], dark = true, font = pick[2], isSmall = true,
+				width = spot[4], height = spot[5], text = if own then own[rng:int(1, #own)] elseif kind == "Glass" then "ONE MERIDIAN" else pick[1], dark = kind ~= "Factory", font = if own then "Oswald" else pick[2], isSmall = kind ~= "Stadium",
 			})
 		end
 	end
@@ -153,7 +160,9 @@ function Dressing.build(piece: Route.Piece, leftHand: boolean, isStart: boolean?
 		end
 	end
 
-	if piece.kind == "Cross" then
+	if piece.scene then
+		Scenery.build({ rng = rng, hand = hand, put = put, beside = beside, height = height, nameIt = nameShops, sign = sign, plant = plant }, piece)
+	elseif piece.kind == "Cross" then
 		local half = piece.half
 		for k = 0, 3 do
 			local arm = k * PI / 2 -- the way this arm leads out
@@ -185,6 +194,36 @@ function Dressing.build(piece: Route.Piece, leftHand: boolean, isStart: boolean?
 				table.insert(out.signs, {
 					x = tx + math.sin(arm) * 0.06, y = 2.3, z = z + math.cos(arm) * 0.06, heading = arm, width = 0.66, height = 0.3, text = "STOP", dark = true,
 				})
+			end
+		end
+	elseif piece.zone == "Works" and piece.profile == "City" and piece.kind == "Road" then
+		-- Sheds, chimneys and tanks behind the pavement, with room to turn a lorry between them.
+		for _, side in { -1, 1 } do
+			local s, last = if piece.isCorner then 22 else 2, ""
+			while true do
+				local kind = rng:pick({ "Warehouse", "Warehouse", "Factory", "Tanks", "ContainersA", "ContainersA" })
+				if kind == last and kind ~= "ContainersA" then
+					kind = if kind == "Warehouse" then "ContainersA" else "Warehouse"
+				end
+				local style = BUILDINGS[kind]
+				local deep = outer + 3 + style.depth / 2
+				local span = style.width / math.max(1 - side * (path.bend * 2 / path.length) * deep, 0.5)
+				if s + span > path.length - 1 then
+					break
+				end
+				last = kind
+				local base = beside(kind, s + span / 2, side * deep, nil, rng:int(1, 4))
+				nameShops(base, kind)
+				if kind == "ContainersA" and rng:chance(0.7) then
+					beside("ContainersB", s + span / 2, side * (deep + 11), nil)
+				end
+				s += span + rng:range(3, 9)
+			end
+			for at = if side > 0 then 6 else 18, path.length - 2, 25 do
+				beside("StreetLamp", at, side * (asphalt + 0.7))
+			end
+			for at = 12, path.length - 5, 32 do
+				beside("Drain", at, side * (asphalt - 0.35), 0)
 			end
 		end
 	elseif piece.profile == "City" and piece.kind == "Road" then
@@ -271,8 +310,14 @@ function Dressing.build(piece: Route.Piece, leftHand: boolean, isStart: boolean?
 		for at = 25, path.length - 5, 50 do
 			beside("HighwayLamp", at, 0, 0)
 		end
-		plant(3, path.length - 3, 9, outer + 6)
 		local isExit = piece.kind == "Exit"
+		local keepOut: { { number } } = {}
+		if not isExit and path.straight and path.rise == 0 and piece.frame.y < 0.5 and piece.besideHighway == 0 and rng:chance(0.16) then
+			local side, s = rng:side(), path.length / 2
+			local room = Scenery.stop({ beside = beside, nameIt = nameShops } :: any, piece, rng:pick(Scenery.stops), s, side)
+			table.insert(keepOut, { s, room, side, outer + 26 })
+		end
+		plant(3, path.length - 3, 9, outer + 6, keepOut)
 		if isExit or rng:chance(0.22) then
 			local s = if isExit then 6 else path.length * 0.5
 			local x, y, z, h = Shapes.at(path, s, hand * 7.9)
@@ -283,7 +328,7 @@ function Dressing.build(piece: Route.Piece, leftHand: boolean, isStart: boolean?
 				local over = if i == 1 then hand * 3.9 else -hand * 3.9
 				sign(s, hand * 7.9 + over, 6.9, -0.53, 6.0, 2.4, text, true)
 			end
-		elseif rng:chance(0.4) then
+		elseif rng:chance(0.4) and #keepOut == 0 then
 			local side = rng:side()
 			local s, d = rng:range(20, path.length - 20), side * (outer + 9)
 			local prop = beside("Billboard", s, d, PI)
@@ -300,6 +345,20 @@ function Dressing.build(piece: Route.Piece, leftHand: boolean, isStart: boolean?
 			if path.rise == 0 and piece.frame.y < 0.5 then
 				for _, side in { -1, 1 } do
 					local from = if piece.isCorner then 45 else 18
+					if path.straight and from == 18 and piece.besideHighway == 0 and rng:chance(0.13) then
+						-- Somewhere to stop, or to get married.
+						local kind = rng:pick({ "Diner", "Motel", "Station", "Church" })
+						local s = path.length / 2
+						if kind == "Church" then
+							beside(kind, s, side * (outer + 14)).y = 0
+							table.insert(keepOut, { s, 10, side, outer + 30 })
+						else
+							table.insert(keepOut, { s, Scenery.stop({ beside = beside, nameIt = nameShops } :: any, piece, kind, s, side), side, outer + 26 })
+						end
+						continue
+					elseif rng:chance(0.05) then
+						beside("WindTurbine", path.length * 0.5, side * (outer + 30), rng:range(0, 6))
+					end
 					if rng:chance(0.45) and path.length - 18 > from then
 						local s = rng:range(from, path.length - 18)
 						beside(rng:pick({ "HouseA", "HouseB", "HouseC" }), s, side * (outer + rng:range(13, 18)), nil, rng:int(1, 4))

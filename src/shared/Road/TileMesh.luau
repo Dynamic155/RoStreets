@@ -4,10 +4,12 @@ local Profiles = require("./Profiles")
 local Route = require("./Route")
 local Shapes = require("./Shapes")
 local Surface = require("./Surface")
+local TileScenes = require("./TileScenes")
 
 export type Mesh = { positions: { vector }, normals: { vector }, faces: { { number } } }
 export type Box = { x: number, y: number, z: number, heading: number, sx: number, sy: number, sz: number, isGround: boolean, pitch: number? }
-export type Tile = { meshes: { [string]: Mesh }, boxes: { Box } }
+export type Sheet = { x: number, y: number, z: number, heading: number, sx: number, sz: number }
+export type Tile = { meshes: { [string]: Mesh }, boxes: { Box }, water: { Sheet } }
 
 local TileMesh = {}
 local v = vector.create
@@ -184,7 +186,7 @@ local function buildRoad(tile: Tile, piece: Route.Piece)
 	local function at(s: number): Profiles.Profile
 		return if isChange then Profiles.blend(from, to, math.clamp(s / path.length, 0, 1)) else from
 	end
-	local step = if path.straight and path.rise == 0 and not isChange then path.length elseif isChange then 4 else 5
+	local step = if path.straight and path.rise == 0 and not isChange then path.length elseif isChange then 4 elseif piece.part == "Hairpin" then 2.5 else 5
 	local y0 = piece.frame.y
 
 	-- Splits a change of road in the middle, where the ground beside it changes too.
@@ -220,7 +222,7 @@ local function buildRoad(tile: Tile, piece: Route.Piece)
 				local a = Profiles.asphalt(p) + (if from.kerb > 0 or to.kerb > 0 then KERB else 0)
 				return { { a, p.kerb }, { Profiles.outer(p), p.kerb } }
 			end)
-			if piece.kind ~= "Exit" then
+			if piece.kind ~= "Exit" and not piece.scene then
 				strip(if isCity then "Plaza" else "Grass", function(p, y)
 					local o = Profiles.outer(p)
 					if isCity then
@@ -292,18 +294,23 @@ local function buildRoad(tile: Tile, piece: Route.Piece)
 		end
 		local d = Profiles.outer(from) - 0.35
 		local hand = if piece.side then math.sign((piece :: any).sideX) else 0
+		local isTunnel = piece.part ~= nil and string.sub(piece.part, 1, 6) == "Tunnel"
 		for _, side in { -1, 1 } do
-			if side ~= hand then
+			if side ~= hand and not isTunnel then
 				guardRail(tile, path, side * d, 0, path.length)
 			end
 		end
-	elseif piece.profile == "Rural" and path.rise ~= 0 then
+	elseif piece.profile == "Rural" and path.rise ~= 0 and not piece.scene then
 		for _, side in { -1, 1 } do
 			guardRail(tile, path, side * (Profiles.outer(from) - 0.2), 0, path.length)
 		end
 	end
 
-	groundBoxes(tile, path, EDGE, 0.06)
+	if piece.scene then
+		TileScenes.build({ meshOf = meshOf, sweep = sweep, box = box, guardRail = guardRail, slopeAt = slopeAt }, tile, piece, from)
+	end
+	-- Beside a cliff there is nothing to rest on.
+	groundBoxes(tile, path, if piece.scene then Profiles.outer(from) + 0.8 else EDGE, if piece.scene then 0.10 else 0.06)
 end
 
 local function buildExit(tile: Tile, piece: Route.Piece)
@@ -313,7 +320,7 @@ local function buildExit(tile: Tile, piece: Route.Piece)
 	local highway, ramp = Profiles.list.Highway, Profiles.list.Ramp
 	local wide = Profiles.asphalt(ramp)
 	local hand = math.sign(sideX)
-	local local_: Tile = { meshes = {}, boxes = {} }
+	local local_: Tile = { meshes = {}, boxes = {}, water = {} }
 
 	sweep(local_, "Asphalt", side, 0, side.length, 5, function()
 		return { { -wide, 0.006 }, { wide, 0.006 } }
@@ -443,7 +450,7 @@ local function buildCross(tile: Tile, piece: Route.Piece, leftHand: boolean)
 end
 
 function TileMesh.build(piece: Route.Piece, leftHand: boolean): Tile
-	local tile: Tile = { meshes = {}, boxes = {} }
+	local tile: Tile = { meshes = {}, boxes = {}, water = {} }
 	if piece.kind == "Cross" then
 		buildCross(tile, piece, leftHand)
 	elseif piece.kind == "Exit" then

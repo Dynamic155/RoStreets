@@ -4,7 +4,7 @@ Run from the repo root:  python3 tools/props.py
 Needs: pip install numpy bpy
 
 Metres, y up. Everything stands on y = 0 at x = z = 0; +z faces the road.
-Buildings are in tools/city.py, trees in tools/plants.py.
+Buildings are in tools/city.py, trees in tools/plants.py, the sights in tools/places.py.
 """
 import base64
 import math
@@ -14,12 +14,13 @@ import random
 import numpy as np
 
 import city  # noqa: F401  they register what they build
+import places  # noqa: F401
 import plants
 from kit import Kit, encode, merged, props, shade
 
 OUT = "src/shared/PropMesh"
 # Too small or too thin to need soft shading.
-FLAT = {"LeavesA", "LeavesB", "Grit", "Rubble", "Litter", "GrassTuft", "Manhole", "Drain", "Branch", "TreeRound", "TreeWide", "TreeSmall", "TreeBloom", "Pine", "PineTall", "Bush"}
+FLAT = {"LeavesA", "LeavesB", "Grit", "Rubble", "Litter", "GrassTuft", "Manhole", "Drain", "Branch", "TreeRound", "TreeWide", "TreeSmall", "TreeBloom", "Pine", "PineTall", "Bush", "RockA", "RockB", "SeaRock", "Ship", "SailBoat", "Stadium", "WindTurbine", "Crane", "TunnelLight", "TunnelFan"}
 
 # --- Street furniture --------------------------------------------------------------------------
 
@@ -265,7 +266,7 @@ if __name__ == "__main__":
         boxes = ", ".join("{ " + ", ".join(f"{v:g}" for v in c) + " }" for c in kit.colliders)
         lines.append(f"\t{name} = {{ {boxes} }},\n" if boxes else f"\t{name} = {{}},\n")
         print(f"{name:16} {count:6} triangles  {len(chunks)} materials")
-    city.write_styles("src/shared/Road/Buildings.luau")
+    city.write_styles("src/shared/Road/Buildings.luau", places.PLACES)
     lines.append("} :: { [string]: { { number } } }\n")
     with open(f"{OUT}/Manifest.luau", "w") as f:
         f.writelines(lines)

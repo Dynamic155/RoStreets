@@ -1031,7 +1031,7 @@ def water_tower():
 water_tower()
 
 
-def write_styles(path):
+def write_styles(path, places):
     with open(path, "w") as f:
         f.write("--!strict\n-- Written by tools/props.py. The size of each building in metres, and where on its front there is room for names:\n-- x, y, z, width and height, from its middle.\nreturn {\n")
         for name, (w, d, g, m, most) in STYLES.items():
@@ -1039,4 +1039,7 @@ def write_styles(path):
             f.write(", ".join("{ " + ", ".join(f"{v:.3g}" for v in spot) + " }" for spot in FASCIA.get(name, [])) + " } },\n")
         spots = ", ".join("{ " + ", ".join(f"{v:.3g}" for v in spot) + " }" for spot in FASCIA["Station"])
         f.write(f"\tStation = {{ width = 27, depth = 21, ground = 4, middle = 0, most = 0, names = {{ {spots} }} }},\n")
+        for name, (w, d) in places.items():
+            spots = ", ".join("{ " + ", ".join(f"{v:.3g}" for v in spot) + " }" for spot in FASCIA.get(name, []))
+            f.write(f"\t{name} = {{ width = {w:g}, depth = {d:g}, ground = 0, middle = 0, most = 0, names = {{ {spots} }} }},\n")
         f.write("} :: { [string]: { width: number, depth: number, ground: number, middle: number, most: number, names: { { number } } } }\n")

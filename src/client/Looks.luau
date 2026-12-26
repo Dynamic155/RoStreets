@@ -16,6 +16,21 @@ local Looks: { [string]: Look } = {
 	PaintYellow = { color = rgb(226, 172, 44), material = Mat.SmoothPlastic },
 	Rail = { color = rgb(150, 153, 156), material = Mat.Metal },
 	Barrier = { color = rgb(172, 169, 162), material = Mat.Concrete },
+	-- The sights
+	Rock = { color = rgb(116, 108, 98), material = Mat.Rock },
+	Boulder = { color = rgb(124, 116, 106), material = Mat.Rock },
+	Turf = { color = rgb(98, 112, 58), material = Mat.Grass },
+	Bed = { color = rgb(104, 96, 80), material = Mat.Ground },
+	Water = { color = rgb(38, 82, 104), material = Mat.SmoothPlastic, reflectance = 0.22 },
+	TunnelTile = { color = rgb(196, 194, 184), material = Mat.CeramicTiles },
+	TunnelRoof = { color = rgb(88, 87, 84), material = Mat.Concrete },
+	Portal = { color = rgb(150, 146, 136), material = Mat.Concrete },
+	AlwaysLit = { color = rgb(255, 226, 176), material = Mat.Neon },
+	SteelRed = { color = rgb(168, 60, 42), material = Mat.Metal },
+	SteelGreen = { color = rgb(74, 108, 96), material = Mat.Metal },
+	SteelWhite = { color = rgb(222, 222, 216), material = Mat.Metal },
+	Cable = { color = rgb(120, 60, 48), material = Mat.Metal },
+	Sheet = { color = rgb(138, 150, 158), material = Mat.Metal, tints = { rgb(138, 150, 158), rgb(170, 162, 142), rgb(98, 118, 132), rgb(150, 92, 76) } },
 	-- Buildings
 	Mixed = { color = rgb(255, 255, 255), material = Mat.SmoothPlastic }, -- coloured corner by corner
 	BrickDark = { color = rgb(98, 54, 44), material = Mat.Brick, tints = { rgb(98, 54, 44), rgb(84, 46, 38), rgb(122, 78, 58), rgb(74, 58, 52) } },

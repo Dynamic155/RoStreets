@@ -44,6 +44,7 @@ local Swipe = require("./Swipe")
 local Stock = require("./Stock")
 local TrafficSounds = require("./TrafficSounds")
 local TrafficView = require("./TrafficView")
+local Tunnel = require("./Tunnel")
 local World = require("./World")
 
 Progress.step("Rolling the car out", 0.04, 0.10)
@@ -1096,6 +1097,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		end
 	end
 	visuals.isInside = camera.isInside
+	Tunnel.update(dt, if menu:isOpen() then nil else world, chassis.Position, visuals)
 	visuals:update(dt)
 	crash:update(dt)
 	if visuals.cargo then

@@ -70,7 +70,11 @@ function Shapes.project(path: Path, x: number, z: number): (number, number, numb
 	local s = (best - 1) * path.step
 	for _ = 1, 4 do
 		local px, _, pz, h = Shapes.at(path, s, 0)
-		s = math.clamp(s + (x - px) * math.sin(h) + (z - pz) * math.cos(h), 0, path.length)
+		local dx, dz = x - px, z - pz
+		-- Outside a tight bend a step along the line moves the foot by less than that, inside it by more.
+		local turn = path.bend / path.length * (1 - math.cos(2 * math.pi * s / path.length))
+		local stretch = math.max(1 - turn * (dx * math.cos(h) - dz * math.sin(h)), 0.25)
+		s = math.clamp(s + (dx * math.sin(h) + dz * math.cos(h)) / stretch, 0, path.length)
 	end
 	local px, _, pz, h = Shapes.at(path, s, 0)
 	local dx, dz = x - px, z - pz

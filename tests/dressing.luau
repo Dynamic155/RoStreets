@@ -10,12 +10,12 @@ local Surface = require("../src/shared/Road/Surface")
 local props, marks, most, pieces, counts = 0, 0, 0, 0, {}
 for _, style in Dressing.BUILDINGS do assert(style.width > 0) end
 for name, style in Dressing.BUILDINGS do
-	if name == "Station" then continue end
+	if name == "Station" or style.ground == 0 then continue end
 	local box = Manifest[name .. "Ground"][1]
 	assert(box[1] == style.width and box[3] == style.depth and box[2] == style.ground, name .. " does not match its model")
 end
-local blocked = {}
-for world = 1, 40 do
+local blocked, scenes = {}, {}
+for world = 1, 70 do
 	local leftHand = world % 2 == 0
 	local rng = Rng.new(world, 77)
 	local piece, previous = Route.start(world), nil
@@ -25,6 +25,7 @@ for world = 1, 40 do
 		assert(#d.props == #again.props and #d.marks == #again.marks, "placement is not repeatable")
 		for i, p in d.props do assert(p.x == again.props[i].x and p.name == again.props[i].name) end
 		pieces += 1
+		if piece.scene then scenes[piece.scene] = (scenes[piece.scene] or 0) + 1 elseif piece.zone and piece.profile == "City" then scenes.Works = (scenes.Works or 0) + 1 end
 		props += #d.props
 		marks += #d.marks
 		most = math.max(most, #d.props)
@@ -61,6 +62,7 @@ for world = 1, 40 do
 	end
 end
 print(`{pieces} pieces: {math.floor(props / pieces)} props and {math.floor(marks / pieces * 10) / 10} marks each, {most} props at most`)
+for name, count in scenes do print("     " .. name, count) end
 local n = 0
 for what in blocked do n += 1 print("on the road: " .. what) end
 assert(n == 0, "solid props stand on the road")

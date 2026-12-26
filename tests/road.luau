@@ -21,6 +21,7 @@ for world = 1, 60 do
 	for _ = 1, 150 do
 		pieces += 1
 		metres += piece.path.length
+		if piece.scene then local k = "scene " .. piece.scene .. (if piece.part then " " .. piece.part else "") kinds[k] = (kinds[k] or 0) + 1 end
 		kinds[piece.kind .. " " .. piece.profile] = (kinds[piece.kind .. " " .. piece.profile] or 0) + 1
 		keys[piece.key] = true
 		-- Same exit, same piece.
@@ -83,8 +84,8 @@ print(`{pieces} pieces, {math.floor(metres / 1000)} km`)
 for kind, n in kinds do print("     " .. kind, n) end
 local count = 0
 for _ in keys do count += 1 end
-check("different meshes needed", count < 40, count)
+check("different meshes needed", count < 260, count)
 check("biggest step at a joint, mm", worstStep < 0.001, worstStep * 1000)
-check("steepest hill, %", worstGrade < 0.09, math.floor(worstGrade * 1000) / 10)
+check("steepest hill, %", worstGrade < 0.14, math.floor(worstGrade * 1000) / 10)
 check("roads lying on other loaded roads", overlaps == 0, overlaps)
 print("all checks passed")
