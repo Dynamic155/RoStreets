@@ -32,6 +32,11 @@ function Runs.new(parts: any)
 		isOffering = false,
 		isBuying = false,
 		isRevived = false, -- once a run
+		isWreck = false, -- how it ended
+		isTest = false, -- helped along by an admin's switch
+		helped = parts.helped or function(): boolean
+			return false
+		end,
 		begin = ReplicatedStorage:WaitForChild("BeginRun") :: RemoteEvent,
 		finish = ReplicatedStorage:WaitForChild("FinishRun") :: RemoteFunction,
 		state = "Waiting", -- then Driving, then Over
@@ -59,7 +64,10 @@ end
 -- Sends the run to the server and returns what it paid. Yields.
 local function settle(self: any, score: any): any
 	local ok, answer = pcall(function()
-		return self.finish:InvokeServer({ total = score.total, metres = score.metres, combo = score.best, drift = score.longest })
+		return self.finish:InvokeServer({
+			total = score.total, metres = score.metres, combo = score.best, drift = score.longest, seconds = score.seconds, top = score.top, misses = score.misses, slings = score.slings,
+			sideways = score.sideways, against = score.against, isWreck = self.isWreck, isTest = self.isTest,
+		})
 	end)
 	if not ok then
 		warn(`Slipstream Streets: the run could not be sent. {answer}`)
@@ -92,6 +100,7 @@ function Runs.update(self: any, dt: number, body: any, vehicle: any, traffic: an
 		self.begin:FireServer()
 	end
 	self.pay = pay
+	self.isTest = self.isTest or self.helped()
 	local score = self.score
 	local wheels = 0
 	for _, wheel in vehicle.wheels do
@@ -135,6 +144,7 @@ function Runs.wreck(self: any)
 		return
 	end
 	self.state = "Over"
+	self.isWreck = true
 	local score = self.score
 	score:finish()
 	self.camera:show(true)
@@ -188,7 +198,7 @@ function Runs.carryOn(self: any)
 		self.card:say(if left > 0 then `Carry on   {left} left` elseif price then `Carry on   R$ {price}` else "Not this time")
 		return
 	end
-	self.isOffering, self.isRevived = false, true
+	self.isOffering, self.isRevived, self.isWreck = false, true, false
 	Swipe.run(function()
 		self.card:hide()
 		self.restart()
@@ -225,6 +235,7 @@ local function wrapUp(self: any, next_: () -> (), back: boolean?)
 		self.score = Score.new()
 		self.passes:clear()
 		self.isReported, self.isAgainst, self.isRevived = false, false, false
+		self.isWreck, self.isTest = false, false
 		self.card:hide()
 		self.camera:show(false)
 		self.hud:hide(false)

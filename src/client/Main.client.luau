@@ -277,6 +277,8 @@ end, onNear = function(gap, car)
 	end
 	-- Daring fills the tank.
 	nitro:reward(if gap < 0.45 then 0.16 else 0.08)
+end, helped = function(): boolean
+	return admin ~= nil and (admin.on.safe or admin.on.nitro)
 end, chance = {
 	left = function()
 		return stock.chances

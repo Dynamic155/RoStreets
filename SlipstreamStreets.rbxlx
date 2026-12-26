@@ -6294,6 +6294,79 @@ return Passes
         </Item>
         <Item class="ModuleScript" referent="348">
           <Properties>
+            <string name="Name">Records</string>
+            <string name="Source"><![CDATA[--!strict
+-- What is remembered of a player's driving, and how it is written down. No Roblox calls.
+-- kind: what sort of number it is. The keys are those of the record in server/Save.
+export type Stat = { key: string, name: string, kind: string }
+export type Board = Stat & { about: string }
+
+local Records = {}
+
+Records.LONGEST = 100 -- places on a board
+
+-- The boards everybody is on.
+Records.boards = {
+	{ key = "best", name = "Best run", kind = "points", about = "Most points in one run" },
+	{ key = "farthest", name = "Longest run", kind = "way", about = "Furthest without wrecking" },
+	{ key = "metres", name = "Distance", kind = "way", about = "All runs put together" },
+	{ key = "earned", name = "Money", kind = "money", about = "Earned by driving" },
+} :: { Board }
+
+-- The sheet with one's own.
+Records.stats = {
+	{ key = "best", name = "Best run", kind = "points" }, { key = "farthest", name = "Longest run", kind = "way" }, { key = "metres", name = "Total distance", kind = "way" },
+	{ key = "seconds", name = "Time on the road", kind = "time" }, { key = "earned", name = "Money earned", kind = "money" }, { key = "runs", name = "Runs", kind = "count" },
+	{ key = "wrecks", name = "Wrecks", kind = "count" }, { key = "top", name = "Top speed", kind = "speed" }, { key = "combo", name = "Best combo", kind = "combo" },
+	{ key = "misses", name = "Near misses", kind = "count" }, { key = "slings", name = "Slingshots", kind = "count" }, { key = "drift", name = "Longest drift", kind = "seconds" },
+	{ key = "sideways", name = "Time sideways", kind = "time" }, { key = "against", name = "Time on the wrong side", kind = "time" },
+} :: { Stat }
+
+function Records.find(key: string): Board?
+	for _, board in Records.boards do
+		if board.key == key then
+			return board
+		end
+	end
+	return nil
+end
+
+local function commas(value: number): string
+	local text = string.format("%d", math.floor(value + 0.5))
+	while true do
+		local new, n = string.gsub(text, "^(-?%d+)(%d%d%d)", "%1,%2")
+		text = new
+		if n == 0 then
+			return text
+		end
+	end
+end
+
+function Records.write(kind: string, value: number, isMph: boolean): string
+	if kind == "way" then
+		local way = value / (if isMph then 1609.344 else 1000)
+		return (if way < 100 then string.format("%.1f", way) else commas(way)) .. (if isMph then " mi" else " km")
+	elseif kind == "speed" then
+		return string.format("%d %s", value * (if isMph then 2.236936 else 3.6) + 0.5, if isMph then "mph" else "km/h")
+	elseif kind == "money" then
+		return `${commas(value)}`
+	elseif kind == "combo" then
+		return string.format("x%g", value)
+	elseif kind == "seconds" then
+		return string.format("%.1f s", value)
+	elseif kind == "time" then
+		local minutes = value // 60
+		return if minutes >= 60 then string.format("%d h %02d min", minutes // 60, minutes % 60) elseif minutes >= 1 then string.format("%d min %02d s", minutes, value % 60) else string.format("%d s", value)
+	end
+	return commas(value)
+end
+
+return Records
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="349">
+          <Properties>
             <string name="Name">Score</string>
             <string name="Source"><![CDATA[--!strict
 -- The rules of a run: what earns points, and how the combo grows and fades. No Roblox calls.
@@ -6339,6 +6412,9 @@ function Score.new()
 		top = 0, -- m/s
 		best = 1, -- biggest combo of the run
 		misses = 0,
+		slings = 0,
+		sideways = 0, -- s, all drifts together
+		against = 0, -- s, all of it on the wrong side
 		combo = 1,
 		left = 0, -- s until the combo steps down
 		drifting = 0, -- s and points of the drift going on
@@ -6426,6 +6502,7 @@ function Score.step(self: Score, dt: number, now: Sample)
 	if now.isGrounded and now.slide > DRIFT_ANGLE and now.speed > DRIFT_SPEED then
 		local before = self.drifting // DRIFT_STEP
 		self.drifting += dt
+		self.sideways += dt
 		self.longest = math.max(self.longest, self.drifting)
 		self.drifted += earn(self, "drift", way * math.min(now.slide / 35, 1.4) * DRIFT_WORTH * worth)
 		self.left = math.max(self.left, 2)
@@ -6439,6 +6516,7 @@ function Score.step(self: Score, dt: number, now: Sample)
 	if now.isOncoming and now.isGrounded and now.speed > ONCOMING_SPEED then
 		local before = self.wrong // ONCOMING_STEP
 		self.wrong += dt
+		self.against += dt
 		self.wronged += earn(self, "oncoming", way * ONCOMING_WORTH * worth)
 		if self.wrong // ONCOMING_STEP > before and not self.isCircling then
 			raise(self, 0.5)
@@ -6482,6 +6560,7 @@ function Score.sling(self: Score, charge: number, pay: number)
 	if self.isCircling then
 		return
 	end
+	self.slings += 1
 	raise(self, 0.5)
 	tell(self, "Slingshot", earn(self, "draft", SLING * charge * self.combo * pay))
 end
@@ -6524,11 +6603,11 @@ return Score
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="349">
+      <Item class="Folder" referent="350">
         <Properties>
           <string name="Name">Sounds</string>
         </Properties>
-        <Item class="ModuleScript" referent="350">
+        <Item class="ModuleScript" referent="351">
           <Properties>
             <string name="Name">Finds</string>
             <string name="Source"><![CDATA[--!strict
@@ -6596,7 +6675,7 @@ return { list = Finds, same = Same, made = Made }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="351">
+        <Item class="ModuleScript" referent="352">
           <Properties>
             <string name="Name">Ids</string>
             <string name="Source"><![CDATA[--!strict
@@ -6614,7 +6693,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="352">
+        <Item class="ModuleScript" referent="353">
           <Properties>
             <string name="Name">Mix</string>
             <string name="Source"><![CDATA[--!strict
@@ -6686,7 +6765,7 @@ return Mix
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="353">
+        <Item class="ModuleScript" referent="354">
           <Properties>
             <string name="Name">Pack</string>
             <string name="Source"><![CDATA[--!strict
@@ -6754,7 +6833,7 @@ return {
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="354">
+      <Item class="ModuleScript" referent="355">
         <Properties>
           <string name="Name">Surfaces</string>
           <string name="Source"><![CDATA[--!strict
@@ -6778,11 +6857,11 @@ end
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="355">
+      <Item class="Folder" referent="356">
         <Properties>
           <string name="Name">Traffic</string>
         </Properties>
-        <Item class="ModuleScript" referent="356">
+        <Item class="ModuleScript" referent="357">
           <Properties>
             <string name="Name">Kinds</string>
             <string name="Source"><![CDATA[--!strict
@@ -6873,7 +6952,7 @@ return Kinds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="357">
+        <Item class="ModuleScript" referent="358">
           <Properties>
             <string name="Name">Lanes</string>
             <string name="Source"><![CDATA[--!strict
@@ -7237,7 +7316,7 @@ return Lanes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="358">
+        <Item class="ModuleScript" referent="359">
           <Properties>
             <string name="Name">Signals</string>
             <string name="Source"><![CDATA[--!strict
@@ -7268,7 +7347,7 @@ return Signals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="359">
+        <Item class="ModuleScript" referent="360">
           <Properties>
             <string name="Name">Traffic</string>
             <string name="Source"><![CDATA[--!strict
@@ -8796,11 +8875,11 @@ return Traffic
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="360">
+      <Item class="Folder" referent="361">
         <Properties>
           <string name="Name">TrafficMesh</string>
         </Properties>
-        <Item class="ModuleScript" referent="361">
+        <Item class="ModuleScript" referent="362">
           <Properties>
             <string name="Name">Bus</string>
             <string name="Source"><![CDATA[return {
@@ -8818,7 +8897,7 @@ return Traffic
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="362">
+        <Item class="ModuleScript" referent="363">
           <Properties>
             <string name="Name">BusRight</string>
             <string name="Source"><![CDATA[return {
@@ -8836,7 +8915,7 @@ return Traffic
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="363">
+        <Item class="ModuleScript" referent="364">
           <Properties>
             <string name="Name">Hatch</string>
             <string name="Source"><![CDATA[return {
@@ -8853,7 +8932,7 @@ return Traffic
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="364">
+        <Item class="ModuleScript" referent="365">
           <Properties>
             <string name="Name">Manifest</string>
             <string name="Source"><![CDATA[--!strict
@@ -8871,7 +8950,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="365">
+        <Item class="ModuleScript" referent="366">
           <Properties>
             <string name="Name">Pickup</string>
             <string name="Source"><![CDATA[return {
@@ -8888,7 +8967,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="366">
+        <Item class="ModuleScript" referent="367">
           <Properties>
             <string name="Name">Sedan</string>
             <string name="Source"><![CDATA[return {
@@ -8905,7 +8984,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="367">
+        <Item class="ModuleScript" referent="368">
           <Properties>
             <string name="Name">Suv</string>
             <string name="Source"><![CDATA[return {
@@ -8922,7 +9001,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="368">
+        <Item class="ModuleScript" referent="369">
           <Properties>
             <string name="Name">TaxiSign</string>
             <string name="Source"><![CDATA[return {
@@ -8932,7 +9011,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="369">
+        <Item class="ModuleScript" referent="370">
           <Properties>
             <string name="Name">Truck</string>
             <string name="Source"><![CDATA[return {
@@ -8950,7 +9029,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="370">
+        <Item class="ModuleScript" referent="371">
           <Properties>
             <string name="Name">Van</string>
             <string name="Source"><![CDATA[return {
@@ -8967,7 +9046,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="371">
+        <Item class="ModuleScript" referent="372">
           <Properties>
             <string name="Name">WheelCar</string>
             <string name="Source"><![CDATA[return {
@@ -8978,7 +9057,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="372">
+        <Item class="ModuleScript" referent="373">
           <Properties>
             <string name="Name">WheelTruck</string>
             <string name="Source"><![CDATA[return {
@@ -8990,7 +9069,7 @@ return {
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="373">
+      <Item class="ModuleScript" referent="374">
         <Properties>
           <string name="Name">Units</string>
           <string name="Source"><![CDATA[--!strict
@@ -9032,11 +9111,11 @@ return Units
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="374">
+      <Item class="Folder" referent="375">
         <Properties>
           <string name="Name">Vehicle</string>
         </Properties>
-        <Item class="ModuleScript" referent="375">
+        <Item class="ModuleScript" referent="376">
           <Properties>
             <string name="Name">Curve</string>
             <string name="Source"><![CDATA[--!strict
@@ -9102,7 +9181,7 @@ return Curve
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="376">
+        <Item class="ModuleScript" referent="377">
           <Properties>
             <string name="Name">Drive</string>
             <string name="Source"><![CDATA[--!strict
@@ -9282,7 +9361,7 @@ return Drive
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="377">
+        <Item class="ModuleScript" referent="378">
           <Properties>
             <string name="Name">MathUtil</string>
             <string name="Source"><![CDATA[--!strict
@@ -9335,7 +9414,7 @@ return MathUtil
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="378">
+        <Item class="ModuleScript" referent="379">
           <Properties>
             <string name="Name">Nitro</string>
             <string name="Source"><![CDATA[--!strict
@@ -9396,7 +9475,7 @@ return Nitro
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="379">
+        <Item class="ModuleScript" referent="380">
           <Properties>
             <string name="Name">Panels</string>
             <string name="Source"><![CDATA[--!strict
@@ -9603,7 +9682,7 @@ return Panels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="380">
+        <Item class="ModuleScript" referent="381">
           <Properties>
             <string name="Name">Pedals</string>
             <string name="Source"><![CDATA[--!strict
@@ -9740,7 +9819,7 @@ return Pedals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="381">
+        <Item class="ModuleScript" referent="382">
           <Properties>
             <string name="Name">Settings</string>
             <string name="Source"><![CDATA[--!strict
@@ -9917,7 +9996,7 @@ return Settings
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="382">
+        <Item class="ModuleScript" referent="383">
           <Properties>
             <string name="Name">SteerLimit</string>
             <string name="Source"><![CDATA[--!strict
@@ -9989,7 +10068,7 @@ return SteerLimit
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="383">
+        <Item class="ModuleScript" referent="384">
           <Properties>
             <string name="Name">Tire</string>
             <string name="Source"><![CDATA[--!strict
@@ -10078,7 +10157,7 @@ return Tire
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="384">
+        <Item class="ModuleScript" referent="385">
           <Properties>
             <string name="Name">Tune</string>
             <string name="Source"><![CDATA[--!strict
@@ -10140,7 +10219,7 @@ return Tune
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="385">
+        <Item class="ModuleScript" referent="386">
           <Properties>
             <string name="Name">Types</string>
             <string name="Source"><![CDATA[--!strict
@@ -10175,7 +10254,7 @@ return {}
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="386">
+        <Item class="ModuleScript" referent="387">
           <Properties>
             <string name="Name">Vehicle</string>
             <string name="Source"><![CDATA[--!strict
@@ -10765,7 +10844,7 @@ return Vehicle
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="387">
+        <Item class="ModuleScript" referent="388">
           <Properties>
             <string name="Name">Wheel</string>
             <string name="Source"><![CDATA[--!strict
@@ -11104,11 +11183,11 @@ return Wheel
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="388">
+      <Item class="Folder" referent="389">
         <Properties>
           <string name="Name">Wraps</string>
         </Properties>
-        <Item class="ModuleScript" referent="389">
+        <Item class="ModuleScript" referent="390">
           <Properties>
             <string name="Name">Camo</string>
             <string name="Source"><![CDATA[--!strict
@@ -11123,7 +11202,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="390">
+        <Item class="ModuleScript" referent="391">
           <Properties>
             <string name="Name">Checkers</string>
             <string name="Source"><![CDATA[--!strict
@@ -11138,7 +11217,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="391">
+        <Item class="ModuleScript" referent="392">
           <Properties>
             <string name="Name">Kaze</string>
             <string name="Source"><![CDATA[--!strict
@@ -11154,7 +11233,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="392">
+        <Item class="ModuleScript" referent="393">
           <Properties>
             <string name="Name">Project</string>
             <string name="Source"><![CDATA[--!strict
@@ -11169,7 +11248,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="393">
+        <Item class="ModuleScript" referent="394">
           <Properties>
             <string name="Name">Royal</string>
             <string name="Source"><![CDATA[--!strict
@@ -11184,7 +11263,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="394">
+        <Item class="ModuleScript" referent="395">
           <Properties>
             <string name="Name">Sakura</string>
             <string name="Source"><![CDATA[--!strict
@@ -11199,7 +11278,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="395">
+        <Item class="ModuleScript" referent="396">
           <Properties>
             <string name="Name">Slash</string>
             <string name="Source"><![CDATA[--!strict
@@ -11214,7 +11293,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="396">
+        <Item class="ModuleScript" referent="397">
           <Properties>
             <string name="Name">Stripes</string>
             <string name="Source"><![CDATA[--!strict
@@ -11229,7 +11308,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="397">
+        <Item class="ModuleScript" referent="398">
           <Properties>
             <string name="Name">TwoTone</string>
             <string name="Source"><![CDATA[--!strict
@@ -11247,15 +11326,15 @@ return {
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="398">
+  <Item class="ServerScriptService" referent="399">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="399">
+    <Item class="Folder" referent="400">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="400">
+      <Item class="ModuleScript" referent="401">
         <Properties>
           <string name="Name">Admin</string>
           <string name="Source"><![CDATA[--!strict
@@ -11265,6 +11344,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Catalog = require(Shared.Garage.Catalog)
+local Boards = require("./Boards")
 local Save = require("./Save")
 local Store = require("./Store")
 
@@ -11326,6 +11406,7 @@ local actions: { [string]: (Save.Record, any) -> string? } = {
 	end,
 	records = function(record)
 		record.best, record.runs, record.metres, record.farthest, record.combo, record.drift = 0, 0, 0, 0, 1, 0
+		record.earned, record.seconds, record.wrecks, record.top, record.misses, record.slings, record.sideways, record.against = 0, 0, 0, 0, 0, 0, 0, 0
 		return "Records cleared"
 	end,
 }
@@ -11369,6 +11450,9 @@ function Admin.start()
 			said = (run :: any)(record, value)
 		end)
 		if said then
+			if action == "records" then
+				Boards.wipe(target)
+			end
 			print(`Admin {player.Name}: {action} for {target.Name} ({tostring(value)})`)
 			changed:FireClient(target)
 		end
@@ -11386,7 +11470,212 @@ return Admin
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="401">
+      <Item class="ModuleScript" referent="402">
+        <Properties>
+          <string name="Name">Boards</string>
+          <string name="Source"><![CDATA[--!strict
+-- The best of everybody, over all servers. Each board is an ordered store with one whole number for each player.
+-- A server asks Roblox for a board at most once a minute, and only while somebody is looking.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserService = game:GetService("UserService")
+local Records = require(ReplicatedStorage:WaitForChild("Shared").Scoring.Records)
+local Save = require("./Save")
+
+local Boards = {}
+
+local FRESH = 60 -- s a board is good for
+local TRIES = 2
+local MOST = 10 -- questions a second from one player
+
+type Row = { id: number, value: number }
+type Shown = { id: number, value: number, name: string }
+type Board = { rows: { Row }, at: number, isAsking: boolean }
+
+local stores: { [string]: any } = {}
+local boards: { [string]: Board } = {}
+local names: { [number]: string } = {}
+local written: { [Player]: { [string]: number } } = {} -- what the boards know of whoever is here
+
+local function whole(value: number): number
+	return math.floor(math.clamp(value, 0, 2 ^ 52))
+end
+
+-- Puts a name to every number, a hundred at a time. Yields.
+local function nameAll(rows: { Row })
+	local unknown = {}
+	for _, row in rows do
+		if not names[row.id] then
+			table.insert(unknown, row.id)
+		end
+	end
+	if #unknown == 0 then
+		return
+	end
+	local ok, found = pcall(function()
+		return UserService:GetUserInfosByUserIdsAsync(unknown)
+	end)
+	if ok then
+		for _, info in found do
+			names[info.Id] = info.DisplayName
+		end
+	end
+end
+
+-- Yields. Returns false when there is nothing to show, not even something old.
+local function refresh(key: string): boolean
+	local store, board = stores[key], boards[key]
+	if not store then
+		return false
+	end
+	if board and (board.isAsking or os.clock() - board.at < FRESH) then
+		-- Somebody else may be the first to ask.
+		local start = os.clock()
+		while board.isAsking and board.at < 0 and os.clock() - start < 10 do
+			task.wait(0.1)
+		end
+		return board.at >= 0
+	end
+	local mine: Board = board or { rows = {}, at = -1, isAsking = false }
+	boards[key] = mine
+	mine.isAsking = true
+	for i = 1, TRIES do
+		local ok, page = pcall(function()
+			return store:GetSortedAsync(false, Records.LONGEST):GetCurrentPage()
+		end)
+		if ok then
+			local rows = {}
+			for _, entry in page do
+				local id = tonumber(entry.key)
+				if id and entry.value > 0 then
+					table.insert(rows, { id = id, value = entry.value })
+				end
+			end
+			nameAll(rows)
+			mine.rows, mine.at = rows, os.clock()
+			break
+		elseif i == TRIES then
+			warn(`Slipstream Streets: the {key} board could not be read. {page}`)
+		else
+			task.wait(1)
+		end
+	end
+	mine.isAsking = false
+	return mine.at >= 0
+end
+
+-- The board as this player should see it: whoever is on this server with what they have right now.
+local function view(key: string, player: Player): any
+	local value: { [number]: number } = {}
+	for _, row in boards[key].rows do
+		value[row.id] = row.value
+	end
+	for _, other in Players:GetPlayers() do
+		local record: any = Save.get(other)
+		if record then
+			names[other.UserId] = other.DisplayName
+			value[other.UserId] = whole(record[key])
+		end
+	end
+	local rows: { Shown } = {}
+	for id, v in value do
+		if v > 0 then
+			table.insert(rows, { id = id, value = v, name = names[id] or "Somebody" })
+		end
+	end
+	table.sort(rows, function(a: Shown, b: Shown): boolean
+		return if a.value == b.value then a.id < b.id else a.value > b.value
+	end)
+	local place: number? = nil
+	for i, row in rows do
+		if row.id == player.UserId then
+			place = i
+		end
+	end
+	for i = #rows, Records.LONGEST + 1, -1 do
+		rows[i] = nil
+	end
+	-- Beyond the end of the list nobody knows the place for sure.
+	return { rows = rows, place = if place and place <= Records.LONGEST then place else nil, mine = value[player.UserId] or 0 }
+end
+
+-- After a player has been saved. Yields.
+local function report(player: Player, record: any)
+	local known = written[player]
+	if not known then
+		known = {}
+		written[player] = known
+	end
+	for _, board in Records.boards do
+		local store, value = stores[board.key], whole(record[board.key])
+		if store and known[board.key] ~= value then
+			local ok = pcall(function()
+				if value > 0 then
+					store:SetAsync(tostring(player.UserId), value)
+				elseif known[board.key] then
+					-- Wiped by an admin.
+					store:RemoveAsync(tostring(player.UserId))
+				end
+			end)
+			if ok then
+				known[board.key] = value
+			end
+		end
+	end
+end
+
+function Boards.start()
+	for _, board in Records.boards do
+		local ok, store = pcall(function()
+			return DataStoreService:GetOrderedDataStore(`Board_{board.key}`, "v1")
+		end)
+		stores[board.key] = if ok then store else nil
+	end
+	Save.onWritten = report
+	local remote = Instance.new("RemoteFunction")
+	remote.Name = "Boards"
+	local asked: { [Player]: { at: number, count: number } } = setmetatable({}, { __mode = "k" }) :: any
+	remote.OnServerInvoke = function(player: Player, key: any): any
+		local now = os.clock()
+		if type(key) ~= "string" or not Records.find(key) then
+			return nil
+		end
+		-- Enough for somebody leafing through quickly, not for a flood.
+		local seen = asked[player]
+		if not seen or now - seen.at > 1 then
+			seen = { at = now, count = 0 }
+			asked[player] = seen
+		end
+		seen.count += 1
+		if seen.count > MOST then
+			return nil
+		end
+		if not refresh(key) then
+			return nil
+		end
+		return view(key, player)
+	end
+	remote.Parent = ReplicatedStorage
+end
+
+-- An admin has cleared somebody's records: off the boards with the next save, whatever was there.
+function Boards.wipe(player: Player)
+	written[player] = {}
+	for _, board in Records.boards do
+		written[player][board.key] = -1
+	end
+end
+
+function Boards.leave(player: Player)
+	written[player] = nil
+end
+
+return Boards
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="403">
         <Properties>
           <string name="Name">CarBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -11466,7 +11755,7 @@ return CarBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="402">
+      <Item class="Script" referent="404">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -11477,6 +11766,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PhysicsService = game:GetService("PhysicsService")
 
 local Admin = require("./Admin")
+local Boards = require("./Boards")
 local CarBuilder = require("./CarBuilder")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Runs = require("./Runs")
@@ -11524,6 +11814,7 @@ Shop.start()
 Sounds.start()
 Admin.start()
 Store.start()
+Boards.start()
 
 local function join(player: Player)
 	Admin.join(player)
@@ -11554,7 +11845,10 @@ Players.PlayerRemoving:Connect(function(player)
 	Runs.leave(player)
 	Shop.leave(player)
 	Store.leave(player)
-	task.spawn(Save.leave, player)
+	task.spawn(function()
+		Save.leave(player)
+		Boards.leave(player)
+	end)
 	local car = cars:FindFirstChild(`Car_{player.UserId}`)
 	if car then
 		car:Destroy()
@@ -11563,7 +11857,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="403">
+      <Item class="ModuleScript" referent="405">
         <Properties>
           <string name="Name">Runs</string>
           <string name="Source"><![CDATA[--!strict
@@ -11603,16 +11897,30 @@ function Runs.start()
 			return nil
 		end
 		local total, metres = sent.total, sent.metres
-		if type(total) ~= "number" or type(metres) ~= "number" or not Score.isPlausible(total, metres, os.clock() - from + 5) then
+		local seconds = os.clock() - from + 5
+		if type(total) ~= "number" or type(metres) ~= "number" or not Score.isPlausible(total, metres, seconds) then
 			return nil
 		end
 		local more = Offers.pay(record.garage.passes)
 		local earned = math.floor(Score.cash(total) * more + 0.001)
-		local isBest = total > record.best
+		-- An admin who switched the damage off, or the like, is only trying things out.
+		local isTest = sent.isTest == true
+		local isBest = total > record.best and not isTest
 		Save.change(player, function(r)
 			r.cash += earned
+			if isTest then
+				return
+			end
+			r.earned += earned
 			r.runs += 1
 			r.metres += metres
+			r.seconds += number(sent.seconds, seconds)
+			r.wrecks += if sent.isWreck == true then 1 else 0
+			r.top = math.max(r.top, number(sent.top, 120))
+			r.misses += math.floor(number(sent.misses, seconds * 3))
+			r.slings += math.floor(number(sent.slings, seconds))
+			r.sideways += number(sent.sideways, seconds)
+			r.against += number(sent.against, seconds)
 			r.best = math.max(r.best, math.floor(total))
 			r.farthest = math.max(r.farthest, metres)
 			r.combo = math.max(r.combo, number(sent.combo, 8))
@@ -11630,7 +11938,7 @@ return Runs
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="404">
+      <Item class="ModuleScript" referent="406">
         <Properties>
           <string name="Name">Save</string>
           <string name="Source"><![CDATA[--!strict
@@ -11653,6 +11961,14 @@ export type Record = {
 	farthest: number,
 	combo: number,
 	drift: number, -- s, the longest one
+	earned: number, -- dollars, by driving
+	seconds: number, -- on the road
+	wrecks: number,
+	top: number, -- m/s
+	misses: number,
+	slings: number,
+	sideways: number, -- s
+	against: number, -- s on the wrong side
 	garage: Catalog.Garage,
 	settings: { [string]: number },
 	plate: string, -- own words on the number plate, or ""
@@ -11662,10 +11978,12 @@ export type Record = {
 
 local Save = {}
 
--- Filled in by Store. Both yield.
+-- Filled in by Store: passesOf and checkPlate. Both yield.
 Save.passesOf = function(_player: Player): { [string]: boolean }
 	return {}
 end
+-- Filled in by Boards. Called after every save.
+Save.onWritten = function(_player: Player, _record: Record) end
 Save.checkPlate = function(_player: Player, _text: string): string
 	return ""
 end
@@ -11683,7 +12001,7 @@ local opened, store: any = pcall(function()
 end)
 
 local function blank(): Record
-	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, garage = Catalog.new(), settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
+	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, earned = 0, seconds = 0, wrecks = 0, top = 0, misses = 0, slings = 0, sideways = 0, against = 0, garage = Catalog.new(), settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
 end
 
 local function try(action: () -> any): (boolean, any)
@@ -11779,6 +12097,9 @@ local function write(player: Player): boolean
 			return new, { player.UserId }
 		end)
 	end)
+	if ok then
+		pcall(Save.onWritten, player, record)
+	end
 	writing -= 1
 	if not ok then
 		changed[player] = true
@@ -11833,7 +12154,7 @@ return Save
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="405">
+      <Item class="ModuleScript" referent="407">
         <Properties>
           <string name="Name">Shop</string>
           <string name="Source"><![CDATA[--!strict
@@ -11927,7 +12248,7 @@ return Shop
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="406">
+      <Item class="ModuleScript" referent="408">
         <Properties>
           <string name="Name">Sounds</string>
           <string name="Source"><![CDATA[--!strict
@@ -12010,7 +12331,7 @@ return Sounds
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="407">
+      <Item class="ModuleScript" referent="409">
         <Properties>
           <string name="Name">Store</string>
           <string name="Source"><![CDATA[--!strict
@@ -12215,7 +12536,7 @@ return Store
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="408">
+      <Item class="ModuleScript" referent="410">
         <Properties>
           <string name="Name">TestTrack</string>
           <string name="Source"><![CDATA[--!strict
@@ -12309,19 +12630,19 @@ return TestTrack
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="409">
+  <Item class="StarterPlayer" referent="411">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="410">
+    <Item class="StarterPlayerScripts" referent="412">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="411">
+      <Item class="Folder" referent="413">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="412">
+        <Item class="ModuleScript" referent="414">
           <Properties>
             <string name="Name">AdminMenu</string>
             <string name="Source"><![CDATA[--!strict
@@ -12620,7 +12941,7 @@ return AdminMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="413">
+        <Item class="ModuleScript" referent="415">
           <Properties>
             <string name="Name">CarBody</string>
             <string name="Source"><![CDATA[--!strict
@@ -13127,7 +13448,7 @@ return CarBody
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="414">
+        <Item class="ModuleScript" referent="416">
           <Properties>
             <string name="Name">CarDamage</string>
             <string name="Source"><![CDATA[--!strict
@@ -13786,7 +14107,7 @@ return CarDamage
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="415">
+        <Item class="ModuleScript" referent="417">
           <Properties>
             <string name="Name">CarSounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -14044,7 +14365,7 @@ return CarSounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="416">
+        <Item class="ModuleScript" referent="418">
           <Properties>
             <string name="Name">CarVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -14407,7 +14728,7 @@ return CarVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="417">
+        <Item class="ModuleScript" referent="419">
           <Properties>
             <string name="Name">ChanceCard</string>
             <string name="Source"><![CDATA[--!strict
@@ -14469,7 +14790,7 @@ return ChanceCard
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="418">
+        <Item class="ModuleScript" referent="420">
           <Properties>
             <string name="Name">ChaseCamera</string>
             <string name="Source"><![CDATA[--!strict
@@ -14660,7 +14981,7 @@ return ChaseCamera
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="419">
+        <Item class="ModuleScript" referent="421">
           <Properties>
             <string name="Name">Controls</string>
             <string name="Source"><![CDATA[--!strict
@@ -14721,7 +15042,7 @@ return Controls
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="420">
+        <Item class="ModuleScript" referent="422">
           <Properties>
             <string name="Name">Crash</string>
             <string name="Source"><![CDATA[--!strict
@@ -15014,7 +15335,7 @@ return Crash
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="421">
+        <Item class="ModuleScript" referent="423">
           <Properties>
             <string name="Name">CrashEffects</string>
             <string name="Source"><![CDATA[--!strict
@@ -15188,7 +15509,7 @@ return CrashEffects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="422">
+        <Item class="ModuleScript" referent="424">
           <Properties>
             <string name="Name">Garage</string>
             <string name="Source"><![CDATA[--!strict
@@ -15558,6 +15879,7 @@ Garage.shots = {
 	Customize = { eye = Vector3.new(4.2, 1.7, 4.6), look = Vector3.new(0, 0.6, 0), fov = 45 },
 	Settings = { eye = Vector3.new(-0.5, 1.62, 2.6), look = Vector3.new(-0.15, 1.18, -1.6), fov = 48 },
 	Credits = { eye = Vector3.new(-0.7, 1.6, 3.2), look = Vector3.new(-0.45, 1.6, -1.8), fov = 48 },
+	Records = { eye = Vector3.new(0.4, 1.6, 2.4), look = Vector3.new(0.75, 1.55, -1.8), fov = 46 },
 	Shop = { eye = Vector3.new(4.2, 1.7, 4.6), look = Vector3.new(0, 0.6, 0), fov = 45 },
 } :: { [string]: Shot }
 local STAGES: { [string]: { x: number, z: number, turn: number } } = {
@@ -15784,10 +16106,11 @@ local builders: { [string]: (Set) -> () } = {
 
 -- Builds a set the first time it is needed.
 function Garage.open(name: string)
-	if name == "Shop" then
-		-- The same booth, with another card on the wall.
-		Garage.open("Customize")
-		sets.Shop = sets.Customize
+	-- Some rooms are another look at one that is there already.
+	local same = ({ Shop = "Customize", Records = "Credits" } :: { [string]: string })[name]
+	if same then
+		Garage.open(same)
+		sets[name] = sets[same]
 		return
 	end
 	if not sets[name] then
@@ -15816,7 +16139,7 @@ return Garage
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="423">
+        <Item class="ModuleScript" referent="425">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[--!strict
@@ -16058,7 +16381,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="424">
+        <Item class="ModuleScript" referent="426">
           <Properties>
             <string name="Name">Looks</string>
             <string name="Source"><![CDATA[--!strict
@@ -16141,7 +16464,7 @@ return Looks
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="425">
+        <Item class="LocalScript" referent="427">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -16423,6 +16746,8 @@ end, onNear = function(gap, car)
 	end
 	-- Daring fills the tank.
 	nitro:reward(if gap < 0.45 then 0.16 else 0.08)
+end, helped = function(): boolean
+	return admin ~= nil and (admin.on.safe or admin.on.nitro)
 end, chance = {
 	left = function()
 		return stock.chances
@@ -16793,7 +17118,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="426">
+        <Item class="ModuleScript" referent="428">
           <Properties>
             <string name="Name">Market</string>
             <string name="Source"><![CDATA[--!strict
@@ -16874,7 +17199,7 @@ return Market
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="427">
+        <Item class="ModuleScript" referent="429">
           <Properties>
             <string name="Name">Menu</string>
             <string name="Source"><![CDATA[--!strict
@@ -16891,6 +17216,7 @@ local Settings = require(Shared.Vehicle.Settings)
 local Tune = require(Shared.Vehicle.Tune)
 local Garage = require("./Garage")
 local Market = require("./Market")
+local RecordsRoom = require("./RecordsRoom")
 local ShopRoom = require("./ShopRoom")
 local Style = require("./Style")
 local Sky = require("./Sky")
@@ -17138,9 +17464,10 @@ local function build(self: any, name: string)
 			{ name = "Play", note = "one more run", run = function() self:go("Play") end },
 			{ name = "Customize", note = "she needs work", run = function() self:go("Customize") end },
 			{ name = "Shop", note = "for Robux", run = function() self:go("Shop") end },
+			{ name = "Records", note = "who is the fastest?", run = function() self:go("Records") end },
 			{ name = "Settings", note = "mind the fuse box", run = function() self:go("Settings") end },
 			{ name = "Credits", note = "who did this?", run = function() self:go("Credits") end },
-		}, 250)
+		}, 236)
 	elseif name == "Play" then
 		buildList(self, "Play", "Which door?", 52, {
 			{ name = "Singleplayer", note = "door's open", run = function() self:drive() end },
@@ -17149,6 +17476,8 @@ local function build(self: any, name: string)
 		}, 200)
 	elseif name == "Shop" then
 		ShopRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
+	elseif name == "Records" then
+		RecordsRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Credits" then
 		local on = screen(self, name)
 		local top = corner(self, on, 0, 0, 760, 720)
@@ -17941,7 +18270,7 @@ return Menu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="428">
+        <Item class="ModuleScript" referent="430">
           <Properties>
             <string name="Name">MeshFactory</string>
             <string name="Source"><![CDATA[--!strict
@@ -18233,7 +18562,7 @@ return MeshFactory
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="429">
+        <Item class="ModuleScript" referent="431">
           <Properties>
             <string name="Name">Progress</string>
             <string name="Source"><![CDATA[--!strict
@@ -18260,7 +18589,187 @@ return Progress
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="430">
+        <Item class="ModuleScript" referent="432">
+          <Properties>
+            <string name="Name">RecordsRoom</string>
+            <string name="Source"><![CDATA[--!strict
+-- The records: a sheet with one's own numbers, and the boards with everybody's.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Records = require(ReplicatedStorage:WaitForChild("Shared").Scoring.Records)
+local Sounds = require("./Sounds")
+local Style = require("./Style")
+
+local RecordsRoom = {}
+
+local Key = Enum.KeyCode
+local W, H = 560, 640
+local INNER = W - 64
+local RIGHT = Enum.TextXAlignment.Right
+local STEP, SHOWN = 34, 14 -- height of a line, and how many of a board are seen at once
+local AGAIN = 20 -- s before a board is asked for once more
+
+-- tools: screen, corner, column and hint of the menu.
+function RecordsRoom.build(menu: any, tools: any)
+	local on = tools.screen(menu, "Records")
+	local player = Players.LocalPlayer
+	local remote = ReplicatedStorage:WaitForChild("Boards") :: RemoteFunction
+	local side = tools.corner(menu, on, 0, 0, 420, 720)
+	Style.edge(Style.words(side, "Records", 60, Style.marker, Style.chalk, 58, 24, 400, { Rotation = -2 }), 2)
+	local entries: { any } = { { name = "My stats" } }
+	for _, board in Records.boards do
+		table.insert(entries, { name = board.name })
+	end
+
+	local place = tools.corner(menu, on, 0, 0.5, 980, 700)
+	local sheet = Style.make("Frame", place, { Position = UDim2.fromOffset(350, 30), Size = UDim2.fromOffset(W, H), BackgroundColor3 = Style.paper }) -- straight, because Roblox does not cut off a list on a crooked sheet
+	Style.make("Frame", sheet, { ZIndex = 0, Position = UDim2.fromOffset(7, 8), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.shade, Rotation = -1 })
+	Style.make("Frame", sheet, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.paper })
+	local title = Style.words(sheet, "", 40, Style.black, Style.ink, 32, 14, 340)
+	local about = Style.words(sheet, "", 18, Style.marker, Style.blue, 32, 32, INNER, { TextXAlignment = RIGHT })
+	Style.make("Frame", sheet, { Position = UDim2.fromOffset(32, 68), Size = UDim2.fromOffset(INNER, 4), BackgroundColor3 = Style.ink })
+
+	-- One's own numbers.
+	local own = Style.make("Frame", sheet, { BackgroundTransparency = 1, Position = UDim2.fromOffset(32, 84), Size = UDim2.fromOffset(INNER, H - 100) })
+	local values = {}
+	for i, stat in Records.stats do
+		local y = (i - 1) * 38
+		Style.words(own, stat.name, 20, Style.bold, Style.ink, 0, y, 300)
+		values[i] = Style.words(own, "", 22, Style.marker, Style.blue, 0, y, INNER, { TextXAlignment = RIGHT })
+		Style.make("Frame", own, { Position = UDim2.fromOffset(0, y + 32), Size = UDim2.fromOffset(INNER, 1), BackgroundColor3 = Style.shade })
+	end
+
+	-- Everybody's.
+	local board = Style.make("Frame", sheet, { BackgroundTransparency = 1, Position = UDim2.fromOffset(32, 84), Size = UDim2.fromOffset(INNER, H - 100), Visible = false })
+	local list = Style.make("ScrollingFrame", board, {
+		BackgroundTransparency = 1, Size = UDim2.fromOffset(INNER + 14, STEP * SHOWN), CanvasSize = UDim2.fromOffset(0, 0), ScrollBarThickness = 6, ScrollBarImageColor3 = Style.ink, ScrollingDirection = Enum.ScrollingDirection.Y, ElasticBehavior = Enum.ElasticBehavior.Never,
+	})
+	local lines: { any } = {}
+	local function line(i: number): any
+		if not lines[i] then
+			local row = Style.make("Frame", list, { BackgroundTransparency = 1, BackgroundColor3 = Style.tape, Position = UDim2.fromOffset(0, (i - 1) * STEP), Size = UDim2.fromOffset(INNER, STEP - 2) })
+			lines[i] = {
+				row = row,
+				place = Style.words(row, `{i}`, if i <= 3 then 24 else 19, if i <= 3 then Style.marker else Style.bold, if i <= 3 then Style.red else Style.ink, 6, 3, 50),
+				name = Style.words(row, "", 20, Style.bold, Style.ink, 62, 3, 270, { TextTruncate = Enum.TextTruncate.AtEnd }),
+				value = Style.words(row, "", 21, Style.marker, Style.blue, 0, 3, INNER - 8, { TextXAlignment = RIGHT }),
+			}
+			Style.make("Frame", list, { Position = UDim2.fromOffset(0, i * STEP - 2), Size = UDim2.fromOffset(INNER, 1), BackgroundColor3 = Style.shade })
+		end
+		return lines[i]
+	end
+	local note = Style.words(board, "", 24, Style.marker, Style.ink, 0, 170, INNER, { TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = true, Size = UDim2.fromOffset(INNER, 70) })
+	-- Oneself, always in sight at the foot of the sheet.
+	local foot = Style.make("Frame", board, { Position = UDim2.fromOffset(-10, STEP * SHOWN + 12), Size = UDim2.fromOffset(INNER + 20, 50), BackgroundTransparency = 1 })
+	Style.strip(foot, Style.tape, 19, { Size = UDim2.fromScale(1, 1) })
+	local myPlace = Style.words(foot, "", 28, Style.marker, Style.red, 18, 6, 110, { ZIndex = 2 })
+	Style.words(foot, "You", 22, Style.black, Style.ink, 120, 10, 200, { ZIndex = 2 })
+	local myValue = Style.words(foot, "", 24, Style.marker, Style.ink, 0, 9, INNER, { ZIndex = 2, TextXAlignment = RIGHT })
+	on.title, on.values, on.lines, on.note, on.myPlace, on.myValue, on.sheetOwn, on.sheetBoard = title, values, lines, note, myPlace, myValue, own, board
+
+	local known: { [string]: { answer: any, at: number } } = {}
+	local function number(key: string): number
+		local value = player:GetAttribute(key)
+		return if type(value) == "number" then value else 0
+	end
+
+	local function draw(which: Records.Board, answer: any?, problem: string?)
+		local isMph = menu.stock.settings.mph == 1
+		local rows = if answer then answer.rows else {}
+		for i, row in rows do
+			local l = line(i)
+			local isMe = row.id == player.UserId
+			l.row.Visible = true
+			l.row.BackgroundTransparency = if isMe then 0.35 else 1
+			l.name.Text = row.name
+			l.value.Text = Records.write(which.kind, row.value, isMph)
+		end
+		for i = #rows + 1, #lines do
+			lines[i].row.Visible = false
+		end
+		list.CanvasSize = UDim2.fromOffset(0, #rows * STEP)
+		note.Text = problem or (if #rows == 0 then "Nobody yet. The first place is free" else "")
+		local mine = number(which.key)
+		myPlace.Text = if answer and answer.place then `{answer.place}.` elseif mine > 0 and #rows >= Records.LONGEST then `{Records.LONGEST}+` else ""
+		myValue.Text = if mine > 0 then Records.write(which.kind, mine, isMph) else "not yet"
+	end
+
+	local function show(i: number)
+		local which = Records.boards[i - 1]
+		own.Visible, board.Visible = which == nil, which ~= nil
+		title.Text = if which then which.name else "My stats"
+		about.Text = if which then which.about else ""
+		if not which then
+			local isMph = menu.stock.settings.mph == 1
+			for k, stat in Records.stats do
+				values[k].Text = Records.write(stat.kind, number(stat.key), isMph)
+			end
+			return
+		end
+		list.CanvasPosition = Vector2.zero
+		local before = known[which.key]
+		draw(which, if before then before.answer else nil, if before then nil else "Looking it up")
+		if before and os.clock() - before.at < AGAIN then
+			return
+		end
+		task.spawn(function()
+			local ok, answer = pcall(function()
+				return remote:InvokeServer(which.key)
+			end)
+			local isFine = ok and type(answer) == "table"
+			if isFine then
+				known[which.key] = { answer = answer, at = os.clock() }
+			end
+			-- Whoever has turned the page in the meantime does not want to see it.
+			if menu.room == "Records" and on.list.at == i then
+				if isFine then
+					draw(which, answer)
+				elseif not before then
+					draw(which, nil, "The boards cannot be reached right now")
+				end
+			end
+		end)
+	end
+	local function choose(i: number)
+		if on.list.choose(i) then
+			show(i)
+		end
+	end
+	on.list = tools.column(side, entries, 130, 34, 58, choose, function() end)
+	if not menu.isTouch then
+		tools.hint(tools.corner(menu, on, 0, 1, 900, 42), "Arrows: choose, scroll     B: back")
+	end
+	local function scroll(way: number)
+		local most = math.max(0, #(if known[(Records.boards[on.list.at - 1] or { key = "" }).key] then known[Records.boards[on.list.at - 1].key].answer.rows else {}) - SHOWN) * STEP
+		Style.move(list, 0.2, { CanvasPosition = Vector2.new(0, math.clamp(list.CanvasPosition.Y + way * STEP * (SHOWN - 2), 0, most)) })
+		Sounds.play("hover", nil, 0.7)
+	end
+	function on.open()
+		on.list.choose(if on.list.at > 0 then on.list.at else 1, true)
+		show(on.list.at)
+	end
+	function on.key(key: Enum.KeyCode)
+		local n = #entries
+		if key == Key.Down or key == Key.S or key == Key.DPadDown then
+			choose(on.list.at % n + 1)
+		elseif key == Key.Up or key == Key.W or key == Key.DPadUp then
+			choose((on.list.at - 2) % n + 1)
+		elseif key == Key.Right or key == Key.D or key == Key.DPadRight then
+			scroll(1)
+		elseif key == Key.Left or key == Key.A or key == Key.DPadLeft then
+			scroll(-1)
+		elseif key == Key.Escape or key == Key.Backspace or key == Key.ButtonB then
+			menu:go("Main", true)
+		end
+	end
+	return on
+end
+
+return RecordsRoom
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="433">
           <Properties>
             <string name="Name">Runs</string>
             <string name="Source"><![CDATA[--!strict
@@ -18297,6 +18806,11 @@ function Runs.new(parts: any)
 		isOffering = false,
 		isBuying = false,
 		isRevived = false, -- once a run
+		isWreck = false, -- how it ended
+		isTest = false, -- helped along by an admin's switch
+		helped = parts.helped or function(): boolean
+			return false
+		end,
 		begin = ReplicatedStorage:WaitForChild("BeginRun") :: RemoteEvent,
 		finish = ReplicatedStorage:WaitForChild("FinishRun") :: RemoteFunction,
 		state = "Waiting", -- then Driving, then Over
@@ -18324,7 +18838,10 @@ end
 -- Sends the run to the server and returns what it paid. Yields.
 local function settle(self: any, score: any): any
 	local ok, answer = pcall(function()
-		return self.finish:InvokeServer({ total = score.total, metres = score.metres, combo = score.best, drift = score.longest })
+		return self.finish:InvokeServer({
+			total = score.total, metres = score.metres, combo = score.best, drift = score.longest, seconds = score.seconds, top = score.top, misses = score.misses, slings = score.slings,
+			sideways = score.sideways, against = score.against, isWreck = self.isWreck, isTest = self.isTest,
+		})
 	end)
 	if not ok then
 		warn(`Slipstream Streets: the run could not be sent. {answer}`)
@@ -18357,6 +18874,7 @@ function Runs.update(self: any, dt: number, body: any, vehicle: any, traffic: an
 		self.begin:FireServer()
 	end
 	self.pay = pay
+	self.isTest = self.isTest or self.helped()
 	local score = self.score
 	local wheels = 0
 	for _, wheel in vehicle.wheels do
@@ -18400,6 +18918,7 @@ function Runs.wreck(self: any)
 		return
 	end
 	self.state = "Over"
+	self.isWreck = true
 	local score = self.score
 	score:finish()
 	self.camera:show(true)
@@ -18453,7 +18972,7 @@ function Runs.carryOn(self: any)
 		self.card:say(if left > 0 then `Carry on   {left} left` elseif price then `Carry on   R$ {price}` else "Not this time")
 		return
 	end
-	self.isOffering, self.isRevived = false, true
+	self.isOffering, self.isRevived, self.isWreck = false, true, false
 	Swipe.run(function()
 		self.card:hide()
 		self.restart()
@@ -18490,6 +19009,7 @@ local function wrapUp(self: any, next_: () -> (), back: boolean?)
 		self.score = Score.new()
 		self.passes:clear()
 		self.isReported, self.isAgainst, self.isRevived = false, false, false
+		self.isWreck, self.isTest = false, false
 		self.card:hide()
 		self.camera:show(false)
 		self.hud:hide(false)
@@ -18527,7 +19047,7 @@ return Runs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="431">
+        <Item class="ModuleScript" referent="434">
           <Properties>
             <string name="Name">ScoreHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -18781,7 +19301,7 @@ return ScoreHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="432">
+        <Item class="ModuleScript" referent="435">
           <Properties>
             <string name="Name">ShopRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -19020,7 +19540,7 @@ return ShopRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="433">
+        <Item class="ModuleScript" referent="436">
           <Properties>
             <string name="Name">Sky</string>
             <string name="Source"><![CDATA[--!strict
@@ -19126,7 +19646,7 @@ return Sky
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="434">
+        <Item class="ModuleScript" referent="437">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -19327,7 +19847,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="435">
+        <Item class="ModuleScript" referent="438">
           <Properties>
             <string name="Name">SpeedEffects</string>
             <string name="Source"><![CDATA[--!strict
@@ -19470,7 +19990,7 @@ return SpeedEffects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="436">
+        <Item class="ModuleScript" referent="439">
           <Properties>
             <string name="Name">Stock</string>
             <string name="Source"><![CDATA[--!strict
@@ -19606,7 +20126,7 @@ return Stock
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="437">
+        <Item class="ModuleScript" referent="440">
           <Properties>
             <string name="Name">Style</string>
             <string name="Source"><![CDATA[--!strict
@@ -19753,7 +20273,7 @@ return Style
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="438">
+        <Item class="ModuleScript" referent="441">
           <Properties>
             <string name="Name">Suspension</string>
             <string name="Source"><![CDATA[--!strict
@@ -19834,7 +20354,7 @@ return Suspension
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="439">
+        <Item class="ModuleScript" referent="442">
           <Properties>
             <string name="Name">Swipe</string>
             <string name="Source"><![CDATA[--!strict
@@ -19914,7 +20434,7 @@ return Swipe
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="440">
+        <Item class="ModuleScript" referent="443">
           <Properties>
             <string name="Name">TrafficSounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -20062,7 +20582,7 @@ return TrafficSounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="441">
+        <Item class="ModuleScript" referent="444">
           <Properties>
             <string name="Name">TrafficView</string>
             <string name="Source"><![CDATA[--!strict
@@ -20628,7 +21148,7 @@ return TrafficView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="442">
+        <Item class="ModuleScript" referent="445">
           <Properties>
             <string name="Name">Underglow</string>
             <string name="Source"><![CDATA[--!strict
@@ -20688,7 +21208,7 @@ return Underglow
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="443">
+        <Item class="ModuleScript" referent="446">
           <Properties>
             <string name="Name">World</string>
             <string name="Source"><![CDATA[--!strict
@@ -21426,7 +21946,7 @@ return World
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="444">
+  <Item class="Workspace" referent="447">
     <Properties>
       <string name="Name">Workspace</string>
       <token name="UseFixedSimulation">2</token>
@@ -21434,11 +21954,11 @@ return World
       <bool name="NeedsPivotMigration">false</bool>
       <bool name="StreamingEnabled">false</bool>
     </Properties>
-    <Item class="Terrain" referent="445">
+    <Item class="Terrain" referent="448">
       <Properties>
         <string name="Name">Terrain</string>
       </Properties>
-      <Item class="Clouds" referent="446">
+      <Item class="Clouds" referent="449">
         <Properties>
           <string name="Name">Clouds</string>
           <Color3 name="Color">

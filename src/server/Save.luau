@@ -18,6 +18,14 @@ export type Record = {
 	farthest: number,
 	combo: number,
 	drift: number, -- s, the longest one
+	earned: number, -- dollars, by driving
+	seconds: number, -- on the road
+	wrecks: number,
+	top: number, -- m/s
+	misses: number,
+	slings: number,
+	sideways: number, -- s
+	against: number, -- s on the wrong side
 	garage: Catalog.Garage,
 	settings: { [string]: number },
 	plate: string, -- own words on the number plate, or ""
@@ -27,10 +35,12 @@ export type Record = {
 
 local Save = {}
 
--- Filled in by Store. Both yield.
+-- Filled in by Store: passesOf and checkPlate. Both yield.
 Save.passesOf = function(_player: Player): { [string]: boolean }
 	return {}
 end
+-- Filled in by Boards. Called after every save.
+Save.onWritten = function(_player: Player, _record: Record) end
 Save.checkPlate = function(_player: Player, _text: string): string
 	return ""
 end
@@ -48,7 +58,7 @@ local opened, store: any = pcall(function()
 end)
 
 local function blank(): Record
-	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, garage = Catalog.new(), settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
+	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, earned = 0, seconds = 0, wrecks = 0, top = 0, misses = 0, slings = 0, sideways = 0, against = 0, garage = Catalog.new(), settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
 end
 
 local function try(action: () -> any): (boolean, any)
@@ -144,6 +154,9 @@ local function write(player: Player): boolean
 			return new, { player.UserId }
 		end)
 	end)
+	if ok then
+		pcall(Save.onWritten, player, record)
+	end
 	writing -= 1
 	if not ok then
 		changed[player] = true

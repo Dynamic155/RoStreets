@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Catalog = require(Shared.Garage.Catalog)
+local Boards = require("./Boards")
 local Save = require("./Save")
 local Store = require("./Store")
 
@@ -66,6 +67,7 @@ local actions: { [string]: (Save.Record, any) -> string? } = {
 	end,
 	records = function(record)
 		record.best, record.runs, record.metres, record.farthest, record.combo, record.drift = 0, 0, 0, 0, 1, 0
+		record.earned, record.seconds, record.wrecks, record.top, record.misses, record.slings, record.sideways, record.against = 0, 0, 0, 0, 0, 0, 0, 0
 		return "Records cleared"
 	end,
 }
@@ -109,6 +111,9 @@ function Admin.start()
 			said = (run :: any)(record, value)
 		end)
 		if said then
+			if action == "records" then
+				Boards.wipe(target)
+			end
 			print(`Admin {player.Name}: {action} for {target.Name} ({tostring(value)})`)
 			changed:FireClient(target)
 		end

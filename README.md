@@ -47,6 +47,10 @@ When syncing with `rojo serve` instead, copy the settings listed in `build.sh` o
 
 The car is modelled by a script. To change its shape, edit `tools/car_model.py` and run `python3 tools/car_model.py`. Add a folder name to get pictures of it, and `SHOTS=cockpit,dash,rear` to pick which. Parts that can be fitted are made inside `with option("spoiler.gt"):`; list them in `FIT=` to see them in the pictures. Wraps are drawn by `tools/livery.py` into `src/shared/Wraps`, the girl on one of them by `tools/anime.py`, and words by `tools/lettering.py` from two free typefaces in `tools/fonts`. Colours of the other materials are in `LOOKS` in `src/client/CarBody.luau`.
 
+## Records
+
+`server/Boards.luau` keeps four boards over all servers in ordered data stores, and `Scoring/Records.luau` lists what is shown. Runs in which an admin has switched off damage or switched on endless nitrous do not count.
+
 ## What is sold for Robux
 
 Passes and products are listed in `Shared/Garage/Offers.luau`. How to put them on sale: `docs/PASSES.md`.

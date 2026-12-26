@@ -19,6 +19,7 @@ FEATURES
 - A new road every time: city, countryside and highway
 - Traffic that brakes, overtakes and honks
 - Crashes that dent, scratch and break parts off
+- Worldwide leaderboards and your own driving stats
 - Day, sunset, night and morning. Night pays extra
 - Driving assists you can turn off
 - PC, phone and gamepad

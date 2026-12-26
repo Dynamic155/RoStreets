@@ -365,6 +365,7 @@ Garage.shots = {
 	Customize = { eye = Vector3.new(4.2, 1.7, 4.6), look = Vector3.new(0, 0.6, 0), fov = 45 },
 	Settings = { eye = Vector3.new(-0.5, 1.62, 2.6), look = Vector3.new(-0.15, 1.18, -1.6), fov = 48 },
 	Credits = { eye = Vector3.new(-0.7, 1.6, 3.2), look = Vector3.new(-0.45, 1.6, -1.8), fov = 48 },
+	Records = { eye = Vector3.new(0.4, 1.6, 2.4), look = Vector3.new(0.75, 1.55, -1.8), fov = 46 },
 	Shop = { eye = Vector3.new(4.2, 1.7, 4.6), look = Vector3.new(0, 0.6, 0), fov = 45 },
 } :: { [string]: Shot }
 local STAGES: { [string]: { x: number, z: number, turn: number } } = {
@@ -591,10 +592,11 @@ local builders: { [string]: (Set) -> () } = {
 
 -- Builds a set the first time it is needed.
 function Garage.open(name: string)
-	if name == "Shop" then
-		-- The same booth, with another card on the wall.
-		Garage.open("Customize")
-		sets.Shop = sets.Customize
+	-- Some rooms are another look at one that is there already.
+	local same = ({ Shop = "Customize", Records = "Credits" } :: { [string]: string })[name]
+	if same then
+		Garage.open(same)
+		sets[name] = sets[same]
 		return
 	end
 	if not sets[name] then

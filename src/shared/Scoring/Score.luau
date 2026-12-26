@@ -42,6 +42,9 @@ function Score.new()
 		top = 0, -- m/s
 		best = 1, -- biggest combo of the run
 		misses = 0,
+		slings = 0,
+		sideways = 0, -- s, all drifts together
+		against = 0, -- s, all of it on the wrong side
 		combo = 1,
 		left = 0, -- s until the combo steps down
 		drifting = 0, -- s and points of the drift going on
@@ -129,6 +132,7 @@ function Score.step(self: Score, dt: number, now: Sample)
 	if now.isGrounded and now.slide > DRIFT_ANGLE and now.speed > DRIFT_SPEED then
 		local before = self.drifting // DRIFT_STEP
 		self.drifting += dt
+		self.sideways += dt
 		self.longest = math.max(self.longest, self.drifting)
 		self.drifted += earn(self, "drift", way * math.min(now.slide / 35, 1.4) * DRIFT_WORTH * worth)
 		self.left = math.max(self.left, 2)
@@ -142,6 +146,7 @@ function Score.step(self: Score, dt: number, now: Sample)
 	if now.isOncoming and now.isGrounded and now.speed > ONCOMING_SPEED then
 		local before = self.wrong // ONCOMING_STEP
 		self.wrong += dt
+		self.against += dt
 		self.wronged += earn(self, "oncoming", way * ONCOMING_WORTH * worth)
 		if self.wrong // ONCOMING_STEP > before and not self.isCircling then
 			raise(self, 0.5)
@@ -185,6 +190,7 @@ function Score.sling(self: Score, charge: number, pay: number)
 	if self.isCircling then
 		return
 	end
+	self.slings += 1
 	raise(self, 0.5)
 	tell(self, "Slingshot", earn(self, "draft", SLING * charge * self.combo * pay))
 end

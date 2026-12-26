@@ -12,6 +12,7 @@ local Settings = require(Shared.Vehicle.Settings)
 local Tune = require(Shared.Vehicle.Tune)
 local Garage = require("./Garage")
 local Market = require("./Market")
+local RecordsRoom = require("./RecordsRoom")
 local ShopRoom = require("./ShopRoom")
 local Style = require("./Style")
 local Sky = require("./Sky")
@@ -259,9 +260,10 @@ local function build(self: any, name: string)
 			{ name = "Play", note = "one more run", run = function() self:go("Play") end },
 			{ name = "Customize", note = "she needs work", run = function() self:go("Customize") end },
 			{ name = "Shop", note = "for Robux", run = function() self:go("Shop") end },
+			{ name = "Records", note = "who is the fastest?", run = function() self:go("Records") end },
 			{ name = "Settings", note = "mind the fuse box", run = function() self:go("Settings") end },
 			{ name = "Credits", note = "who did this?", run = function() self:go("Credits") end },
-		}, 250)
+		}, 236)
 	elseif name == "Play" then
 		buildList(self, "Play", "Which door?", 52, {
 			{ name = "Singleplayer", note = "door's open", run = function() self:drive() end },
@@ -270,6 +272,8 @@ local function build(self: any, name: string)
 		}, 200)
 	elseif name == "Shop" then
 		ShopRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
+	elseif name == "Records" then
+		RecordsRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Credits" then
 		local on = screen(self, name)
 		local top = corner(self, on, 0, 0, 760, 720)

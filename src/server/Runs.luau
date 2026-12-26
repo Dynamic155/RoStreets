@@ -35,16 +35,30 @@ function Runs.start()
 			return nil
 		end
 		local total, metres = sent.total, sent.metres
-		if type(total) ~= "number" or type(metres) ~= "number" or not Score.isPlausible(total, metres, os.clock() - from + 5) then
+		local seconds = os.clock() - from + 5
+		if type(total) ~= "number" or type(metres) ~= "number" or not Score.isPlausible(total, metres, seconds) then
 			return nil
 		end
 		local more = Offers.pay(record.garage.passes)
 		local earned = math.floor(Score.cash(total) * more + 0.001)
-		local isBest = total > record.best
+		-- An admin who switched the damage off, or the like, is only trying things out.
+		local isTest = sent.isTest == true
+		local isBest = total > record.best and not isTest
 		Save.change(player, function(r)
 			r.cash += earned
+			if isTest then
+				return
+			end
+			r.earned += earned
 			r.runs += 1
 			r.metres += metres
+			r.seconds += number(sent.seconds, seconds)
+			r.wrecks += if sent.isWreck == true then 1 else 0
+			r.top = math.max(r.top, number(sent.top, 120))
+			r.misses += math.floor(number(sent.misses, seconds * 3))
+			r.slings += math.floor(number(sent.slings, seconds))
+			r.sideways += number(sent.sideways, seconds)
+			r.against += number(sent.against, seconds)
 			r.best = math.max(r.best, math.floor(total))
 			r.farthest = math.max(r.farthest, metres)
 			r.combo = math.max(r.combo, number(sent.combo, 8))
