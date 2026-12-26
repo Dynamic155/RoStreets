@@ -25,6 +25,10 @@ function ChaseCamera.new(chassis: BasePart, driverX: number)
 		at = CFrame.identity,
 		lens = 50,
 		sway = Vector2.zero,
+		pull = 0, -- how hard the car speeds up, -1 to 1, a moment late
+		bank = 0, -- the same sideways
+		last = Vector3.zero,
+		rough = 0, -- 0 to 1, how uneven the ground is
 		rush = 0, -- 0 to 1, how hard the nitrous pushes
 		wide = 0, -- deg, added to the lens by the player
 		shaking = 1, -- share of the shaking the player wants
@@ -106,7 +110,19 @@ function ChaseCamera.update(self: any, dt: number)
 		camera.FieldOfView = self.lens
 		return
 	end
-	local t, power = self.shakeTime, math.max(self.shake * self.shake, self.rush * 0.045) * self.shaking
+	-- What the driver's neck would feel. The camera falls back when the car pulls and closes in when it brakes.
+	local moving = self.chassis.AssemblyLinearVelocity
+	local push = (moving - self.last) / math.max(dt, 1e-3)
+	self.last = moving
+	if push.Magnitude < 260 then
+		local frame = self.chassis.CFrame
+		self.pull += (math.clamp(push:Dot(frame.LookVector) / 40, -1.3, 1) - self.pull) * (1 - math.exp(-5 * dt))
+		self.bank += (math.clamp(push:Dot(frame.RightVector) / 40, -1, 1) - self.bank) * (1 - math.exp(-4 * dt))
+	end
+	-- The road itself shakes a little at speed, and more off it.
+	local pace = math.clamp(moving.Magnitude / 240, 0, 1)
+	local hum = pace * pace * 0.022 + self.rough * math.clamp(moving.Magnitude / 60, 0, 1) * 0.05
+	local t, power = self.shakeTime, math.max(self.shake * self.shake, self.rush * 0.045, hum) * self.shaking
 	local jolt = CFrame.new(math.noise(t, 1) * power * 1.6, math.noise(t, 7) * power * 1.6, 0)
 		* CFrame.Angles(math.noise(t, 13) * power * 0.09, math.noise(t, 19) * power * 0.07, math.noise(t, 23) * power * 0.12)
 	local cf = self.chassis.CFrame
@@ -130,7 +146,7 @@ function ChaseCamera.update(self: any, dt: number)
 	end
 	local view = VIEWS[self.view]
 	self.lean = (self.lean or 0) + (self.rush - (self.lean or 0)) * (1 - math.exp(-5 * dt))
-	camera.FieldOfView = 68 + self.wide + 16 * math.clamp(speed / 240, 0, 1) + 9 * self.lean
+	camera.FieldOfView = 67 + self.wide + 21 * math.clamp(speed / 240, 0, 1) ^ 1.25 + 9 * self.lean + 2.5 * self.pull * self.shaking
 
 	-- Hold the right mouse button to look around.
 	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
@@ -143,7 +159,7 @@ function ChaseCamera.update(self: any, dt: number)
 
 	if view.eye then
 		local offset = if view.isInside then CFrame.new(self.driverX, 0, 0) else CFrame.identity
-		camera.CFrame = cf * offset * view.eye * CFrame.Angles(0, self.orbit, 0) * CFrame.Angles(math.rad(-3), 0, 0) * jolt
+		camera.CFrame = cf * offset * view.eye * CFrame.Angles(0, self.orbit, 0) * CFrame.Angles(math.rad(-3 - 0.9 * self.pull * self.shaking), 0, math.rad(1.6 * self.bank * self.shaking)) * CFrame.new(-0.10 * self.bank * self.shaking, 0, 0.12 * self.pull * self.shaking) * jolt
 		return
 	end
 
@@ -157,13 +173,13 @@ function ChaseCamera.update(self: any, dt: number)
 	self.height += (cf.Position.Y - self.height) * (1 - math.exp(-12 * dt))
 
 	local target = Vector3.new(cf.Position.X, self.height + view.look, cf.Position.Z)
-	local back = CFrame.Angles(0, self.yaw + self.orbit, 0).LookVector * -view.distance
+	local back = CFrame.Angles(0, self.yaw + self.orbit, 0).LookVector * -(view.distance * (1 + (0.13 * self.pull + 0.05 * self.rush) * self.shaking))
 	local wanted = target + back + Vector3.new(0, view.height - view.look, 0)
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = { self.chassis.Parent }
 	params.RespectCanCollide = true
 	local hit = workspace:Raycast(target, wanted - target, params)
-	camera.CFrame = CFrame.lookAt(if hit then hit.Position + hit.Normal * 0.5 else wanted, target) * jolt
+	camera.CFrame = CFrame.lookAt(if hit then hit.Position + hit.Normal * 0.5 else wanted, target) * CFrame.Angles(0, 0, math.rad(-1.5 * self.bank * self.shaking)) * jolt
 end
 
 return ChaseCamera

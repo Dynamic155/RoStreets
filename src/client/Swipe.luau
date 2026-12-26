@@ -2,6 +2,7 @@
 -- Three slanted bands that sweep over the screen, one after the other. Whatever has to change does so behind them.
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
+local Sounds = require("./Sounds")
 local Style = require("./Style")
 
 local Swipe = {}
@@ -56,10 +57,12 @@ function Swipe.run(change: () -> (), back: boolean?)
 		band.Rotation = 12 * way
 	end
 	screen.Enabled = true
+	Sounds.play("swipe", nil, 0.8, 1)
 	sweep(0.5, IN, Enum.EasingDirection.Out, false)
 	local ok, problem = pcall(change)
 	-- A frame or two for the new picture to settle.
 	task.wait(0.06)
+	Sounds.play("swipe", nil, 0.5, 0.86)
 	sweep(0.5 + 1.9 * way, OUT, Enum.EasingDirection.In, true)
 	screen.Enabled = false
 	Swipe.isBusy = false

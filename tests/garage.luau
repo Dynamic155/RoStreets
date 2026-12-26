@@ -24,7 +24,7 @@ end
 fake.services.TweenService = { Create = function(_, target, _, goal)
 	return { Play = function() for k, v in goal do target[k] = v end end, Completed = { Wait = function() task.wait() end } }
 end }
-fake.services.Lighting = { FindFirstChildOfClass = function() return nil end, ClockTime = 16, Brightness = 2.5 }
+fake.services.Lighting = { FindFirstChildOfClass = function() return nil end, ClockTime = 14.6, Brightness = 3.1 }
 fake.services.EncodingService = { Base64Decode = function(_, b) return fake.decode(buffer.tostring(b)) end }
 fake.services.UserInputService = {
 	TouchEnabled = false, KeyboardEnabled = true, InputChanged = { Connect = function() end }, InputEnded = { Connect = function() end },
@@ -77,7 +77,7 @@ check("a new car is plain", onIt == 0 and plain.paint.wrap == "" and plain.paint
 check("nothing is fitted that is not owned", not Catalog.fit(plain, "spoiler", "spoiler.gt"))
 check("nor in the wrong place", not Catalog.fit(plain, "bar", "wheels.stock") and not Catalog.fit(plain, "wheels", ""))
 local paint = Catalog.paint(plain, { body = { 1, 2, 3 }, rims = { 178, 26, 26 }, finish = "finish.chrome", wrap = "wrap.Camo", glow = "red", details = { 0 / 0, 1, 1 } })
-check("a mixed colour needs the mixer, a plain one does not", paint.body[1] == 226 and paint.rims[1] == 178)
+check("a mixed colour needs the mixer, a plain one does not", paint.body[1] == 208 and paint.rims[1] == 178)
 check("finishes and wraps need paying for", paint.finish == "finish.gloss" and paint.wrap == "")
 for _, junk in { 5, "x", {}, { parts = 3, paint = "no", owned = { mixer = 1 } }, { parts = { bar = {}, wheels = "nope" }, owned = { ["bar.hoop"] = true } } } do
 	local read = Catalog.read(junk)
@@ -194,7 +194,7 @@ while next(stock.waiting) and os.clock() < until_ do task.wait(0.2) end
 task.wait(1.6)
 while next(stock.waiting) and os.clock() < until_ do task.wait(0.2) end
 menu:go("Play") menu:key(Key.Return)
-check("and out onto the road", driven == 1 and not menu:isOpen() and visuals.stage == nil and fake.services.Lighting.ClockTime == 16)
+check("and out onto the road", driven == 1 and not menu:isOpen() and visuals.stage == nil and fake.services.Lighting.ClockTime == 14.6)
 local record = Save.get(player)
 local differ = 0
 for slot, id in stock.garage.parts do if record.garage.parts[slot] ~= id then differ += 1 end end

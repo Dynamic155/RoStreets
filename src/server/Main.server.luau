@@ -9,6 +9,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Runs = require("./Runs")
 local Save = require("./Save")
 local Shop = require("./Shop")
+local Sounds = require("./Sounds")
 local Settings = require(ReplicatedStorage.Shared.Vehicle.Settings)
 local TestTrack = require("./TestTrack")
 
@@ -46,6 +47,7 @@ cars.Parent = workspace
 Save.start()
 Runs.start()
 Shop.start()
+Sounds.start()
 
 local function join(player: Player)
 	task.spawn(Save.load, player)

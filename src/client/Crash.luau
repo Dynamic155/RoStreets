@@ -44,6 +44,9 @@ function Crash.new(parts: any)
 		onWreck = function() end,
 		-- Called for every knock and scrape.
 		onBump = function() end,
+		-- For the ears: how hard it hit and the place, or how hard it rubs.
+		onNoise = function(_strength: number, _at: Vector3) end,
+		onScrape = function(_strength: number) end,
 		-- The colour of a car in traffic that is close enough to be the culprit.
 		nearby = function(): Color3?
 			return nil
@@ -135,6 +138,7 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 	local paint = self.visuals.body.damage.options.color
 	self.effects:crash(at, out, velocity, strength, { paint, paint, BITS[1], BITS[2], BITS[3] })
 	self.camera:jolt(0.25 + strength * 0.75)
+	self.onNoise(strength, at)
 
 	-- Doors and lids spring open where the metal around them is pushed out of shape. Harder, and the latch is gone.
 	local function spring(name: string, opens: number, breaks: number)
@@ -206,6 +210,7 @@ local function rub(self: any, contact: Contact, origin: CFrame, velocity: Vector
 	-- Along a wall it is the mirror that goes first.
 	self.visuals.body.damage:shake(vector.create(point.x, 0.9, point.z), 2.5 + strength * 3, 0.15, 0.06)
 	if speed > 3 then
+		self.onScrape(math.clamp(0.25 + speed * 0.02, 0, 0.9))
 		self.onBump()
 	end
 	if speed > 5 then

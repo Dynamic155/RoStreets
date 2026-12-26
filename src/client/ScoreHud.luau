@@ -2,6 +2,7 @@
 -- The score while driving, and the job card when a run is over.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local Sounds = require("./Sounds")
 local Style = require("./Style")
 
 local ScoreHud = {}
@@ -139,6 +140,7 @@ function ScoreHud.update(self: any, score: any, dt: number)
 	local combo = score.combo
 	if combo ~= self.lastCombo then
 		if combo > self.lastCombo then
+			Sounds.play("bank", nil, 0.55, 0.84 + math.min(combo, 8) * 0.07)
 			self.grow.Scale = 1.3
 			Style.move(self.grow, 0.25, { Scale = 1 })
 		end
@@ -203,6 +205,7 @@ function ScoreHud.show(self: any, score: any, title: string, pay: () -> any)
 			return
 		end
 		row.value.Text = Style.count(score.parts[row.key])
+		Sounds.play("tick", nil, 0.7, 0.95 + math.random() * 0.1)
 		task.wait(0.11)
 	end
 	local start = os.clock()
@@ -230,6 +233,14 @@ function ScoreHud.show(self: any, score: any, title: string, pay: () -> any)
 	self.balance.Text = `You have ${Style.count(answer.cash)}`
 	self.cash.Text = `+${Style.count(answer.earned)}`
 	self.press.Scale = 1.7
+	task.delay(0.1, function()
+		Sounds.play("stamp")
+	end)
+	if answer.isBest then
+		task.delay(0.35, function()
+		Sounds.play("buy")
+	end)
+	end
 	self.stamp.Visible = true
 	Style.move(self.press, 0.14, { Scale = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 end

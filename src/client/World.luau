@@ -641,6 +641,11 @@ function World.spawn(self: World, x: number, z: number): CFrame
 	return self:frame(piece) * frameOf(ax, ay, az, h)
 end
 
+-- What kind of road the car is on.
+function World.profile(self: World): string
+	return self.current.piece.profile
+end
+
 -- True once the road around the car can be driven on.
 function World.isReady(self: World): boolean
 	return self.current.isReady

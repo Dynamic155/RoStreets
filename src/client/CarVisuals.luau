@@ -1,6 +1,7 @@
 --!strict
 -- Everything about the car that is seen but not felt: body, wheels, lights, smoke and tire marks.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 local Units = require(ReplicatedStorage.Shared.Units)
 local MathUtil = require(ReplicatedStorage.Shared.Vehicle.MathUtil)
 local CarBody = require("./CarBody")
@@ -16,6 +17,9 @@ local DRIVER_X = 0.36 -- m from the centre line
 -- The dials: how far they lean back, and from where to where the needles swing. The marks are part of the model.
 local DIAL_TILT, DIAL_SWEEP = -0.20, math.rad(250)
 local DIAL_RPM, DIAL_SPEED = 8000, 280 -- at the last mark; the speed in km/h
+
+local SMOKE, DUST = Color3.fromRGB(215, 215, 218), Color3.fromRGB(150, 128, 98)
+local THICK = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then 0.5 else 1
 
 local CarVisuals = {}
 CarVisuals.__index = CarVisuals
@@ -33,11 +37,14 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any)
 			smokePoint.Parent = chassis
 			local smoke = Instance.new("ParticleEmitter")
 			smoke.Rate = 0
-			smoke.Lifetime = NumberRange.new(0.6, 1.3)
+			smoke.Lifetime = NumberRange.new(0.7, 1.8)
 			smoke.Speed = NumberRange.new(1, 3)
 			smoke.SpreadAngle = Vector2.new(40, 40)
-			smoke.Size = NumberSequence.new(1.2, 6)
-			smoke.Transparency = NumberSequence.new(0.7, 1)
+			smoke.Size = NumberSequence.new(1.2, 8.5)
+			smoke.Rotation = NumberRange.new(0, 360)
+			smoke.RotSpeed = NumberRange.new(-40, 40)
+			smoke.VelocityInheritance = 0.15
+			smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.82), NumberSequenceKeypoint.new(0.12, 0.62), NumberSequenceKeypoint.new(1, 1) })
 			smoke.Color = ColorSequence.new(Color3.fromRGB(215, 215, 218))
 			smoke.LightInfluence = 1
 			smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
@@ -158,6 +165,7 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any)
 		left = false,
 		right = false,
 		blink = 0,
+		bang = 0, -- s left of a flame from the exhaust
 		broken = {} :: { [string]: boolean }, -- lamps that a crash has smashed
 	}, CarVisuals)
 end
@@ -225,6 +233,14 @@ local function updateLights(self: any, dt: number)
 	end
 end
 
+-- A bang in the exhaust.
+function CarVisuals.backfire(self: any)
+	self.bang = 0.06
+	for _, flame in self.flames do
+		flame:Emit(math.random(3, 7))
+	end
+end
+
 -- After the world has moved, old tire marks and smoke would stretch across it.
 function CarVisuals.clearMarks(self: any)
 	for _, w in self.wheels do
@@ -247,7 +263,9 @@ function CarVisuals.update(self: any, dt: number)
 	for _, flame in self.flames do
 		flame.Enabled = push > 0.2
 	end
-	self.flash.Enabled = push > 0.2
+	self.bang = math.max(0, self.bang - dt)
+	self.flash.Enabled = push > 0.2 or self.bang > 0
+	self.flash.Color = if self.bang > 0 then Color3.fromRGB(255, 170, 90) else Color3.fromRGB(130, 160, 255)
 	for _, w in self.wheels do
 		local wheel = w.wheel
 		-- Roblox pitches forward about -x, so rolling forwards is a negative angle.
@@ -270,10 +288,16 @@ function CarVisuals.update(self: any, dt: number)
 		local slide = if stage then 0 else wheel:slide()
 		local ground = hub * CFrame.new(0, -wheel.radius / M + 0.06, 0)
 		w.smokePoint.CFrame = ground
-		w.smoke.Rate = slide * 45
+		-- White from rubber on asphalt, brown from anything softer.
+		local isSoft = not stage and wheel.isGrounded and wheel.surfaceRolling > 0.005
+		if isSoft ~= w.isSoft then
+			w.isSoft = isSoft
+			w.smoke.Color = ColorSequence.new(if isSoft then DUST else SMOKE)
+		end
+		w.smoke.Rate = if isSoft then math.clamp(math.abs(self.vehicle.speedForward) * 1.1 - 3, 0, 30) * THICK else slide * 62 * THICK
 		w.inner.CFrame = ground * CFrame.new(-0.36, 0, 0)
 		w.outer.CFrame = ground * CFrame.new(0.36, 0, 0)
-		w.mark.Enabled = slide > 0.05
+		w.mark.Enabled = slide > 0.05 and not isSoft
 	end
 	updateLights(self, dt)
 

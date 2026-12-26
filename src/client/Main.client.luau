@@ -1,10 +1,8 @@
 --!strict
 local Players = game:GetService("Players")
-local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Panels = require(Shared.Vehicle.Panels)
@@ -16,6 +14,7 @@ local Settings = require(Shared.Vehicle.Settings)
 local Vehicle = require(Shared.Vehicle.Vehicle)
 local Units = require(Shared.Units)
 local Config = require(Shared.Config)
+local CarSounds = require("./CarSounds")
 local CarVisuals = require("./CarVisuals")
 local ChaseCamera = require("./ChaseCamera")
 local Controls = require("./Controls")
@@ -23,7 +22,11 @@ local Crash = require("./Crash")
 local Hud = require("./Hud")
 local Menu = require("./Menu")
 local Runs = require("./Runs")
+local Sky = require("./Sky")
+local Sounds = require("./Sounds")
+local SpeedEffects = require("./SpeedEffects")
 local Stock = require("./Stock")
+local TrafficSounds = require("./TrafficSounds")
 local TrafficView = require("./TrafficView")
 local World = require("./World")
 
@@ -65,6 +68,9 @@ local pedals = Pedals.new()
 local panels = Panels.new()
 local visuals = CarVisuals.new(car, vehicle, panels, stock.garage)
 local camera = ChaseCamera.new(chassis, visuals.driverX)
+local ears = CarSounds.new(vehicle, panels)
+local others = if traffic then TrafficSounds.new() else nil
+local rushing = SpeedEffects.new()
 local keys = Controls.read()
 
 -- The car as traffic sees it, in metres that never shift.
@@ -85,9 +91,10 @@ local function lookAtMe()
 	me.signal = if visuals.left == visuals.right then 0 elseif visuals.left then -1 else 1
 end
 
--- Busier roads are worth more, and empty ones hardly anything.
+-- Busier roads are worth more, and empty ones hardly anything. The night pays a tenth on top.
 local function payFor(density: number): number
-	return if density <= 0 then 0.25 elseif density < 1 then 0.8 elseif density > 1 then 1.25 else 1
+	local base = if density <= 0 then 0.25 elseif density < 1 then 0.8 elseif density > 1 then 1.25 else 1
+	return base * (if Sky.time == Sky.NIGHT then 1.1 else 1)
 end
 
 local crash: any = nil
@@ -135,6 +142,7 @@ local function reset()
 	panels:reset()
 	nitro:refill()
 	crash:repair()
+	ears:start()
 end
 
 -- Ends the run and starts a new one.
@@ -208,15 +216,10 @@ local actions: { [Enum.KeyCode]: () -> () } = {
 		hud:toggleTelemetry()
 	end,
 	[Enum.KeyCode.N] = function()
-		-- Afternoon, dusk, night, morning.
-		local times = { 16.5, 18.1, 23, 7.2 }
-		local now = 1
-		for i, t in times do
-			if math.abs(Lighting.ClockTime - t) < 0.6 then
-				now = i
-			end
-		end
-		TweenService:Create(Lighting, TweenInfo.new(0.8), { ClockTime = times[now % #times + 1] }):Play()
+		stock:set("time", (stock.settings.time + 1) % 4)
+		Sky.set(stock.settings.time, 1.6)
+		visuals.headlights = Sky.time == Sky.NIGHT
+		hud:say(Sky.names[Sky.time] .. (if Sky.time == Sky.NIGHT then "   pays x1.1" else ""))
 	end,
 	[Enum.KeyCode.H] = function()
 		hud.help.Visible = not hud.help.Visible
@@ -227,6 +230,12 @@ hud = Hud.new(Controls.touch, {
 	{ text = "Doors", run = toggle("DoorLeft", "DoorRight") },
 	{ text = "Hood", run = toggle("Hood") },
 	{ text = "Boot", run = toggle("Boot") },
+	{ text = "Horn", run = function()
+		ears.isHorn = true
+		task.delay(0.45, function()
+			ears.isHorn = false
+		end)
+	end },
 	{ text = "View", run = actions[Enum.KeyCode.C] },
 	{ text = "Traffic", run = changeTraffic },
 	{ text = "New run", run = again },
@@ -241,7 +250,14 @@ runs = Runs.new({ hud = hud, camera = camera, restart = reset, garage = function
 end, onPaid = function(cash)
 	stock.cash = cash
 	menu:count()
-end, onNear = function(gap)
+end, onNear = function(gap, car)
+	-- Air slaps against the doors, and now and then somebody minds.
+	Sounds.play("passing", "World", if gap < 0.45 then 0.8 else 0.5, 0.92 + math.random() * 0.2)
+	rushing:flash(if gap < 0.45 then 1 else 0.6)
+	camera:jolt(if gap < 0.45 then 0.24 else 0.15)
+	if others and car and math.random() < 0.55 then
+		others:honk(car)
+	end
 	-- Daring fills the tank.
 	nitro:reward(if gap < 0.45 then 0.16 else 0.08)
 end })
@@ -253,6 +269,9 @@ local function applySettings()
 	hud.isMph, runs.board.isMph = set.mph == 1, set.mph == 1
 	hud.help.Visible = set.hints == 1 and not UserInputService.TouchEnabled
 	camera.shaking, camera.wide = set.shake, set.wide
+	rushing.amount = set.rush
+	Sounds.setVolumes(set.sound, set.engine)
+	Sky.set(set.time)
 	if traffic and busy ~= set.traffic then
 		busy = set.traffic
 		traffic:setDensity(busy)
@@ -262,20 +281,34 @@ menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = ap
 	nitro:fit(Catalog.tanks[stock.garage.parts.nitro] or 0)
 	applySettings()
 	reset()
+	visuals.headlights = Sky.time == Sky.NIGHT
 	visuals:clearMarks()
 	runs.board:reset()
 	hud:hide(false)
 end })
 crash.onWreck = function()
 	runs:wreck()
+	ears:die()
+end
+crash.onNoise = function(strength)
+	ears:crash(strength)
+end
+crash.onScrape = function(strength)
+	ears:scrape(strength)
+end
+ears.onPop = function()
+	visuals:backfire()
 end
 crash.onBump = function()
 	runs:bump()
 end
 if traffic then
 	traffic.effects = crash.effects
-	traffic.onHit = function(_, _, color)
+	traffic.onHit = function(car, _, color)
 		crash:meet(color)
+		if others then
+			others:honk(car, 1.4)
+		end
 	end
 	crash.nearby = function()
 		return traffic:looseNear(me)
@@ -289,6 +322,11 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		-- The road waits. The car is shown in the garage, whole and freshly painted.
 		menu:update(dt)
 		visuals.isInside = false
+		ears:idle(dt)
+		if others then
+			others:quiet()
+		end
+		rushing:hide(true)
 		visuals:update(dt)
 		visuals.body.damage:update()
 		visuals.body.damage:update()
@@ -297,6 +335,11 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	end
 	vehicle.nitro = nitro:step(keys.nitro > 0, vehicle.input.throttle > 0.2 and vehicle.speedForward > 2, dt)
 	camera.rush = vehicle.nitro
+	local soft = 0
+	for _, wheel in vehicle.wheels do
+		soft += if wheel.isGrounded and wheel.surfaceRolling > 0.005 then 0.25 else 0
+	end
+	camera.rough = soft
 	if vehicle.slideAngle > 15 and vehicle.speedForward > 8 then
 		nitro:reward(0.05 * dt)
 	end
@@ -326,19 +369,26 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		traffic:update(dt, workspace:GetServerTimeNow(), me, view.CFrame, world.isNight)
 		-- This runs before the physics of the frame; look just past the end of it.
 		traffic:beforePhysics(me, math.min(dt, 0.1) + 1 / 60)
+		if others then
+			others:update(dt, traffic.traffic, me, world)
+		end
 	end
 	if not (world and traffic) then
 		lookAtMe()
 	end
+	ears:update(dt, camera.isInside, if world then world:profile() else nil, Sky.time == Sky.NIGHT)
+	rushing:hide(camera.isShowing)
+	rushing:update(if camera.isShowing then 0 else dt, chassis.Position, chassis.AssemblyLinearVelocity, vehicle.nitro, camera.isInside)
 	runs:update(math.min(dt, 0.1), me, vehicle, if traffic then traffic.traffic else nil, payFor(busy))
 	hud:update(vehicle, dt, nitro)
 end)
 
+applySettings()
 -- In through the garage, or straight onto the road for those who would rather.
 if stock.settings.opens == 1 then
 	nitro:fit(Catalog.tanks[stock.garage.parts.nitro] or 0)
 	menu.gui.Enabled = false
-	applySettings()
+	visuals.headlights = Sky.time == Sky.NIGHT
 else
 	menu:open("Main")
 	hud:hide(true)
@@ -352,7 +402,18 @@ actions[Enum.KeyCode.DPadDown] = toggle("DoorLeft", "DoorRight")
 actions[Enum.KeyCode.DPadLeft] = actions[Enum.KeyCode.Q]
 actions[Enum.KeyCode.DPadRight] = actions[Enum.KeyCode.E]
 
+local function isHorn(key: Enum.KeyCode): boolean
+	return key == Enum.KeyCode.F or key == Enum.KeyCode.ButtonL3
+end
+UserInputService.InputEnded:Connect(function(input)
+	if isHorn(input.KeyCode) then
+		ears.isHorn = false
+	end
+end)
 UserInputService.InputBegan:Connect(function(input, handled)
+	if isHorn(input.KeyCode) and not handled and not menu:isOpen() then
+		ears.isHorn = true
+	end
 	if menu:isOpen() then
 		menu:key(input.KeyCode)
 		return

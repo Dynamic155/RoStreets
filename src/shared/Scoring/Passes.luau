@@ -32,8 +32,8 @@ function Passes.gap(a: Box, b: Box): number
 	return math.max(first, second)
 end
 
--- Every frame. Calls onNear(gap, speed) for each car that has just been passed closely.
-function Passes.step(self: Passes, dt: number, me: Box, cars: { any }, onNear: (number, number) -> ())
+-- Every frame. Calls onNear(gap, speed, car) for each car that has just been passed closely.
+function Passes.step(self: Passes, dt: number, me: Box, cars: { any }, onNear: (number, number, any) -> ())
 	local speed = math.sqrt(me.vx * me.vx + me.vz * me.vz)
 	for car, left in self.resting do
 		self.resting[car] = if left > dt then left - dt else nil
@@ -60,7 +60,7 @@ function Passes.step(self: Passes, dt: number, me: Box, cars: { any }, onNear: (
 				self.passing[car] = nil
 				self.resting[car] = AGAIN
 				if pass.least > 0 then
-					onNear(pass.least, speed)
+					onNear(pass.least, speed, car)
 				end
 			end
 		elseif gap < CLOSE and speed > OWN_SPEED and between > PASSING_SPEED and not self.resting[car] then
@@ -71,7 +71,7 @@ function Passes.step(self: Passes, dt: number, me: Box, cars: { any }, onNear: (
 		if not seen[car] then
 			self.passing[car] = nil
 			if pass.least > 0 then
-				onNear(pass.least, speed)
+				onNear(pass.least, speed, car)
 			end
 		end
 	end

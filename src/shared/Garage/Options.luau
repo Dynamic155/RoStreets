@@ -11,8 +11,12 @@ local Options = {}
 Options.list = {
 	{ id = "opens", name = "Game opens in", about = "Where you start when you join", start = 0, choices = { { "Garage", 0 }, { "Road", 1 } } },
 	{ id = "traffic", name = "Traffic", about = "Busier roads pay more", start = 1, choices = { { "Off", 0 }, { "Light", 0.45 }, { "Normal", 1 }, { "Heavy", 2 } } },
+	{ id = "time", name = "Time of day", about = "The night pays a tenth more", start = 0, choices = { { "Day", 0 }, { "Sunset", 1 }, { "Night", 2 }, { "Morning", 3 } } },
+	{ id = "sound", name = "Sound", about = "How loud everything is", start = 0.7, choices = { { "Off", 0 }, { "Quiet", 0.4 }, { "Normal", 0.7 }, { "Loud", 1 } } },
+	{ id = "engine", name = "Engine sound", about = "Your engine against the rest", start = 0.8, choices = { { "Off", 0 }, { "Soft", 0.45 }, { "Normal", 0.8 }, { "Loud", 1.2 } } },
 	{ id = "mph", name = "Speed in", about = "What the dial reads", start = 0, choices = { { "km/h", 0 }, { "mph", 1 } } },
 	{ id = "shake", name = "Camera shake", about = "Knocks, crashes and nitrous", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
+	{ id = "rush", name = "Speed effects", about = "Streaks, dust and dark edges at speed", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
 	{ id = "wide", name = "Field of view", about = "How much you see beside the car", start = 0, choices = { { "Narrow", -8 }, { "Normal", 0 }, { "Wide", 10 } } },
 	off("Steering help", "steering", "Turns no further than the tires can hold"),
 	off("Drift help", "drift", "Holds a slide while you stay on the gas"),

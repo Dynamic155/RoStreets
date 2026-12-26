@@ -9,6 +9,8 @@ local Catalog = require(Shared.Garage.Catalog)
 local Options = require(Shared.Garage.Options)
 local Garage = require("./Garage")
 local Style = require("./Style")
+local Sky = require("./Sky")
+local Sounds = require("./Sounds")
 local Swipe = require("./Swipe")
 
 local Menu = {}
@@ -115,6 +117,7 @@ local function column(parent: any, entries: { Entry }, y: number, size: number, 
 			onPick(i)
 		end)
 		label.Activated:Connect(function()
+			Sounds.play(if entry.isLocked then "no" else "click")
 			onPick(i)
 			onRun(i)
 		end)
@@ -124,6 +127,9 @@ local function column(parent: any, entries: { Entry }, y: number, size: number, 
 	function list.choose(i: number, isAtOnce: boolean?): boolean
 		if i == list.at then
 			return false
+		end
+		if not isAtOnce then
+			Sounds.play("hover", nil, 0.7)
 		end
 		local old = list.labels[list.at]
 		if old then
@@ -260,7 +266,7 @@ function Menu.buildSettings(self: any)
 	local on = screen(self, "Settings")
 	local side = corner(self, on, 0, 0.5, 700, 700)
 	local count = #Options.list
-	local W, STEP = 560, 47
+	local W, STEP = 560, 36
 	local board = Style.make("Frame", side, { Position = UDim2.fromOffset(44, 30), Size = UDim2.fromOffset(W + 44, 640), BackgroundColor3 = rgb(118, 82, 50), Rotation = -0.8 })
 	Style.make("Frame", board, { Position = UDim2.fromOffset(14, 22), Size = UDim2.fromOffset(W + 16, 604), BackgroundColor3 = Style.paper })
 	Style.make("Frame", board, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -10), Size = UDim2.fromOffset(150, 44), BackgroundColor3 = rgb(132, 134, 136), ZIndex = 4 })
@@ -277,6 +283,7 @@ function Menu.buildSettings(self: any)
 	end
 	local function turn(i: number, way: number)
 		local option = Options.list[i]
+		Sounds.play("click", nil, 0.8, 0.95 + math.random() * 0.1)
 		self.stock:set(option.id, Options.step(option, self.stock.settings[option.id], way))
 		rows[i].Text = Options.shown(option, self.stock.settings[option.id])
 		self.settle()
@@ -284,8 +291,8 @@ function Menu.buildSettings(self: any)
 	for i, option in Options.list do
 		local y = 4 + (i - 1) * STEP
 		local line = Style.make("TextButton", sheet, { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(W - 24, STEP - 6), ZIndex = 2 })
-		Style.words(line, option.name, 22, Style.bold, Style.ink, 0, 5, 300, { ZIndex = 2 })
-		rows[i] = Style.words(line, Options.shown(option, self.stock.settings[option.id]), 24, Style.marker, Style.ink, 250, 4, 280, { TextXAlignment = RIGHT, ZIndex = 2 })
+		Style.words(line, option.name, 20, Style.bold, Style.ink, 0, 2, 300, { ZIndex = 2 })
+		rows[i] = Style.words(line, Options.shown(option, self.stock.settings[option.id]), 21, Style.marker, Style.ink, 250, 2, 280, { TextXAlignment = RIGHT, ZIndex = 2 })
 		Style.make("Frame", sheet, { Position = UDim2.fromOffset(0, y + STEP - 5), Size = UDim2.fromOffset(W - 24, 1), BackgroundColor3 = Style.shade })
 		line.MouseEnter:Connect(function()
 			show(i)
@@ -743,6 +750,7 @@ end
 
 -- A tag or a chip was pressed: once to look, once more to buy.
 function Menu.tap(self: any, i: number)
+	Sounds.play("click", nil, 0.8)
 	if i == self.pick then
 		self:take()
 	else
@@ -759,6 +767,7 @@ function Menu.take(self: any)
 		return
 	end
 	if self.stock.cash < thing.price then
+		Sounds.play("no")
 		for i, off in { 9, -7, 4, 0 } do
 			Style.move(on.button, 0.05, { Position = UDim2.fromOffset(off, 40) }, Enum.EasingStyle.Linear, nil, (i - 1) * 0.05)
 		end
@@ -769,6 +778,7 @@ function Menu.take(self: any)
 	local ok = self.stock:buy(thing.id)
 	self.isBuying = false
 	if ok then
+		Sounds.play("buy")
 		if what == "finish" or what == "wrap" then
 			local paint = table.clone(self.stock.garage.paint)
 			paint[what] = thing.id
@@ -779,6 +789,9 @@ function Menu.take(self: any)
 			self.stock:paint(paint)
 		elseif list then
 			self.stock:fit(what, thing.id)
+			task.delay(0.25, function()
+				Sounds.play("fit")
+			end)
 		end
 		-- Somebody quick may have gone on already.
 		if self.room == "Customize" and (pick ~= self.pick or tab ~= self.tab or page ~= self.page) then
@@ -851,7 +864,8 @@ end
 
 -- Shows the menu. Call it where nobody can see the change, or at the very start.
 function Menu.open(self: any, name: string?)
-	Garage.light(true)
+	Sky.indoors(true)
+	Sounds.room(true)
 	self.gui.Enabled = true
 	enter(self, name or "Main")
 end
@@ -869,7 +883,8 @@ function Menu.close(self: any)
 	self.room = nil
 	self.visuals.stage = nil
 	self.gui.Enabled = false
-	Garage.light(false)
+	Sky.indoors(false)
+	Sounds.room(false)
 	self.camera:hold(nil)
 end
 
@@ -900,6 +915,9 @@ function Menu.spray(self: any)
 	if self.wantsPaint and self.trying then
 		self.wantsPaint = false
 		self.sprayIn = 0.1
+		if self.room == "Customize" then
+			Sounds.play("spray", nil, 0.5, 0.95 + math.random() * 0.1)
+		end
 		self.visuals.body:respray(self.trying.paint)
 	end
 end

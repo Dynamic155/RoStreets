@@ -90,7 +90,7 @@ Catalog.inks = {
 
 -- Colours that cost nothing.
 Catalog.colors = {
-	{ "Fridge white", { 226, 224, 218 } }, { "Primer grey", { 138, 138, 134 } }, { "Asphalt", { 62, 63, 66 } }, { "Black", { 20, 20, 22 } },
+	{ "Fridge white", { 208, 206, 200 } }, { "Primer grey", { 138, 138, 134 } }, { "Asphalt", { 62, 63, 66 } }, { "Black", { 20, 20, 22 } },
 	{ "Red", { 178, 26, 26 } }, { "Rust", { 150, 68, 32 } }, { "Orange", { 226, 102, 22 } }, { "Taxi yellow", { 236, 184, 28 } },
 	{ "Lime", { 142, 184, 40 } }, { "Bottle green", { 24, 74, 50 } }, { "Mint", { 142, 202, 178 } }, { "Sky", { 104, 164, 206 } },
 	{ "Blue", { 28, 72, 160 } }, { "Midnight", { 26, 32, 66 } }, { "Purple", { 92, 48, 130 } }, { "Pink", { 228, 118, 166 } },
@@ -130,7 +130,7 @@ function Catalog.new(): Garage
 	return {
 		parts = parts,
 		paint = {
-			body = { 226, 224, 218 }, rims = { 150, 151, 154 }, details = { 44, 44, 47 }, glow = { 255, 176, 92 },
+			body = { 208, 206, 200 }, rims = { 150, 151, 154 }, details = { 44, 44, 47 }, glow = { 255, 176, 92 },
 			finish = "finish.gloss", wrap = "", ink1 = { 28, 28, 30 }, ink2 = { 196, 44, 36 },
 		},
 		owned = {},

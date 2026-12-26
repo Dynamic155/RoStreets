@@ -33,7 +33,7 @@ local function node(path: string): any
 	end })
 end
 local made = 0
-local exports: any = {}
+local exports: any = { heard = {} }
 local fakeInstance = { new = function(class: string)
 	return (exports.newInstance and exports.newInstance(class)) or Instance.new(class)
 end }
@@ -61,6 +61,13 @@ local function fakeEditable()
 end
 load = function(path: string): any
 	if cache[path] ~= nil then return cache[path] end
+	if path:find("client/Sounds$") then
+		-- Nothing to hear on the command line; what was asked for is kept for the tests.
+		local heard = exports.heard
+		cache[path] = { heard = heard, has = function() return true end, play = function(name) heard[name] = (heard[name] or 0) + 1 end, setVolumes = function() end, muffle = function() end, room = function() end,
+			loop = function(name) return { name = name, set = function(self, volume, speed) assert(volume == volume and (speed or 1) > 0, name) self.volume, self.speed = volume, speed end } end }
+		return cache[path]
+	end
 	if path:find("MeshFactory$") then
 		cache[path] = { shape = fakeShape,
 			open = function(part, shape, positions) bends.opened += 1 task.wait() if bends.failing > 0 then bends.failing -= 1 error("no memory left for meshes") end part:SetAttribute("Shape", "bent") assert(#positions == #shape.positions) return { mesh = fakeEditable(), positions = positions } end,
@@ -80,7 +87,7 @@ load = function(path: string): any
 		require = function(x) return if type(x) == "string" then load((path:match("^(.*)/") :: string) .. "/" .. x:gsub("^%./", "")) else load(x.__path) end,
 	}
 	local text = fs.readFile(path .. ".luau")
-	if path:find("World$") or path:find("TrafficView$") or path:find("CrashEffects$") or path:find("Garage$") then
+	if path:find("World$") or path:find("TrafficView$") or path:find("CrashEffects$") or path:find("Garage$") or path:find("TrafficSounds$") then
 		text = text:gsub("folder%.Parent = workspace", "folder.Parent = __root"):gsub("ground%.Parent = workspace", "ground.Parent = __root"):gsub("set%.folder%.Parent = workspace", "set.folder.Parent = __root")
 		;(env :: any).__root = workspace
 	end
@@ -89,7 +96,7 @@ load = function(path: string): any
 end
 
 for k, v in {
-	services = services, preset = function(path, module) cache[path] = module end, load = load, roblox = roblox, task = task, Lighting = Lighting, root = workspace, workspace = fakeWorkspace,
+	heard = exports.heard, services = services, preset = function(path, module) cache[path] = module end, load = load, roblox = roblox, task = task, Lighting = Lighting, root = workspace, workspace = fakeWorkspace,
 	shape = fakeShape, workspace_ = fakeWorkspace, bends = bends, decode = decode, made = function() return made end, moved = function() return world_.moved end,
 } :: any do exports[k] = v end
 return exports

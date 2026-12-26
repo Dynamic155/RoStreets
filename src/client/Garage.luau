@@ -1,8 +1,6 @@
 --!strict
 -- The workshop the menus live in: five corners of one building, each a set of its own, made from plain parts.
 -- Sizes are in metres. In every set x is right, y is up and the back wall is at -z.
-local Lighting = game:GetService("Lighting")
-
 local Garage = {}
 
 local M = 0.28
@@ -134,7 +132,7 @@ function Set.tube(self: Set, x: number, y: number, z: number, length: number, co
 	local source = self:box(length, 0.02, 0.10, x, y - 0.02, z, color, Mat.Neon, turn)
 	source.Transparency = 1
 	source.CastShadow = false
-	self:glow(source, color, 10, brightness * 1.5, true)
+	self:glow(source, color, 10, brightness * 0.62, true)
 	for _, side in { -length * 0.35, length * 0.35 } do
 		self:rod(0.004, 0.5, if along == "z" then x else x + side, y + 0.33, if along == "z" then z + side else z, "y", BLACK)
 	end
@@ -471,7 +469,7 @@ local builders: { [string]: (Set) -> () } = {
 			end
 		end
 		-- Test cards, sprayed and taped up to dry.
-		for i, color in { rgb(226, 224, 218), RED, rgb(226, 102, 22), rgb(214, 170, 60), rgb(24, 74, 50), rgb(28, 72, 160), rgb(92, 48, 130), rgb(228, 118, 166), rgb(62, 63, 66) } do
+		for i, color in { rgb(208, 206, 200), RED, rgb(226, 102, 22), rgb(214, 170, 60), rgb(24, 74, 50), rgb(28, 72, 160), rgb(92, 48, 130), rgb(228, 118, 166), rgb(62, 63, 66) } do
 			local z, y, roll = -3.1 + (i - 1) * 0.36, 1.75 + s.rng:NextNumber(-0.05, 0.05), s.rng:NextNumber(-5, 5)
 			s:box(0.006, 0.40, 0.27, -4.485, y, z, rgb(206, 178, 132), Mat.Cardboard, 0, roll)
 			s:box(0.006, 0.27, 0.23, -4.482, y + 0.03, z, color, Mat.SmoothPlastic, 0, roll)
@@ -491,14 +489,14 @@ local builders: { [string]: (Set) -> () } = {
 		s:box(0.55, 0.75, 0.05, 3.4, 1.35, -4.6, rgb(206, 200, 184), Mat.Fabric, 0, 0, 4)
 		s:paper(0.42, 0.30, -0.65, 1.7, -4.96, "MASK UP.\nyes you.", 60, -2)
 		for _, x in { -2.9, 2.9 } do
-			s:tube(x, 3.05, 0, 4.4, COLD, 1.5, "z")
+			s:tube(x, 3.05, 0, 4.4, COLD, 0.95, "z")
 		end
 		for _, side in { -1, 1 } do
 			-- Upright lamps in the corners.
 			for _, z in { -3.6, 3.6 } do
 				local strip = s:box(0.06, 1.9, 0.10, side * 4.42, 1.55, z, COLD, Mat.Neon)
 				strip.CastShadow = false
-				s:glow(strip, COLD, 7, 0.9)
+				s:glow(strip, COLD, 7, 0.28)
 			end
 		end
 	end,
@@ -611,38 +609,6 @@ end
 function Garage.stage(name: string): CFrame?
 	local at = STAGES[name]
 	return if at then sets[name]:at(at.x, 0, at.z) * CFrame.Angles(0, math.rad(at.turn), 0) else nil
-end
-
-local before: { [string]: any }? = nil
-local INSIDE: { [string]: any } = {
-	ClockTime = 0, Brightness = 0, Ambient = rgb(62, 58, 54), OutdoorAmbient = rgb(62, 58, 54), EnvironmentDiffuseScale = 0.15, EnvironmentSpecularScale = 0.35, ExposureCompensation = 0.35,
-}
-
--- Swaps the light of the street for that of the workshop, and back.
-function Garage.light(isInside: boolean)
-	local air = Lighting:FindFirstChildOfClass("Atmosphere")
-	if isInside and not before then
-		local kept: { [string]: any } = {}
-		for name in INSIDE do
-			kept[name] = (Lighting :: any)[name]
-		end
-		kept.density = if air then air.Density else 0
-		before = kept
-		for name, value in INSIDE do
-			(Lighting :: any)[name] = value
-		end
-		if air then
-			air.Density = 0
-		end
-	elseif not isInside and before then
-		for name in INSIDE do
-			(Lighting :: any)[name] = before[name]
-		end
-		if air then
-			air.Density = before.density
-		end
-		before = nil
-	end
 end
 
 return Garage

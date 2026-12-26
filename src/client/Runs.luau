@@ -84,9 +84,9 @@ function Runs.update(self: any, dt: number, body: any, vehicle: any, traffic: an
 		speed = speed, slide = vehicle.slideAngle, isGrounded = wheels >= 2, isOncoming = self.isAgainst, x = body.x, z = body.z, pay = pay,
 	})
 	if traffic then
-		self.passes:step(dt, body, traffic.cars, function(gap: number, passing: number)
+		self.passes:step(dt, body, traffic.cars, function(gap: number, passing: number, car: any)
 			score:near(gap, passing, pay)
-			self.onNear(gap)
+			self.onNear(gap, car)
 		end)
 	end
 	self.board:update(score, dt)

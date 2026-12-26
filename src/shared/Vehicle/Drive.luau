@@ -14,6 +14,7 @@ local CLUTCH_RELEASE_FACTOR = 1.25
 local FULL_ENGINE_BRAKE_SHARE = 0.9
 local LIMITER_BAND = 250
 local SHIFT_DELAY = 0.4
+local SHIFT_CUT, SHIFT_SHARE = 0.11, 0.35 -- s without full power between two gears, and what is left of it
 local DIRECTION_CHANGE_SPEED = 1
 
 -- What the wheels tell the engine, averaged over the driven wheels, rad/s.
@@ -35,6 +36,7 @@ function Drive.new(engine: Settings.Engine, gearbox: Settings.Gearbox)
 		gear = 1, -- -1 is reverse
 		rpm = engine.idleRpm,
 		shiftTimer = 0,
+		cut = 0, -- s left of the breath between two gears
 		isAtLimiter = false,
 		isSlipping = true, -- the clutch lets the engine turn faster than the wheels
 	}, Drive)
@@ -46,6 +48,7 @@ function Drive.reset(self: Drive)
 	self.gear = 1
 	self.rpm = self.engine.idleRpm
 	self.shiftTimer = 0
+	self.cut = 0
 	self.isAtLimiter = false
 end
 
@@ -73,6 +76,8 @@ local function shift(self: Drive, wheels: Wheels, driftIntent: number, dt: numbe
 	if self.gear < #g.ratios and (roadRpm > math.min(g.shiftUpRpm, maxRpm) or isHeldByLimiter) then
 		self.gear += 1
 		self.shiftTimer = SHIFT_DELAY
+		-- Sideways there is no such pause, or it would end the slide.
+		self.cut = if driftIntent > 0 then 0 else SHIFT_CUT
 	elseif self.gear > 1 and roadRpm < g.shiftDownRpm then
 		self.gear -= 1
 		self.shiftTimer = SHIFT_DELAY
@@ -131,6 +136,10 @@ function Drive.simulate(
 		self.rpm = moveTowards(self.rpm, gearboxSpeed, COAST_RATE * dt)
 	else
 		self.rpm = moveTowards(self.rpm, idle, IDLE_RETURN_RATE * dt)
+	end
+	if self.cut > 0 then
+		self.cut -= dt
+		torque *= SHIFT_SHARE
 	end
 	self.rpm = math.clamp(self.rpm, idle, maxRpm)
 	return (torque * clutch - engineBrake) * ratio
