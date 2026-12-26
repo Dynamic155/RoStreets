@@ -226,6 +226,18 @@ local function build(self: any, kind: any): Look3D
 	if kind.name == "Taxi" then
 		add("TaxiSign", look.body, Vector3.one)
 	end
+	if not look.lights.Paint then
+		-- Its body could not be made on this device. A plain box is better than a car that nobody sees.
+		local box = Instance.new("Part")
+		box.Name = "Paint"
+		box.Anchored = true
+		box.CanCollide, box.CanQuery, box.CanTouch = false, false, false
+		box.Material = Plastic
+		box.Size = Vector3.new(kind.width, kind.height - 0.3, kind.length) / M
+		look.lights.Paint = { box :: any }
+		table.insert(look.parts, box :: any)
+		table.insert(look.body, { part = box :: any, offset = CFrame.new(0, (kind.height + 0.3) / 2 / M, 0) })
+	end
 	look.paint = look.lights.Paint
 	local size = Manifest[kind.model]
 	for _, z in { kind.front, kind.rear } do

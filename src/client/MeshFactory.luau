@@ -9,6 +9,7 @@ local Shape = require(ReplicatedStorage:WaitForChild("Shared").Damage.Shape)
 local MeshFactory = {}
 local M = 0.28
 local HEADER = 32
+local TRIES = 9 -- of making a mesh, while a crowd of others is being made and the memory for it is short
 local PAD = 0.3 -- m around a mesh that may bend, so that its bounds never change
 
 -- Swaps an editable object for a finished copy, which costs far less memory.
@@ -36,9 +37,7 @@ local function newMesh(): EditableMesh
 	return mesh
 end
 
--- positions are in studs around the mesh's own middle.
-local function make(positions: { Vector3 }, normals: { Vector3 }, faces: { { number } }, colors: { Color3 }?): MeshPart
-	local mesh = newMesh()
+local function fill(mesh: EditableMesh, positions: { Vector3 }, normals: { Vector3 }, faces: { { number } }, colors: { Color3 }?): (MeshPart, boolean)
 	local vertexIds = mesh:BatchAdd(Enum.MeshAttribute.Vertex, positions)
 	local normalIds = mesh:BatchAdd(Enum.MeshAttribute.Normal, normals)
 	local corners, shading = table.create(#faces), table.create(#faces)
@@ -61,14 +60,34 @@ local function make(positions: { Vector3 }, normals: { Vector3 }, faces: { { num
 	end
 	local content, isSealed = seal(mesh)
 	local part = AssetService:CreateMeshPartAsync(content, { CollisionFidelity = Enum.CollisionFidelity.Box })
-	if isSealed then
-		mesh:Destroy()
-	end
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
 	part.CanTouch = false
-	return part
+	return part, isSealed
+end
+
+-- positions are in studs around the mesh's own middle. Yields, and tries again if there is no room for it just now.
+local function make(positions: { Vector3 }, normals: { Vector3 }, faces: { { number } }, colors: { Color3 }?): MeshPart
+	local problem: any = nil
+	for i = 1, TRIES do
+		local mesh: EditableMesh? = nil
+		local ok, part, isSealed = pcall(function(): (MeshPart, boolean)
+			mesh = newMesh()
+			return fill(mesh :: EditableMesh, positions, normals, faces, colors)
+		end)
+		if mesh and (not ok or isSealed) then
+			(mesh :: EditableMesh):Destroy()
+		end
+		if ok then
+			return part
+		end
+		problem = part
+		if i < TRIES then
+			task.wait(math.min(0.1 * i, 0.5))
+		end
+	end
+	error(problem, 0)
 end
 
 -- Reads what the scripts in tools/ write. Returns the part and where its middle belongs. Yields.

@@ -206,6 +206,7 @@ lune run tests/damage        # hits felt, metal bent, paint scratched, and a wre
 lune run tests/trafficview   # traffic drawn on a streamed road, and rammed
 lune run tests/world         # 54 km through the streaming code
 lune run tests/meshes        # the mesh data of every vehicle
+lune run tests/factory       # meshes on a device that is short of memory
 lune run tests/adapter       # units, axes and signs on the Roblox side
 lune run tests/sounds        # every sound exists, and the car makes the right one
 ```

@@ -17,6 +17,27 @@ end
 local w = World.new(4000, true)
 w:update(-1.7, 12)
 while not w:isReady() do task.wait() end
+-- A device that is short of memory: the body of the hatchback cannot be made.
+do
+	local factory = load("src/client/MeshFactory")
+	local real, hatch, lost = factory.fromText, load("src/shared/TrafficMesh/Hatch").Paint, 0
+	factory.fromText = function(text)
+		if text == hatch then lost += 1 error("no memory left for meshes") end
+		return real(text)
+	end
+	fake.quiet = true
+	fake.preset("src/client/TrafficView", nil)
+	local poor = load("src/client/TrafficView").new(w, 4000, 1)
+	while not poor.isReady do task.wait() end
+	local at = { x = -1.7, y = 0, z = 12, h = 0, v = 0, vx = 0, vz = 0, half = 2.24, width = 1.78, signal = 0, isPlayer = true }
+	for i = 1, 60 do poor:update(DT, i * DT, at, CFrame.new(0, 9, 0), false) end
+	local boxes = 0
+	for car, look in poor.looks do if car.kind.name == "Hatch" then assert(look.paint[1]:IsA("Part") and look.paint[1].Color == look.color) boxes += 1 end end
+	check("a car whose body could not be made is a box, and the rest go on", lost == 1 and boxes > 0 and #poor.traffic.cars > boxes, boxes)
+	poor:destroy()
+	factory.fromText = real
+	fake.quiet = nil
+end
 local view = TrafficView.new(w, 4000, 1)
 while not view.isReady do task.wait() end
 
