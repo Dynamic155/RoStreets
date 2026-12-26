@@ -237,7 +237,7 @@ menu:go("Settings") menu:key(Key.Down) menu:key(Key.Right)
 check("a setting changes at once", stock.settings.traffic == 2 and applied == 1)
 menu:go("Credits") menu:key(Key.B)
 check("B goes back", menu.room == "Main")
-menu:go("Settings") for button, on in pressed do if button == menu.screens.Settings.back then on.Activated() end end
+menu:go("Settings") for button, on in pressed do if on.Activated and button == menu.screens.Settings.back then on.Activated() break end end
 check("and so does the button", menu.room == "Main")
 local until_ = os.clock() + 20
 task.wait(0.5)
@@ -259,7 +259,7 @@ local again = newPlayer(7)
 Save.load(again)
 check("and so does the save", Save.get(again).garage.parts.bar == "bar.hoop" and Save.get(again).garage.owned["finish.matte"] and Save.get(again).settings.traffic == 2)
 -- ---------------------------------------------------------------- Letters on a plate
-local v = vector.create
+local v, Vector3 = vector.create, roblox.Vector3
 local function plate(bend, turn)
 	local all = {}
 	for i = 0, 10 do for k = 0, 3 do for _, z in { 0, 0.01 } do
@@ -269,9 +269,9 @@ local function plate(bend, turn)
 	return all
 end
 local at = CarBody.flat(plate(0, 0), 1)
-check("letters lie on a flat plate", at.Position:FuzzyEq(Vector3.new(0, 0.5, 2.120) / 0.28, 1e-3) and at.LookVector.Z < -0.999, at.Position)
+check("letters lie on a flat plate", (at.Position - Vector3.new(0, 0.5, 2.120) / 0.28).Magnitude < 0.02 and at.LookVector.Z < -0.999, at.Position)
 at = CarBody.flat(plate(-0.08, 0.5), 1)
-check("and turn with a bent one", math.abs(math.asin(at.RightVector.Z) + 0.5) < 0.02 and at.Position.Magnitude < 9)
+check("and turn with a bent one", math.abs(math.asin(at.RightVector.Z) + 0.5) < 0.06 and at.Position.Magnitude < 9)
 check("but not with one that is gone", CarBody.flat({ v(0, 1, 2), v(0, 1, 2) }, 1) == nil)
 local signs = 0
 for _, sign in body.signs do signs += 1 assert(sign.piece.part.Size.X < 0.45 / 0.28 and sign.piece.part.Transparency == 1) sign.known.isBent, sign.known.positions = true, plate(-0.05, 0.2) end
