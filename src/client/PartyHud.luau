@@ -216,7 +216,7 @@ function PartyHud.show(self: any, party: any)
 	end
 	self.again.Visible = party:isHost()
 	self.waits.Visible = not party:isHost()
-	self.lobbyText.Text = if party:isHost() then "Everybody in" else "Leave the party"
+	self.lobbyText.Text = if party:isHost() then "Everybody in" else "To the garage"
 	self.lobby.Position = UDim2.fromOffset(if party:isHost() then 278 else 157, 464)
 	if not self.card.Visible then
 		self.card.Visible = true

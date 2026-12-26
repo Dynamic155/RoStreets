@@ -290,7 +290,7 @@ function LobbyRoom.build(menu: any, tools: any): any
 		end
 		goText.Text = if room.isOn then "Join them" elseif not isHost then "Wait" elseif isRace then "Start the race" else "Start driving"
 		Style.paint(goStrip, if goText.Text == "Wait" then Style.grey else Style.red)
-		on.tell(if room.isOn then "They are out on the road" elseif not isHost then "The host takes everybody along" elseif isRace then "New road, same start, same traffic" else "Everybody goes with you, and comes back with you")
+		on.tell(if room.isOn then "They are out there. Work on your car (B), or join them" elseif not isHost then "The host takes everybody along" elseif isRace then "New road, same start, same traffic" else "Everybody goes with you, and comes back with you")
 	end
 	function on.open()
 		on.refresh()
@@ -312,7 +312,7 @@ function LobbyRoom.build(menu: any, tools: any): any
 		end
 	end
 	if not menu.isTouch then
-		tools.hint(tools.corner(menu, on, 0, 1, 1100, 26), "Enter to go     B for the workshop, you stay in the room")
+		tools.hint(tools.corner(menu, on, 0, 1, 1100, 26), "Enter to go     B for the workshop, you keep your place")
 	end
 	return on
 end

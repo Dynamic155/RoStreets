@@ -808,7 +808,8 @@ function changeSeat(isAsked: boolean?)
 	isChanging = false
 end
 
--- Off the road. The host of a party takes everybody along; anyone else leaves it, once they have said so twice.
+-- Off the road. The host of a party takes everybody along. Anyone else goes to the garage by themselves and keeps their
+-- place: they can work on their car, or take another, and join the rest again from the lobby.
 local askedAt = -math.huge
 function comeIn()
 	if not isOut then
@@ -819,23 +820,18 @@ function comeIn()
 	elseif Swipe.isBusy or isTending or not party:isIn() then
 		return
 	end
-	local isPublic = party.room.isPublic
-	if party:isHost() and not isPublic then
+	local room, mine = party.room, party:me()
+	if party:isHost() and not room.isPublic then
 		task.spawn(party.ask, party, "home")
-	elseif os.clock() - askedAt > 4 then
+	elseif isRace() and mine and mine.isRacing and not mine.finished and os.clock() - askedAt > 4 then
 		askedAt = os.clock()
-		partyHud:say(if isPublic then "Once more to leave these people" else "Once more to leave the party", 4)
+		partyHud:say("Once more to give up this race", 4)
 	else
 		askedAt = -math.huge
+		-- Until the next round, nobody calls this player out.
+		outAs = `{room.code} {room.round}`
 		Swipe.run(function()
-			-- Paid first, so that whoever rides along gets their half.
 			drop()
-			party:ask("leave")
-			local start = os.clock()
-			while party:isIn() and os.clock() - start < 1 do
-				task.wait() -- the word that it is so comes by another way
-			end
-			outAs = ""
 			goIndoors()
 		end, true)
 	end

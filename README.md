@@ -61,7 +61,7 @@ The pickup is modelled by `tools/truck_model.py` and `tools/truck_parts.py`, whi
 
 A room has a code of five letters, up to eight players, and a host who decides about the mode, contact, traffic, light, driving side and riding along. Quick join finds an open room, on this server or another; there contact is always off.
 
-- **A party moves together.** The host sets off and everybody goes along; the host goes in and everybody comes back. A guest who goes in leaves the party. Whoever joins one that is out drives straight in behind the others, or looks on from another car until the next race if a race is running.
+- **A party moves together.** The host sets off and everybody goes along; the host goes in and everybody comes back. A guest can go to the garage by themselves at any time, work on their car or take another, and join the others again from the lobby. Leaving the party is a button there. Whoever joins one that is out drives straight in behind the others, or looks on from another car until the next race if a race is running.
 - **An open room** has no such host: one comes straight onto the road, always a free cruise, and leaves by going in.
 
 - **The road** is never sent. Everyone builds it from the same number, and somebody who comes later starts from the exit a little way behind the others.
