@@ -37,7 +37,7 @@ local function newMesh(): EditableMesh
 end
 
 -- positions are in studs around the mesh's own middle.
-local function make(positions: { Vector3 }, normals: { Vector3 }, faces: { { number } }): MeshPart
+local function make(positions: { Vector3 }, normals: { Vector3 }, faces: { { number } }, colors: { Color3 }?): MeshPart
 	local mesh = newMesh()
 	local vertexIds = mesh:BatchAdd(Enum.MeshAttribute.Vertex, positions)
 	local normalIds = mesh:BatchAdd(Enum.MeshAttribute.Normal, normals)
@@ -46,7 +46,19 @@ local function make(positions: { Vector3 }, normals: { Vector3 }, faces: { { num
 		corners[i] = { vertexIds[f[1]], vertexIds[f[2]], vertexIds[f[3]] }
 		shading[i] = { normalIds[f[1]], normalIds[f[2]], normalIds[f[3]] }
 	end
-	mesh:BatchSetFaceAttributes(mesh:BatchAdd(Enum.MeshAttribute.Face, corners), shading)
+	local faceIds = mesh:BatchAdd(Enum.MeshAttribute.Face, corners)
+	mesh:BatchSetFaceAttributes(faceIds, shading)
+	if colors then
+		-- Soft shading and colours baked into the corners. A model without them is only plainer.
+		pcall(function()
+			local colorIds = mesh:BatchAdd(Enum.MeshAttribute.Color, colors)
+			local tinted = table.create(#faces)
+			for i, f in faces do
+				tinted[i] = { colorIds[f[1]], colorIds[f[2]], colorIds[f[3]] }
+			end
+			mesh:BatchSetFaceAttributes(faceIds, tinted)
+		end)
+	end
 	local content, isSealed = seal(mesh)
 	local part = AssetService:CreateMeshPartAsync(content, { CollisionFidelity = Enum.CollisionFidelity.Box })
 	if isSealed then
@@ -87,7 +99,23 @@ function MeshFactory.fromText(text: string): (MeshPart, Vector3)
 		faces[i] = { buffer.readu16(data, at) + 1, buffer.readu16(data, at + 2) + 1, buffer.readu16(data, at + 4) + 1 }
 		at += 6
 	end
-	return make(positions, normals, faces), low + size / 2
+	-- What is left is one byte of light for each corner, or three of colour.
+	local colors: { Color3 }? = nil
+	local rest = (buffer.len(data) - at) // math.max(corners, 1)
+	if rest == 1 or rest == 3 then
+		local found = table.create(corners) :: { Color3 }
+		for i = 1, corners do
+			if rest == 1 then
+				local v = buffer.readu8(data, at)
+				found[i] = Color3.fromRGB(v, v, v)
+			else
+				found[i] = Color3.fromRGB(buffer.readu8(data, at), buffer.readu8(data, at + 1), buffer.readu8(data, at + 2))
+			end
+			at += rest
+		end
+		colors = found
+	end
+	return make(positions, normals, faces, colors), low + size / 2
 end
 
 function MeshFactory.shape(text: string): Shape.Shape

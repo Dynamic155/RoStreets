@@ -52,6 +52,7 @@ if world then
 	while not road:isReady() do
 		task.wait()
 	end
+	World.warm()
 	local pad = workspace:FindFirstChild("StartPad")
 	if pad then
 		pad:Destroy()

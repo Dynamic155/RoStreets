@@ -25,13 +25,15 @@ local isPhone = UserInputService.TouchEnabled and not UserInputService.KeyboardE
 local AHEAD = if isPhone then 270 else 430 -- m of road kept in front
 local BEHIND = if isPhone then 110 else 160
 local ASIDE = if isPhone then 60 else 100 -- m kept along roads not taken
+local NEAR = if isPhone then 35 else 120 -- m within which small things are shown
+local TURNOVER = if isPhone then 25 else 60 -- of them put up or taken away in a frame
 local KEEP = 60 -- m further before a piece is cleared, so it never flickers at the edge
 local BUDGET = 0.003 -- s a frame may spend building
 local SHIFT_AT = 2500 -- m from the middle before the world is moved back
 local MARK_LIFT = 0.028
 
 type Item = { part: BasePart, offset: CFrame }
-type Template = { { part: MeshPart, offset: CFrame, material: string } }
+type Template = { { part: MeshPart, offset: CFrame, material: string, isFine: boolean? } }
 type Signal = { part: BasePart, color: string, arm: number }
 
 type Node = {
@@ -48,6 +50,9 @@ type Node = {
 	signals: { Signal },
 	lamps: { BasePart },
 	windows: { BasePart },
+	fine: { BasePart }, -- small things, shown from close by only
+	isNear: boolean,
+	shown: number, -- how many of them are where they should be
 }
 
 local World = {}
@@ -107,14 +112,31 @@ end
 local function propFor(name: string): Template
 	return once(propTemplates, name, function()
 		local template: Template = {}
-		for material, text in (require :: any)(PropMesh:WaitForChild(name)) do
+		for key, text in (require :: any)(PropMesh:WaitForChild(name)) do
+			local material = (string.gsub(key, "%+$", ""))
+			if isPhone and material == "PaneClear" then
+				continue -- see-through glass costs more than it shows on a small screen
+			end
 			local part, center = MeshFactory.fromText(text)
 			dress(part, material)
 			-- Fallen leaves are too thin to cast a shadow worth its cost.
-			part.CastShadow = material ~= "LeafBrown" and material ~= "LeafGold" and material ~= "LeafRed"
-			table.insert(template, { part = part, offset = CFrame.new(center), material = material })
+			local isFine = key ~= material
+			part.CastShadow = not isFine and material ~= "LeafBrown" and material ~= "LeafGold" and material ~= "LeafRed" and material ~= "ShopLight"
+			table.insert(template, { part = part, offset = CFrame.new(center), material = material, isFine = isFine })
 		end
 		return template
+	end)
+end
+
+-- Makes every model before it is needed, one at a time, while the player is still in the garage.
+function World.warm()
+	task.spawn(function()
+		for _, module in PropMesh:GetChildren() do
+			if module.Name ~= "Manifest" then
+				pcall(propFor, module.Name)
+				task.wait()
+			end
+		end
 	end)
 end
 
@@ -171,7 +193,7 @@ function World.new(seed: number, leftHand: boolean)
 
 	local root: Node = {
 		piece = Route.start(seed), parent = nil, entry = 0, children = {}, features = {}, sink = 0, isReady = false,
-		signals = {}, lamps = {}, windows = {},
+		signals = {}, lamps = {}, windows = {}, fine = {}, isNear = true, shown = 0,
 	}
 	return setmetatable({
 		leftHand = leftHand,
@@ -188,7 +210,6 @@ function World.new(seed: number, leftHand: boolean)
 		originX = 0,
 		originZ = 0,
 		isNight = false,
-		dayAmbient = Lighting.OutdoorAmbient,
 		signalState = "",
 		problem = nil :: string?,
 	}, World)
@@ -249,8 +270,14 @@ local function plan(self: World, node: Node)
 					table.insert(node.signals, { part = part, color = item.material, arm = prop.arm or 0 })
 				elseif item.material == "Lamp" then
 					table.insert(node.lamps, part)
-				elseif item.material == "GlassLit" then
+				elseif item.material == "GlassLit" or item.material == "ShopWall" then
 					table.insert(node.windows, part)
+				end
+				if item.isFine then
+					table.insert(node.fine, part)
+					if not node.isNear then
+						continue
+					end
 				end
 				part.Parent = folder
 			end
@@ -301,7 +328,7 @@ local function plan(self: World, node: Node)
 			gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 			gui.PixelsPerStud = if sign.width > 2 then 24 else 90
 			gui.LightInfluence = 1
-			gui.MaxDistance = 1200
+			gui.MaxDistance = if sign.isSmall then 260 else 1200
 			gui.Adornee = part
 			gui.Parent = part
 			local label = Instance.new("TextLabel")
@@ -309,7 +336,7 @@ local function plan(self: World, node: Node)
 			label.Size = UDim2.fromScale(1, 1)
 			label.Text = sign.text
 			label.TextScaled = true
-			label.FontFace = Font.fromEnum(Enum.Font.GothamBold)
+			label.FontFace = if sign.font then Font.fromEnum((Enum.Font :: any)[sign.font]) else Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Bold)
 			label.TextColor3 = if sign.dark then Color3.fromRGB(245, 245, 240) else Color3.fromRGB(20, 20, 22)
 			label.Parent = gui
 			part.Parent = folder
@@ -330,7 +357,11 @@ local function clear(self: World, node: Node)
 	end
 	node.folder, node.ground, node.jobs = nil, nil, nil
 	node.isReady = false
-	node.signals, node.lamps, node.windows = {}, {}, {}
+	for _, part in node.fine do
+		part:Destroy()
+	end
+	node.signals, node.lamps, node.windows, node.fine = {}, {}, {}, {}
+	node.shown = 0
 end
 
 local function lightUp(self: World, node: Node)
@@ -353,8 +384,9 @@ local function lightUp(self: World, node: Node)
 		end
 	end
 	for _, part in node.windows do
-		part.Material = if night then Enum.Material.Neon else Looks.GlassLit.material
-		part.Color = if night then Color3.fromRGB(214, 164, 96) else Looks.GlassLit.color
+		part.Material = if night then Enum.Material.Neon else Looks[part.Name].material
+		local isShop = part.Name == "ShopWall"
+		part.Color = if night then (if isShop then Color3.fromRGB(150, 112, 66) else Color3.fromRGB(214, 164, 96)) else Looks[part.Name].color
 	end
 end
 
@@ -417,7 +449,7 @@ local function childOf(self: World, node: Node, i: number): Node
 	if not child then
 		local new: Node = {
 			piece = Route.next(node.piece.exits[i], self.leftHand), parent = node, entry = i, children = {}, features = {},
-			sink = if i > 1 then (node.sink + 0.03) % 0.09 else node.sink, isReady = false, signals = {}, lamps = {}, windows = {},
+			sink = if i > 1 then (node.sink + 0.03) % 0.09 else node.sink, isReady = false, signals = {}, lamps = {}, windows = {}, fine = {}, isNear = false, shown = 0,
 		}
 		node.children[i] = new
 		return new
@@ -496,6 +528,24 @@ function World.update(self: World, x: number, z: number)
 			clear(self, node)
 		end
 	end
+	-- Small things come and go a few at a time, so that nobody notices and no frame has much to do.
+	local left = TURNOVER
+	for node in self.active do
+		local near = (kept[node] or math.huge) < NEAR + (if node.isNear then 25 else 0)
+		if near ~= node.isNear then
+			node.isNear, node.shown = near, 0
+		end
+		local fine, folder = node.fine, node.folder
+		while left > 0 and folder and node.shown < #fine do
+			node.shown += 1
+			local part = fine[node.shown]
+			local parent: Instance? = if near then folder else nil
+			if part.Parent ~= parent then
+				part.Parent = parent
+				left -= 1
+			end
+		end
+	end
 	local added = false
 	for node in wanted do
 		if not self.active[node] then
@@ -535,6 +585,11 @@ function World.shift(self: World, x: number, z: number): Vector3?
 			for _, part in (holder :: any):GetChildren() do
 				table.insert(parts, part)
 				table.insert(frames, part.CFrame + move)
+			end
+		end
+		for _, part in node.fine do
+			if not part.Parent then
+				part.CFrame += move
 			end
 		end
 	end
@@ -612,13 +667,13 @@ function World.updateSignals(self: World, now: number)
 	end
 end
 
+-- Lamps and windows, once it gets dark or light.
 function World.updateNight(self: World)
-	local night = Lighting.ClockTime < 6.3 or Lighting.ClockTime > 17.8
+	local night = Lighting.ClockTime < 6.3 or Lighting.ClockTime > 17.9
 	if night == self.isNight then
 		return
 	end
 	self.isNight = night
-	Lighting.OutdoorAmbient = if night then Color3.fromRGB(34, 38, 52) else self.dayAmbient
 	for node in self.active do
 		lightUp(self, node)
 	end

@@ -1,5 +1,6 @@
 --!strict
 -- Decides what stands beside a piece of road and what lies on it. Same piece, same result.
+local Buildings = require("./Buildings")
 local Profiles = require("./Profiles")
 local Rng = require("./Rng")
 local Route = require("./Route")
@@ -9,22 +10,22 @@ local Surface = require("./Surface")
 -- Everything is in the piece's own frame, in metres. A prop's front looks along its heading.
 export type Prop = { name: string, x: number, y: number, z: number, heading: number, tint: number?, arm: number? }
 export type Mark = { name: string, x: number, z: number, heading: number, width: number, length: number }
-export type Sign = { x: number, y: number, z: number, heading: number, width: number, height: number, text: string, dark: boolean }
+export type Sign = { x: number, y: number, z: number, heading: number, width: number, height: number, text: string, dark: boolean, font: string?, isSmall: boolean? }
 export type Dressing = { props: { Prop }, marks: { Mark }, signs: { Sign }, features: { Surface.Feature } }
 
 local Dressing = {}
 local PI = math.pi
 
-type Style = { width: number, depth: number, ground: number, middle: number, most: number }
-local BUILDINGS: { [string]: Style } = {
-	Brick = { width = 15, depth = 13, ground = 4.2, middle = 9.9, most = 2 },
-	Stone = { width = 20, depth = 16, ground = 5.2, middle = 10.8, most = 3 },
-	Glass = { width = 24, depth = 20, ground = 5.5, middle = 11.4, most = 5 },
-	Flats = { width = 17, depth = 13, ground = 3.4, middle = 9.0, most = 3 },
-	Slab = { width = 22, depth = 14, ground = 4.4, middle = 10.5, most = 4 },
-	Shop = { width = 13, depth = 11, ground = 4.8, middle = 0, most = 0 },
-}
+local BUILDINGS = Buildings
 Dressing.BUILDINGS = BUILDINGS
+
+-- Nobody's real shops. The typeface goes with the kind of business.
+local NAMES = {
+	{ "Kofi & Sons", "Oswald" }, { "LUMA BOOKS", "Merriweather" }, { "Noodle No. 9", "FredokaOne" }, { "24H LAUNDRY", "Oswald" }, { "Mama Ruta", "Kalam" }, { "Zamani Hardware", "Oswald" },
+	{ "The Quiet Barber", "Merriweather" }, { "PIXEL ARCADE", "Arcade" }, { "Fern & Salt", "Merriweather" }, { "Half Moon Cafe", "Kalam" }, { "Corner Deli", "FredokaOne" }, { "RECORDS", "Oswald" },
+	{ "Olive Street Shoes", "Merriweather" }, { "Sparks Electrical", "Oswald" }, { "Bao House", "FredokaOne" }, { "Second Life Clothes", "Kalam" }, { "PHARMACY", "Oswald" }, { "Dusk Till Dawn", "Kalam" },
+	{ "Bright Keys & Locks", "Oswald" }, { "Tin Roof Kitchen", "Kalam" }, { "Paper Boat Toys", "FredokaOne" }, { "GYM", "Oswald" }, { "Old Dog Tattoo", "Kalam" }, { "Marrow & Co.", "Merriweather" },
+}
 
 local POSTERS = { "ROSTREETS FM\n99.5", "SLOW DOWN\nLIVE LONGER", "DAWN PATROL\nCOFFEE", "GRIPWELL\nTIRES", "NIGHT OWL\nDINER  NEXT EXIT", "YOUR AD HERE" }
 local PLACES = { "City Centre", "Harbour", "Airport", "Old Town", "North Ridge", "Stadium", "Riverside", "Hill Park" }
@@ -97,6 +98,19 @@ function Dressing.build(piece: Route.Piece, leftHand: boolean, isStart: boolean?
 		return true
 	end
 
+	-- Names over the shops of a building.
+	local function nameShops(base: Prop, kind: string)
+		for _, spot in BUILDINGS[kind].names do
+			local pick = NAMES[rng:int(1, #NAMES)]
+			local x, z = spot[1], spot[3] + 0.012
+			local sin, cos = math.sin(base.heading), math.cos(base.heading)
+			table.insert(out.signs, {
+				x = base.x + x * cos + z * sin, y = base.y + spot[2], z = base.z - x * sin + z * cos, heading = base.heading,
+				width = spot[4], height = spot[5], text = if kind == "Glass" then "ONE MERIDIAN" else pick[1], dark = true, font = pick[2], isSmall = true,
+			})
+		end
+	end
+
 	-- Trees, bushes and grass over open ground.
 	local function plant(from: number, to: number, perSide: number, nearest: number, keepOut: { { number } }?)
 		for _, side in { -1, 1 } do
@@ -119,8 +133,8 @@ function Dressing.build(piece: Route.Piece, leftHand: boolean, isStart: boolean?
 				end
 				if ok then
 					local pick = rng:next()
-					local name = if pick < 0.26 then "TreeRound" elseif pick < 0.42 then "TreeWide" elseif pick < 0.62 then "Pine" elseif pick < 0.72 then "TreeSmall" else "Bush"
-					put(name, x, z, rng:range(0, 2 * PI), rng:int(1, 4))
+					local kind = if pick < 0.22 then "TreeRound" elseif pick < 0.36 then "TreeWide" elseif pick < 0.50 then "Pine" elseif pick < 0.60 then "PineTall" elseif pick < 0.64 then "TreeBloom" elseif pick < 0.73 then "TreeSmall" else "Bush"
+					put(kind, x, z, rng:range(0, 2 * PI), rng:int(1, 4))
 				end
 			end
 			for _ = 1, math.floor((to - from) / 14) do
@@ -178,44 +192,49 @@ function Dressing.build(piece: Route.Piece, leftHand: boolean, isStart: boolean?
 		for _, side in { -1, 1 } do
 			local s = if piece.isCorner then 17 else 0.6
 			local last = ""
+			local hasStation = rng:chance(0.55) -- one is plenty, and not in every street
 			while s < path.length - 10 do
-				local name = rng:pick({ "Brick", "Brick", "Stone", "Glass", "Flats", "Slab", "Shop" })
-				if name == last and name ~= "Brick" then
-					name = "Brick"
+				local kind = rng:pick({ "Brick", "Brick", "Stone", "Glass", "Flats", "Slab", "Shop", "Narrow", "Narrow", "Station" })
+				if kind == last or (kind == "Station" and (hasStation or not path.straight)) then
+					kind = if last == "Brick" then "Narrow" else "Brick"
 				end
-				local style = BUILDINGS[name]
+				local style = BUILDINGS[kind]
 				-- The inside of a bend has less room than the road is long.
 				local tight = 1 - side * (path.bend * 2 / path.length) * (outer + style.depth / 2)
 				local span = style.width / math.max(tight, 0.5)
 				if s + span > path.length - 0.4 then
-					style, name = BUILDINGS.Shop, "Shop"
+					style, kind = BUILDINGS.Narrow, "Narrow"
 					span = style.width / math.max(tight, 0.5)
 					if s + span > path.length - 0.4 then
 						break
 					end
 				end
-				last = name
+				last = kind
+				hasStation = hasStation or kind == "Station"
 				local d = side * (outer + 0.4 + style.depth / 2)
 				local tint = rng:int(1, 4)
-				local base = beside(name .. "Ground", s + span / 2, d, nil, tint)
+				local base = beside(if kind == "Station" then kind else kind .. "Ground", s + span / 2, d, nil, tint)
+				nameShops(base, kind)
 				local floors = if style.most == 0 then 0 else rng:int(1, style.most)
 				for i = 1, floors do
-					put(name .. "Middle", base.x, base.z, base.heading, tint, base.y + style.ground + (i - 1) * style.middle)
+					put(kind .. "Middle", base.x, base.z, base.heading, tint, base.y + style.ground + (i - 1) * style.middle)
 				end
-				put(name .. "Roof", base.x, base.z, base.heading, tint, base.y + style.ground + floors * style.middle)
+				if kind ~= "Station" then
+					put(kind .. "Roof", base.x, base.z, base.heading, tint, base.y + style.ground + floors * style.middle)
+				end
 				s += span + (if rng:chance(0.18) then rng:range(4, 7) else 0.15)
 			end
 			-- A taller one behind, so the skyline has depth.
 			if path.straight and rng:chance(0.8) then
-				local name = rng:pick({ "Glass", "Slab", "Stone" })
-				local style = BUILDINGS[name]
+				local kind = rng:pick({ "Glass", "Slab", "Stone" })
+				local style = BUILDINGS[kind]
 				local tint = rng:int(1, 4)
-				local base = beside(name .. "Ground", rng:range(46, path.length - 42), side * (outer + 46), nil, tint)
+				local base = beside(kind .. "Ground", rng:range(46, path.length - 42), side * (outer + 46), nil, tint)
 				local floors = rng:int(3, 6)
 				for i = 1, floors do
-					put(name .. "Middle", base.x, base.z, base.heading, tint, base.y + style.ground + (i - 1) * style.middle)
+					put(kind .. "Middle", base.x, base.z, base.heading, tint, base.y + style.ground + (i - 1) * style.middle)
 				end
-				put(name .. "Roof", base.x, base.z, base.heading, tint, base.y + style.ground + floors * style.middle)
+				put(kind .. "Roof", base.x, base.z, base.heading, tint, base.y + style.ground + floors * style.middle)
 			end
 
 			local offset = if side > 0 then 6 else 18
@@ -226,7 +245,7 @@ function Dressing.build(piece: Route.Piece, leftHand: boolean, isStart: boolean?
 				if math.abs((at - offset) % 25) > 2.5 and math.abs((at - offset) % 25) < 22.5 then
 					local pick = rng:next()
 					if pick < 0.42 then
-						beside("TreeSmall", at, side * (asphalt + 1.2), rng:range(0, 6), rng:int(1, 4))
+						beside(if path.length > 1 and piece.seed % 3 == 0 then "TreeBloom" else "TreeSmall", at, side * (asphalt + 1.2), rng:range(0, 6), rng:int(1, 4))
 					elseif pick < 0.50 then
 						beside("Bin", at, side * (asphalt + 0.8))
 					elseif pick < 0.56 then
@@ -285,6 +304,10 @@ function Dressing.build(piece: Route.Piece, leftHand: boolean, isStart: boolean?
 						local s = rng:range(from, path.length - 18)
 						beside(rng:pick({ "HouseA", "HouseB", "HouseC" }), s, side * (outer + rng:range(13, 18)), nil, rng:int(1, 4))
 						table.insert(keepOut, { s, 15, side, outer + 26 })
+					elseif rng:chance(0.3) and path.length - 24 > from + 6 then
+						local s = rng:range(from + 6, path.length - 24)
+						beside(rng:pick({ "Barn", "Barn", "WaterTower" }), s, side * (outer + rng:range(20, 26)), nil, 1)
+						table.insert(keepOut, { s, 12, side, outer + 36 })
 					end
 					if rng:chance(0.5) and path.straight then
 						for at = 4, path.length - 4, 4 do
