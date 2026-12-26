@@ -259,7 +259,7 @@ local again = newPlayer(7)
 Save.load(again)
 check("and so does the save", Save.get(again).garage.parts.bar == "bar.hoop" and Save.get(again).garage.owned["finish.matte"] and Save.get(again).settings.traffic == 2)
 -- ---------------------------------------------------------------- Letters on a plate
-local v, Vector3 = vector.create, roblox.Vector3
+local v, Vector3, CFrame = vector.create, roblox.Vector3, roblox.CFrame
 local function plate(bend, turn)
 	local all = {}
 	for i = 0, 10 do for k = 0, 3 do for _, z in { 0, 0.01 } do
@@ -283,6 +283,37 @@ check("and vanish when it falls off", not body.signs[1].label.Visible)
 for _, sign in body.signs do sign.known.hidden = {} end
 body:follow()
 check("until it is repaired", body.signs[1].label.Visible and body.signs[1].piece.offset == body.signs[1].home)
+-- The tubes under the car, against the lowest points of the body's own paint near them.
+load("src/client/Underglow").new(body)
+local tubes, off = 0, 0
+local Shape, under = load("src/shared/Damage/Shape"), {}
+for i = 1, 5 do
+	local text = fs.readFile(`src/shared/CarMesh/Body_Paint{i}.luau`):match('"(.-)"')
+	local shape = Shape.decode(fake.decode(text))
+	for _, f in shape.faces do table.insert(under, { shape.positions[f[1]], shape.positions[f[2]], shape.positions[f[3]] }) end
+end
+for _, piece in body.groups.Body do
+	if piece.part.Name == "Underglow" then
+		tubes += 1
+		for _, share in { -0.5, 0, 0.5 } do
+			local size = piece.part.Size
+			local at = (piece.offset * CFrame.new(if size.X > size.Z then size.X * share else 0, 0, if size.Z > size.X then size.Z * share else 0)).Position * 0.28
+			-- The lowest face straight above or below that spot.
+			local y = math.huge
+			for _, f in under do
+				local a, b, c = f[1], f[2], f[3]
+				local d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z)
+				if math.abs(d) > 1e-9 then
+					local u = ((b.z - c.z) * (at.X - c.x) + (c.x - b.x) * (at.Z - c.z)) / d
+					local w = ((c.z - a.z) * (at.X - c.x) + (a.x - c.x) * (at.Z - c.z)) / d
+					if u >= 0 and w >= 0 and u + w <= 1 then y = math.min(y, u * a.y + w * b.y + (1 - u - w) * c.y) end
+				end
+			end
+			off = math.max(off, math.abs(at.Y - y))
+		end
+	end
+end
+check("the tubes touch the body", tubes == 4 and off < 0.004, off)
 body:clear(true)
 check("the driver can see out", body.byMaterial.Glass[1].Transparency > 0.9)
 body:clear(false)

@@ -4,11 +4,12 @@ local M = 0.28
 local Underglow = {}
 Underglow.__index = Underglow
 
-local LOW = 0.150 -- m over the ground
--- Middle and size in metres, in the car's own frame.
+local THICK = 0.024 -- m
+-- From end to end in metres, in the car's own frame. The heights are those of the underside of the body right there,
+-- so half of each tube is sunk into it. These places stay the same whatever bumper, skirts or diffuser is fitted.
 local TUBES = {
-	{ Vector3.new(-0.70, LOW, 0.02), Vector3.new(0.022, 0.022, 1.55) }, { Vector3.new(0.70, LOW, 0.02), Vector3.new(0.022, 0.022, 1.55) },
-	{ Vector3.new(0, LOW + 0.02, -1.98), Vector3.new(0.90, 0.022, 0.022) }, { Vector3.new(0, LOW + 0.03, 1.80), Vector3.new(0.90, 0.022, 0.022) },
+	{ Vector3.new(-0.74, 0.187, -0.755), Vector3.new(-0.74, 0.193, 0.795) }, { Vector3.new(0.74, 0.187, -0.755), Vector3.new(0.74, 0.193, 0.795) },
+	{ Vector3.new(-0.45, 0.173, -1.72), Vector3.new(0.45, 0.173, -1.72) }, { Vector3.new(-0.45, 0.196, 1.58), Vector3.new(0.45, 0.196, 1.58) },
 }
 
 -- body: a CarBody. The tubes move with it from then on.
@@ -19,7 +20,10 @@ function Underglow.new(body: any)
 		part.Name = "Underglow"
 		part.Anchored = true
 		part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
-		part.Size = tube[2] / M
+		local from, to = tube[1], tube[2]
+		local way = to - from
+		local isLong = math.abs(way.Z) > math.abs(way.X)
+		part.Size = (if isLong then Vector3.new(THICK, THICK, way.Magnitude) else Vector3.new(way.Magnitude, THICK, THICK)) / M
 		part.Material = Enum.Material.Neon
 		part.Transparency = 1
 		part.Parent = body.folder
@@ -31,7 +35,7 @@ function Underglow.new(body: any)
 		light.Parent = part
 		table.insert(self.tubes, part)
 		table.insert(self.lights, light)
-		table.insert(body.groups.Body, { part = part, offset = CFrame.new(tube[1] / M) })
+		table.insert(body.groups.Body, { part = part, offset = CFrame.new((from + to) / 2 / M) * CFrame.Angles(if isLong then -math.atan2(way.Y, way.Z) else 0, 0, 0) })
 	end
 	return self
 end
