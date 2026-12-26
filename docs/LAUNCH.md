@@ -71,6 +71,7 @@ end
 ## What was fixed for this
 
 - Cars used to be on the server, where strangers on the same server could run into each other's invisible cars. Now each device builds the cars it shows.
+- The first test in Studio lost the cars at the start of a race: Roblox gives an anchored car an infinite mass, and that went into the physics. It now uses the mass of the car itself, and a car that is ever lost is put back on the road.
 - Progress can be written by one server at a time. Hopping between servers can no longer bring old cash back or lose new cash.
 - Everything a device sends in a room is checked and limited on the server: sizes, rates, distances, points and places.
 

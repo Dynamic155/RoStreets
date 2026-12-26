@@ -25,7 +25,8 @@ function RobloxBody.new(chassis: BasePart, model: Model, settings: Settings.Vehi
 	local com = settings.centerOfMass
 	local toOrigin = CFrame.new(-com.x / M, -com.y / M, com.z / M)
 	-- Roblox has its own mass unit. Scaling by the ratio makes a newton move the car as a newton should.
-	local forceScale = chassis.AssemblyMass / Settings.sprungMass(settings) / M
+	-- Not AssemblyMass: that is infinite while the car is anchored, which it is until the road is there.
+	local forceScale = chassis.Mass / Settings.sprungMass(settings) / M
 
 	local body = { gravity = workspace.Gravity * M, force = vector.zero, torque = vector.zero }
 
@@ -55,6 +56,10 @@ function RobloxBody.new(chassis: BasePart, model: Model, settings: Settings.Vehi
 	end
 
 	function body.apply(_: Types.Body, force: vector, torque: vector)
+		local sum = vector.dot(force, force) + vector.dot(torque, torque)
+		if sum ~= sum or sum == math.huge then
+			force, torque = vector.zero, vector.zero -- one such number, and Roblox loses the car for good
+		end
 		body.force, body.torque = force, torque
 		drive.Force = Vector3.new(force.x, force.y, -force.z) * forceScale
 		turn.Torque = Units.axialToRoblox(torque) * (forceScale / M)

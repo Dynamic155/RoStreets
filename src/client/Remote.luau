@@ -337,7 +337,7 @@ function Remote.push(self: any, now: number, world: any, gravity: number)
 	end
 	local spin = if math.abs(angle) > 1e-4 then axis * angle * 8 else Vector3.zero
 	chassis.AssemblyAngularVelocity = chassis.AssemblyAngularVelocity:Lerp(spin + Vector3.new(0, s.yaw, 0), 0.35);
-	(chassis:FindFirstChild("DriveForce") :: VectorForce).Force = Vector3.new(0, chassis.AssemblyMass * gravity, 0)
+	(chassis:FindFirstChild("DriveForce") :: VectorForce).Force = Vector3.new(0, chassis.Mass * gravity, 0)
 end
 
 -- After the world has moved back to the middle.

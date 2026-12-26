@@ -231,7 +231,7 @@ function CarVisuals.rig(self: any, vehicle: any)
 	local com = vehicle.settings.centerOfMass
 	for i, wheel in vehicle.wheels do
 		local w: any, m = self.wheels[i], wheel.localMount
-		w.wheel, w.spring = wheel, wheel.springLength
+		w.wheel, w.spring, w.spin, w.steer = wheel, wheel.springLength, 0, 0
 		w.mount = CFrame.new((m.x - com.x) / M, (m.y - com.y) / M, -(m.z - com.z) / M)
 		if w.links then
 			w.links:destroy()

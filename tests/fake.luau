@@ -17,6 +17,10 @@ local fakeWorkspace = setmetatable({}, { __index = function(_, k)
 end })
 local Lighting = { ClockTime = 16, OutdoorAmbient = roblox.Color3.new(0.4, 0.4, 0.5) }
 
+-- What Lune does not know of parts. As in Roblox, whatever is anchored has an assembly that weighs infinitely much, and
+-- a model moved by its pivot takes its parts along from wherever they are, even if that is nowhere.
+local function massOf(part) return if type(part) == "table" then part.Mass else part.Size.X * part.Size.Y * part.Size.Z end
+exports.massOf = massOf
 local cache = {}
 local fakeRandom = { new = function(seed)
 	local state = (seed or 1) * 7919 % 2147483647
@@ -88,6 +92,8 @@ load = function(path: string): any
 		require = function(x) return if type(x) == "string" then load((path:match("^(.*)/") :: string) .. "/" .. x:gsub("^%./", "")) else load(x.__path) end,
 	}
 	local text = fs.readFile(path .. ".luau")
+	text = text:gsub("([%a_]+)%.AssemblyMass", "__whole(%1)"):gsub("([%a_]+)%.Mass%f[%W]", "__mass(%1)")
+	;(env :: any).__mass, (env :: any).__whole = massOf, function(part) return if part.Anchored then math.huge else massOf(part) end
 	-- Lune knows no screen size.
 	if path:find("Loading.client$") then text = text:gsub("gui%.AbsoluteSize", "Vector2.new(1280, 720)") end
 	if path:find("World$") or path:find("TrafficView$") or path:find("CrashEffects$") or path:find("Garage$") or path:find("TrafficSounds$") or path:find("ForceLines$") or path:find("Main.client$") then

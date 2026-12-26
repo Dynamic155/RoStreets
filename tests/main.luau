@@ -55,7 +55,7 @@ load("src/shared/CarBuilder").build = function() return car end
 -- What Lune's parts lack: mass and movement.
 -- Position is a value of its own there, so it is kept in step by hand.
 local function put(to) chassis.CFrame, chassis.Position = to, to.Position end
-local function weigh() put(chassis.CFrame) chassis.AssemblyMass = chassis.Size.X * chassis.Size.Y * chassis.Size.Z end
+local function weigh() put(chassis.CFrame) end
 weigh()
 chassis.AssemblyLinearVelocity, chassis.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
 local CarShape = load("src/shared/CarShape")

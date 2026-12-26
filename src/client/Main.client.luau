@@ -61,6 +61,7 @@ local ownLeft = workspace:GetAttribute("DriveOnLeft") ~= false
 local seed = ownSeed
 local world: any, traffic: any = nil, nil
 local laid = "" -- which road that is
+local lastX, lastZ = 0, 12 -- where the car last was on it; metres that never shift
 local ground: RobloxBody.Ground? = nil
 local busy = Config.traffic
 local wireTraffic: () -> () = function() end
@@ -82,11 +83,13 @@ local function lay(name: string, newSeed: number, isLeft: boolean, serial: numbe
 		road = World.new(newSeed, isLeft)
 	end
 	world, seed, laid = road, newSeed, name
+	lastX, lastZ = x or 0, z or 12
 	if x and z then
 		road:seek(x, z)
 	end
 	local at = road:spawn((x or 0) - road.originX, (z or 12) - road.originZ)
-	car:PivotTo(at * CFrame.new(0, 1.6, 0))
+	-- The hull is welded to it and comes along. PivotTo would keep each part as far off as it was.
+	chassis.CFrame = at * CFrame.new(0, 1.6, 0)
 	local p = Units.toCar(at.Position)
 	road:update(p.x, p.z)
 	-- The street the car stands in has to be there. The next ones should be, but nobody waits for them forever.
@@ -210,12 +213,19 @@ local LEVEL = {
 	velocity = vector.zero, angularVelocity = vector.zero,
 }
 
+-- Whether the car is anywhere at all: a place that is a number, and not deep under the road.
+local function isLost(): boolean
+	local at = chassis.CFrame.Position
+	local far = math.abs(at.X) + math.abs(at.Y) + math.abs(at.Z)
+	return far ~= far or far > 1e5 or at.Y * 0.28 < -15
+end
+
 -- Physics, at a fixed rate. Input is read once per frame below, not here.
 local function step(dt: number)
 	if party and isOut then
 		party:push(workspace.Gravity)
 	end
-	if rider then
+	if rider or isLost() then
 		return
 	end
 	pedals:update(vehicle, keys, dt)
@@ -257,14 +267,17 @@ task.delay(1, function()
 end)
 
 local function reset(to: CFrame?)
-	local p = Units.toCar(chassis.Position)
+	local p = Units.toCar(chassis.CFrame.Position)
+	if world and isLost() then
+		p = vector.create(lastX - world.originX, 0, lastZ - world.originZ)
+	end
 	local spawnPoint = to or (if world then world:spawn(p.x, p.z) else workspace:GetAttribute("Spawn") :: CFrame)
 	if world and traffic then
 		traffic.traffic:clearAround(spawnPoint.X * 0.28 + world.originX, -spawnPoint.Z * 0.28 + world.originZ, 14)
 	end
 	chassis.AssemblyLinearVelocity = Vector3.zero
 	chassis.AssemblyAngularVelocity = Vector3.zero
-	car:PivotTo(spawnPoint * CFrame.new(0, vehicle.settings.centerOfMass.y / 0.28 + 0.2, 0))
+	chassis.CFrame = spawnPoint * CFrame.new(0, vehicle.settings.centerOfMass.y / 0.28 + 0.2, 0)
 	vehicle:reset()
 	panels:reset()
 	nitro:refill()
@@ -830,7 +843,7 @@ wireTraffic = function()
 		return
 	end
 	traffic.effects = crash.effects
-	traffic.massPerKg = chassis.AssemblyMass / Settings.sprungMass(vehicle.settings)
+	traffic.massPerKg = chassis.Mass / Settings.sprungMass(vehicle.settings)
 	traffic.onHit = function(other, _, color)
 		crash:meet(color)
 		if others then
@@ -908,7 +921,7 @@ local function ride(dt: number)
 	end
 	-- A moment ahead of the pictures, so that nothing trembles.
 	party:update(dt, friend.body, nil)
-	local move = follow(friend.chassis.Position)
+	local move = follow(friend.chassis.CFrame.Position)
 	if move then
 		camera.last = friend.chassis.AssemblyLinearVelocity
 	end
@@ -966,7 +979,16 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		nitro:reward(0.05 * dt)
 	end
 	if world then
-		local move = follow(chassis.Position)
+		if isLost() then
+			warn(`Slipstream Streets: the car was lost at {chassis.CFrame.Position} and is put back on the road.`)
+			chassis.Anchored = true
+			wire()
+			fitEngine()
+			reset()
+			camera:settle()
+			runs:bump()
+		end
+		local move = follow(chassis.CFrame.Position)
 		if move then
 			chassis.CFrame += move
 			visuals:clearMarks()
@@ -992,6 +1014,9 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	local view = workspace.CurrentCamera
 	if world and traffic and view then
 		lookAtMe()
+		if vehicle.wheels[1].isGrounded then
+			lastX, lastZ = me.x, me.z
+		end
 		if isOut then
 			party:update(dt, me, report)
 			partyHud:update(dt, party, me, raced())

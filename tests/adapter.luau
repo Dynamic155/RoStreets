@@ -39,7 +39,7 @@ local function newCar(ground: any)
 	local mass = size.X * size.Y * size.Z
 	local force, torque = { Force = Vector3.zero }, { Torque = Vector3.zero }
 	local chassis: any = {
-		CFrame = CFrame.new(0, 0.42 / STUD, -0.125 / STUD), AssemblyMass = mass,
+		CFrame = CFrame.new(0, 0.42 / STUD, -0.125 / STUD), Mass = mass,
 		AssemblyLinearVelocity = Vector3.zero, AssemblyAngularVelocity = Vector3.zero,
 		FindFirstChild = function(_, name) return if name == "DriveForce" then force else torque end,
 	}

@@ -61,6 +61,12 @@ function ChaseCamera.next(self: any)
 	self.isInside = self.views[self.view].isInside == true
 end
 
+-- Forgets how the car moved, after it was lost.
+function ChaseCamera.settle(self: any)
+	self.pull, self.bank, self.last, self.rough, self.rush, self.lean, self.shake, self.orbit = 0, 0, Vector3.zero, 0, 0, 0, 0, 0
+	self:show(false)
+end
+
 -- Circles the car, for a look at the wreck, or goes back to following it.
 function ChaseCamera.show(self: any, isShowing: boolean)
 	self.isShowing = isShowing
