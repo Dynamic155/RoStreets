@@ -18,7 +18,7 @@ fake.services.RunService = { IsStudio = function() return false end }
 
 local stored, sorted, reads, failing, sets_ = {}, {}, 0, false, 0
 fake.services.DataStoreService = {
-	GetDataStore = function() return { GetAsync = function(_, key) return stored[key] end, UpdateAsync = function(_, key, edit) stored[key] = (edit(stored[key])) end } end,
+	GetDataStore = function() return { GetAsync = function(_, key) return stored[key] end, UpdateAsync = function(_, key, edit) local new = edit(if type(stored[key]) == "table" then table.clone(stored[key]) else stored[key]) if new ~= nil then stored[key] = new end end } end,
 	GetOrderedDataStore = function(_, name)
 		sorted[name] = {}
 		return {

@@ -14,6 +14,7 @@ local Tune = require(Shared.Vehicle.Tune)
 local Garage = require("./Garage")
 local Market = require("./Market")
 local CarsRoom = require("./CarsRoom")
+local LobbyRoom = require("./LobbyRoom")
 local RecordsRoom = require("./RecordsRoom")
 local ShopRoom = require("./ShopRoom")
 local Style = require("./Style")
@@ -85,7 +86,8 @@ function Menu.new(parts: any)
 		stock = parts.stock,
 		visuals = parts.visuals,
 		camera = parts.camera,
-		play = parts.play,
+		play = parts.play, -- with true for the road of the room, and maybe whose car to ride in; false and why if it cannot be
+		party = parts.party,
 		-- Rolls a car onto the stage; yields until it stands there. Filled in by Main.
 		showCar = parts.showCar or function(_id: string) end,
 		settle = parts.settle or function() end, -- applies changed settings
@@ -154,7 +156,7 @@ local function screen(self: any, name: string): any
 		end)
 		back.Activated:Connect(function()
 			Sounds.play("back")
-			self:go("Main", true)
+			self:go(if name == "Join" then "Rooms" elseif name == "Rooms" then "Play" else "Main", true)
 		end)
 		made.back = back
 	end
@@ -269,7 +271,7 @@ local function buildList(self: any, name: string, title: string, titleSize: numb
 				run()
 			end
 		elseif (key == Key.Escape or key == Key.Backspace or key == Key.ButtonB) and name ~= "Main" then
-			self:go("Main", true)
+			self:go(if name == "Rooms" then "Play" else "Main", true)
 		end
 	end
 	if not self.isTouch then
@@ -299,9 +301,45 @@ local function build(self: any, name: string)
 	elseif name == "Play" then
 		buildList(self, "Play", "Which door?", 52, {
 			{ name = "Singleplayer", note = "door's open", run = function() self:drive() end },
-			{ name = "Multiplayer", note = "not yet", isLocked = true, run = function() self:refuse() end },
+			{ name = "Multiplayer", note = "bring friends", run = function() self:go(if self.party and self.party:isIn() then "Lobby" else "Rooms") end },
 			{ name = "Back", run = function() self:go("Main", true) end },
 		}, 200)
+	elseif name == "Rooms" then
+		local on
+		local isBusy = false
+		-- Once the server has told of the room, the menu goes there by itself.
+		local function ask(action: string)
+			if isBusy then
+				return
+			end
+			isBusy = true
+			on.say.Text = "One moment"
+			task.spawn(function()
+				local ok, problem = self.party:ask(action)
+				isBusy = false
+				on.say.Text = if ok then "" else problem or "That did not work"
+				if not ok then
+					Sounds.play("no")
+				end
+			end)
+		end
+		on = buildList(self, "Rooms", "Who is coming?", 52, {
+			{ name = "Quick join", note = "whoever is about", run = function() ask("quick") end },
+			{ name = "Host a room", note = "friends with the code", run = function() ask("create") end },
+			{ name = "Join with a code", note = "five letters", run = function() self:go("Join") end },
+			{ name = "Back", run = function() self:go("Play", true) end },
+		}, 200)
+		on.say = Style.words(corner(self, on, 0, 0, 760, 560), "", 26, Style.marker, Style.tape, MARGIN, 500, 640, { Rotation = -1 })
+		Style.edge(on.say)
+		local open = on.open
+		function on.open()
+			open()
+			on.say.Text = ""
+		end
+	elseif name == "Join" then
+		LobbyRoom.buildJoin(self, { screen = screen, corner = corner, column = column, hint = hint })
+	elseif name == "Lobby" then
+		LobbyRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Cars" then
 		CarsRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Shop" then
@@ -329,16 +367,6 @@ local function build(self: any, name: string)
 		self:buildSettings()
 	elseif name == "Customize" then
 		self:buildBooth()
-	end
-end
-
--- Shakes the head: this cannot be had.
-function Menu.refuse(self: any)
-	local list = self.screens.Play.list
-	local label = list.labels[list.at]
-	local home = label.Position
-	for i, off in { 10, -8, 5, 0 } do
-		Style.move(label, 0.05, { Position = home + UDim2.fromOffset(off, 0) }, Enum.EasingStyle.Linear, nil, (i - 1) * 0.05)
 	end
 end
 
@@ -1067,12 +1095,47 @@ function Menu.close(self: any)
 	self.camera:hold(nil)
 end
 
--- Out through the open door.
-function Menu.drive(self: any)
+-- Out through the open door. isRoom: onto the road one shares with the others. ride: the number of whoever drives.
+function Menu.drive(self: any, isRoom: boolean?, ride: number?)
 	if not Swipe.isBusy then
 		Swipe.run(function()
 			self:close()
-			self.play()
+			local ok, problem = self.play(isRoom, ride)
+			if ok == false then
+				self:open(if self.party and self.party:isIn() then "Lobby" else "Rooms")
+				local on = self.screens[self.room]
+				on.say.Text = problem or ""
+			end
+		end)
+	end
+end
+
+-- The room has changed, or this player has come into one or left it.
+function Menu.onRoom(self: any, room: any, before: any)
+	if not self.room then
+		return
+	end
+	if self.room == "Lobby" then
+		if room then
+			self.screens.Lobby.refresh()
+		else
+			task.spawn(function()
+				while Swipe.isBusy do
+					task.wait()
+				end
+				if self.room == "Lobby" and not self.party:isIn() then
+					self:go("Rooms", true)
+				end
+			end)
+		end
+	elseif room and not before then
+		task.spawn(function()
+			while Swipe.isBusy do
+				task.wait()
+			end
+			if self.room and self.room ~= "Lobby" and self.party:isIn() then
+				self:go("Lobby")
+			end
 		end)
 	end
 end

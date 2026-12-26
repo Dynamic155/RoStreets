@@ -29,6 +29,10 @@ function Runs.new(parts: any)
 		onNear = parts.onNear or function() end,
 		-- Second chances: left() how many there are, price() in Robux or nil, buy() and use(), which yield and say whether it worked.
 		chance = parts.chance,
+		-- In a race a wreck only costs time: how many seconds, or nil outside of one.
+		penalty = parts.penalty or function(): number?
+			return nil
+		end,
 		isOffering = false,
 		isBuying = false,
 		isRevived = false, -- once a run
@@ -144,8 +148,20 @@ function Runs.wreck(self: any)
 		return
 	end
 	self.state = "Over"
-	self.isWreck = true
 	local score = self.score
+	local penalty = self.penalty()
+	if penalty then
+		task.delay(penalty, function()
+			if self.score == score and self.state == "Over" then
+				self.restart()
+				score:bump()
+				self.passes:clear()
+				self.state = "Driving"
+			end
+		end)
+		return
+	end
+	self.isWreck = true
 	score:finish()
 	self.camera:show(true)
 	self.hud:hide(true)
@@ -254,14 +270,38 @@ local function wrapUp(self: any, next_: () -> (), back: boolean?)
 	end
 end
 
--- Starts afresh.
+-- Starts afresh. In a race that puts the car back on the road, for the same price as a wreck.
 function Runs.again(self: any)
+	if self.penalty() then
+		if self.state == "Driving" then
+			self:wreck()
+		end
+		return
+	end
 	wrapUp(self, function() end)
 end
 
 -- Calls it a day.
 function Runs.leave(self: any)
 	wrapUp(self, self.garage, true)
+end
+
+-- Pays for the run that is going on and clears the board, where nobody can see it. Yields.
+function Runs.close(self: any)
+	local old = self.score
+	local isOwed = self.state ~= "Waiting" and not self.isReported
+	self.state, self.isOffering = "Over", false
+	self.card:hide()
+	if isOwed then
+		old:finish()
+		settle(self, old)
+	end
+	self.score = Score.new()
+	self.passes:clear()
+	self.isReported, self.isAgainst, self.isRevived, self.isWreck, self.isTest = false, false, false, false, false
+	self.camera:show(false)
+	self.board:reset()
+	self.state = "Waiting"
 end
 
 -- Whether the driver may drive.

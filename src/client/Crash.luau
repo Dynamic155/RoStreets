@@ -44,6 +44,9 @@ function Crash.new(parts: any)
 		onWreck = function() end,
 		-- Called for every knock and scrape.
 		onBump = function() end,
+		-- For the others in a room: a dent, in the frame of the model, and a car that is whole again.
+		onDent = function(_point: vector, _push: vector, _speed: number, _width: number) end,
+		onMend = function() end,
 		-- For the ears: how hard it hit and the place, or how hard it rubs.
 		onNoise = function(_strength: number, _at: Vector3) end,
 		onScrape = function(_strength: number) end,
@@ -152,6 +155,7 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 		return
 	end
 	self.onBump()
+	self.onDent(point, push, hit.speed, width)
 	local strength = math.clamp((hit.speed - 1) / 14, 0.05, 1)
 	local out = origin:VectorToWorldSpace(-Vector3.new(push.x, push.y, push.z))
 	local paint = self.visuals.body.damage.options.color
@@ -294,6 +298,7 @@ function Crash.repair(self: any)
 		wheel.bent = 0
 	end
 	self.visuals.body.damage:restore()
+	self.onMend()
 end
 
 return Crash

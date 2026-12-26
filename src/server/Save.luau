@@ -50,9 +50,16 @@ end
 
 local EVERY = 90 -- s between saves
 local TRIES = 4
+-- Only one server may write a player's progress at a time, or somebody who hops between two could have the older one
+-- overwrite the newer. Whoever has it puts their name on it. A name that has not been renewed for this long belongs to a
+-- server that is gone.
+local STALE = 240 -- s
+local PATIENCE = 40 -- s to wait for another server to finish with it
+local here = if game.JobId ~= "" then game.JobId else "Studio"
 
 local records: { [Player]: Record } = {}
 local changed: { [Player]: boolean } = {}
+local leaving: { [Player]: boolean } = {}
 -- Only what was read may be written back. Otherwise a failed read would wipe someone's cash.
 local safe: { [Player]: boolean } = {}
 local writing = 0
@@ -117,16 +124,48 @@ function Save.setPasses(record: Record, passes: { [string]: boolean })
 	Save.drive(record, record.car)
 end
 
+-- Reads what is stored and puts this server's name on it, after waiting for any other to be done. Yields.
+local function claim(player: Player): (boolean, any)
+	local start = os.clock()
+	while true do
+		local isTaken = false
+		local ok, found = try(function()
+			local seen: any = nil
+			store:UpdateAsync(`Player_{player.UserId}`, function(old)
+				seen = old
+				local lock = if type(old) == "table" then old.lock else nil
+				isTaken = type(lock) == "table" and lock.by ~= here and type(lock.at) == "number" and os.time() - lock.at < STALE
+				if type(old) ~= "table" or (isTaken and os.clock() - start < PATIENCE) then
+					return nil :: any -- leaves it as it is
+				end
+				isTaken = false
+				local new = table.clone(old)
+				new.lock = { by = here, at = os.time() }
+				return new, { player.UserId }
+			end)
+			return seen
+		end)
+		if not ok or not isTaken or player.Parent ~= Players then
+			return ok, found
+		end
+		task.wait(3)
+	end
+end
+
 -- Yields.
 function Save.load(player: Player)
+	-- Somebody who has only just left this very server is still being saved.
+	for old in table.clone(leaving) do
+		while leaving[old] and old.UserId == player.UserId do
+			task.wait(0.2)
+		end
+	end
 	local record = blank()
 	-- First of all, because it decides what may be on the car.
 	local passes = Save.passesOf(player)
 	record.garage.passes = passes
 	if opened then
-		local ok, found = try(function()
-			return store:GetAsync(`Player_{player.UserId}`)
-		end)
+		local ok, found = claim(player)
 		safe[player] = ok
 		if ok and type(found) == "table" then
 			for name in record :: any do
@@ -186,8 +225,14 @@ local function write(player: Player): boolean
 	end
 	changed[player] = nil
 	writing += 1
+	local isLost = false
 	local ok, problem = try(function()
 		return store:UpdateAsync(`Player_{player.UserId}`, function(old)
+			local lock = if type(old) == "table" then old.lock else nil
+			isLost = type(lock) == "table" and lock.by ~= here
+			if isLost then
+				return nil :: any -- another server has taken over; what it has is newer
+			end
 			-- Anything a newer version of the game may have added stays.
 			local new: { [string]: any } = if type(old) == "table" then old :: any else {}
 			for name, value in record :: any do
@@ -201,9 +246,16 @@ local function write(player: Player): boolean
 				new.garages[id] = kept
 			end
 			new.garage = new.garages.coupe
+			new.lock = if leaving[player] then nil else { by = here, at = os.time() }
 			return new, { player.UserId }
 		end)
 	end)
+	if isLost then
+		safe[player] = false
+		warn(`Slipstream Streets: {player.Name} is playing on another server, so this one no longer saves for them.`)
+		writing -= 1
+		return false
+	end
 	if ok then
 		pcall(Save.onWritten, player, record)
 	end
@@ -230,8 +282,10 @@ function Save.keep(player: Player): boolean
 end
 
 function Save.leave(player: Player)
+	-- Always, to take the name off it.
+	leaving[player], changed[player] = true, true
 	write(player)
-	records[player], changed[player], safe[player] = nil, nil, nil
+	records[player], changed[player], safe[player], leaving[player] = nil, nil, nil, nil
 end
 
 function Save.start()
@@ -242,13 +296,14 @@ function Save.start()
 		while true do
 			task.wait(EVERY)
 			for player in records do
+				changed[player] = true -- renews the name on it as well
 				task.spawn(write, player)
 			end
 		end
 	end)
 	game:BindToClose(function()
-		for player in records do
-			task.spawn(write, player)
+		for player in table.clone(records) do
+			task.spawn(Save.leave, player)
 		end
 		-- Those who have just left may still be being saved.
 		while writing > 0 do

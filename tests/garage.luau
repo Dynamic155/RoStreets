@@ -36,7 +36,7 @@ local players = { LocalPlayer = { WaitForChild = function() return screens end }
 fake.services.Players = players
 local stored = {}
 fake.services.DataStoreService = { GetDataStore = function() return {
-	GetAsync = function(_, key) return stored[key] end, UpdateAsync = function(_, key, edit) stored[key] = (edit(stored[key])) end,
+	GetAsync = function(_, key) return stored[key] end, UpdateAsync = function(_, key, edit) local new = edit(if type(stored[key]) == "table" then table.clone(stored[key]) else stored[key]) if new ~= nil then stored[key] = new end end,
 } end }
 local function file(path)
 	return setmetatable({ __path = path }, { __index = function(_, k)

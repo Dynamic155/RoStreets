@@ -1,0 +1,317 @@
+-- Two players on one server: the first runs the game's own main script on the real road, the second is driven by this
+-- test along the same road. In real time. Run from the repo root: lune run tests/online
+local process = require("@lune/process")
+local fake, line = require("./fake"), require("./line")
+local load, task, roblox = fake.load, fake.task, fake.roblox
+local Instance, CFrame, Vector3 = roblox.Instance, roblox.CFrame, roblox.Vector3
+local STUD, G = 0.28, 9.81 / 0.28
+local function check(name, ok, value) print((if ok then "ok   " else "FAIL ") .. name, if value == nil then "" else value) if not ok then process.exit(1) end end
+
+pcall(roblox.implementMethod, "ParticleEmitter", "Emit", function() end)
+pcall(roblox.implementMethod, "ParticleEmitter", "Clear", function() end)
+pcall(roblox.implementMethod, "Trail", "Clear", function() end)
+pcall(roblox.implementProperty, "Part", "Destroying", function() return { Once = function() end } end)
+for _, class in { "Folder", "Model", "Part" } do roblox.implementMethod(class, "WaitForChild", function(self, name) return self:FindFirstChild(name) end) end
+fake.services.EncodingService = { Base64Decode = function(_, b) return fake.decode(buffer.tostring(b)) end }
+fake.services.TweenService = { Create = function() return { Play = function() end } end }
+load("src/client/CarDamage").dress = function(_, piece) piece.isDressed = true end
+
+-- ---------------------------------------------------------------- The server
+local players = {}
+fake.newInstance = line.instance
+local Catalog, Cars, Rules = load("src/shared/Garage/Catalog"), load("src/shared/Garage/Cars"), load("src/shared/Net/Rules")
+local records = {}
+fake.preset("src/server/Save", { get = function(p) return records[p] end, change = function(p, edit) if records[p] then edit(records[p]) end end, keep = function() return true end })
+local one, two = line.join(players, 1, "One"), line.join(players, 2, "Two")
+for _, p in { one, two } do records[p] = { cash = 0, earned = 0, car = "coupe", garage = Catalog.new("coupe"), plate = "" } end
+records[two].car, records[two].garage = "truck", Catalog.new("truck")
+fake.services.Players = setmetatable({ LocalPlayer = one }, { __index = players })
+one.Parent, two.Parent = fake.services.Players, fake.services.Players
+
+local shared = fake.node("src/shared")
+local me = one -- whose device is asking
+fake.services.ReplicatedStorage = { Shared = shared, WaitForChild = function(_, name)
+	if name == "Shared" then return shared elseif name == "StockChanged" then return { OnClientEvent = { Connect = function() end } } end
+	return line.stub(me, name)
+end }
+local camera = { CFrame = CFrame.new(), FieldOfView = 70, ViewportSize = roblox.Vector2.new(1280, 720) }
+fake.world_ = { Gravity = G, CurrentCamera = camera, FindFirstChild = function() return nil end, GetServerTimeNow = function() return line.now() end, GetPartBoundsInRadius = function() return {} end, Raycast = function() return nil end,
+	GetAttribute = function(_, name) return ({ RoadSeed = 4000, DriveOnLeft = true })[name] end }
+load("src/server/Rooms").start()
+
+-- ---------------------------------------------------------------- The first player
+local function blank(extra) return setmetatable(extra or {}, { __index = function() return function() end end }) end
+local stock: any = blank({ car = "coupe", garages = { coupe = Catalog.new("coupe") }, settings = load("src/shared/Garage/Options").read(nil), plate = "", chances = 0, cash = 0 })
+stock.garage = stock.garages.coupe
+local parts, open, went = nil, true, nil
+local menu: any
+local keys = { forward = 0, backward = 0, handbrake = 0, steer = 0, nitro = 0, analog = false }
+local said, results = {}, 0
+local score = { total = 0, combo = 1 }
+local runs: any
+local swipe: any = { isBusy = false, tell = function() end }
+swipe.run = function(change) if swipe.isBusy then return end swipe.isBusy = true local ok, problem = pcall(change) swipe.isBusy = false if not ok then print(problem) process.exit(1) end end
+for name, module in {
+	Stock = { new = function() return stock end }, Swipe = swipe,
+	Menu = { new = function(p)
+		parts = p
+		menu = blank({ visuals = p.visuals, screens = setmetatable({}, { __index = function() return { say = {} } end }), isOpen = function() return open end, room = "Main",
+			open = function(_, name) open, went = true, name end, close = function() open = false end,
+			drive = function(_, isRoom, ride) swipe.run(function() open = false local ok, problem = p.play(isRoom, ride) if ok == false then print("sent back:", problem) open = true end end) end })
+		return menu
+	end },
+	Hud = { new = function() return blank({ help = {}, telemetry = {}, say = function(_, text) table.insert(said, text) end }) end },
+	Runs = { new = function(p) runs = blank({ closed = 0, parts = p, state = "Driving", score = score, board = { board = {}, reset = function() end }, isLocked = function() return false end, close = function() runs.closed += 1 end, leave = function() p.restart() p.garage() end }) return runs end },
+	Controls = { touch = false, read = function() return keys end },
+	Sky = blank({ NIGHT = 2, time = 0, names = { [0] = "Day", "Sunset", "Night", "Morning" } }),
+	SpeedEffects = { new = function() return blank() end }, CarSounds = { new = function(vehicle) return blank({ vehicle = vehicle }) end },
+	PartyHud = { new = function() return blank({ show = function() results += 1 end }) end },
+	Market = blank(), Progress = blank(), TrafficSounds = { new = function() return blank() end }, AdminMenu = blank(),
+} do fake.preset("src/client/" .. name, module) end
+local sounds = load("src/client/Sounds")
+sounds.files = function() return {} end
+local Builder = load("src/shared/CarBuilder")
+local build = Builder.build
+-- What Lune's parts lack: mass and movement.
+local function body(car)
+	local chassis: any = car.PrimaryPart
+	chassis.AssemblyLinearVelocity, chassis.AssemblyAngularVelocity, chassis.AssemblyMass, chassis.Position = Vector3.zero, Vector3.zero, chassis.Size.X * chassis.Size.Y * chassis.Size.Z, chassis.CFrame.Position
+	return car
+end
+local mine
+Builder.build = function(spec) local car = body(build(spec)) mine = mine or car return car end
+local Shape = load("src/shared/CarShape")
+local shape = Shape.apply
+Shape.apply = function(car, spec) shape(car, spec) local s = car.PrimaryPart.Size car.PrimaryPart.AssemblyMass = s.X * s.Y * s.Z end
+roblox.implementMethod("Model", "PivotTo", function(self, to) self.PrimaryPart.CFrame, self.PrimaryPart.Position = to, to.Position end)
+local step, frame
+fake.services.RunService = { BindToSimulation = function(_, fn) step = fn end, BindToRenderStep = function(_, _, _, fn) frame = fn end }
+fake.services.ContentProvider = { PreloadAsync = function() end }
+fake.services.UserInputService = { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = false, InputEnded = { Connect = function() end }, InputBegan = { Connect = function() end }, IsMouseButtonPressed = function() return false end, GetMouseLocation = function() return roblox.Vector2.zero end }
+local Party = load("src/client/Party")
+local first
+local newParty = Party.new
+Party.new = function(...) local p = newParty(...) first = first or p return p end
+load("src/client/World").warm = function() end
+load("src/client/Main.client")
+local chassis: any = mine.PrimaryPart
+check("the game starts", step and frame and parts and first and not chassis.Anchored == false)
+
+-- ---------------------------------------------------------------- The second one
+me = two
+local World, TrafficView, Lanes = load("src/client/World"), load("src/client/TrafficView"), load("src/shared/Traffic/Lanes")
+local friend: any = { party = newParty(Instance.new("Folder")), world = nil, view = nil, lane = nil, s = 0, v = 0, speed = 0, metres = 0, score = 0,
+	body = { x = 0, y = 0, z = 0, h = 0, v = 0, vx = 0, vz = 0, half = 2.7, width = 1.9, signal = 0, isPlayer = true } }
+for _, name in { "onSay", "onBonus", "onRide", "onRoom" } do friend.party[name] = function() end end
+friend.party.effects = blank()
+local function lay()
+	local answer = friend.party:ask("drive")
+	local room = friend.party.room
+	if friend.world then friend.view:destroy() friend.world:destroy() end
+	friend.world = World.new(room.seed, room.settings.left, if answer.place then answer.place else nil)
+	if answer.hasOthers and answer.x ~= 0 then friend.world:seek(answer.x, answer.z) end
+	friend.view = TrafficView.new(friend.world, room.seed, room.settings.density, room.me)
+	friend.party:enter(friend.world, friend.view, answer.hasOthers and room.settings.mode ~= "Race")
+	friend.lane = Lanes.of(friend.world.current, room.settings.left)[1]
+	friend.s = if answer.x and answer.hasOthers and room.settings.mode ~= "Race" then math.clamp((Lanes.project(friend.lane, answer.x, answer.z)) - 40, 5, friend.lane.length) else 12
+	friend.v, friend.metres = 0, 0
+	return answer
+end
+local function moveFriend(dt)
+	local f = friend
+	if not f.world then return end
+	local p, w = f.body, f.world
+	local v = f.speed
+	for _, c in f.view.traffic.cars do
+		local dx, dz = c.x - p.x, c.z - p.z
+		local along, side = dx * math.sin(p.h) + dz * math.cos(p.h), math.abs(dx * math.cos(p.h) - dz * math.sin(p.h))
+		if along > 0 and along < 60 and side < 2.2 then v = math.min(v, math.max(0, c.vx * math.sin(p.h) + c.vz * math.cos(p.h)) + math.max(0, along - c.half - 7) * 0.5) end
+	end
+	f.v = math.max(0, if v < f.v then math.max(v, f.v - 9 * dt) else math.min(v, f.v + 6 * dt))
+	f.s += f.v * dt
+	f.metres += f.v * dt
+	while f.s > f.lane.length do
+		f.s -= f.lane.length
+		local node = w:child(f.lane.node, 1)
+		w.current = node
+		local best
+		for _, l in Lanes.of(node, w.leftHand) do if l.fromPort == 0 and l.fromLane > 0 and l.turn == "Straight" and (not best or l.fromLane < best.fromLane) then best = l end end
+		f.lane = best
+	end
+	p.x, p.y, p.z, p.h = Lanes.at(f.lane, f.s)
+	p.v, p.vx, p.vz = f.v, math.sin(p.h) * f.v, math.cos(p.h) * f.v
+	w:update(p.x - w.originX, p.z - w.originZ)
+	f.party:update(dt, p, function() return { x = p.x, y = p.y, z = p.z, turn = { x = 0, y = -math.sin(p.h / 2), z = 0, w = math.cos(p.h / 2) }, vx = p.vx, vy = 0, vz = p.vz, yaw = 0, steer = 0, throttle = 0.5, brake = 0, rpm = 3000, gear = 3, lights = false, springs = { 0.2, 0.2, 0.2, 0.2 }, doors = {}, score = f.score, metres = f.metres } end)
+	f.view:update(dt, line.now(), p, CFrame.new((p.x - w.originX) / STUD, 5, -(p.z - w.originZ) / STUD) * CFrame.Angles(0, -p.h, 0), false)
+end
+
+-- ---------------------------------------------------------------- Time goes on
+local slow, frames = 0, 0
+local sums = { off = 0, offs = 0, both = 0, twice = 0, seen = 0 }
+local function run(seconds, each)
+	local start, last = os.clock(), os.clock()
+	while os.clock() - start < seconds do
+		task.wait(1 / 60)
+		local dt = math.min(os.clock() - last, 0.1)
+		last = os.clock()
+		frames += 1
+		if dt > 0.05 then slow += 1 end
+		if each then each() end
+		local left = dt
+		while left > 1e-4 do
+			local h = math.min(left, 1 / 60)
+			left -= h
+			step(h)
+			local other = first.friends[2]
+			if other and other.isSolid then
+				-- What physics does with a friend's car that nothing touches.
+				local c = other.chassis
+				local w = c.AssemblyAngularVelocity * h
+				c.CFrame = CFrame.new(c.CFrame.Position + c.AssemblyLinearVelocity * h) * (if w.Magnitude > 1e-9 then CFrame.fromAxisAngle(w.Unit, w.Magnitude) else CFrame.new()) * c.CFrame.Rotation
+			end
+			if not chassis.Anchored and mine.Parent then
+				local force, torque = chassis:FindFirstChild("DriveForce"), chassis:FindFirstChild("DriveTorque")
+				local velocity, spin, size = chassis.AssemblyLinearVelocity, chassis.AssemblyAngularVelocity, chassis.Size
+				local mass = chassis.AssemblyMass
+				local inertia = Vector3.new(size.Y ^ 2 + size.Z ^ 2, size.X ^ 2 + size.Z ^ 2, size.X ^ 2 + size.Y ^ 2) * (mass / 12)
+				for _ = 1, 4 do
+					local d = h / 4
+					velocity += (force.Force / mass - Vector3.new(0, G, 0)) * d
+					local cf = chassis.CFrame
+					spin += cf:VectorToWorldSpace(cf:VectorToObjectSpace(torque.Torque) / inertia) * d
+					local w = spin * d
+					local turned = if w.Magnitude > 1e-9 then CFrame.fromAxisAngle(w.Unit, w.Magnitude) else CFrame.new()
+					chassis.CFrame = CFrame.new(cf.Position + velocity * d) * turned * (cf - cf.Position)
+				end
+				chassis.AssemblyLinearVelocity, chassis.AssemblyAngularVelocity, chassis.Position = velocity, spin, chassis.CFrame.Position
+			end
+		end
+		frame(dt)
+		moveFriend(dt)
+		-- Do both see the same traffic?
+		if first.view and friend.view and first.view.isReady then
+			for _, car in first.view.traffic.cars do
+				local same = friend.view.traffic.byId[car.id]
+				sums.seen += 1
+				if same then
+					sums.both += 1
+					if not same.isGuest and not car.isGuest then sums.twice += 1 end
+					if same.state == "Drive" and car.state == "Drive" then sums.off += math.sqrt((car.x - same.x) ^ 2 + (car.z - same.z) ^ 2) sums.offs += 1 end
+				end
+			end
+		end
+	end
+end
+local function shown() local r = first.friends[friend.party.room.me] return r end
+local function apart() local r = shown() return math.sqrt((r.x - friend.body.x) ^ 2 + (r.z - friend.body.z) ^ 2) end
+
+check("the first one hosts a room", first:ask("create") == true)
+run(0.3)
+local code = first.room.code
+check("the second one comes in", friend.party:ask("join", code) == true)
+run(0.3)
+menu:drive(true)
+check("the first one drives off, on the road of the room", not open and first.world and first.world.leftHand and not chassis.Anchored)
+keys.forward = 0.35
+run(5)
+check("and it drives", chassis.AssemblyLinearVelocity.Magnitude * STUD > 5, chassis.AssemblyLinearVelocity.Magnitude * STUD * 3.6)
+keys.forward = 0
+keys.backward = 0.4
+run(2)
+local answer = lay()
+check("the second one is told where to come in", answer.hasOthers and math.abs(answer.z) + math.abs(answer.x) > 10, `{math.floor(answer.x)}, {math.floor(answer.z)}`)
+keys.backward, keys.handbrake = 0, 1
+run(4)
+check("their car stands on the first one's road, a pickup with all its parts", shown().visuals and shown().isShown and shown().spec.id == "truck" and #shown().visuals.body.groups.Body > 10)
+check("in the right place", apart() < 0.3, apart())
+local flat = shown().chassis.CFrame.LookVector
+check("the right way round", math.abs(math.atan2(flat.X, -flat.Z) - friend.body.h) < 0.05, math.atan2(flat.X, -flat.Z))
+check("one traffic for the two", #first.view.traffic.cars > 8 and sums.both / sums.seen > 0.3, `{sums.both} of {sums.seen}`)
+
+-- The friend drives past.
+friend.speed = 16
+local offs = {}
+run(6, function() if shown().isShown then table.insert(offs, apart()) end end)
+table.sort(offs)
+-- This test builds the road for both on one thread, so now and then everything stops for a moment.
+check("it glides along with them", offs[math.floor(#offs * 0.9)] < 1.5 and friend.v > 5, `{offs[#offs // 2]}, at worst {offs[#offs]}`)
+check("each car has one driver", sums.twice / math.max(sums.both, 1) < 0.02, `{sums.twice} of {sums.both}`)
+check("and is in the same place for both", sums.off / sums.offs < 1.5, sums.off / sums.offs)
+
+-- Contact.
+friend.speed = 0
+run(3)
+local at = friend.body
+chassis.CFrame = CFrame.new((at.x - math.sin(at.h) * 7 - first.world.originX) / STUD, chassis.CFrame.Position.Y, -(at.z - math.cos(at.h) * 7 - first.world.originZ) / STUD) * CFrame.Angles(0, -at.h, 0)
+chassis.AssemblyLinearVelocity = Vector3.zero
+run(2)
+check("close by it can be touched", shown().isSolid and shown().model:FindFirstChild("Hull1").CanCollide and not shown().chassis.Anchored)
+first:ask("set", "contact", false)
+run(0.4)
+check("unless the host does not want that", not shown().isSolid and shown().chassis.Anchored)
+local dents = fake.bends.bent
+first:ask("set", "contact", true)
+friend.party:dent(vector.create(0, 0.5, -2.4), vector.create(0, 0, 1), 9, 0.6)
+run(1.5)
+check("their dents show here", fake.bends.bent > dents)
+friend.party:mend()
+run(0.3)
+
+-- Riding along.
+swipe.run(function() parts.camera:hold(nil) end)
+friend.speed = 14
+runs:leave()
+check("back by the door of the room", open and went == "Lobby")
+run(0.5)
+check("and gone from the friend's road", not friend.party.friends[first.room.me].isShown)
+menu:drive(true, friend.party.room.me)
+run(2)
+check("in the seat beside them", first:driver() ~= nil and parts.camera.chassis == shown().chassis and mine.Parent == nil and not open)
+local before = Vector3.new(friend.body.x, 0, friend.body.z)
+run(5)
+local eye = camera.CFrame.Position
+local seat = Vector3.new((friend.body.x - first.world.originX) / STUD, eye.Y, -(friend.body.z - first.world.originZ) / STUD)
+check("the picture goes with them", (Vector3.new(friend.body.x, 0, friend.body.z) - before).Magnitude > 20 and (eye - seat).Magnitude < 45, (eye - seat).Magnitude)
+check("a passenger drives no traffic", first.view.traffic.onlyWatches and #first.view.traffic:news() == 0 and #first.view.traffic.cars > 5, #first.view.traffic.cars)
+friend.party:ask("park")
+friend.party:quit()
+friend.view:destroy() friend.world:destroy() friend.view, friend.world = nil, nil
+run(1.5)
+check("when they go in, one is let out", open and went == "Lobby" and mine.Parent ~= nil and parts.camera.chassis == chassis)
+
+-- A race.
+check("the host wants a race", first:ask("set", "mode", "Race") == true and first:ask("set", "distance", 2000) == true and first:ask("set", "density", 0) == true)
+keys.handbrake = 0
+check("and starts it", first:ask("start") == true)
+run(0.2)
+local tries = os.clock()
+while (open or swipe.isBusy) and os.clock() - tries < 20 do task.wait(0.05) end
+lay()
+friend.party.event:FireServer("ready")
+friend.speed = 0
+keys.forward = 1
+run(1)
+check("lined up, nobody moves", first.room.phase == "Count" and chassis.AssemblyLinearVelocity.Magnitude * STUD < 0.5, chassis.AssemblyLinearVelocity.Magnitude * STUD)
+run(Rules.COUNT + 1)
+check("then they are off", first.room.phase == "Racing" and chassis.AssemblyLinearVelocity.Magnitude * STUD > 3, chassis.AssemblyLinearVelocity.Magnitude * STUD)
+friend.speed = 60
+run(2)
+check("how far one is comes from the road", first.scores[first.room.me].metres > 3 and first.scores[first.room.me].metres < 120, first.scores[first.room.me].metres)
+friend.metres = 1990
+keys.forward = 0
+run(20, function() if friend.metres > 500 and friend.metres < 1980 then friend.metres = 1980 end end)
+local winner = first:member(friend.party.room.me)
+check("the friend wins", winner.finished ~= nil and winner.prize > 0, winner.finished)
+first:ask("park")
+run(0.6)
+check("results for both", first.room.phase == "Results" and results > 0)
+first:ask("leave")
+run(0.5)
+check("leaving the room leads indoors", open and went == "Rooms" and runs.closed > 0)
+menu:drive()
+run(1)
+check("alone again, on the road of before", not first:isIn() and first.world == nil and not open and not chassis.Anchored)
+check("nothing left over from the room", next(first.friends) == nil)
+print(`{frames} frames, {slow} of them slow; {math.floor(line.sent / 1000)} kB over the line`)
+print("all checks passed")
+process.exit(0)

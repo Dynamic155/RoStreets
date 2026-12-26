@@ -27,7 +27,7 @@ fake.services.RunService = { IsStudio = function() return false end }
 local stored, failing = {}, 0
 fake.services.DataStoreService = { GetDataStore = function() return {
 	GetAsync = function(_, key) if failing > 0 then failing -= 1 error("busy") end return stored[key] end,
-	UpdateAsync = function(_, key, edit) if failing > 0 then failing -= 1 error("busy") end stored[key] = (edit(stored[key])) end,
+	UpdateAsync = function(_, key, edit) if failing > 0 then failing -= 1 error("busy") end local new = edit(if type(stored[key]) == "table" then table.clone(stored[key]) else stored[key]) if new ~= nil then stored[key] = new end end,
 } end }
 local remotes, told = {}, 0
 local storage = setmetatable({}, { __index = function(self, k)
@@ -125,6 +125,26 @@ local other = join(9)
 failing = 0
 check("nothing is handed out while the save could not be read", Store.receive(receipt("d", "small", 9)) == L and Save.get(other).cash ~= 14000)
 fake.quiet = nil
+
+-- ---------------------------------------------------------------- Two servers
+leave(p)
+check("whoever leaves takes the name of the server off", stored.Player_7.lock == nil and stored.Player_7.cash == before + 85000)
+stored.Player_7.lock = { by = "elsewhere", at = os.time() }
+task.delay(1, function() stored.Player_7 = table.clone(stored.Player_7) stored.Player_7.cash += 1 stored.Player_7.lock = nil end)
+p = join(7)
+check("a player still being saved elsewhere is waited for", Save.get(p).cash == before + 85001 and stored.Player_7.lock.by == "here")
+Save.change(p, function(record) record.cash -= 1 end)
+Save.keep(p)
+stored.Player_7.lock = { by = "elsewhere", at = os.time() }
+Save.change(p, function(record) record.cash = 5 end)
+fake.quiet = true
+check("once another server has them, this one keeps its hands off", not Save.keep(p) and stored.Player_7.cash == before + 85000)
+fake.quiet = nil
+leave(p)
+check("also when they leave", stored.Player_7.cash == before + 85000 and stored.Player_7.lock.by == "elsewhere")
+stored.Player_7.lock.at -= 1000
+p = join(7)
+check("a server that is long gone holds nobody up", Save.get(p).cash == before + 85000 and stored.Player_7.lock.by == "here")
 
 -- ---------------------------------------------------------------- Plates
 local function ask(...) task.wait(0.45) return storeRemote.OnServerInvoke(p, ...) end

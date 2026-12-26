@@ -62,6 +62,18 @@ local FINISHES: { [string]: Finish } = {
 	["finish.chrome"] = { material = Metal, reflectance = 0.6 },
 }
 
+-- One of each mesh that was made, to copy for the next car of the same kind.
+local made: { [string]: { part: MeshPart, center: Vector3 } } = {}
+local function meshOf(text: string): (MeshPart, Vector3)
+	local known = made[text]
+	if known then
+		return known.part:Clone(), known.center
+	end
+	local part, center = MeshFactory.fromText(text)
+	made[text] = { part = part:Clone(), center = center }
+	return part, center
+end
+
 local BLACK, GOLD = rgb(16, 16, 18), rgb(222, 178, 92)
 
 local CarBody = {}
@@ -133,7 +145,7 @@ function CarBody.new(car: Model, wheelNames: { string }, garage: any, spec: any,
 		manifest = manifest,
 		damage = Damage.new({
 			low = spec.low, high = spec.high, wide = spec.wide, axles = axles,
-			picture = 1024, color = color, rank = 1, seed = 1, livery = livery, finish = finish,
+			picture = if garage.isFriend then 512 else 1024, color = color, rank = if garage.isFriend then 2 else 1, seed = 1, livery = livery, finish = finish,
 		}),
 		groups = {} :: { [string]: { Piece } },
 		byMaterial = {} :: { [string]: { MeshPart } },
@@ -193,7 +205,7 @@ end
 
 local function build(self: any, entry: any)
 	local text = (require :: any)(self.source:WaitForChild(entry.name))
-	local part, center = MeshFactory.fromText(text)
+	local part, center = meshOf(text)
 	local look = LOOKS[entry.material]
 	part.Name = entry.name
 	part.Transparency = look.transparency or 0

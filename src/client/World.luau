@@ -96,7 +96,7 @@ end
 
 local function tileFor(piece: Route.Piece, leftHand: boolean)
 	-- A hill that starts high falls to the plain differently from one that starts low.
-	local key = `{piece.key}@{piece.frame.y}`
+	local key = `{piece.key}@{piece.frame.y}@{leftHand}`
 	return once(tiles, key, function()
 		local tile = TileMesh.build(piece, leftHand)
 		local meshes: Template = {}
@@ -178,7 +178,8 @@ local function solid(parent: Instance, frame: CFrame, sx: number, sy: number, sz
 	part.Parent = parent
 end
 
-function World.new(seed: number, leftHand: boolean)
+-- from: the exit that leads to the first piece, to come in where the others are. Without it, at the very beginning.
+function World.new(seed: number, leftHand: boolean, from: Route.Exit?)
 	local folder = Instance.new("Folder")
 	folder.Name = "Road"
 	folder.Parent = workspace
@@ -224,7 +225,7 @@ function World.new(seed: number, leftHand: boolean)
 	end
 
 	local root: Node = {
-		piece = Route.start(seed), parent = nil, entry = 0, children = {}, features = {}, sink = 0, isReady = false,
+		piece = if from then Route.next(from, leftHand) else Route.start(seed), parent = nil, entry = 0, children = {}, features = {}, sink = 0, isReady = false,
 		signals = {}, lamps = {}, windows = {}, fine = {}, isNear = true, shown = 0,
 	}
 	return setmetatable({
@@ -238,12 +239,14 @@ function World.new(seed: number, leftHand: boolean)
 		plainX = math.huge,
 		plainZ = math.huge,
 		root = root,
+		from = from,
 		current = root,
 		active = {} :: { [Node]: boolean },
 		queue = {} :: { Node },
 		isBuilding = false,
-		originX = 0,
-		originZ = 0,
+		-- In whole metres, near where it begins.
+		originX = if from then math.round(from.frame.x) else 0,
+		originZ = if from then math.round(from.frame.z) else 0,
 		isNight = false,
 		signalState = "",
 		problem = nil :: string?,
@@ -612,6 +615,46 @@ function World.update(self: World, x: number, z: number)
 	end
 end
 
+-- Takes it all away.
+function World.destroy(self: World)
+	table.clear(self.queue)
+	for node in self.active do
+		clear(self, node)
+	end
+	self.folder:Destroy()
+	self.groundFolder:Destroy()
+end
+
+-- The exit that led onto the road a little way back, for somebody who wants to come here. nil at the beginning.
+function World.place(self: World): Route.Exit?
+	local node = self.current
+	for _ = 1, 3 do
+		node = node.parent or node
+	end
+	return if node.parent then node.parent.piece.exits[node.entry] else self.from
+end
+
+-- Goes down the road until a point, in metres that never shift, for somebody who came in behind it. Returns whether
+-- it was found.
+function World.seek(self: World, x: number, z: number): boolean
+	local layer: { Node } = { self.root }
+	for _ = 1, 7 do
+		local after: { Node } = {}
+		for _, node in layer do
+			local _, isOn = contains(node, x, z)
+			if isOn then
+				self.current = node
+				return true
+			end
+			for i in node.piece.exits do
+				table.insert(after, childOf(self, node, i))
+			end
+		end
+		layer = after
+	end
+	return false
+end
+
 -- Moves everything so the car is back in the middle. Returns how far to move the car, in studs, or nil.
 function World.shift(self: World, x: number, z: number): Vector3?
 	if math.abs(x) < SHIFT_AT and math.abs(z) < SHIFT_AT then
@@ -671,14 +714,28 @@ function World.ground(self: World, x: number, z: number): (number, number, numbe
 	return Profiles.PLAIN, 0.6, 0.03
 end
 
--- A safe place to put the car: its own lane, near where it is now.
-function World.spawn(self: World, x: number, z: number): CFrame
+-- How far down the road a point is from where the world begins, m. Turnings count as they come.
+function World.progress(self: World, x: number, z: number): number
+	local node: Node? = self.current
 	local piece = self.current.piece
 	local px, pz = Route.toLocal(piece.frame, x + self.originX, z + self.originZ)
-	local s = math.clamp((Shapes.project(piece.path, px, pz)), 4, piece.path.length - 4)
+	local way = math.clamp((Shapes.project(piece.path, px, pz)), 0, piece.path.length)
+	while node and node.parent do
+		node = node.parent :: Node
+		way += node.piece.path.length
+	end
+	return way
+end
+
+-- A safe place to put the car: its own lane, near where it is now. back: so many metres before that. lane: counted
+-- from the middle, the first unless told otherwise.
+function World.spawn(self: World, x: number, z: number, back: number?, lane: number?): CFrame
+	local piece = self.current.piece
+	local px, pz = Route.toLocal(piece.frame, x + self.originX, z + self.originZ)
+	local s = math.clamp((Shapes.project(piece.path, px, pz)) - (back or 0), 4, piece.path.length - 4)
 	local profile = Profiles.list[piece.profile]
 	local d = if piece.profile == "Ramp" then 0
-		else (profile.median / 2 + profile.laneWidth * 0.5) * (if self.leftHand then -1 else 1)
+		else (profile.median / 2 + profile.laneWidth * (math.min(lane or 1, profile.lanes) - 0.5)) * (if self.leftHand then -1 else 1)
 	local ax, ay, az, h = Shapes.at(piece.path, s, d)
 	return self:frame(piece) * frameOf(ax, ay, az, h)
 end

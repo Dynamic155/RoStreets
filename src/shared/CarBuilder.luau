@@ -1,9 +1,10 @@
 --!strict
 -- The car as the physics sees it: one weighted box and a collision hull, both invisible.
 -- Each client draws the modelled body around it (see client/CarBody).
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Cars = require(ReplicatedStorage.Shared.Garage.Cars)
-local CarShape = require(ReplicatedStorage.Shared.CarShape)
+-- Every device builds the cars it shows by itself, its own player's and those of friends. Nothing of them is on the
+-- server, so strangers on the same server cannot run into each other's cars.
+local Cars = require("./Garage/Cars")
+local CarShape = require("./CarShape")
 
 local CarBuilder = {}
 

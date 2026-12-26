@@ -20,6 +20,7 @@ local Units = require(Shared.Units)
 local Config = require(Shared.Config)
 local ContentProvider = game:GetService("ContentProvider")
 local AdminMenu = require("./AdminMenu")
+local CarBuilder = require(Shared.CarBuilder)
 local CarSounds = require("./CarSounds")
 local CarVisuals = require("./CarVisuals")
 local ChaseCamera = require("./ChaseCamera")
@@ -30,53 +31,88 @@ local Hud = require("./Hud")
 local Market = require("./Market")
 local Menu = require("./Menu")
 local Offers = require(Shared.Garage.Offers)
+local Party = require("./Party")
+local PartyHud = require("./PartyHud")
+local Rules = require(Shared.Net.Rules)
 local Progress = require("./Progress")
 local Runs = require("./Runs")
 local Sky = require("./Sky")
 local Sounds = require("./Sounds")
 local SpeedEffects = require("./SpeedEffects")
+local Style = require("./Style")
+local Swipe = require("./Swipe")
 local Stock = require("./Stock")
 local TrafficSounds = require("./TrafficSounds")
 local TrafficView = require("./TrafficView")
 local World = require("./World")
 
 Progress.step("Rolling the car out", 0.04, 0.10)
-local car = workspace:WaitForChild("Cars"):WaitForChild(`Car_{Players.LocalPlayer.UserId}`) :: Model
-while not car.PrimaryPart or #car:GetDescendants() < (car:GetAttribute("PartCount") :: number) do
-	task.wait()
-end
+local cars = Instance.new("Folder")
+cars.Name = "Cars"
+cars.Parent = workspace
+local car = CarBuilder.build(Cars.list[1])
 local chassis = car.PrimaryPart :: BasePart
-chassis:WaitForChild("DriveForce")
-chassis:WaitForChild("DriveTorque")
+chassis.Anchored = true
+car.Parent = cars
 
--- Without a seed the server has laid out the test track instead.
-local seed = workspace:GetAttribute("RoadSeed") :: number?
-local world = if seed then World.new(seed, workspace:GetAttribute("DriveOnLeft") ~= false) else nil
+-- Without a seed the server has laid out the test track instead. In a room this is not the road that is driven on.
+local ownSeed = workspace:GetAttribute("RoadSeed") :: number?
+local ownLeft = workspace:GetAttribute("DriveOnLeft") ~= false
+local seed = ownSeed
+local world: any, traffic: any = nil, nil
+local laid = "" -- which road that is
 local ground: RobloxBody.Ground? = nil
 local busy = Config.traffic
-local traffic = if world then TrafficView.new(world, seed :: number, busy) else nil
-if world then
-	local road = world
-	ground = function(x, z)
-		return road:ground(x, z)
+local wireTraffic: () -> () = function() end
+
+-- Takes up the road that is there and lays another. from, x, z: where the others are, for somebody who comes later.
+-- Yields until one can drive on it.
+local function lay(name: string, newSeed: number, isLeft: boolean, serial: number?, from: any?, x: number?, z: number?, onProgress: ((number) -> ())?)
+	chassis.Anchored = true
+	if traffic then
+		traffic:destroy()
 	end
-	local p = Units.toCar(chassis.Position)
+	if world then
+		world:destroy()
+	end
+	local ok, road = pcall(World.new, newSeed, isLeft, from)
+	if not ok then
+		-- Whatever came over the line was no road. The beginning always is.
+		warn(`Slipstream Streets: {road}`)
+		road = World.new(newSeed, isLeft)
+	end
+	world, seed, laid = road, newSeed, name
+	if x and z then
+		road:seek(x, z)
+	end
+	local at = road:spawn((x or 0) - road.originX, (z or 12) - road.originZ)
+	car:PivotTo(at * CFrame.new(0, 1.6, 0))
+	local p = Units.toCar(at.Position)
 	road:update(p.x, p.z)
 	-- The street the car stands in has to be there. The next ones should be, but nobody waits for them forever.
 	local start = os.clock()
-	while not road:isReady() or (road:share() < 1 and os.clock() - start < 25) do
-		Progress.step("Laying the road", 0.10, 0.42, road:share())
+	while not road:isReady() or (road:share() < 1 and os.clock() - start < (if onProgress then 25 else 9)) do
+		if onProgress then
+			onProgress(road:share())
+		end
 		task.wait()
 	end
-	World.warm()
-	local pad = workspace:FindFirstChild("StartPad")
-	if pad then
-		pad:Destroy()
+	traffic = TrafficView.new(road, newSeed, busy, serial)
+	wireTraffic()
+end
+if ownSeed then
+	ground = function(x: number, z: number): (number, number, number)
+		return world:ground(x, z)
 	end
+	lay("own", ownSeed, ownLeft, nil, nil, nil, nil, function(share)
+		Progress.step("Laying the road", 0.10, 0.42, share)
+	end)
+	World.warm()
 end
 Progress.step("Looking up your garage", 0.42, 0.46)
 local stock = Stock.new()
 local nitro = Nitro.new(0)
+local noTank = Nitro.new(0)
 local draft = Draft.new()
 local pedals = Pedals.new()
 
@@ -103,6 +139,7 @@ local function rigOf(id: string, onProgress: ((number) -> ())?): Rig
 	end
 	return rigs[id]
 end
+car:SetAttribute("DriverSide", if ownLeft then 1 else -1)
 local rig = rigOf(stock.car, function(share)
 	Progress.step("Bolting the car together", 0.46, 0.80, share)
 end)
@@ -111,7 +148,7 @@ CarShape.apply(car, rig.spec)
 vehicle.body = RobloxBody.new(chassis, car, vehicle.settings, ground)
 local camera = ChaseCamera.new(chassis, rig.spec, visuals.driverX)
 local ears = CarSounds.new(vehicle, panels)
-local others = if traffic then TrafficSounds.new() else nil
+local others = if ownSeed then TrafficSounds.new() else nil
 local rushing = SpeedEffects.new()
 local keys = Controls.read()
 
@@ -140,6 +177,26 @@ local function payFor(density: number): number
 	return base * (if Sky.time == Sky.NIGHT then 1.1 else 1) * cargo
 end
 
+-- The room, if there is one. isOut: on its road. rider: in somebody else's car.
+local party = if ownSeed then Party.new(cars) else nil
+local isOut = false
+local rider: any = nil
+local startedAt = 0 -- m, where this player began the race
+local function isRace(): boolean
+	return isOut and party.room ~= nil and party.room.settings.mode == "Race"
+end
+-- Lined up, or past the flag: nobody drives.
+local function isHeld(): boolean
+	if not isRace() then
+		return false
+	end
+	local phase = party.room.phase
+	return phase == "Loading" or phase == "Results" or (phase == "Count" or phase == "Racing") and party:now() < party.room.startAt
+end
+local function raced(): number
+	return if isRace() then math.max(world:progress(me.x - world.originX, me.z - world.originZ) - startedAt, 0) else 0
+end
+
 local crash: any = nil
 local dressCar: () -> ()
 local runs: any = nil
@@ -155,6 +212,12 @@ local LEVEL = {
 
 -- Physics, at a fixed rate. Input is read once per frame below, not here.
 local function step(dt: number)
+	if party and isOut then
+		party:push(workspace.Gravity)
+	end
+	if rider then
+		return
+	end
 	pedals:update(vehicle, keys, dt)
 	if crash then
 		crash:step(dt)
@@ -193,9 +256,9 @@ task.delay(1, function()
 	end)
 end)
 
-local function reset()
+local function reset(to: CFrame?)
 	local p = Units.toCar(chassis.Position)
-	local spawnPoint = if world then world:spawn(p.x, p.z) else car:GetAttribute("Spawn") :: CFrame
+	local spawnPoint = to or (if world then world:spawn(p.x, p.z) else workspace:GetAttribute("Spawn") :: CFrame)
 	if world and traffic then
 		traffic.traffic:clearAround(spawnPoint.X * 0.28 + world.originX, -spawnPoint.Z * 0.28 + world.originZ, 14)
 	end
@@ -209,6 +272,7 @@ local function reset()
 	crash:repair()
 	visuals:reload()
 	ears:start()
+	chassis.Anchored = false
 end
 
 -- Ends the run and starts a new one.
@@ -234,6 +298,9 @@ end
 local function changeTraffic()
 	if not traffic then
 		return
+	elseif isOut then
+		hud:say("The host sets the traffic")
+		return
 	end
 	local levels = { { 1, "normal" }, { 2, "heavy" }, { 0, "off" }, { 0.45, "light" } }
 	local at = 1
@@ -247,10 +314,12 @@ local function changeTraffic()
 	traffic:setDensity(busy)
 	hud:say(`Traffic {chosen[2]}`)
 end
+local comeIn: () -> ()
+local goIndoors: () -> ()
 local actions: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.R] = again,
 	[Enum.KeyCode.M] = function()
-		runs:leave()
+		comeIn()
 	end,
 	[Enum.KeyCode.C] = function()
 		camera:next()
@@ -282,6 +351,10 @@ local actions: { [Enum.KeyCode]: () -> () } = {
 		hud:toggleTelemetry()
 	end,
 	[Enum.KeyCode.N] = function()
+		if isOut then
+			hud:say("The host sets the time of day")
+			return
+		end
 		stock:set("time", (stock.settings.time + 1) % 4)
 		Sky.set(stock.settings.time, 1.6)
 		visuals.headlights = Sky.time == Sky.NIGHT
@@ -308,11 +381,30 @@ hud = Hud.new(Controls.touch, {
 	{ text = "Garage", run = actions[Enum.KeyCode.M] },
 })
 
-crash = Crash.new({ car = rig.spec, vehicle = vehicle, chassis = chassis, visuals = visuals, camera = camera, panels = panels, hud = hud })
-runs = Runs.new({ hud = hud, camera = camera, restart = reset, garage = function()
-	menu:open("Main")
+-- Back in the workshop, by the door of the room if one has been out with others.
+local partyHud: any = nil
+function goIndoors()
+	local wasOut = isOut
+	isOut = false
+	if wasOut then
+		party:quit()
+		partyHud:hide()
+		if party:isIn() then
+			task.spawn(party.ask, party, "park")
+		end
+	end
+	chassis.Anchored = true
+	menu:open(if wasOut then (if party:isIn() then "Lobby" else "Rooms") else "Main")
 	hud:hide(true)
 	runs.board.board.Visible = false
+end
+crash = Crash.new({ car = rig.spec, vehicle = vehicle, chassis = chassis, visuals = visuals, camera = camera, panels = panels, hud = hud })
+runs = Runs.new({ hud = hud, camera = camera, restart = function()
+	reset()
+end, garage = function()
+	goIndoors()
+end, penalty = function(): number?
+	return if isRace() then Rules.RESPAWN else nil
 end, onPaid = function(cash)
 	stock.cash = cash
 	menu:count()
@@ -352,10 +444,20 @@ local function applySettings()
 	camera.shaking, camera.wide = set.shake, set.wide
 	rushing.amount = set.rush
 	Sounds.setVolumes(set.sound, set.engine)
-	Sky.set(set.time)
-	if traffic and busy ~= set.traffic then
-		busy = set.traffic
+	-- In a room the host decides about the light and the traffic.
+	local rules = if isOut and party.room then party.room.settings else nil
+	local night = Sky.time == Sky.NIGHT
+	Sky.set(if rules then rules.time else set.time)
+	if not menu:isOpen() and night ~= (Sky.time == Sky.NIGHT) then
+		visuals.headlights = not night
+	end
+	local density = if rules then rules.density else set.traffic
+	if traffic and busy ~= density then
+		busy = density
 		traffic:setDensity(busy)
+	end
+	if partyHud then
+		partyHud.isMph = hud.isMph
 	end
 end
 -- Shows one of the cars, on the road or on the stage. Yields while it is built.
@@ -390,9 +492,7 @@ local function wire()
 	ears.vehicle = vehicle
 	crash:take(rig.spec, vehicle, visuals, panels)
 	me.half, me.width = rig.spec.shell.z, rig.spec.wide * 2 + 0.04
-	if traffic then
-		traffic.massPerKg = chassis.AssemblyMass / Settings.sprungMass(settings)
-	end
+	wireTraffic()
 end
 
 -- What is bolted to the engine, from the garage's shelf to the road.
@@ -416,17 +516,297 @@ local function fitEngine()
 	fitNitro()
 	dressCar()
 end
-menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, showCar = showCar, play = function()
+
+-- Which side the driver sits on goes with the side of the road.
+local function sit(isLeft: boolean)
+	car:SetAttribute("DriverSide", if isLeft then 1 else -1)
+	for _, other in rigs do
+		other.visuals.driverX = other.spec.driver * (if isLeft then 1 else -1) / 0.28
+	end
+	camera:take(rig.spec, visuals.driverX)
+end
+
+local function setOff(to: CFrame?)
 	showCar(stock.car)
 	wire()
 	fitEngine()
 	applySettings()
-	reset()
+	reset(to)
 	visuals.headlights = Sky.time == Sky.NIGHT
 	visuals:clearMarks()
 	runs.board:reset()
 	hud:hide(false)
+end
+
+-- Into the seat beside a friend. Yields until their car is there.
+local function getIn(friend: any)
+	rider = friend
+	friend.isRidden = true
+	rig.visuals:hide(true)
+	chassis.Anchored = true
+	car.Parent = nil
+	local start = os.clock()
+	while not (friend.chassis and friend.isShown) and party:driver() == friend and os.clock() - start < 20 do
+		friend:update(1 / 60, party:now(), world, nil, false)
+		task.wait()
+	end
+	if not friend.chassis then
+		return
+	end
+	camera.chassis = friend.chassis
+	camera:take(friend.spec, -friend.visuals.driverX)
+	camera:show(false)
+	ears.vehicle, ears.panels = friend.vehicle, friend.panels
+	ears.isDead = false
+	runs.board.board.Visible = false
+	runs.state = "Waiting"
+	hud:hide(false)
+	hud:say(`Riding with {friend.name}`, 3)
+end
+-- And out of it again, into one's own car.
+local function getOut()
+	local friend = rider
+	rider = nil
+	friend.isRidden = false
+	if friend.visuals then
+		friend.visuals.isInside = false
+	end
+	car.Parent = cars
+	camera.chassis = chassis
+	ears.vehicle, ears.panels = vehicle, panels
+	camera:take(rig.spec, visuals.driverX)
+	rig.visuals:hide(false)
+end
+
+-- Out onto the road of the room. ride: the number of whoever one gets in with. Returns false and why if that is not
+-- to be. Yields.
+local function goOut(ride: number?): (boolean, string?)
+	if not party or not party:isIn() then
+		return false, "You are not in a room"
+	end
+	local answer: any, problem = nil, nil
+	if ride then
+		answer, problem = party:ask("ride", ride)
+	else
+		answer, problem = party:ask("drive")
+	end
+	local room = party.room
+	if not answer or not room then
+		return false, problem
+	end
+	local rules = room.settings
+	local x, z, place = nil :: number?, nil :: number?, nil :: any
+	local friend = if ride then party.friends[ride] else nil
+	if friend and friend.state then
+		-- Where they are now, or as near as one knows.
+		local fresh = party:ask("where", ride)
+		if type(fresh) == "table" then
+			place, x, z = fresh.place, fresh.x, fresh.z
+		end
+	elseif type(answer) == "table" and answer.hasOthers then
+		place, x, z = answer.place, answer.x, answer.z
+		if x == 0 and z == 0 then
+			x, z = nil, nil
+		end
+	end
+	Swipe.tell("Laying the road")
+	busy = rules.density
+	isOut = true
+	lay(`{room.code} {room.round}`, room.seed, rules.left, room.me, place, x, z)
+	if not party:isIn() then
+		isOut = false
+		return false, "The room is gone"
+	end
+	sit(rules.left)
+	Swipe.tell("")
+	traffic.traffic.onlyWatches = friend ~= nil
+	party.effects = crash.effects
+	party:enter(world, traffic, type(answer) == "table" and answer.hasOthers == true and rules.mode ~= "Race")
+	if friend then
+		applySettings()
+		getIn(friend)
+		return true, nil
+	end
+	-- Two abreast, the first ones in front; or a little way behind the others.
+	local lane, back = 1, 0
+	if rules.mode == "Race" then
+		local place_, racers = 1, 0
+		for _, m in room.members do
+			if m.isRacing then
+				racers += 1
+				if m.serial == room.me then
+					place_ = racers
+				end
+			end
+		end
+		x, z = 0, 12 + ((racers - 1) // 2 - (place_ - 1) // 2) * 9
+		lane = (place_ - 1) % 2 + 1
+	elseif x then
+		back = 26
+	end
+	local spawnPoint = world:spawn((x or 0) - world.originX, (z or 12) - world.originZ, back, lane)
+	setOff(spawnPoint)
+	lookAtMe()
+	startedAt = if rules.mode == "Race" then world:progress(me.x - world.originX, me.z - world.originZ) else 0
+	if rules.mode == "Race" then
+		party.event:FireServer("ready")
+	end
+	return true, nil
+end
+
+-- Called out for a race, from the workshop or from the road.
+local function callOut()
+	local round = party.room.round
+	while Swipe.isBusy do
+		task.wait()
+	end
+	if not party:isIn() or party.room.round ~= round or party.room.phase ~= "Loading" then
+		return
+	end
+	Swipe.run(function()
+		partyHud:hide()
+		if menu:isOpen() then
+			menu:close()
+		else
+			runs:close()
+			if rider then
+				getOut()
+			end
+			if isOut then
+				party:quit()
+			end
+		end
+		local ok, problem = goOut()
+		if not ok then
+			goIndoors()
+			menu.screens[menu.room].say.Text = problem or ""
+		end
+	end)
+end
+
+-- Off the road of the room, whether driving or riding along.
+function comeIn()
+	if rider then
+		if Swipe.isBusy then
+			return
+		end
+		Swipe.run(function()
+			getOut()
+			goIndoors()
+		end, true)
+	elseif not runs.isOffering then
+		runs:leave()
+	end
+end
+
+partyHud = PartyHud.new(function()
+	task.spawn(party.ask, party, "start")
+end, function()
+	comeIn()
+end)
+
+menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, showCar = showCar, party = party, play = function(isRoom: boolean?, ride: number?): (boolean, string?)
+	if isRoom then
+		return goOut(ride)
+	end
+	if party and party:isIn() then
+		party:ask("leave")
+	end
+	if ownSeed and laid ~= "own" then
+		Swipe.tell("Laying the road")
+		busy = stock.settings.traffic
+		lay("own", ownSeed, ownLeft)
+		sit(ownLeft)
+	end
+	setOff(if ownSeed then nil else workspace:GetAttribute("Spawn") :: CFrame)
+	return true, nil
 end })
+
+if party then
+	party.onRoom = function(room, before)
+		menu:onRoom(room, before)
+		if not room then
+			if isOut and not menu:isOpen() then
+				task.spawn(function()
+					while Swipe.isBusy do
+						task.wait()
+					end
+					if isOut and not party:isIn() then
+						Swipe.run(function()
+							if rider then
+								getOut()
+							end
+							runs:close()
+							goIndoors()
+						end, true)
+					end
+				end)
+			end
+			return
+		end
+		if room.phase == "Loading" and not (before and before.code == room.code and before.round == room.round and before.phase == "Loading") then
+			local mine = party:me()
+			if mine and mine.isRacing then
+				task.spawn(callOut)
+			end
+		elseif not before and not menu:isOpen() and not isOut then
+			hud:say(`You are in room {room.code}. M takes you there`, 5)
+		end
+		if isOut then
+			if before and (before.settings.time ~= room.settings.time or before.settings.density ~= room.settings.density) then
+				applySettings()
+			end
+			if room.phase == "Results" and room.settings.mode == "Race" then
+				partyHud:show(party)
+			end
+			if room.settings.mode == "Race" and before then
+				local was, is = nil, party:me()
+				for _, m in before.members do
+					if m.serial == room.me then
+						was = m
+					end
+				end
+				if is and is.finished and was and not was.finished then
+					hud:say(`{({ "First", "Second", "Third" })[is.rank] or `Number {is.rank}`}!   +${Style.count(is.prize or 0)}`, 4)
+					Sounds.play("buy")
+				end
+			end
+		end
+	end
+	party.onSay = function(text)
+		if menu:isOpen() then
+			local on = menu.screens[menu.room]
+			if on and on.say then
+				on.say.Text = text
+			end
+		else
+			hud:say(text, 3)
+		end
+	end
+	local function earned(cash: number)
+		stock.cash += cash
+		menu:count()
+	end
+	party.onBonus = function(cash, goal)
+		earned(cash)
+		hud:say(`{Style.count(goal)} together!   +${Style.count(cash)} each`, 4)
+		Sounds.play("buy")
+	end
+	party.onRide = function(cash)
+		earned(cash)
+		hud:say(`Your half of the ride   +${Style.count(cash)}`, 4)
+	end
+	crash.onDent = function(point, push, speed, width)
+		if isOut then
+			party:dent(point, push, speed, width)
+		end
+	end
+	crash.onMend = function()
+		if isOut then
+			party:mend()
+		end
+	end
+end
 crash.onWreck = function()
 	runs:wreck()
 	ears:die()
@@ -444,17 +824,23 @@ crash.onBump = function()
 	draft:clear()
 	runs:bump()
 end
-if traffic then
+-- Every time there is another road, or another car on it.
+wireTraffic = function()
+	if not traffic then
+		return
+	end
 	traffic.effects = crash.effects
-	traffic.onHit = function(car, _, color)
+	traffic.massPerKg = chassis.AssemblyMass / Settings.sprungMass(vehicle.settings)
+	traffic.onHit = function(other, _, color)
 		crash:meet(color)
 		if others then
-			others:honk(car, 1.4)
+			others:honk(other, 1.4)
 		end
 	end
-	crash.nearby = function()
-		return traffic:looseNear(me)
-	end
+end
+crash.nearby = function()
+	local color = if traffic then traffic:looseNear(me) else nil
+	return color or (if isOut then party:touching(me) else nil)
 end
 
 -- The nearest cars, for the admins' eyes.
@@ -470,9 +856,84 @@ local function near(): { any }
 	return found
 end
 
+-- The road, for whoever moves along it. at: where they are, in studs. Returns how far the world was moved.
+local function follow(at: Vector3): Vector3?
+	local p = Units.toCar(at)
+	local move = world:shift(p.x, p.z)
+	if move then
+		traffic:shift(move)
+		crash.effects:shift(move)
+		if party then
+			party:shift(move)
+		end
+		p = Units.toCar(at + move)
+	end
+	world:update(p.x, p.z)
+	world:updateSignals(workspace:GetServerTimeNow())
+	world:updateNight()
+	return move
+end
+
+-- What the others need to know about this car.
+local function report(): any
+	local at = chassis.CFrame * visuals.origin
+	local axis, angle = at.Rotation:ToAxisAngle()
+	local s, v = math.sin(angle / 2), chassis.AssemblyLinearVelocity * 0.28
+	local springs, isSliding = {}, false
+	for i, wheel in vehicle.wheels do
+		springs[i] = wheel.springLength
+		isSliding = isSliding or wheel:slide() > 0.1
+	end
+	local list = panels.list
+	return {
+		x = at.X * 0.28 + world.originX, y = at.Y * 0.28, z = -at.Z * 0.28 + world.originZ,
+		turn = { x = axis.X * s, y = axis.Y * s, z = axis.Z * s, w = math.cos(angle / 2) },
+		vx = v.X, vy = v.Y, vz = -v.Z, yaw = chassis.AssemblyAngularVelocity.Y,
+		steer = vehicle.wheels[1].steerAngle, throttle = vehicle.input.throttle, brake = vehicle.input.brake, rpm = vehicle.drive.rpm, gear = vehicle.drive.gear,
+		lights = visuals.headlights, left = visuals.left, right = visuals.right, horn = ears.isHorn, nitro = vehicle.nitro > 0.2, sliding = isSliding, out = crash.isWrecked, parked = false,
+		springs = springs, doors = { list.DoorLeft.angle / 1.2, list.DoorRight.angle / 1.2, list.Hood.angle / 1.2, list.Boot.angle / 1.2 },
+		score = runs.score.total, metres = raced(),
+	}
+end
+
+-- A frame in the seat beside somebody.
+local function ride(dt: number)
+	local friend = rider
+	if party:driver() ~= friend or not friend.chassis then
+		-- They have gone in, or left.
+		if not Swipe.isBusy then
+			task.spawn(comeIn)
+		end
+		return
+	end
+	-- A moment ahead of the pictures, so that nothing trembles.
+	party:update(dt, friend.body, nil)
+	local move = follow(friend.chassis.Position)
+	if move then
+		camera.last = friend.chassis.AssemblyLinearVelocity
+	end
+	friend.visuals.isInside = camera.isInside
+	camera:update(dt)
+	local view = workspace.CurrentCamera
+	if view then
+		traffic:update(dt, workspace:GetServerTimeNow(), friend.body, view.CFrame, world.isNight)
+	end
+	if others then
+		others:update(dt, traffic.traffic, friend.body, world)
+	end
+	ears.isHorn = friend.state ~= nil and friend.state.horn
+	ears:update(dt, camera.isInside, world:profile(), Sky.time == Sky.NIGHT)
+	hud:update(friend.vehicle, dt, noTank, nil)
+	partyHud:update(dt, party, friend.body, 0)
+end
+
 RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local isParked = menu:isOpen()
-	keys = if isParked or runs:isLocked() then { forward = 0, backward = 0, handbrake = 0, steer = 0, nitro = 0, analog = false } else Controls.read()
+	if rider and not isParked then
+		ride(dt)
+		return
+	end
+	keys = if isHeld() then { forward = 0, backward = 0, handbrake = 1, steer = 0, nitro = 0, analog = false } elseif isParked or runs:isLocked() then { forward = 0, backward = 0, handbrake = 0, steer = 0, nitro = 0, analog = false } else Controls.read()
 	if isParked then
 		-- The road waits. The car is shown in the garage, whole and freshly painted.
 		menu:update(dt)
@@ -505,20 +966,11 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		nitro:reward(0.05 * dt)
 	end
 	if world then
-		local p = Units.toCar(chassis.Position)
-		local move = world:shift(p.x, p.z)
+		local move = follow(chassis.Position)
 		if move then
 			chassis.CFrame += move
 			visuals:clearMarks()
-			if traffic then
-				traffic:shift(move)
-			end
-			crash.effects:shift(move)
-			p = Units.toCar(chassis.Position)
 		end
-		world:update(p.x, p.z)
-		world:updateSignals(workspace:GetServerTimeNow())
-		world:updateNight()
 	end
 	visuals.isInside = camera.isInside
 	visuals:update(dt)
@@ -540,6 +992,10 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	local view = workspace.CurrentCamera
 	if world and traffic and view then
 		lookAtMe()
+		if isOut then
+			party:update(dt, me, report)
+			partyHud:update(dt, party, me, raced())
+		end
 		traffic:update(dt, workspace:GetServerTimeNow(), me, view.CFrame, world.isNight)
 		-- This runs before the physics of the frame; look just past the end of it.
 		traffic:beforePhysics(me, math.min(dt, 0.1) + 1 / 60)
@@ -547,7 +1003,15 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		if runs:isLocked() then
 			draft:clear()
 		else
-			local charge = draft:step(dt, me, traffic.traffic.cars, vehicle.input.throttle > 0.2)
+			-- Behind a friend the air is as thin as behind anybody.
+			local ahead = traffic.traffic.cars
+			if isOut and #party.bodies > 0 then
+				ahead = table.clone(ahead)
+				for _, body in party.bodies do
+					table.insert(ahead, body)
+				end
+			end
+			local charge = draft:step(dt, me, ahead, vehicle.input.throttle > 0.2)
 			if charge then
 				runs:sling(charge)
 				nitro:reward(0.12 * charge)
@@ -638,7 +1102,9 @@ if Players.LocalPlayer:GetAttribute("IsAdmin") == true then
 			{ text = "Repair", run = onRoad(function()
 				crash:repair()
 			end) },
-			{ text = "Respawn", run = onRoad(reset) },
+			{ text = "Respawn", run = onRoad(function()
+				reset()
+			end) },
 			{ text = "150 km/h", run = onRoad(function()
 				crash:jump()
 				chassis.AssemblyLinearVelocity = chassis.CFrame.LookVector * (150 / 3.6 / 0.28)
@@ -707,9 +1173,11 @@ Progress.step("Switching on the lights", 0.94, 0.98)
 if stock.settings.opens == 1 then
 	fitEngine()
 	menu.gui.Enabled = false
+	reset()
 	visuals.headlights = Sky.time == Sky.NIGHT
 else
-	menu:open("Main")
+	-- Whoever was invited goes straight to the room.
+	menu:open(if party and party:isIn() then "Lobby" else "Main")
 	hud:hide(true)
 	runs.board.board.Visible = false
 end
@@ -741,6 +1209,15 @@ UserInputService.InputBegan:Connect(function(input, handled)
 	end
 	if menu:isOpen() then
 		menu:key(input.KeyCode)
+		return
+	end
+	if rider then
+		-- A passenger looks about, and can ask to be let out.
+		if input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.ButtonY then
+			camera:next()
+		elseif input.KeyCode == Enum.KeyCode.M then
+			comeIn()
+		end
 		return
 	end
 	local action = actions[input.KeyCode]

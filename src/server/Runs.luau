@@ -9,6 +9,9 @@ local Save = require("./Save")
 
 local Runs = {}
 
+-- Filled in by Main. Called with what a run paid and how long it took.
+Runs.onPaid = function(_player: Player, _earned: number, _seconds: number) end
+
 local started: { [Player]: number } = {}
 
 local function number(value: any, most: number): number
@@ -64,6 +67,7 @@ function Runs.start()
 			r.combo = math.max(r.combo, number(sent.combo, 8))
 			r.drift = math.max(r.drift, number(sent.drift, 600))
 		end)
+		Runs.onPaid(player, earned, seconds)
 		return { earned = earned, cash = record.cash, best = record.best, isBest = isBest, runs = record.runs, more = more }
 	end
 end

@@ -19,7 +19,7 @@ local MOST = 1e9 -- cash
 
 local Admin = {}
 
--- Filled in by Main: gives the car on the road the shape of the chosen one.
+-- Filled in by Main: lets the others in the room know of another car.
 Admin.onDrive = function(_player: Player) end
 
 function Admin.is(player: Player): boolean

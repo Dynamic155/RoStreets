@@ -43,20 +43,15 @@ local stand = {
 	Controls = { touch = false, read = function() return keys end },
 	Sky = blank({ NIGHT = 2, time = 0, names = { [0] = "Day", "Sunset", "Night", "Morning" } }),
 	SpeedEffects = { new = function() return blank() end }, CarSounds = { new = function(vehicle) return blank({ vehicle = vehicle }) end },
-	Market = blank(), Progress = blank(), World = blank(), TrafficView = blank(), TrafficSounds = blank(), AdminMenu = { new = function() return blank({ on = {}, isAdmin = true }) end },
+	PartyHud = { new = function() return blank() end }, Market = blank(), Progress = blank(), World = blank(), TrafficView = blank(), TrafficSounds = blank(), AdminMenu = { new = function() return blank({ on = {}, isAdmin = true }) end },
 }
 for name, module in stand do fake.preset("src/client/" .. name, module) end
 load("src/client/Sounds").files = function() return {} end
 
-local car = load("src/server/CarBuilder").build(Cars.find("coupe"))
+local car = load("src/shared/CarBuilder").build(Cars.find("coupe"))
 local chassis: any = car.PrimaryPart
-car:SetAttribute("PartCount", #car:GetDescendants())
-car:SetAttribute("Spawn", CFrame.new())
-car:SetAttribute("DriverSide", 1)
-local folder = Instance.new("Folder")
-folder.Name = "Cars"
-car.Name = "Car_1"
-car.Parent = folder
+-- The one that the script is about to build.
+load("src/shared/CarBuilder").build = function() return car end
 -- What Lune's parts lack: mass and movement.
 -- Position is a value of its own there, so it is kept in step by hand.
 local function put(to) chassis.CFrame, chassis.Position = to, to.Position end
@@ -76,8 +71,8 @@ local player = { UserId = 1, GetAttribute = function(_, name) return name == "Is
 fake.services.Players = { LocalPlayer = player }
 fake.services.UserInputService = { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = false, InputEnded = { Connect = function() end }, InputBegan = { Connect = function() end }, IsMouseButtonPressed = function() return false end, GetMouseLocation = function() return roblox.Vector2.zero end }
 local camera = { CFrame = CFrame.new(), FieldOfView = 70, ViewportSize = roblox.Vector2.new(1280, 720) }
-fake.world_ = { Gravity = G, CurrentCamera = camera, WaitForChild = function() return folder end, FindFirstChild = function() return nil end,
-	GetAttribute = function() return nil end, GetServerTimeNow = function() return 0 end, GetPartBoundsInRadius = function() return {} end,
+fake.world_ = { Gravity = G, CurrentCamera = camera, FindFirstChild = function() return nil end,
+	GetAttribute = function(_, name) return if name == "Spawn" then CFrame.new() else nil end, GetServerTimeNow = function() return 0 end, GetPartBoundsInRadius = function() return {} end,
 	Raycast = function(_, from, way)
 		local t = -from.Y / way.Y
 		return if t >= 0 and t <= 1 then { Position = from + way * t, Normal = Vector3.new(0, 1, 0), Material = roblox.Enum.Material.Asphalt, Distance = way.Magnitude * t } else nil

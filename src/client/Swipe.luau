@@ -12,6 +12,7 @@ local IN, OUT = 0.36, 0.40 -- s
 local BANDS = { { Style.tape, 0 }, { Style.red, 0.05 }, { Style.ink, 0.10 } }
 local gui: ScreenGui? = nil
 local bands: { Frame } = {}
+local note: TextLabel? = nil
 Swipe.isBusy = false
 
 local function build()
@@ -24,6 +25,7 @@ local function build()
 			AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromScale(1.7, 1.9), Rotation = 12, BackgroundColor3 = band[1], ZIndex = i,
 		})
 	end
+	note = Style.words(screen, "", 34, Style.marker, Style.chalk, 0, 0, 700, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), TextXAlignment = Enum.TextXAlignment.Center, Rotation = -2, ZIndex = #BANDS + 1 })
 	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	gui = screen
 end
@@ -39,6 +41,13 @@ local function sweep(to: number, seconds: number, way: Enum.EasingDirection, isL
 		end
 	end
 	(last :: Tween).Completed:Wait()
+end
+
+-- What takes so long, for a change that does.
+function Swipe.tell(text: string)
+	if note then
+		note.Text = text
+	end
 end
 
 -- Covers the screen, runs change (which may yield) and uncovers it again. back: sweeps the other way. Yields.
@@ -60,6 +69,7 @@ function Swipe.run(change: () -> (), back: boolean?)
 	Sounds.play("swipe", nil, 0.8, 1)
 	sweep(0.5, IN, Enum.EasingDirection.Out, false)
 	local ok, problem = pcall(change)
+	Swipe.tell("")
 	-- A frame or two for the new picture to settle.
 	task.wait(0.06)
 	Sounds.play("swipe", nil, 0.5, 0.86)

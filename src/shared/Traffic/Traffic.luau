@@ -21,6 +21,7 @@ export type Body = {
 	width: number,
 	signal: number, -- -1 left, 1 right, 0 none
 	isPlayer: boolean?,
+	serial: number?, -- of another player, in a room
 }
 
 type Change = { off: number, length: number, done: number }
@@ -64,7 +65,19 @@ export type Car = Body & {
 	hitAt: number, -- how fast the hardest hit was, m/s
 	loose: number, -- s since it was hit
 	thinkIn: number,
+	-- In a room every car is driven by the device of one player; to the others it is a guest that follows what they hear.
+	isGuest: boolean,
+	owner: number, -- that player's serial
+	seen: number, -- when it was last heard of
+	held: number, -- when it last changed hands
+	off: number, -- m along the lane between where it is shown and where it should be
+	pose: Pose?, -- of a guest that has been hit
 }
+-- Where a car lies that physics is moving: metres, and the two axes of its frame that say how it is turned.
+export type Pose = { x: number, y: number, z: number, ahead: vector, up: vector, vx: number, vy: number, vz: number, at: number }
+-- What is told about a car on its lane, and about one that has been hit.
+export type News = { id: number, kind: number, tint: number, piece: number, lane: number, next: number, s: number, side: number, v: number, a: number, signal: number, isBraking: boolean, hazard: boolean, flash: boolean, granted: boolean }
+export type Wreck = { id: number, kind: number, tint: number, pose: Pose }
 
 type Entry = { body: any, s: number, v: number, half: number, isGhost: boolean }
 
@@ -82,16 +95,24 @@ local DENSITY = { City = 13, Rural = 10, Highway = 12, Ramp = 4 }
 -- What the traffic needs to know about the road. client/World has these.
 export type Road = { current: any, active: { [any]: boolean }, leftHand: boolean, child: (any, any, number) -> any }
 
-function Traffic.new(road: Road, seed: number)
+-- serial: this player's number in a room, so that no two devices give a car the same number.
+function Traffic.new(road: Road, seed: number, serial: number?)
 	return setmetatable({
 		road = road,
-		rng = Rng.new(seed, 77),
+		rng = Rng.new(seed, 77 + (serial or 0)),
 		cars = {} :: { Car },
 		density = 1,
 		most = 44,
 		near = 260, -- m, closer than this nobody appears in plain sight
 		far = 480,
-		nextId = 1,
+		serial = serial or 0,
+		nextId = (serial or 0) * 1048576 + 1,
+		others = {} :: { Body }, -- the other players in the room
+		byId = {} :: { [number]: Car },
+		nodes = {} :: { [number]: any }, -- pieces of the road by their number
+		onClaim = nil :: ((id: number, isGone: boolean) -> ())?, -- this device has taken over a car, or taken it away
+		onlyWatches = false, -- a passenger: drives no traffic, only sees it
+		fillAt = 0, -- of the clock. Whoever comes later hears first what is on the road already.
 		clock = 0,
 		now = 0,
 		spawnIn = 0,
@@ -236,6 +257,19 @@ local function entriesOf(self: Traffic, lane: Lane): { Entry }
 	return if self.listed[lane] then lane.cars else {}
 end
 
+-- The piece of road under a place, or nil if it is not built here.
+local function nodeAt(self: Traffic, x: number, z: number): any
+	local best, least = nil, math.huge
+	for node in self.road.active do
+		local p = node.piece
+		local d = math.max(math.sqrt((x - p.middleX) ^ 2 + (z - p.middleZ) ^ 2) - p.path.length / 2, 0)
+		if d < least then
+			best, least = node, d
+		end
+	end
+	return if least < 14 then best else nil
+end
+
 -- Puts something that follows no lane into every lane it is in, or is about to be in.
 local function occupy(self: Traffic, body: Body, node: any)
 	local nodes = { node }
@@ -301,6 +335,12 @@ local function register(self: Traffic)
 	local player = self.player
 	if player and self.road.current then
 		occupy(self, player, self.road.current)
+	end
+	for _, other in self.others do
+		local node = nodeAt(self, other.x, other.z)
+		if node then
+			occupy(self, other, node)
+		end
 	end
 end
 
@@ -491,6 +531,9 @@ local function blocker(self: Traffic, car: Car): (any, number, number)
 	if self.player then
 		check(self.player)
 	end
+	for _, other in self.others do
+		check(other)
+	end
 	return bestBody, bestGap, bestSpeed
 end
 
@@ -615,8 +658,7 @@ local function afterYou(self: Traffic, car: Car, lane: Lane, s: number): number
 end
 
 -- The player keeps to no lane, so their path is compared with this one second by second.
-local function playerInTheWay(self: Traffic, car: Car, lane: Lane, s: number): number?
-	local p = self.player
+local function inTheWay(p: Body?, car: Car, lane: Lane, s: number): number?
 	if not p or p.vx * p.vx + p.vz * p.vz < 4 then
 		return nil
 	end
@@ -646,6 +688,17 @@ local function playerInTheWay(self: Traffic, car: Car, lane: Lane, s: number): n
 		end
 	end
 	return nil
+end
+
+local function playerInTheWay(self: Traffic, car: Car, lane: Lane, s: number): number?
+	local spot = inTheWay(self.player, car, lane, s)
+	for _, other in self.others do
+		local at = inTheWay(other, car, lane, s)
+		if at and (not spot or at < spot) then
+			spot = at
+		end
+	end
+	return spot
 end
 
 -- Returns the push a crossing calls for, or nothing if it does not matter yet.
@@ -1006,6 +1059,11 @@ local function passObstacle(self: Traffic, car: Car, body: any, gap: number)
 	if self.player and self.player ~= body and comes(self.player) then
 		return
 	end
+	for _, other in self.others do
+		if other ~= body and comes(other) then
+			return
+		end
+	end
 	car.around = { body = body, travelled = 0, length = span }
 	car.rested = 0
 end
@@ -1134,6 +1192,15 @@ local function place(self: Traffic, car: Car)
 	return before
 end
 
+-- The front wheels follow from how the nose turns. old: the way it pointed before.
+local function steer(car: Car, old: number, step: number, dt: number)
+	local turn = (car.h - old + math.pi) % (2 * math.pi) - math.pi
+	if step > 0.004 then
+		local angle = math.clamp(math.atan(turn / step * (car.kind.front - car.kind.rear)), -0.6, 0.6)
+		car.steer += (angle - car.steer) * math.min(1, dt * 8)
+	end
+end
+
 local function move(self: Traffic, car: Car, dt: number)
 	-- Feet move quickly, but not at once.
 	local rate = if car.aim < -4 then 45 else 9
@@ -1184,32 +1251,42 @@ local function move(self: Traffic, car: Car, dt: number)
 		car.lane = nextLane
 		table.remove(car.route, 1)
 	end
-	local old = place(self, car)
-	-- The front wheels follow from how the nose turns.
-	local turn = (car.h - old + math.pi) % (2 * math.pi) - math.pi
-	if step > 0.004 then
-		local steer = math.clamp(math.atan(turn / step * (car.kind.front - car.kind.rear)), -0.6, 0.6)
-		car.steer += (steer - car.steer) * math.min(1, dt * 8)
-	end
+	steer(car, place(self, car), step, dt)
 end
 
 -- ---------------------------------------------------------------- Coming and going
 
-function Traffic.add(self: Traffic, lane: Lane, s: number, v: number, kind: Kinds.Kind?): Car
+local function make(self: Traffic, lane: Lane, s: number, v: number, kind: Kinds.Kind?): Car
 	local k = kind or Kinds.pick(self.rng, if lane.profile == "Ramp" then "Rural" else lane.profile)
 	local car: Car = {
-		id = self.nextId, kind = k, driver = Kinds.driver(self.rng, k), tint = self.rng:int(1, 1000),
+		id = self.nextId, kind = k, driver = Kinds.driver(self.rng, k), tint = self.rng:int(0, 255),
 		state = "Drive", lane = lane, s = s, v = v, a = 0, aim = 0, back = nil, route = { lane }, reach = 0, ending = "Open", turns = {},
 		change = nil, wish = 0, wishFor = 0, isForced = false, rested = self.rng:next() * 4, dodge = 0, dodgeTo = 0, around = nil,
 		crossing = nil, granted = nil, hasStopped = false, isStopping = false, waited = 0, ahead = math.huge, hazard = false, flash = 0, isBraking = false,
 		pitch = 0, steer = 0, age = 0, hitAt = 0, loose = 0, thinkIn = self.rng:next() * THINK,
 		x = 0, y = 0, z = 0, h = 0, vx = 0, vz = 0, half = k.length / 2, width = k.width, signal = 0,
+		isGuest = false, owner = self.serial, seen = 0, held = self.clock, off = 0, pose = nil,
 	}
+	return car
+end
+
+function Traffic.add(self: Traffic, lane: Lane, s: number, v: number, kind: Kinds.Kind?): Car
+	local car = make(self, lane, s, v, kind)
 	self.nextId += 1
 	plan(self, car)
 	place(self, car)
 	table.insert(self.cars, car)
+	self.byId[car.id] = car
 	return car
+end
+
+local function drop(self: Traffic, i: number)
+	local car = table.remove(self.cars, i) :: Car
+	car.state = "Gone"
+	self.byId[car.id] = nil
+	if self.onRemove then
+		self.onRemove(car)
+	end
 end
 
 function Traffic.clear(self: Traffic)
@@ -1220,6 +1297,7 @@ function Traffic.clear(self: Traffic)
 		end
 	end
 	table.clear(self.cars)
+	table.clear(self.byId)
 	self.isFilled = false
 end
 
@@ -1229,6 +1307,11 @@ local function isHidden(eye: Eye, x: number, z: number, room: number): boolean
 	local dx, dz = x - eye.x, z - eye.z
 	local d = math.sqrt(dx * dx + dz * dz)
 	return d > room and (dx * eye.dx + dz * eye.dz) / d < 0.35
+end
+
+-- What another player is taken to see: the way they are going.
+local function eyeOf(other: Body): Eye
+	return { x = other.x, z = other.z, dx = math.sin(other.h), dz = math.cos(other.h) }
 end
 
 local function spawnOne(self: Traffic, eye: Eye, lanes: { Lane }, weights: { number }, total: number, isFirst: boolean): boolean
@@ -1249,6 +1332,16 @@ local function spawnOne(self: Traffic, eye: Eye, lanes: { Lane }, weights: { num
 	end
 	if d < (if isFirst then 130 else self.near) and not isHidden(eye, x, z, if isFirst then 60 else 100) then
 		return false
+	end
+	-- Nor right in front of someone else, and each player only looks after their own surroundings.
+	for _, other in self.others do
+		local away = math.sqrt((x - other.x) ^ 2 + (z - other.z) ^ 2)
+		if away < (if isFirst then 60 else 100) or away < d - 60 then
+			return false
+		end
+		if away < (if isFirst then 130 else self.near) and not isHidden(eyeOf(other), x, z, 60) then
+			return false
+		end
 	end
 	local speed = lane.limits[1] * 0.95
 	local least = 9 + speed * 0.9
@@ -1286,6 +1379,7 @@ local function spawnOne(self: Traffic, eye: Eye, lanes: { Lane }, weights: { num
 	local way, left = needed(self, car)
 	if way ~= 0 and left < 40 + speed * 7 then
 		table.remove(self.cars) -- no time to reach the lane it needs
+		self.byId[car.id] = nil
 		return false
 	end
 	return true
@@ -1294,21 +1388,44 @@ end
 local function populate(self: Traffic, eye: Eye)
 	local road = self.road
 	-- Leave: off the end of the road, far away, or wrecked and out of sight.
+	table.clear(self.nodes)
+	for node in road.active do
+		self.nodes[node.piece.id] = node
+	end
 	for i = #self.cars, 1, -1 do
 		local car = self.cars[i]
 		local d = math.sqrt((car.x - eye.x) ^ 2 + (car.z - eye.z) ^ 2)
-		local isDone = car.state == "Gone" or not road.active[car.lane.node] or d > self.far + 60
-			or ((car.state == "Loose" or car.hazard) and (d > 220 or isHidden(eye, car.x, car.z, 45)) and car.age > 3)
-			or (car.waited > 90 and isHidden(eye, car.x, car.z, 60))
-		if isDone then
-			car.state = "Gone"
-			table.remove(self.cars, i)
-			if self.onRemove then
-				self.onRemove(car)
+		-- It pools around everyone: a car stays for as long as it is near anybody, and goes when nobody would see it.
+		local nearest, isWatched, owner = math.huge, false, nil :: Body?
+		for _, other in self.others do
+			local away = math.sqrt((car.x - other.x) ^ 2 + (car.z - other.z) ^ 2)
+			nearest = math.min(nearest, away)
+			isWatched = isWatched or not (away > 220 or isHidden(eyeOf(other), car.x, car.z, 60))
+			if other.serial == car.owner then
+				owner = other
 			end
 		end
+		if car.isGuest then
+			local silence = self.clock - car.seen
+			if car.state == "Gone" or not road.active[car.lane.node] or (silence > 1.5 and (self.onlyWatches or car.state == "Loose" or d > nearest or d > self.far)) then
+				drop(self, i)
+			elseif not self.onlyWatches and car.state == "Drive" and d < nearest and d < self.far and self.clock - car.held > 1.5 then
+				-- Whoever is clearly nearest looks after it, and so does whoever is left when its owner has gone.
+				local away = if owner then math.sqrt((car.x - owner.x) ^ 2 + (car.z - owner.z) ^ 2) else math.huge
+				if away > d + 25 or silence > 1 then
+					self:claim(car)
+				end
+			end
+			continue
+		end
+		local isDone = car.state == "Gone" or not road.active[car.lane.node] or math.min(d, nearest) > self.far + 60
+			or ((car.state == "Loose" or car.hazard) and (d > 220 or isHidden(eye, car.x, car.z, 45)) and car.age > 3 and not isWatched)
+			or (car.waited > 90 and isHidden(eye, car.x, car.z, 60) and not isWatched)
+		if isDone then
+			drop(self, i)
+		end
 	end
-	if self.density <= 0 then
+	if self.density <= 0 or self.onlyWatches then
 		return
 	end
 	local lanes: { Lane }, weights: { number }, total = {}, {}, 0
@@ -1342,6 +1459,9 @@ local function populate(self: Traffic, eye: Eye)
 		return
 	end
 	local wanted = math.min(math.floor(total / 1000 * self.density + 0.5), self.most)
+	if self.clock < self.fillAt then
+		return
+	end
 	if not self.isFilled then
 		self.isFilled = true
 		for _ = 1, wanted * 6 do
@@ -1381,8 +1501,10 @@ end
 function Traffic.touching(self: Traffic, body: Body, dt: number): { Car }
 	local hit = {}
 	for _, car in self.cars do
-		if car.state ~= "Drive" or car == body then
+		if car == body then
 			continue
+		elseif car.state ~= "Drive" and not (car.isGuest and car.state == "Loose" and self.clock - car.held > 0.8) then
+			continue -- physics has it already, here or where somebody has only just hit it
 		end
 		local dx, dz = car.x - body.x, car.z - body.z
 		if dx * dx + dz * dz > (car.half + body.half + 4) ^ 2 or math.abs(car.y - body.y) > 2.5 then
@@ -1399,7 +1521,11 @@ function Traffic.touching(self: Traffic, body: Body, dt: number): { Car }
 end
 
 -- From now on physics moves this car; tell it where with setBody.
-function Traffic.loosen(_: Traffic, car: Car, speed: number)
+function Traffic.loosen(self: Traffic, car: Car, speed: number)
+	if car.isGuest then
+		self:claim(car) -- whoever hits it, has it
+	end
+	car.pose = nil
 	car.state = "Loose"
 	car.hitAt = math.max(car.hitAt, speed)
 	car.loose = 0
@@ -1442,11 +1568,10 @@ function Traffic.clearAround(self: Traffic, x: number, z: number, radius: number
 	for i = #self.cars, 1, -1 do
 		local car = self.cars[i]
 		if (car.x - x) ^ 2 + (car.z - z) ^ 2 < (radius + car.half) ^ 2 then
-			car.state = "Gone"
-			table.remove(self.cars, i)
-			if self.onRemove then
-				self.onRemove(car)
+			if self.onClaim then
+				self.onClaim(car.id, true) -- so that it is gone for everyone
 			end
+			drop(self, i)
 		end
 	end
 end
@@ -1485,6 +1610,235 @@ function Traffic.recover(self: Traffic, car: Car): boolean
 	return false
 end
 
+-- ---------------------------------------------------------------- Shared with the others in a room
+
+local function indexOfKind(car: Car): number
+	return table.find(Kinds.list, car.kind) :: number
+end
+
+local function take(self: Traffic, car: Car)
+	car.isGuest, car.owner, car.held, car.off = false, self.serial, self.clock, 0
+	if car.state == "Drive" then
+		-- Carries on from where it is shown.
+		car.turns, car.rested, car.wish = {}, 0, 0
+		if math.abs(car.dodge) > 0.15 then
+			car.change = { off = car.dodge, length = math.max(car.v * 2, 14), done = 0 }
+		end
+		car.dodge, car.dodgeTo = 0, 0
+		plan(self, car)
+	end
+end
+
+-- Takes over a car that somebody else was driving, and lets them know.
+function Traffic.claim(self: Traffic, car: Car)
+	if car.isGuest then
+		take(self, car)
+		if self.onClaim then
+			self.onClaim(car.id, false)
+		end
+	end
+end
+
+-- Somebody has taken over a car, or with 0 taken it away. Everyone hears of this in the same order, so that everyone
+-- agrees who has it.
+function Traffic.give(self: Traffic, id: number, serial: number)
+	local car = self.byId[id]
+	if not car then
+		return
+	end
+	if serial == 0 then
+		drop(self, table.find(self.cars, car) :: number)
+		return
+	end
+	car.held = self.clock
+	if serial == self.serial then
+		if car.isGuest then
+			take(self, car)
+		end
+		return
+	end
+	if not car.isGuest then
+		car.isGuest, car.seen, car.off = true, self.clock, 0
+		car.dodge = sideAt(car, 0)
+		car.dodgeTo, car.change, car.around = car.dodge, nil, nil
+		if car.state == "Loose" then
+			car.pose = nil
+		end
+	end
+	car.owner = serial
+end
+
+function Traffic.indexOf(_: Traffic, car: Car): number
+	return indexOfKind(car)
+end
+
+-- Everything this device drives, for the others. wrecks: those that physics is moving, whose pose the view fills in.
+function Traffic.news(self: Traffic): ({ News }, { Car })
+	local list: { News }, wrecks: { Car } = {}, {}
+	for _, car in self.cars do
+		if car.isGuest then
+			continue
+		elseif car.state == "Loose" then
+			table.insert(wrecks, car)
+		elseif car.state == "Drive" then
+			local after = car.route[2]
+			table.insert(list, {
+				id = car.id, kind = indexOfKind(car), tint = car.tint, piece = car.lane.node.piece.id, lane = car.lane.id, next = if after then after.id else 0,
+				s = car.s, side = sideAt(car, 0), v = car.v, a = car.a, signal = car.signal, isBraking = car.isBraking, hazard = car.hazard, flash = car.flash > 0, granted = car.granted ~= nil,
+			})
+		end
+	end
+	return list, wrecks
+end
+
+local function guest(self: Traffic, id: number, kind: number, tint: number, owner: number, lane: Lane, s: number, v: number): Car
+	local car = make(self, lane, s, v, Kinds.list[kind])
+	car.id, car.tint, car.isGuest, car.owner = id, tint, true, owner
+	table.insert(self.cars, car)
+	self.byId[id] = car
+	return car
+end
+
+-- News of somebody else's car. late: s since it was true.
+function Traffic.hear(self: Traffic, news: News, owner: number, late: number)
+	local car: Car? = self.byId[news.id]
+	if car and not car.isGuest then
+		return -- it has been taken over; they will hear of that
+	end
+	if car and car.owner ~= owner and self.clock - car.held < 1.5 then
+		return -- sent before they had heard that it changed hands
+	end
+	local node = self.nodes[news.piece]
+	local lane = if node then lanesOf(self, node)[news.lane] else nil
+	if not lane or not Kinds.list[news.kind] then
+		return -- somewhere this device has no road
+	end
+	late = math.clamp(late, 0, 0.6)
+	local s = news.s + math.max(news.v * late + news.a * late * late / 2, 0)
+	if not car then
+		-- Two devices may have thought of the same spot. The one with the lower number keeps it.
+		for i = #self.cars, 1, -1 do
+			local o = self.cars[i]
+			if not o.isGuest and o.lane == lane and o.age < 3 and math.abs(o.s - s) < o.half + 5 and self.serial > owner then
+				drop(self, i)
+			end
+		end
+		car = guest(self, news.id, news.kind, news.tint, owner, lane, s, news.v)
+		car.dodge = news.side
+	elseif car.state ~= "Drive" then
+		-- Back on its wheels.
+		car.state, car.pose, car.lane, car.s, car.dodge, car.off = "Drive", nil, lane, s, news.side, 0
+	elseif car.lane ~= lane then
+		if car.lane.node == lane.node then
+			-- Another lane beside the old one: shown where it was, and over it comes.
+			local _, side = Lanes.project(lane, car.x, car.z)
+			car.lane, car.dodge = lane, math.clamp(side, -5, 5)
+			car.s, car.off = s, 0
+		elseif car.route[2] == lane then
+			-- They have crossed into the next piece already.
+			car.back = car.lane
+			car.s -= car.lane.length
+			car.lane = lane
+			car.off = s - car.s
+		elseif car.back == lane then
+			-- They have not yet.
+			car.s += lane.length
+			car.lane = lane
+			car.off = s - car.s
+		else
+			car.lane, car.s, car.off, car.back = lane, s, 0, nil
+			car.dodge = news.side
+		end
+	else
+		car.off = s - car.s
+	end
+	local it = car :: Car
+	if math.abs(it.off) > 12 then
+		it.s += it.off
+		it.off = 0
+	end
+	table.clear(it.route)
+	it.route[1] = lane
+	local after = Lanes.beyond(node, lane.toPort)
+	it.route[2] = if after and news.next > 0 then lanesOf(self, after)[news.next] else nil
+	it.v, it.a, it.dodgeTo = news.v, news.a, news.side
+	it.signal, it.isBraking, it.hazard, it.flash = news.signal, news.isBraking, news.hazard, if news.flash then 0.5 else 0
+	it.owner, it.seen = owner, self.clock
+	it.ahead = math.huge
+	-- For those who wait at the same crossing.
+	it.crossing, it.granted = nil, nil
+	local base = -it.s
+	for _, l in it.route do
+		if l.isCross then
+			local inside = -base + it.half > LINE + 1
+			it.crossing = { lane = l, s = -base, isInside = inside, rank = rank(self, l, inside) }
+			it.granted = if news.granted then l.node else nil
+			break
+		end
+		base += l.length
+	end
+end
+
+-- News of somebody else's wreck.
+function Traffic.hearWreck(self: Traffic, news: Wreck, owner: number)
+	local car: Car? = self.byId[news.id]
+	if (car and not car.isGuest) or not Kinds.list[news.kind] then
+		return
+	end
+	if car and car.owner ~= owner and self.clock - car.held < 1.5 then
+		return -- sent before they had heard that it changed hands
+	end
+	local pose = news.pose
+	if not car then
+		local node = nodeAt(self, pose.x, pose.z)
+		if not node then
+			return
+		end
+		car = guest(self, news.id, news.kind, news.tint, owner, lanesOf(self, node)[1], 1, 0)
+	end
+	local it = car :: Car
+	it.state, it.owner, it.seen, it.pose = "Loose", owner, self.clock, pose
+	pose.at = self.clock
+	it.hazard, it.isBraking, it.crossing, it.granted = true, true, nil, nil
+	it.x, it.y, it.z, it.h, it.vx, it.vz = pose.x, pose.y, pose.z, math.atan2(pose.ahead.x, pose.ahead.z), pose.vx, pose.vz
+	it.v = pose.vx * math.sin(it.h) + pose.vz * math.cos(it.h)
+	local node = nodeAt(self, pose.x, pose.z)
+	if node and node ~= it.lane.node then
+		it.lane = lanesOf(self, node)[1]
+	end
+end
+
+-- Between two pieces of news a guest rolls on as it was.
+local function glide(car: Car, dt: number)
+	car.v = math.max(car.v + car.a * dt, 0)
+	local pull = car.off * (1 - math.exp(-5 * dt))
+	-- Never backwards, unless it is far out.
+	local step = car.v * dt + pull
+	if step < 0 and car.off > -4 then
+		step = 0
+	end
+	car.off -= step - car.v * dt
+	car.s += step
+	car.dodge += (car.dodgeTo - car.dodge) * (1 - math.exp(-4 * dt))
+	car.flash = math.max(0, car.flash - dt)
+	local crossing = car.crossing
+	if crossing then
+		crossing.s += step
+		crossing.isInside = crossing.s + car.half > LINE + 1
+	end
+	while car.s > car.lane.length do
+		local after = car.route[2]
+		if not after then
+			car.s = car.lane.length
+			break
+		end
+		car.s -= car.lane.length
+		car.back, car.lane = car.lane, after
+		table.remove(car.route, 1)
+	end
+	return step
+end
+
 -- ---------------------------------------------------------------- Every frame
 
 -- now: the clock the traffic lights run by.
@@ -1504,6 +1858,9 @@ function Traffic.step(self: Traffic, dt: number, now: number, player: Body?, eye
 			car.loose += dt
 			continue
 		end
+		if car.isGuest then
+			continue
+		end
 		car.thinkIn -= dt
 		if car.thinkIn <= 0 then
 			local late = THINK - car.thinkIn
@@ -1512,7 +1869,10 @@ function Traffic.step(self: Traffic, dt: number, now: number, player: Body?, eye
 		end
 	end
 	for _, car in self.cars do
-		if car.state == "Drive" then
+		if car.state == "Drive" and car.isGuest then
+			local step = glide(car, dt)
+			steer(car, place(self, car), step, dt)
+		elseif car.state == "Drive" then
 			move(self, car, dt)
 		end
 	end

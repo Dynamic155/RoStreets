@@ -10,7 +10,7 @@ local Save = require("./Save")
 
 local Shop = {}
 
--- Filled in by Main: gives the car on the road its new shape.
+-- Filled in by Main: lets the others in the room know of another car.
 Shop.onDrive = function(_player: Player) end
 
 local MOST = 12 -- requests a second

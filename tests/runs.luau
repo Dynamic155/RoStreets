@@ -29,7 +29,7 @@ fake.services.Players = players
 local stored, failing = {}, 0
 fake.services.DataStoreService = { GetDataStore = function() return {
 	GetAsync = function(_, key) if failing > 0 then failing -= 1 error("busy") end return stored[key] end,
-	UpdateAsync = function(_, key, edit) if failing > 0 then failing -= 1 error("busy") end stored[key] = (edit(stored[key])) end,
+	UpdateAsync = function(_, key, edit) if failing > 0 then failing -= 1 error("busy") end local new = edit(if type(stored[key]) == "table" then table.clone(stored[key]) else stored[key]) if new ~= nil then stored[key] = new end end,
 } end }
 local shared_ = { WaitForChild = nil, Shared = nil }
 local storage = setmetatable({}, { __index = function(self, k)

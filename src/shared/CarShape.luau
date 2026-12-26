@@ -1,6 +1,5 @@
 --!strict
--- Gives the physical body of a player's car the size and weight of one of the cars. The server and the driver's own
--- device both call this, so that neither has to wait for the other.
+-- Gives the physical body of a player's car the size and weight of one of the cars.
 local Cars = require("./Garage/Cars")
 local Units = require("./Units")
 

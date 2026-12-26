@@ -23,6 +23,7 @@ export type Car = {
 	wide: number, -- half the width without mirrors
 	plates: { [string]: { way: number, width: number, height: number } },
 	driver: number, -- from the middle to the driver
+	seats: number, -- for friends
 	wheelAt: vector, -- the steering wheel's hub, on the driver's centre line
 	cabinAt: vector, -- the lamp in the roof
 	eyeAt: vector, -- the driver's, from the centre of mass
@@ -57,7 +58,7 @@ Cars.list = {
 		shell = v(0.88, 0.5, 2.24), middle = v(0, 0.66, 0.1),
 		low = v(-1.04, 0.10, -2.40), high = v(1.04, 1.30, 2.21), wide = 0.87,
 		plates = { Body_Plate = { way = 1, width = 0.44, height = 0.115 }, Body_bumper_front_Plate = { way = -1, width = 0.36, height = 0.080 } },
-		driver = 0.36, wheelAt = v(0, 0.68, -0.30), cabinAt = v(0, 0.62, 0.10),
+		seats = 1, driver = 0.36, wheelAt = v(0, 0.68, -0.30), cabinAt = v(0, 0.62, 0.10),
 		eyeAt = v(0, 0.6356, 0.49), bonnetAt = v(0, 0.70, -0.672), far = 1,
 		smokeAt = v(0, 0.4, -1.5),
 		pipes = function()
@@ -78,7 +79,7 @@ Cars.list = {
 		shell = v(0.98, 0.62, 2.86), middle = v(0, 0.92, -0.06),
 		low = v(-1.04, 0.36, -2.76), high = v(1.04, 1.88, 2.86), wide = 0.97,
 		plates = { Body_Plate = { way = 1, width = 0.40, height = 0.110 }, Body_face_stock_Plate = { way = -1, width = 0.40, height = 0.110 }, Body_nose_winch_Plate = { way = -1, width = 0.40, height = 0.110 } },
-		driver = 0.40, wheelAt = v(0, 0.95, -0.49), cabinAt = v(0, 1.05, -0.05),
+		seats = 2, driver = 0.40, wheelAt = v(0, 0.95, -0.49), cabinAt = v(0, 1.05, -0.05),
 		eyeAt = v(0, 0.80, 0.37), bonnetAt = v(0, 0.74, -0.75), far = 1.24,
 		smokeAt = v(0, 0.42, -1.5),
 		pipes = function(parts)
