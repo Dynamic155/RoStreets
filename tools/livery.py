@@ -81,72 +81,66 @@ def blade(z0, y0, z1, y1, thick, bow=0.0):
     return Polygon(upper + lower[::-1]).buffer(0)
 
 
+def branch(points, thick, thin):
+    """A twig that gets thinner towards its last point."""
+    line, n = LineString(points), 40
+    dots = [line.interpolate(i / n, normalized=True) for i in range(n + 1)]
+    return unary_union([LineString([dots[i], dots[i + 1]]).buffer((thick + (thin - thick) * i / n) / 2) for i in range(n)])
+
+
+def sprig(art, flowers, petals, rng):
+    """Blossoms with a heart, and loose petals around them. Everything lies straight on the paint of the car."""
+    for x, y, r, turn in flowers:
+        flower = translate(blossom(r, turn), x, y)
+        art.append((PINK, flower.buffer(r * 0.07)))
+        art.append((LIGHT, flower))
+        art.append((PINK, translate(blossom(r * 0.38, turn + 0.63), x, y)))
+        art.append((DARK, Point(x, y).buffer(r * 0.07)))
+    for x, y in petals:
+        art.append((rng.choice([LIGHT, PINK, PINK]), translate(rotate(petal(rng.uniform(0.035, 0.065)), rng.uniform(0, 360), origin=(0, 0)), x, y)))
+
+
 def side_art():
     """Seen from the side as (z, y): colours in the order they are painted."""
     rng = random.Random(11)
     art = []
-    # Dark sweeps from the back of the car down to the front wheel, with pink between them.
-    art.append((DARK, blade(-2.14, 0.70, 0.95, 0.20, 0.33, 0.035)))
-    art.append((PINK, blade(-2.10, 0.655, 0.78, 0.25, 0.105, 0.035)))
-    art.append((LIGHT, blade(-1.75, 0.765, 0.30, 0.42, 0.040, 0.02)))
-    art.append((DARK, blade(-1.10, 0.46, 1.10, 0.33, 0.060, 0.02)))
-    art.append((PINK, blade(-0.72, 0.30, 0.90, 0.20, 0.060, 0.01)))
-    art.append((LIGHT, blade(-0.35, 0.70, 0.62, 0.50, 0.026, 0.01)))
-    art.append((DARK, blade(1.98, 0.30, 2.42, 0.42, 0.075)))
-    art.append((PINK, blade(1.93, 0.25, 2.40, 0.335, 0.045)))
-    for _ in range(26):  # splinters along the sweep
-        t = rng.random()
-        z = -1.9 + 3.0 * t
-        y = 0.72 - 0.42 * t + rng.uniform(-0.14, 0.09)
-        length = rng.uniform(0.06, 0.24)
-        art.append((rng.choice([DARK, PINK, LIGHT]), blade(z, y, z + length, y - length * rng.uniform(0.18, 0.34), rng.uniform(0.010, 0.030))))
-    flowers = [(-0.70, 0.40, 0.185, 0.3), (-0.98, 0.70, 0.110, 0.9), (-1.70, 0.66, 0.110, 0.1), (-0.36, 0.265, 0.115, 1.0), (0.34, 0.50, 0.105, 0.5),
-               (0.62, 0.315, 0.070, 0.2), (-1.90, 0.50, 0.075, 0.7), (0.05, 0.36, 0.055, 0.4)]
-    for z, y, r, turn in flowers:
-        flower = translate(blossom(r, turn), z, y)
-        art.append((PINK, translate(flower, 0.010, -0.010)))
-        art.append((LIGHT, flower))
-        art.append((PINK, translate(blossom(r * 0.36, turn + 0.63), z, y)))
-        art.append((DARK, Point(z, y).buffer(r * 0.055)))
-    for _ in range(20):  # loose petals
-        t = rng.random()
-        z, y = -1.7 + 2.9 * t, 0.72 - 0.32 * t + rng.uniform(-0.14, 0.10)
-        art.append((rng.choice([LIGHT, LIGHT, PINK]), translate(rotate(petal(rng.uniform(0.025, 0.055)), rng.uniform(0, 360), origin=(0, 0)), z, y)))
-    # Everything above the belt is the dark hardtop with its pillars.
-    belt = [(0.83, 0.888), (0.5, 0.882), (-0.6, 0.889), (-1.0, 0.908), (-1.30, 0.930)]
-    art.append((DARK, Polygon(belt + [(-1.30, 1.4), (0.95, 1.4), (0.95, 0.905)])))
+    # Pink sweeps from the back of the car down to the front wheel.
+    art.append((PINK, blade(-2.14, 0.70, 0.95, 0.20, 0.25, 0.035)))
+    art.append((LIGHT, blade(-2.10, 0.655, 0.78, 0.26, 0.085, 0.035)))
+    art.append((LIGHT, blade(-1.10, 0.47, 1.10, 0.33, 0.045, 0.02)))
+    art.append((PINK, blade(-0.72, 0.30, 0.90, 0.20, 0.050, 0.01)))
+    # The branch over them.
+    art.append((DARK, branch([(-2.16, 0.79), (-1.75, 0.815), (-1.20, 0.800), (-0.85, 0.700), (-0.45, 0.640), (0.05, 0.560), (0.55, 0.520)], 0.034, 0.008)))
+    art.append((DARK, branch([(-0.85, 0.700), (-0.66, 0.560), (-0.40, 0.470), (-0.10, 0.430)], 0.020, 0.006)))
+    art.append((DARK, branch([(-0.45, 0.640), (-0.20, 0.700), (0.02, 0.725)], 0.014, 0.005)))
+    art.append((DARK, branch([(0.05, 0.560), (0.28, 0.440), (0.48, 0.400)], 0.012, 0.005)))
+    flowers = [(-0.70, 0.545, 0.150, 0.3), (-0.98, 0.770, 0.100, 0.9), (-1.72, 0.735, 0.105, 0.1), (-0.40, 0.690, 0.085, 1.0), (-0.12, 0.450, 0.105, 0.5), (0.05, 0.730, 0.060, 0.2),
+               (0.18, 0.555, 0.080, 0.8), (0.50, 0.395, 0.065, 0.2), (0.58, 0.525, 0.050, 0.6), (-1.98, 0.640, 0.065, 0.7), (-0.42, 0.360, 0.060, 1.1)]
+    petals = [(-1.5 + 3.4 * t + 0.0, 0.62 - 0.12 * t + rng.uniform(-0.20, 0.20)) for t in (rng.random() for _ in range(26))] + [(1.95, 0.52), (2.06, 0.44), (1.30, 0.80)]
+    sprig(art, flowers, petals, rng)
     return art
 
 
 def top_art():
     """Seen from above as (z, x)."""
-    hood = Polygon([(0.80, -0.70), (0.86, -0.672), (1.52, -0.668), (1.66, -0.415), (1.70, -0.45), (1.70, -0.735), (1.965, -0.735), (2.01, -0.45), (2.085, -0.40),
-                    (2.085, 0.40), (2.01, 0.45), (1.965, 0.735), (1.70, 0.735), (1.70, 0.45), (1.66, 0.415), (1.52, 0.668), (0.86, 0.672), (0.80, 0.70)]).buffer(0.004)
-    roof = Polygon([(0.80, -0.715), (0.80, 0.715), (0.0, 0.70), (-0.90, 0.70), (-1.235, 0.60), (-1.235, -0.60), (-0.90, -0.70), (0.0, -0.70)])
-    art = [(DARK, hood), (DARK, roof)]
-    for side in (-1, 1):
-        for z, x, r, turn in ((1.36, 0.50, 0.105, 0.4), (1.14, 0.56, 0.060, 1.0), (1.55, 0.35, 0.045, 0.2), (-1.60, 0.47, 0.095, 0.2), (-1.42, 0.55, 0.050, 0.8)):
-            flower = translate(blossom(r, turn), z, side * x)
-            art += [(PINK, translate(flower, -0.008, 0)), (LIGHT, flower), (PINK, translate(blossom(r * 0.36, turn + 0.63), z, side * x))]
-        art.append((PINK, scale(blade(0.95, 0.60, 1.52, 0.40, 0.035), 1, side, origin=(0, 0))))
-        art.append((LIGHT, scale(blade(1.02, 0.52, 1.46, 0.36, 0.014), 1, side, origin=(0, 0))))
+    rng = random.Random(4)
+    art = [(PINK, blade(0.84, 0.58, 2.06, -0.22, 0.16, 0.05)), (LIGHT, blade(0.92, 0.47, 1.96, -0.20, 0.055, 0.04))]
+    art.append((DARK, branch([(0.83, 0.62), (1.10, 0.42), (1.38, 0.30), (1.66, 0.06), (1.92, -0.06)], 0.030, 0.008)))
+    art.append((DARK, branch([(1.10, 0.42), (1.18, 0.20), (1.32, 0.06)], 0.016, 0.005)))
+    art.append((DARK, branch([(-2.04, -0.60), (-1.82, -0.40), (-1.62, -0.10), (-1.52, 0.12)], 0.026, 0.007)))
+    flowers = [(1.12, 0.42, 0.125, 0.3), (1.40, 0.27, 0.095, 0.9), (1.33, 0.05, 0.070, 0.2), (1.68, 0.05, 0.080, 0.6), (0.95, 0.24, 0.055, 0.4), (1.93, -0.08, 0.055, 1.0),
+               (-1.84, -0.42, 0.110, 0.5), (-1.64, -0.13, 0.080, 0.1), (-1.90, -0.12, 0.050, 0.8)]
+    petals = [(rng.uniform(0.95, 2.0), rng.uniform(-0.55, 0.45)) for _ in range(15)] + [(rng.uniform(-0.80, 0.0), rng.uniform(-0.45, 0.45)) for _ in range(7)] + [(rng.uniform(-2.0, -1.45), rng.uniform(-0.3, 0.6)) for _ in range(7)]
+    sprig(art, flowers, petals, rng)
     return art
 
 
 def end_art(is_front):
     """Seen from the front or the back as (x, y)."""
+    rng = random.Random(8)
     art = []
-    for side in (-1, 1):
-        if is_front:
-            art.append((DARK, scale(blade(0.90, 0.46, 0.60, 0.18, 0.085), side, 1, origin=(0, 0))))
-            art.append((PINK, scale(blade(0.92, 0.38, 0.62, 0.15, 0.040), side, 1, origin=(0, 0))))
-        else:
-            art.append((DARK, scale(blade(0.95, 0.62, 0.42, 0.36, 0.10), side, 1, origin=(0, 0))))
-            art.append((PINK, scale(blade(0.95, 0.56, 0.46, 0.33, 0.042), side, 1, origin=(0, 0))))
-            flower = translate(blossom(0.075, 0.4), side * 0.60, 0.50)
-            art += [(LIGHT, flower), (PINK, translate(blossom(0.027, 1.0), side * 0.60, 0.50))]
-    top = 0.905 if is_front else 0.925
-    art.append((DARK, Polygon([(-1.2, top), (1.2, top), (1.2, 1.5), (-1.2, 1.5)])))
+    height = 0.52 if is_front else 0.46
+    sprig(art, [(-0.62, height, 0.060, 0.4), (0.66, height - 0.10, 0.075, 0.9)], [(side * rng.uniform(0.35, 0.8), rng.uniform(0.28, 0.60)) for side in (-1, 1) for _ in range(5)], rng)
     return art
 
 
@@ -173,16 +167,14 @@ def twin_stripes():
 
 
 def two_tone():
-    # The lower half and the roof in the first ink, with a pinstripe along the join.
+    # The lower half in the first ink, with a pinstripe along the join.
     line = [(-2.4, 0.560), (-1.2, 0.545), (0.4, 0.505), (1.5, 0.470), (2.5, 0.455)]
     low = Polygon(line + [(2.5, 0), (-2.4, 0)])
     pin = LineString([(z, y + 0.016) for z, y in line]).buffer(0.005, cap_style=2)
-    roof = [(0.83, 0.888), (0.5, 0.882), (-0.6, 0.889), (-1.0, 0.908), (-1.30, 0.930), (-1.30, 1.4), (0.95, 1.4), (0.95, 0.905)]
-    side = [(A, low), (B, pin), (A, Polygon(roof))]
-    top = [(A, Polygon([(0.80, -0.715), (0.80, 0.715), (0.0, 0.70), (-0.90, 0.70), (-1.235, 0.60), (-1.235, -0.60), (-0.90, -0.70), (0.0, -0.70)]))]
-    front = [(A, rect(-1.2, 0, 1.2, 0.455)), (B, rect(-1.2, 0.466, 1.2, 0.476)), (A, rect(-0.75, 0.905, 0.75, 1.5))]
-    back = [(A, rect(-1.2, 0, 1.2, 0.560)), (B, rect(-1.2, 0.571, 1.2, 0.581)), (A, rect(-0.70, 0.925, 0.70, 1.5))]
-    return side, top, front, back
+    side = [(A, low), (B, pin)]
+    front = [(A, rect(-1.2, 0, 1.2, 0.455)), (B, rect(-1.2, 0.466, 1.2, 0.476))]
+    back = [(A, rect(-1.2, 0, 1.2, 0.560)), (B, rect(-1.2, 0.571, 1.2, 0.581))]
+    return side, [], front, back
 
 
 def street_slash():
@@ -230,13 +222,13 @@ def camo():
 
     def blobs(w0, w1, h0, h1):
         out = []
-        for ink, count, big in ((A, 17, 0.21), (B, 14, 0.16), (C, 10, 0.10)):
+        for ink, count, big in ((A, 22, 0.20), (B, 20, 0.16), (C, 15, 0.10)):
             shapes = []
             for _ in range(count):
                 z, y = rng.uniform(w0, w1), rng.uniform(h0, h1)
                 turn, n = rng.uniform(0, 6.3), 11
                 shapes.append(Polygon([(z + math.cos(turn + 2 * math.pi * k / n) * big * rng.uniform(0.55, 1.25) * 1.7, y + math.sin(turn + 2 * math.pi * k / n) * big * rng.uniform(0.45, 1.0) * 0.8) for k in range(n)]).buffer(0))
-            out.append((ink, unary_union(shapes)))
+            out.append((ink, unary_union(shapes).buffer(0.035).buffer(-0.06).buffer(0.03)))
         return out
     return blobs(-2.3, 2.4, 0.1, 1.2), blobs(-2.3, 2.4, -1, 1), blobs(-1, 1, 0.1, 1), blobs(-1, 1, 0.1, 1)
 

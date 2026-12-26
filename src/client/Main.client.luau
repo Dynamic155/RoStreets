@@ -7,6 +7,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Panels = require(Shared.Vehicle.Panels)
 local Catalog = require(Shared.Garage.Catalog)
+local Tune = require(Shared.Vehicle.Tune)
 local Draft = require(Shared.Scoring.Draft)
 local Nitro = require(Shared.Vehicle.Nitro)
 local Pedals = require(Shared.Vehicle.Pedals)
@@ -282,8 +283,15 @@ local function applySettings()
 		traffic:setDensity(busy)
 	end
 end
-menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, play = function()
+-- What is bolted to the engine, from the garage's shelf to the road.
+local function fitEngine()
+	local tune = Tune.of(stock.garage.parts)
+	vehicle.drive:fit(tune)
+	ears.crackle = tune.pops
 	nitro:fit(if admin and admin.on.nitro then 6 else Catalog.tanks[stock.garage.parts.nitro] or 0)
+end
+menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, play = function()
+	fitEngine()
 	applySettings()
 	reset()
 	visuals.headlights = Sky.time == Sky.NIGHT
@@ -435,6 +443,9 @@ stockChanged.OnClientEvent:Connect(function()
 		visuals.body:fit(stock.garage.parts)
 		visuals.body:respray(stock.garage.paint)
 	end
+	if not menu:isOpen() then
+		fitEngine()
+	end
 end)
 
 if Players.LocalPlayer:GetAttribute("IsAdmin") == true then
@@ -513,7 +524,7 @@ end
 applySettings()
 -- In through the garage, or straight onto the road for those who would rather.
 if stock.settings.opens == 1 then
-	nitro:fit(Catalog.tanks[stock.garage.parts.nitro] or 0)
+	fitEngine()
 	menu.gui.Enabled = false
 	visuals.headlights = Sky.time == Sky.NIGHT
 else

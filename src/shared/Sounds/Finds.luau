@@ -51,4 +51,12 @@ local Same: { [string]: string } = {
 	pop1 = "pop2", pop3 = "pop2", horn2 = "horn1", back = "click", tick = "hover", no = "stamp", scrub = "screech", tires = "road", die = "off1", bump = "latch",
 }
 
-return { list = Finds, same = Same }
+-- Newer sounds, made of others of our own for as long as their file has no number: which, how fast and how loud.
+local Made: { [string]: { name: string, speed: number, volume: number } } = {
+	spool = { name = "nitrous", speed = 2.1, volume = 0.45 },
+	whine = { name = "tires", speed = 3.2, volume = 0.5 },
+	blowoff = { name = "gust", speed = 1.7, volume = 1 },
+	flutter = { name = "gust", speed = 2.3, volume = 1 },
+}
+
+return { list = Finds, same = Same, made = Made }

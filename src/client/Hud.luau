@@ -43,6 +43,10 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	local tank, left = gauge(153, 7)
 	left.BackgroundColor3 = Style.blue
 	tank.Visible = false
+	-- The boost: a thin line over the revs, there only with something to make it.
+	local blow, blown = gauge(130, 4)
+	blown.BackgroundColor3 = Style.tape
+	blow.Visible = false
 	local status = Style.words(dash, "", 17, Style.bold, Style.tape, x, if isTouch then 164 else 2, WIDE)
 	Style.edge(status)
 
@@ -141,7 +145,7 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	return setmetatable({
 		tow = tow, towText = towText, towFill = towFill,
 		gui = gui, message = message, edge = edge, messageFor = 0, telemetry = telemetry, cards = cards, bodyText = bodyText,
-		speed = speed, unit = unit, gear = gear, revs = revs, tank = tank, left = left, status = status, help = help, isMph = false,
+		speed = speed, unit = unit, gear = gear, revs = revs, tank = tank, left = left, blow = blow, blown = blown, status = status, help = help, isMph = false,
 	}, Hud)
 end
 
@@ -206,6 +210,8 @@ function Hud.update(self: any, vehicle: any, dt: number, nitro: any, draft: any?
 	local share = math.clamp(drive.rpm / drive.engine.maxRpm, 0, 1)
 	self.revs.Size = UDim2.fromScale(share, 1)
 	self.revs.BackgroundColor3 = if share > REDLINE then Style.red else Style.chalk
+	self.blow.Visible = drive.charger ~= nil
+	self.blown.Size = UDim2.fromScale(drive.boost, 1)
 	if self.tank.Visible ~= (nitro.seconds > 0) then
 		self.tank.Visible = nitro.seconds > 0
 	end

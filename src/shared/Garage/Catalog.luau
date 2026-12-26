@@ -55,6 +55,21 @@ Catalog.slots = {
 	harness = { id = "harness", name = "Belts", items = { none("Stock belts"), item("harness.race", "Race harness", 350) } },
 	banner = { id = "banner", name = "Window banner", items = { none("No banner"), item("banner.drift", "Drift banner", 200) } },
 	plush = { id = "plush", name = "Passenger", items = { none("Nobody"), item("plush.cat", "Shelf cat", 150, "Rides on the rear shelf") } },
+	charger = { id = "charger", name = "Boost", items = {
+		none("No boost"), item("turbo.street", "Street turbo", 3500, "A quarter more pull, awake early"), item("turbo.big", "Big single", 8000, "Half as much again, once it wakes up"), item("blower.roots", "Supercharger", 9500, "Pull from the first rev, straight through the hood"),
+	} },
+	intake = { id = "intake", name = "Intake", needed = "intake.stock", items = {
+		item("intake.stock", "Stock airbox", 0), item("intake.cone", "Cone filter", 450, "You will hear it breathe"), item("intake.trumpets", "Open trumpets", 2400, "One throttle each, no room for boost"),
+	} },
+	exhaust = { id = "exhaust", name = "Exhaust", needed = "exhaust.stock", items = {
+		item("exhaust.stock", "Stock pipes", 0), item("exhaust.cannon", "Cannon", 900, "Tubular headers and one very big pipe"), item("exhaust.titan", "Burnt twins", 2600, "Light, blue and loud"),
+	} },
+	cooling = { id = "cooling", name = "Cooling", needed = "cooling.stock", items = {
+		item("cooling.stock", "Stock radiator", 0), item("cooling.race", "Race radiator", 700, "Alloy core, two fans, coloured hoses"),
+	} },
+	tune = { id = "tune", name = "Tune", needed = "tune.stock", items = {
+		item("tune.stock", "Stock tune", 0), item("tune.street", "Street tune", 1500, "Coil packs and a computer, 200 more revs"), item("tune.race", "Built engine", 6000, "Billet head and open cam gears, 600 more revs"),
+	} },
 	nitro = { id = "nitro", name = "Nitrous", items = {
 		none("No nitrous"), item("nitro.single", "One bottle", 2500, "3 seconds of push"), item("nitro.twin", "Two bottles", 5500, "6 seconds of push"),
 	} },
@@ -68,6 +83,7 @@ Catalog.pages = {
 	{ id = "sides", name = "Sides", slots = { "fenders", "skirts" } },
 	{ id = "rear", name = "Rear", slots = { "spoiler", "diffuser", "rearbar" } },
 	{ id = "cabin", name = "Cabin", slots = { "cage", "harness", "banner", "plush" } },
+	{ id = "engine", name = "Engine", slots = { "charger", "intake", "exhaust", "cooling", "tune" } },
 	{ id = "nitro", name = "Nitrous", slots = { "nitro" } },
 } :: { Page }
 
@@ -228,22 +244,36 @@ function Catalog.read(saved: any): Garage
 end
 
 -- Everything that is on the car with these parts: a push bar takes the place of the bumper, and shows what was behind it.
-Catalog.derived = { ["bumper.front"] = true, ["bumper.none"] = true }
+-- A supercharger does not fit under a whole hood.
+Catalog.derived = { ["bumper.front"] = true, ["bumper.none"] = true, ["panel.whole"] = true, ["panel.cut"] = true }
 function Catalog.mounted(parts: { [string]: string }): { [string]: boolean }
 	local on = {}
 	for _, id in parts do
 		on[id] = true
 	end
 	on[if (parts.bar or "") == "" then "bumper.front" else "bumper.none"] = true
+	on[if parts.charger == "blower.roots" then "panel.cut" else "panel.whole"] = true
 	return on
 end
 
--- A splitter hangs from the bumper, so it cannot go with a push bar. slot: what was put on last.
+-- What cannot go together: a splitter hangs from the bumper, a scoop sits where a supercharger comes out, and open
+-- trumpets have nothing to blow into. slot: what was put on last.
 function Catalog.settle(parts: { [string]: string }, slot: string)
 	if slot == "bar" and parts.bar ~= "" then
 		parts.splitter = ""
 	elseif slot == "splitter" and parts.splitter ~= "" then
 		parts.bar = ""
+	elseif slot == "charger" and parts.charger ~= "" then
+		if parts.intake == "intake.trumpets" then
+			parts.intake = "intake.stock"
+		end
+		if parts.charger == "blower.roots" and parts.hood == "hood.scoop" then
+			parts.hood = ""
+		end
+	elseif slot == "intake" and parts.intake == "intake.trumpets" then
+		parts.charger = ""
+	elseif slot == "hood" and parts.hood == "hood.scoop" and parts.charger == "blower.roots" then
+		parts.charger = ""
 	end
 end
 

@@ -7,6 +7,8 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Catalog = require(Shared.Garage.Catalog)
 local Options = require(Shared.Garage.Options)
+local Settings = require(Shared.Vehicle.Settings)
+local Tune = require(Shared.Vehicle.Tune)
 local Garage = require("./Garage")
 local Style = require("./Style")
 local Sky = require("./Sky")
@@ -18,6 +20,7 @@ Menu.__index = Menu
 
 local Key = Enum.KeyCode
 local MARGIN = 64
+local ENGINE = Settings.coupe().engine
 local rgb = Color3.fromRGB
 local CENTER, RIGHT = Enum.TextXAlignment.Center, Enum.TextXAlignment.Right
 
@@ -34,6 +37,10 @@ local VIEWS: { [string]: View } = {
 	cabin = { eye = Vector3.new(-2.2, 1.35, 0.55), look = Vector3.new(0.1, 0.75, -0.35), open = { DoorLeft = 1.05 } },
 	banner = { eye = Vector3.new(-1.3, 1.45, -3.6), look = Vector3.new(0, 1.0, -0.2) },
 	plush = { eye = Vector3.new(-1.3, 1.55, 3.0), look = Vector3.new(0.1, 0.95, 0.8) },
+	engine = { eye = Vector3.new(-1.5, 2.05, -3.7), look = Vector3.new(0, 0.60, -1.3), open = { Hood = 1.0 } },
+	charger = { eye = Vector3.new(-0.95, 2.1, -3.5), look = Vector3.new(0.05, 0.62, -1.4), open = { Hood = 1.0 } },
+	blower = { eye = Vector3.new(-1.7, 1.75, -3.9), look = Vector3.new(0, 0.75, -1.0) },
+	exhaust = { eye = Vector3.new(1.9, 0.95, 4.2), look = Vector3.new(0.1, 0.42, 1.7) },
 	nitro = { eye = Vector3.new(-1.2, 1.95, 3.9), look = Vector3.new(0, 0.62, 1.4), open = { Boot = 1.05 } },
 }
 
@@ -207,7 +214,7 @@ local function buildList(self: any, name: string, title: string, titleSize: numb
 end
 
 local CREDITS = {
-	{ "Game", "Dynamic155" },
+	{ "Game", "Vixiie" },
 	{ "Car handling based on", "Vehicle Fundamentals by Prototype Everything" },
 	{ "Typefaces", "Titillium Web, Permanent Marker" },
 	{ "Test driver", "the cat on the rear shelf" },
@@ -691,6 +698,10 @@ function Menu.refresh(self: any)
 
 	local thing: Catalog.Item? = if list then list[self.pick] elseif isMixing then Catalog.mixer else nil
 	on.note.Text = if thing then thing.note or "" else Catalog.colors[self.pick][1]
+	if Catalog.pages[self.page].id == "engine" then
+		local power = `{Tune.horsepower(ENGINE, Tune.of(self.trying.parts))} hp`
+		on.note.Text = if on.note.Text == "" then power else `{on.note.Text}. {power}`
+	end
 	local isForSale = thing ~= nil and not Catalog.owns(garage, thing.id)
 	on.button.Visible = isForSale
 	if isForSale and thing then
@@ -727,6 +738,9 @@ function Menu.choose(self: any, i: number)
 			wear(self, false)
 			if Catalog.owns(stock.garage, id) then
 				stock:fit(what, id)
+			end
+			if what == "charger" then
+				self:look()
 			end
 		end
 	elseif i <= #Catalog.colors then
@@ -822,6 +836,8 @@ function Menu.look(self: any, isAtOnce: boolean?)
 		view = VIEWS.wheels
 	elseif what == "glow" then
 		view = VIEWS.cabin
+	elseif what == "charger" and self.trying and self.trying.parts.charger == "blower.roots" then
+		view = VIEWS.blower
 	end
 	self.visuals.opened = view.open or {}
 	self.view = view

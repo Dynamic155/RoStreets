@@ -40,6 +40,15 @@ groups.World = group("World", 1, true)
 groups.Screens = group("Screens", 1, false)
 
 local function sourceOf(name: string): Source?
+	local made = Finds.made[name]
+	if made and Ids[Pack[name].file] == 0 then
+		local source = sourceOf(made.name)
+		if source then
+			source.speed *= made.speed
+			source.volume *= made.volume
+		end
+		return source
+	end
 	local own = Pack[name]
 	local id = if own then Ids[own.file] else 0
 	if own and id and id > 0 then

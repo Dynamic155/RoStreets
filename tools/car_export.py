@@ -13,7 +13,7 @@ MAX_TRIANGLES = 5000  # small enough to bend quickly in a crash
 COLORS = {
     "PlasticGloss": ((0.014, 0.013, 0.016), 0.18, 0.0), "InteriorMid": ((0.075, 0.072, 0.082), 0.6, 0), "SeatAccent": ((0.16, 0.145, 0.17), 0.85, 0),
     "Glow": ((0.95, 0.25, 0.60), 0.5, 0), "GaugeMark": ((0.95, 0.90, 0.95), 0.5, 0), "Screen": ((0.28, 0.10, 0.36), 0.2, 0), "Decal": ((0.80, 0.26, 0.48), 0.5, 0), "Film": ((0.80, 0.26, 0.48), 0.5, 0),
-    "Banner": ((0.012, 0.011, 0.014), 0.3, 0), "Plush": ((0.85, 0.80, 0.83), 0.95, 0), "Rim": ((0.42, 0.42, 0.44), 0.3, 0.7), "Bottle": ((0.02, 0.10, 0.42), 0.25, 0.3),
+    "Banner": ((0.012, 0.011, 0.014), 0.3, 0), "Plush": ((0.85, 0.80, 0.83), 0.95, 0), "Rim": ((0.42, 0.42, 0.44), 0.3, 0.7), "Burnt": ((0.16, 0.11, 0.21), 0.28, 0.9), "Bottle": ((0.02, 0.10, 0.42), 0.25, 0.3),
     "Paint": ((0.62, 0.03, 0.05), 0.22, 0.0), "PaintDark": ((0.30, 0.015, 0.025), 0.4, 0.0), "Glass": ((0.03, 0.04, 0.05), 0.03, 0.0),
     "Trim": ((0.012, 0.012, 0.013), 0.8, 0), "Plastic": ((0.03, 0.03, 0.032), 0.55, 0), "Chrome": ((0.75, 0.75, 0.77), 0.12, 1),
     "Interior": ((0.05, 0.05, 0.055), 0.6, 0), "Carpet": ((0.03, 0.03, 0.034), 0.95, 0), "Seat": ((0.12, 0.11, 0.10), 0.8, 0),
@@ -141,7 +141,7 @@ def render(merged, pivots, folder):
         scene.collection.objects.link(obj)
         groups.setdefault(group, []).append((obj, place))
 
-    fittings = os.environ.get("FIT", "wheels.stock,diffuser.stock,bumper.front").split(",")
+    fittings = os.environ.get("FIT", "wheels.stock,diffuser.stock,bumper.front,panel.whole,exhaust.stock,intake.stock,cooling.stock,tune.stock").split(",")
     for (group, material), triangles in merged.items():
         group, _, fitted = group.partition("#")
         if fitted and fitted not in fittings:

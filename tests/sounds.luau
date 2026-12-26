@@ -22,7 +22,7 @@ for _, file in fs.readDir("src/client") do
 end
 check("every sound that is asked for is ours", asked > 15, asked)
 local uncovered = 0
-for name in Pack do if not (Finds.list[name] or Finds.same[name] or name:match("^o[nf]")) then uncovered += 1 print("     no stand-in: " .. name) end end
+for name in Pack do if not (Finds.made[name] or Finds.list[name] or Finds.same[name] or name:match("^o[nf]")) then uncovered += 1 print("     no stand-in: " .. name) end end
 check("and has a stand-in", uncovered == 0)
 
 local function sum(bands, rpm, has)
@@ -47,7 +47,7 @@ check("and nothing rather than rubbish", Mix.choose({ { Title = "Horn", Duration
 -- A made-up car.
 local wheels = {}
 for i = 1, 4 do wheels[i] = { isGrounded = true, surfaceRolling = 0, slip = 0.2, springLength = 0.25, rub = 0, slide = function(self) return self.rub end } end
-local vehicle = { drive = { rpm = 1000, gear = 1, isAtLimiter = false }, input = { throttle = 0 }, speedForward = 0, nitro = 0, wake = 0, sling = 0, wheels = wheels }
+local vehicle = { drive = { boost = 0, cut = 0, rpm = 1000, gear = 1, isAtLimiter = false }, input = { throttle = 0 }, speedForward = 0, nitro = 0, wake = 0, sling = 0, wheels = wheels }
 local panels = { list = { Hood = { isLatched = true } } }
 local CarSounds = load("src/client/CarSounds")
 local ears, bangs = CarSounds.new(vehicle, panels), 0
@@ -58,6 +58,22 @@ check("idles", ears.engine.off1.volume > 0.1 and ears.engine.on5.volume == 0 and
 vehicle.drive.rpm, vehicle.input.throttle, vehicle.speedForward = 6400, 1, 40
 run(1)
 check("pulls", ears.engine.on5.volume > 0.4 and ears.engine.off1.volume < 0.05 and ears.loops.wind.volume > 0.1, ears.engine.on5.volume)
+vehicle.drive.charger = { kind = "turbo", gain = 0.5 }
+vehicle.drive.boost = 1
+run(1)
+check("a turbo whistles", ears.loops.spool.volume > 0.05 and ears.loops.whine.volume == 0, ears.loops.spool.volume)
+vehicle.drive.cut = 0.1
+vehicle.drive.boost = 0.6
+run(0.1)
+check("flutters between gears", (fake.heard.flutter or 0) + (fake.heard.gust or 0) >= 1)
+vehicle.drive.cut, vehicle.drive.boost = 0, 1
+run(1)
+vehicle.drive.boost = 0.1
+run(0.2)
+check("and lets go once", fake.heard.blowoff == 1)
+vehicle.drive.charger = nil
+run(1)
+check("without one there is nothing to hear", ears.loops.spool.volume < 0.02)
 vehicle.drive.gear = 2
 run(0.5)
 check("shifts with a bang", fake.heard.shift == 1 and bangs == 1)

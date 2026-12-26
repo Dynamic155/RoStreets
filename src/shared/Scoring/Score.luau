@@ -219,7 +219,7 @@ end
 
 -- The most a run of this length could pay for, for the server to check against.
 function Score.isPlausible(total: number, metres: number, seconds: number): boolean
-	return total == total and metres == metres and total >= 0 and metres >= 0 and metres <= seconds * 90 + 50 and total <= seconds * 2500 + 3000
+	return total == total and metres == metres and total >= 0 and metres >= 0 and metres <= seconds * 120 + 50 and total <= seconds * 2500 + 3000
 end
 
 return Score

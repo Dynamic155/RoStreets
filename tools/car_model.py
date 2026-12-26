@@ -310,8 +310,10 @@ with option("diffuser.race"):
 pipes = []
 for x in (0.235, 0.345):
     pipes.append(lathe("e", [(0.046, 0), (0.049, 0.012), (0.046, 0.024), (0.046, 0.20), (0.041, 0.20), (0.041, 0.008)], "z", (x, 0.232, -2.175), 28, closed=True))
-    keep(cylinder("soot", 0.0415, 0, 0.004, "z", (x, 0.232, -2.10), 24), "Body", "Trim")
-keep(join("Exhaust", *pipes), "Body", "Chrome")
+    with option("exhaust.stock"):
+        keep(cylinder("soot", 0.0415, 0, 0.004, "z", (x, 0.232, -2.10), 24), "Body", "Trim")
+with option("exhaust.stock"):
+    keep(join("Exhaust", *pipes), "Body", "Chrome")
 
 # --- Glass and roof --------------------------------------------------------------
 
@@ -342,9 +344,9 @@ for v in sticker.data.vertices:
 sticker = apply(sticker, "SOLIDIFY", thickness=0.0016, offset=-1)
 
 windscreen = rounded([(-0.625, 0.905), (0.625, 0.905), (0.480, 1.205), (-0.480, 1.205)], 0.035)
-rear_window = rounded([(-0.520, 0.955), (0.520, 0.955), (0.415, 1.185), (-0.415, 1.185)], 0.045)
+rear_window = rounded([(-0.485, 0.955), (0.485, 0.955), (0.385, 1.185), (-0.385, 1.185)], 0.045)
 side_window = rounded([(0.575, 0.895), (0.085, 1.198), (-0.500, 1.205), (-0.565, 0.895)], 0.022)
-quarter = rounded([(-0.675, 0.945), (-0.655, 1.150), (-0.735, 1.142), (-0.905, 0.945)], 0.018)
+quarter = rounded([(-0.675, 0.945), (-0.655, 1.118), (-0.690, 1.110), (-0.825, 0.945)], 0.012)
 
 
 def pane(poly, axis, low, high, name, group, seal=0.022):
@@ -357,7 +359,7 @@ def pane(poly, axis, low, high, name, group, seal=0.022):
 
 
 pane(windscreen, "z", 0.10, 1.5, "Windscreen", "Body", 0.030)
-pane(rear_window, "z", -2.2, -0.68, "RearWindow", "Body", 0.026)
+pane(rear_window, "z", -2.2, -0.56, "RearWindow", "Body", 0.026)
 for side, group in ((1, "DoorRight"), (-1, "DoorLeft")):
     low, high = (0.45, 1.2) if side > 0 else (-1.2, -0.45)
     pane(side_window, "x", low, high, "SideGlass", group, 0.018)
@@ -448,8 +450,17 @@ for side, door, group in ((1, door_right, "DoorRight"), (-1, door_left, "DoorLef
 
 # --- Hood, boot, wing and pop-up lamps ------------------------------------------------
 
-keep(hood, "Hood", "Paint")
-keep(join("HoodFrame", *[box("r", (0.045, 0.02, 1.00), (x, 0.775, 1.36), 0.005, 1, rotate_x=0.135) for x in (-0.34, 0, 0.34)]), "Hood", "Trim")
+# A blower needs a hole, with a rubber edge. What is on top decides which of the two hoods is on the car.
+HOLE = rounded([(-0.150, 0.985), (0.150, 0.985), (0.150, 1.560), (0.095, 1.700), (-0.095, 1.700), (-0.150, 1.560)], 0.03)
+with option("panel.cut"):
+    keep(cut(copy(hood, "HoodCut"), prism(HOLE, "y", 0.5, 1.2)), "Hood", "Paint")
+    edge = prism(HOLE.buffer(0.012), "y", 0.5, 1.2, "HoodEdge")
+    cut(edge, prism(HOLE, "y", 0.4, 1.3))
+    keep(common(moved(copy(hood, "lifted"), Matrix.Translation((0, 0.005, 0))), edge, "HoodEdge"), "Hood", "PlasticGloss")
+with option("panel.whole"):
+    keep(hood, "Hood", "Paint")
+    keep(box("HoodRib", (0.045, 0.02, 1.00), (0, 0.795, 1.36), 0.005, 1, rotate_x=0.135), "Hood", "Trim")
+keep(join("HoodFrame", *[box("r", (0.045, 0.02, 1.00), (x, 0.795, 1.36), 0.005, 1, rotate_x=0.135) for x in (-0.34, 0.34)]), "Hood", "Trim")
 # Two slim vents in the hood.
 with option("hood.vents"):
     for side in (-1, 1):
@@ -742,12 +753,14 @@ seat(-0.36)
 
 # A half cage behind the seats.
 with option("cage.half"):
-    hoop = [(-0.600, 0.25, -0.700), (-0.600, 0.80, -0.705), (-0.585, 0.95, -0.710), (-0.540, 1.055, -0.712), (-0.460, 1.112, -0.714), (-0.35, 1.128, -0.715),
-            (0.35, 1.128, -0.715), (0.460, 1.112, -0.714), (0.540, 1.055, -0.712), (0.585, 0.95, -0.710), (0.600, 0.80, -0.705), (0.600, 0.25, -0.700)]
-    cage_parts = [tube("hoop", hoop, 0.019, 12), tube("bar", [(-0.60, 0.80, -0.705), (0.60, 0.80, -0.705)], 0.016, 10)]
-    for side in (-1, 1):
-        cage_parts.append(tube("stay", [(side * 0.47, 1.105, -0.722), (side * 0.50, 0.865, -1.06)], 0.015, 10))
-        cage_parts.append(cylinder("foot", 0.036, 0.880, 0.888, "y", (side * 0.50, 0, -1.06), 16))
+    # Close behind the seats and under the roof lining: the rear window starts right after them.
+    half_hoop = [(0.590, 0.25, -0.640), (0.590, 0.80, -0.645), (0.572, 0.93, -0.640), (0.538, 1.030, -0.622), (0.480, 1.092, -0.606), (0.390, 1.122, -0.598), (0.30, 1.132, -0.595)]
+    hoop = [(-x, y, z) for x, y, z in half_hoop] + half_hoop[::-1]
+    cage_parts = [tube("hoop", hoop, 0.018, 12), tube("bar", [(-0.588, 0.78, -0.645), (0.588, 0.78, -0.645)], 0.015, 10)]
+    for side in (-1, 1):  # the stays run down below the glass to the shelf
+        cage_parts.append(tube("stay", [(side * 0.500, 1.060, -0.615), (side * 0.470, 0.875, -0.880)], 0.014, 10))
+        cage_parts.append(cylinder("foot", 0.032, 0.880, 0.888, "y", (side * 0.470, 0, -0.876), 16))
+    cage_parts.append(tube("cross", [(-0.505, 1.050, -0.625), (0.575, 0.790, -0.645)], 0.013, 10))
     keep(join("Cage", *cage_parts), "Body", "Accent")
 
 # The plush cat on the rear shelf, and its little friend under the mirror.
@@ -775,7 +788,7 @@ def cat(center, size, group="Body"):
 
 
 with option("plush.cat"):
-    cat((0.30, 0.955, -0.935), 0.088)
+    cat((0.27, 0.940, -0.840), 0.066)
 keep(box("MirrorInside", (0.235, 0.062, 0.022), (0, 1.142, 0.262), 0.010, 3, rotate_x=0.12), "Body", "Plastic")
 keep(box("MirrorFace", (0.218, 0.048, 0.003), (0, 1.1405, 0.2500), 0.001, 1, rotate_x=0.12), "Body", "Chrome")
 keep(tube("MirrorStalk", [(0, 1.150, 0.275), (0, 1.190, 0.285)], 0.007, 8), "Body", "Plastic")
@@ -848,21 +861,11 @@ keep(flat(Polygon(blossom(0.017, 0.2).exterior), 0.0165, 0.0195, "HornBlossom"),
 
 # --- Engine bay and boot ----------------------------------------------------------------
 
-bay = [box("tray", (1.10, 0.03, 1.20), (0, 0.25, 1.40)), box("radiator", (0.72, 0.34, 0.05), (0, 0.44, 1.98), 0.008, 1)]
 towers = [cylinder("t", 0.10, 0, 0.10, "y", (x, 0.63, FRONT_AXLE), 24, 0.012) for x in (-0.56, 0.56)]
-keep(join("BayTrim", *bay, *towers, box("battery", (0.17, 0.17, 0.24), (0.50, 0.60, 0.98), 0.01, 1)), "Body", "Trim")
+keep(join("BayTrim", box("tray", (1.10, 0.03, 1.20), (0, 0.25, 1.40)), *towers, box("battery", (0.17, 0.17, 0.24), (0.50, 0.60, 0.98), 0.01, 1)), "Body", "Trim")
 keep(tube("Brace", [(-0.56, 0.738, FRONT_AXLE - 0.02), (-0.40, 0.752, FRONT_AXLE - 0.06), (0.40, 0.752, FRONT_AXLE - 0.06), (0.56, 0.738, FRONT_AXLE - 0.02)], 0.014, 10), "Body", "Accent")
-block = box("block", (0.34, 0.30, 0.62), (0, 0.46, 1.28), 0.02)
-intake = [tube("i", [(-0.10, 0.62, z), (-0.25, 0.64, z), (-0.32, 0.56, z)], 0.026, 10) for z in (1.08, 1.21, 1.34, 1.47)]
-plenum = box("plenum", (0.11, 0.11, 0.52), (-0.33, 0.55, 1.28), 0.035, 3)
-keep(join("Engine", block, *intake, plenum), "Body", "Metal")
-cover = box("cover", (0.22, 0.070, 0.60), (0.02, 0.640, 1.28), 0.025, 3)
-ribs = [box("rib", (0.012, 0.012, 0.50), (0.02 + x, 0.676, 1.28), 0.003, 1) for x in (-0.05, 0, 0.05)]
-keep(join("CamCover", cover, *ribs), "Body", "Accent")
-pulleys = [cylinder("p", r, 0, 0.03, "z", (x, y, 1.59), 24, 0.004) for r, x, y in ((0.085, 0, 0.40), (0.05, 0.14, 0.52), (0.055, -0.10, 0.55))]
-hose = tube("hose", [(0.10, 0.61, 1.58), (0.18, 0.645, 1.70), (0.22, 0.60, 1.86), (0.22, 0.56, 1.96)], 0.022, 10)
-airbox = cylinder("airbox", 0.085, -0.10, 0.10, "z", (-0.40, 0.56, 1.70), 24, 0.012)
-keep(join("BayParts", *pulleys, hose, airbox), "Body", "Plastic")
+keep(box("Engine", (0.34, 0.30, 0.62), (0, 0.46, 1.28), 0.02), "Body", "Metal")
+keep(join("Pulleys", *[cylinder("p", r, 0, 0.03, "z", (x, y, 1.59), 24, 0.004) for r, x, y in ((0.085, 0, 0.40), (0.05, 0.14, 0.52), (0.055, -0.10, 0.55))]), "Body", "Plastic")
 keep(join("BootTub", box("bf", (1.06, 0.03, 0.66), (0, 0.46, -1.66)), box("bs", (0.03, 0.36, 0.66), (0.53, 0.61, -1.66)),
           box("bt", (0.03, 0.36, 0.66), (-0.53, 0.61, -1.66)), box("bb", (1.06, 0.36, 0.03), (0, 0.63, -1.32)), box("br", (1.06, 0.18, 0.03), (0, 0.54, -1.96))), "Body", "Carpet")
 
@@ -993,6 +996,261 @@ with option("hood.scoop"):
         return a * (0.150 + 0.045 * t), top_center(z) - 0.008 + b * (0.012 + 0.072 * t ** 0.8) * (1 - 0.25 * s_ ** 4), z
     keep(cage("Scoop", 9, [0, 0.5, 1], [-1, -0.4, 0.2, 0.7, 1], scoop, 2), "Hood", "Paint")
     keep(box("ScoopMouth", (0.300, 0.040, 0.010), (0, top_center(1.46) + 0.034, 1.459), 0.012, 3), "Hood", "Trim")
+
+# --- The engine: what can be bolted to it ------------------------------------------------------
+# The head breathes in on the left and out on the right. Under the flat hood there is room up to y 0.74.
+
+CYLINDERS = (1.08, 1.21, 1.34, 1.47)
+
+
+def swept(name, points, radii, steps=14):
+    """A tube that changes its thickness on the way."""
+    points = [Vector(p) for p in points]
+    verts, faces, side = [], [], None
+    for i, p in enumerate(points):
+        d = (points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)]).normalized()
+        side = (side - d * side.dot(d)).normalized() if side else d.cross(Vector((0.02, 1, 0.01)) if abs(d.y) < 0.9 else Vector((1, 0, 0.01))).normalized()
+        up = side.cross(d)
+        verts += [p + (side * math.cos(2 * math.pi * k / steps) + up * math.sin(2 * math.pi * k / steps)) * radii[i] for k in range(steps)]
+    for i in range(len(points) - 1):
+        for k in range(steps):
+            t = (k + 1) % steps
+            faces.append((i * steps + k, i * steps + t, (i + 1) * steps + t, (i + 1) * steps + k))
+    faces += [tuple(range(steps)), tuple(range((len(points) - 1) * steps, len(points) * steps))]
+    return fix_normals(add_mesh(name, verts, faces))
+
+
+def bent(name, points, radius, steps=14, each=6):
+    """A pipe through these points, with round bends."""
+    p = [Vector(q) for q in points]
+    p = [p[0] * 2 - p[1]] + p + [p[-1] * 2 - p[-2]]
+    line = []
+    for i in range(1, len(p) - 2):
+        for k in range(each):
+            t = k / each
+            line.append(0.5 * (2 * p[i] + (p[i + 1] - p[i - 1]) * t + (2 * p[i - 1] - 5 * p[i] + 4 * p[i + 1] - p[i + 2]) * t * t + (3 * p[i] - p[i - 1] - 3 * p[i + 1] + p[i + 2]) * t ** 3))
+    line.append(p[-2])
+    return swept(name, line, [radius] * len(line), steps)
+
+
+def clamps(at, radius):
+    """Steel bands round a pipe. at: (point, direction)."""
+    rings = []
+    for point, way in at:
+        ring = cylinder("clamp", radius + 0.003, -0.006, 0.006, "z", (0, 0, 0), 18)
+        ring.data.transform(Matrix.Translation(point) @ Vector((0, 0, 1)).rotation_difference(Vector(way)).to_matrix().to_4x4())
+        rings.append(ring)
+    return rings
+
+
+def cone_filter(center, wide, narrow, length):
+    """Pleated cotton between two caps, pointing forward."""
+    x, y, z = center
+    steps, verts, faces = 72, [], []
+    for t in (0.0, 1.0):
+        for k in range(steps):
+            r = (wide + (narrow - wide) * t) * (1.0 if k % 2 else 0.90)
+            verts.append((x + r * math.cos(2 * math.pi * k / steps), y + r * math.sin(2 * math.pi * k / steps), z + length * t))
+    faces = [(k, (k + 1) % steps, steps + (k + 1) % steps, steps + k) for k in range(steps)] + [tuple(range(steps)), tuple(range(steps, 2 * steps))]
+    keep(fix_normals(add_mesh("Cotton", verts, faces)), "Body", "Accent")
+    keep(join("FilterCaps", cylinder("a", wide + 0.004, -0.014, 0.004, "z", center, 28, 0.003), cylinder("b", narrow + 0.004, length - 0.004, length + 0.010, "z", center, 28, 0.003)), "Body", "Chrome")
+
+
+def snail(name, center, ring, thick, low, high, turn, way):
+    """A volute around the z axis that grows from low to high and leaves straight on. turn: where the outlet is."""
+    x, y, z = center
+    points, radii = [], []
+    for k in range(27):
+        t = k / 26
+        a = turn - way * (1 - t) * 1.9 * math.pi
+        points.append((x + math.cos(a) * ring, y + math.sin(a) * ring, z))
+        radii.append(thick * (low + (high - low) * t))
+    out = Vector((-math.sin(turn), math.cos(turn), 0)) * way
+    end = Vector(points[-1])
+    for d in (0.02, 0.05):
+        points.append(tuple(end + out * d * ring / 0.05))
+        radii.append(thick * high)
+    return swept(name, points, radii, 14), points[-1], out
+
+
+def turbo(center, size, isOpen):
+    """Hot side at the back, cold side in front, both round one shaft. Returns where the air comes out."""
+    x, y, z = center
+    s_ = size
+    cold, out, _ = snail("Cold", (x, y, z + 0.050 * s_), 0.052 * s_, 0.030 * s_, 0.55, 1.0, math.radians(90), 1)
+    face = z + 0.050 * s_
+    mouth = 0.052 if isOpen else 0.036
+    bell = lathe("Bell", [(0.050 * s_, face - 0.026 * s_), (0.050 * s_, face + 0.016 * s_), (0.036 * s_, face + 0.030 * s_), (0.036 * s_, face + 0.060 * s_), (mouth * s_, face + 0.078 * s_), (mouth * s_ - 0.004, face + 0.080 * s_), (0.031 * s_, face + 0.060 * s_), (0.031 * s_, face + 0.020 * s_), (0.001, face + 0.018 * s_)], "z", (x, y, 0), 30)
+    blades = []
+    for k in range(9):
+        blade = box("blade", (0.003, 0.028 * s_, 0.026 * s_), (0, 0.016 * s_, 0), rotate_x=0.0)
+        blade.data.transform(Matrix.Translation((x, y, face + 0.034 * s_)) @ Matrix.Rotation(2 * math.pi * k / 9, 4, "Z") @ Matrix.Rotation(0.6, 4, "Y"))
+        blades.append(blade)
+    keep(join("ColdSide", cold, bell, *blades, cylinder("nut", 0.007 * s_, face + 0.02 * s_, face + 0.056 * s_, "z", (x, y, 0), 6)), "Body", "Chrome")
+    middle = cylinder("middle", 0.030 * s_, z - 0.030 * s_, z + 0.030 * s_, "z", (x, y, 0), 20)
+    plates = [cylinder("plate", 0.054 * s_, z + d * s_ - 0.004, z + d * s_ + 0.004, "z", (x, y, 0), 28) for d in (-0.024, 0.022)]
+    bolts_ = [cylinder("b", 0.005, z + 0.024 * s_, z + 0.034 * s_, "z", (x + 0.047 * s_ * math.cos(a), y + 0.047 * s_ * math.sin(a), 0), 6) for a in np.linspace(0, 2 * math.pi, 8, endpoint=False)]
+    keep(join("Shaft", middle, *plates, *bolts_, tube("oil", [(x, y + 0.028 * s_, z), (x + 0.01, y + 0.060 * s_, z - 0.01), (x - 0.06, y + 0.070 * s_, z - 0.06), (0.15, 0.60, z - 0.10)], 0.006, 8)), "Body", "PlasticGloss")
+    hot, _, _ = snail("Hot", (x, y, z - 0.055 * s_), 0.046 * s_, 0.032 * s_, 0.55, 1.0, math.radians(-90), -1)
+    core = cylinder("core", 0.046 * s_, z - 0.080 * s_, z - 0.028 * s_, "z", (x, y, 0), 24)
+    feed = bent("feed", [(0.245, 0.50, 1.44), (0.27, 0.485, z - 0.09 * s_), (x - 0.045 * s_, y - 0.050 * s_, z - 0.055 * s_)], 0.024 * s_)
+    down = bent("down", [(x, y, z - 0.075 * s_), (x + 0.015, y - 0.01, z - 0.125 * s_), (x + 0.045, y - 0.07, z - 0.150 * s_), (x + 0.05, 0.28, z - 0.16 * s_)], 0.030 * s_)
+    keep(join("HotSide", hot, core, feed, down), "Body", "Burnt")
+    return out
+
+
+def charge_pipe(start, radius):
+    """Across the front of the engine to the plenum, with a valve that lets go when the throttle shuts."""
+    x, y, z = start
+    line = [(x + 0.01, y, z), (x - 0.06, 0.700, z), (0.06, 0.706, 1.675), (-0.14, 0.704, 1.660), (-0.285, 0.700, 1.620), (-0.330, 0.672, 1.535), (-0.330, 0.590, 1.475)]
+    keep(bent("ChargePipe", line, radius), "Body", "Chrome")
+    keep(join("Couplers", *clamps([((x - 0.045, 0.6985, z), (1, 0, 0)), ((-0.02, 0.7065, 1.668), (1, 0, 0.06)), ((-0.20, 0.704, 1.648), (1, 0, 0.2))], radius)), "Body", "PlasticGloss")
+    keep(join("Valve", cylinder("v", 0.022, 1.675, 1.735, "z", (-0.09, 0.700, 0), 20, 0.004), cylinder("v", 0.028, 1.715, 1.728, "z", (-0.09, 0.700, 0), 20, 0.003)), "Body", "Accent")
+    keep(tube("ValveHose", [(-0.09, 0.700, 1.735), (-0.09, 0.698, 1.760), (-0.12, 0.690, 1.765), (-0.20, 0.660, 1.70), (-0.30, 0.61, 1.57)], 0.005, 8), "Body", "Rubber")
+
+
+with option("turbo.street"):
+    spot = (0.325, 0.600, 1.640)
+    out = turbo(spot, 1.0, False)
+    charge_pipe(out, 0.026)
+    cone_filter((spot[0], spot[1], 1.775), 0.054, 0.040, 0.105)
+with option("turbo.big"):
+    spot = (0.318, 0.592, 1.660)
+    out = turbo(spot, 1.42, True)
+    charge_pipe(out, 0.030)
+    # The gate that dumps what the turbine does not need, straight out.
+    keep(join("Gate", cylinder("g", 0.030, 0.565, 0.600, "y", (0.405, 0, 1.36), 22, 0.004), cylinder("g", 0.022, 0.600, 0.640, "y", (0.405, 0, 1.36), 22, 0.006)), "Body", "Accent")
+    keep(join("Screamer", bent("s", [(0.300, 0.500, 1.36), (0.350, 0.510, 1.36), (0.405, 0.565, 1.36)], 0.017), bent("s", [(0.420, 0.580, 1.345), (0.440, 0.595, 1.27), (0.430, 0.640, 1.215), (0.415, 0.700, 1.200)], 0.019)), "Body", "Burnt")
+
+with option("blower.roots"):
+    case = Polygon([(-0.070, 0.745), (0.070, 0.745), (0.104, 0.775), (0.108, 0.815), (0.085, 0.852), (-0.085, 0.852), (-0.108, 0.815), (-0.104, 0.775)])
+    body = [soft(prism(case, "z", 1.030, 1.375, "Case"), 0.006, 2), box("foot", (0.19, 0.070, 0.36), (0, 0.712, 1.20), 0.010, 2)]
+    body += [prism(case.buffer(0.006), "z", z, z + 0.007, "rib") for z in np.linspace(1.055, 1.345, 9)]
+    keep(join("Blower", *body), "Body", "Chrome")
+    keep(join("BlowerEnds", *[soft(prism(case.buffer(0.012), "z", low, low + 0.022, "End"), 0.004, 1) for low in (1.012, 1.374)], cylinder("snout", 0.030, 1.39, 1.640, "z", (0, 0.806, 0), 24)), "Body", "Metal")
+    wheel_ = [cylinder("top", 0.046, 1.632, 1.672, "z", (0, 0.806, 0), 32, 0.004), cylinder("hub", 0.020, 1.672, 1.680, "z", (0, 0.806, 0), 6), cylinder("low", 0.080, 1.632, 1.672, "z", (0, 0.40, 0), 36, 0.004), cylinder("idler", 0.028, 1.632, 1.672, "z", (0.085, 0.60, 0), 24, 0.004)]
+    keep(join("BlowerPulleys", *wheel_), "Body", "Accent")
+    from shapely.geometry import Point
+    around = Point(0, 0.806).buffer(0.050).union(Point(0, 0.40).buffer(0.084)).convex_hull
+    belt = prism(around, "z", 1.636, 1.668, "Belt")
+    cut(belt, prism(around.buffer(-0.005), "z", 1.6, 1.7))
+    keep(belt, "Body", "Rubber")
+
+    def hat(a, b, c):  # wide mouth ahead, closed behind
+        t = (c + 1) / 2
+        z = 1.070 + 0.290 * t + 0.030 * b
+        return a * (0.105 + 0.020 * t), 0.888 + b * (0.060 + 0.056 * t ** 0.7) * (1 - 0.12 * abs(a) ** 4), z
+
+    keep(join("Hat", cage("Hat", 9, [0, 0.5, 1], [-1, -0.4, 0.3, 0.9, 1], hat, 2), box("neck", (0.185, 0.040, 0.270), (0, 0.868, 1.20), 0.008, 2)), "Body", "Accent")
+    mouths = [(-0.072, 0.0), (0.0, 0.0), (0.072, 0.0)]
+    lean = Matrix.Translation((0, 0.9445, 1.3755)) @ Matrix.Rotation(0.27, 4, "X")
+    keep(join("Throats", *[moved(lathe("t", [(0.0335, -0.012), (0.0335, 0.006), (0.0290, 0.006), (0.0290, -0.012)], "z", (x, 0, 0), 26, closed=True), lean) for x, _ in mouths],
+              *[moved(cylinder("rod", 0.0025, -0.029, 0.029, "x", (x, 0, 0.002), 8), lean) for x, _ in mouths]), "Body", "Chrome")
+    keep(join("Flaps", *[moved(cylinder("f", 0.0300, -0.002, 0.001, "z", (x, 0, 0), 26), lean) for x, _ in mouths]), "Body", "Trim")
+
+
+def runners():
+    pipes = [bent("i", [(-0.10, 0.62, z), (-0.20, 0.645, z), (-0.28, 0.625, z), (-0.32, 0.56, z)], 0.026, 12, 4) for z in CYLINDERS]
+    keep(join("Plenum", *pipes, box("plenum", (0.11, 0.11, 0.52), (-0.33, 0.55, 1.28), 0.035, 3)), "Body", "Metal")
+
+
+with option("intake.stock"):
+    runners()
+    keep(join("Airbox", cylinder("airbox", 0.085, -0.10, 0.10, "z", (-0.40, 0.56, 1.72), 24, 0.012), bent("snorkel", [(-0.40, 0.56, 1.64), (-0.375, 0.555, 1.58), (-0.335, 0.55, 1.52)], 0.036)), "Body", "Plastic")
+with option("intake.cone"):
+    runners()
+    keep(bent("ColdPipe", [(-0.335, 0.55, 1.52), (-0.350, 0.552, 1.58), (-0.395, 0.560, 1.64), (-0.405, 0.565, 1.71)], 0.036), "Body", "Chrome")
+    keep(join("ColdClamp", *clamps([((-0.340, 0.550, 1.548), (-0.2, 0, 1)), ((-0.405, 0.564, 1.690), (0, 0, 1))], 0.037)), "Body", "PlasticGloss")
+    cone_filter((-0.405, 0.565, 1.715), 0.074, 0.050, 0.150)
+with option("intake.trumpets"):
+    lean = [Matrix.Translation((-0.205, 0.664, z)) @ Matrix.Rotation(math.radians(-62), 4, "Z") for z in CYLINDERS]
+    horn_ = [(0.026, -0.120), (0.026, 0.010), (0.029, 0.045), (0.039, 0.068), (0.050, 0.076), (0.051, 0.079), (0.046, 0.079), (0.034, 0.068), (0.024, 0.045), (0.022, 0.010), (0.022, -0.02), (0.001, -0.02)]
+    turned = Matrix.Rotation(math.radians(124), 4, "Z")
+    keep(join("Trumpets", *[moved(lathe("t", horn_, "y", (0, 0, 0), 30), m @ turned) for m in lean]), "Body", "Chrome")
+    keep(join("Throttles", *[moved(box("b", (0.066, 0.050, 0.066), (0, -0.030, 0), 0.006, 2), m @ turned) for m in lean], cylinder("rail", 0.010, 1.03, 1.52, "z", (-0.150, 0.690, 0), 14)), "Body", "Accent")
+
+
+def headers(material):
+    """Four equal pipes that swing into one."""
+    pipes = [box("flange", (0.012, 0.075, 0.47), (0.176, 0.530, 1.275), 0.004, 1)]
+    for k, z in enumerate(CYLINDERS):
+        spread = (k - 1.5) * 0.030
+        pipes.append(bent("h", [(0.172, 0.535, z), (0.225, 0.562, z), (0.285 - 0.008 * (k % 2), 0.520, z + (1.27 - z) * 0.18), (0.300, 0.420, 1.27 + (z - 1.27) * 0.42), (0.290 + spread * 0.3, 0.310, 1.27 + spread)], 0.0195, 12, 5))
+    pipes.append(cylinder("collector", 0.045, 0.265, 0.330, "y", (0.290, 0, 1.27), 20, 0.008))
+    keep(join("Headers", *pipes), "Body", material)
+
+
+def manifold():
+    stubs = [bent("m", [(0.165, 0.530, z), (0.205, 0.525, z), (0.232, 0.495, z)], 0.024, 12, 3) for z in CYLINDERS]
+    keep(join("Manifold", *stubs, cylinder("log", 0.030, 1.05, 1.50, "z", (0.236, 0.488, 0), 18, 0.008), bent("m", [(0.236, 0.488, 1.10), (0.260, 0.42, 1.08), (0.262, 0.28, 1.05)], 0.028)), "Body", "Metal")
+
+
+def tip(x, y, radius, longer, lean, material, soot):
+    """An open end behind the car. longer: how far it sticks out."""
+    m = Matrix.Translation((x, y, -2.10)) @ Matrix.Rotation(-lean, 4, "X")
+    outside = -0.075 - longer
+    keep(moved(lathe("Tip", [(radius - 0.003, outside), (radius, outside + 0.010), (radius, 0.12), (radius - 0.006, 0.12), (radius - 0.006, outside + 0.004)], "z", (0, 0, 0), 32, closed=True), m), "Body", material)
+    keep(moved(cylinder("Soot", radius - 0.005, outside + 0.06, outside + 0.064, "z", (0, 0, 0), 28), m), "Body", soot)
+    return m, outside
+
+
+with option("exhaust.stock"):
+    manifold()
+with option("exhaust.cannon"):  # one pipe a cat could sleep in
+    headers("Chrome")
+    m, end = tip(0.290, 0.240, 0.078, 0.075, 0.10, "Chrome", "Trim")
+    keep(moved(cylinder("Silencer", 0.092, end + 0.055, 0.14, "z", (0, 0, 0), 36, 0.010), m), "Body", "Metal")
+with option("exhaust.titan"):
+    headers("Burnt")
+    for x in (0.215, 0.350):
+        m, end = tip(x, 0.240, 0.056, 0.080, 0.16, "Chrome", "Trim")
+        keep(moved(lathe("Burn", [(0.0530, end - 0.002), (0.0575, end), (0.0575, end + 0.055), (0.0565, end + 0.055), (0.0510, end + 0.004)], "z", (0, 0, 0), 32, closed=True), m), "Body", "Burnt")
+
+with option("cooling.stock"):
+    keep(box("Radiator", (0.72, 0.34, 0.05), (0, 0.44, 1.98), 0.008, 1), "Body", "Trim")
+    keep(tube("Hose", [(0.10, 0.61, 1.58), (0.18, 0.645, 1.70), (0.22, 0.60, 1.86), (0.22, 0.56, 1.96)], 0.022, 10), "Body", "Plastic")
+with option("cooling.race"):
+    keep(join("Core", box("core", (0.62, 0.32, 0.050), (0, 0.440, 1.985), 0.004, 1), *[box("tank", (0.055, 0.350, 0.070), (side * 0.335, 0.440, 1.980), 0.012, 2) for side in (-1, 1)], cylinder("neck", 0.024, 0.605, 0.640, "y", (0.225, 0, 1.970), 20), box("top", (0.62, 0.014, 0.060), (0, 0.603, 1.982), 0.003, 1)), "Body", "Chrome")
+    shrouds, blades = [], []
+    for x in (-0.150, 0.150):
+        shrouds.append(lathe("ring", [(0.142, 1.955), (0.142, 1.925), (0.134, 1.925), (0.134, 1.955)], "z", (x, 0.440, 0), 36, closed=True))
+        shrouds += [cylinder("motor", 0.038, 1.905, 1.945, "z", (x, 0.440, 0), 24, 0.006)]
+        for k in range(4):
+            arm = box("arm", (0.012, 0.115, 0.008), (0, 0.080, 0))
+            arm.data.transform(Matrix.Translation((x, 0.440, 1.929)) @ Matrix.Rotation(math.pi / 4 + k * math.pi / 2, 4, "Z"))
+            shrouds.append(arm)
+        for k in range(7):
+            blade = box("blade", (0.045, 0.092, 0.003), (0, 0.083, 0))
+            blade.data.transform(Matrix.Translation((x, 0.440, 1.944)) @ Matrix.Rotation(2 * math.pi * k / 7, 4, "Z") @ Matrix.Rotation(0.45, 4, "Y"))
+            blades.append(blade)
+    keep(join("Fans", *shrouds), "Body", "PlasticGloss")
+    keep(join("FanBlades", *blades), "Body", "Plastic")
+    keep(bent("Silicone", [(0.10, 0.60, 1.58), (0.150, 0.640, 1.66), (0.205, 0.655, 1.80), (0.222, 0.655, 1.92), (0.225, 0.630, 1.968)], 0.022), "Body", "Accent")
+    keep(join("HoseClamps", *clamps([((0.128, 0.625, 1.625), (0.6, 0.4, 1)), ((0.215, 0.657, 1.86), (0.1, 0, 1))], 0.023), cylinder("cap", 0.028, 0.638, 0.650, "y", (0.225, 0, 1.970), 20, 0.003)), "Body", "Chrome")
+
+
+def lid(material, *more):
+    keep(join("CamCover", box("cover", (0.22, 0.070, 0.60), (0.02, 0.640, 1.28), 0.025, 3), *more), "Body", material)
+
+
+with option("tune.stock"):
+    lid("Accent", *[box("rib", (0.012, 0.012, 0.50), (0.02 + x, 0.676, 1.28), 0.003, 1) for x in (-0.05, 0, 0.05)])
+with option("tune.street"):  # a coil on every plug and a computer that has been told to stop being careful
+    lid("PlasticGloss", box("rail", (0.030, 0.010, 0.52), (-0.050, 0.678, 1.28), 0.003, 1), box("rail", (0.030, 0.010, 0.52), (0.090, 0.678, 1.28), 0.003, 1))
+    keep(join("Coils", *[box("coil", (0.052, 0.030, 0.062), (0.020, 0.682, z), 0.008, 2) for z in CYLINDERS]), "Body", "Accent")
+    keep(join("Leads", *[bent("lead", [(0.040, 0.690, z), (0.085, 0.712, z - 0.02), (0.135, 0.690, z - 0.05), (0.150, 0.640, z - 0.09), (0.160, 0.640, 0.985 + 0.012 * k)], 0.0055, 8, 5) for k, z in enumerate(CYLINDERS)]), "Body", "Decal")
+    keep(join("Computer", box("ecu", (0.200, 0.120, 0.032), (0.160, 0.640, 0.945), 0.006, 2), *[box("fin", (0.004, 0.110, 0.008), (0.078 + 0.018 * k, 0.640, 0.964)) for k in range(10)]), "Body", "Metal")
+with option("tune.race"):  # built from the block up, with the cam drive in the open
+    lid("Chrome", *[box("fin", (0.190, 0.007, 0.008), (0.02, 0.677, z)) for z in np.linspace(1.03, 1.53, 21)], *[cylinder("bolt", 0.008, 0.660, 0.690, "y", (0.02 + dx, 0, z), 6) for dx in (-0.098, 0.098) for z in (1.02, 1.16, 1.28, 1.40, 1.54)])
+    gears, teeth = [], 24
+    for x in (-0.052, 0.036):
+        rim = Polygon([(x + (0.0405 if k % 2 else 0.0365) * math.cos(math.pi * k / teeth), 0.628 + (0.0405 if k % 2 else 0.0365) * math.sin(math.pi * k / teeth)) for k in range(teeth * 2)])
+        wheel_ = prism(rim, "z", 1.592, 1.612, "gear")
+        cut(wheel_, *[cylinder("hole", 0.0085, 1.58, 1.63, "z", (x + 0.022 * math.cos(a), 0.628 + 0.022 * math.sin(a), 0), 12) for a in np.linspace(0, 2 * math.pi, 5, endpoint=False)])
+        gears.append(wheel_)
+    keep(join("CamGears", *gears), "Body", "Accent")
+    keep(join("CatchCan", cylinder("can", 0.040, 0.560, 0.690, "y", (-0.455, 0, 1.200), 28, 0.006), cylinder("cap", 0.043, 0.690, 0.704, "y", (-0.455, 0, 1.200), 28, 0.003), box("bracket", (0.05, 0.060, 0.012), (-0.480, 0.610, 1.155), 0.003, 1)), "Body", "Chrome")
+    keep(join("OilLines", bent("l", [(-0.080, 0.655, 1.06), (-0.180, 0.700, 1.03), (-0.340, 0.720, 1.08), (-0.440, 0.735, 1.16), (-0.450, 0.700, 1.195)], 0.009, 10), bent("l", [(-0.080, 0.655, 1.03), (-0.190, 0.690, 0.99), (-0.360, 0.710, 1.03), (-0.465, 0.740, 1.15), (-0.468, 0.700, 1.200)], 0.009, 10)), "Body", "Rubber")
 
 with option("fenders.flares"):
     for z in (FRONT_AXLE, REAR_AXLE):
@@ -1132,6 +1390,26 @@ PIVOTS = {
 }
 
 
+def check_cabin(options):
+    """Nothing in the cabin may stick out through the roof or a window, or even touch it."""
+    from mathutils.bvhtree import BVHTree
+    verts, faces = [], []
+    for obj, group, material in parts:
+        if group in ("Body", "DoorLeft", "DoorRight") and material in ("Glass", "Paint"):
+            base = len(verts)
+            verts += [obj.matrix_world @ v.co for v in obj.data.vertices]
+            faces += [tuple(base + i for i in p.vertices) for p in obj.data.polygons]
+    skin, middle = BVHTree.FromPolygons(verts, faces), Vector((0, 1.0, 0.1))
+    for obj, group, _ in parts:
+        if group in [f"Body#{name}" for name in options]:
+            for v in obj.data.vertices:
+                p = obj.matrix_world @ v.co
+                if p.y > 0.93:
+                    way = p - middle
+                    assert skin.ray_cast(middle, way.normalized(), way.length + 0.008)[0] is None, f"{group} {obj.name} goes through the cabin at {tuple(round(c, 3) for c in p)}"
+
+
 if __name__ == "__main__":
+    check_cabin(("cage.half", "plush.cat", "harness.race"))
     import car_export
     car_export.run(finished({"Paint": 1.2, "PlasticGloss": 1.0, "Rubber": 0.8}), PIVOTS, sys.argv[1] if len(sys.argv) > 1 else None)

@@ -22,6 +22,8 @@ function CarSounds.new(vehicle: any, panels: any)
 		loops[name] = Sounds.loop(name, "World")
 	end
 	loops.nitrous = Sounds.loop("nitrous", "Engine")
+	loops.spool = Sounds.loop("spool", "Engine")
+	loops.whine = Sounds.loop("whine", "Engine")
 	loops.horn = Sounds.loop("horn1", "World")
 	loops.wake = Sounds.loop("wind", "World")
 	return setmetatable({
@@ -38,6 +40,8 @@ function CarSounds.new(vehicle: any, panels: any)
 		dip = 0, -- the breath between two gears
 		time = 0,
 		pops = 0, -- still to come
+		crackle = 0, -- more of them with a louder pipe
+		boost = 0,
 		popIn = 0,
 		struts = {} :: { [any]: number },
 		thumpIn = 0,
@@ -107,7 +111,7 @@ local function updateEngine(self: any, dt: number)
 	local wasOpen = self.wasOpen
 	self.wasOpen = throttle > 0.6
 	if wasOpen and throttle < 0.2 and self.rpm > POP_RPM and self.pops == 0 then
-		self.pops, self.popIn = math.random(1, 4), 0.06
+		self.pops, self.popIn = math.random(1, 4) + self.crackle, 0.06
 	end
 	if self.pops > 0 then
 		self.popIn -= dt
@@ -144,6 +148,26 @@ local function updateEngine(self: any, dt: number)
 		loop:set(mix[name].volume, mix[name].speed)
 	end
 	self.loops.nitrous:set(follow(self, "nitrous", math.max(vehicle.nitro * 0.8, vehicle.sling * 0.4), dt), 1 + 0.25 * vehicle.sling * (1 - vehicle.nitro))
+end
+
+-- What blows into the engine: a turbo whistles up and lets go, a supercharger whines with the revs.
+local function updateCharger(self: any, dt: number)
+	local drive, loops = self.vehicle.drive, self.loops
+	local charger = drive.charger
+	local was = self.boost
+	self.boost = if charger and not self.isDead then drive.boost else 0
+	local isTurbo = charger ~= nil and charger.kind == "turbo"
+	-- The valve opens when the foot comes off with the pipe full. Between gears it only flutters.
+	self.full = math.max((self.full or 0) - dt * 3, was)
+	if isTurbo and self.boost < was and self.full > 0.45 and self.boost < self.full - 0.2 then
+		local isShift = drive.cut > 0
+		Sounds.play(if isShift then "flutter" else "blowoff", "Engine", (0.25 + 0.4 * charger.gain) * self.full * (if isShift then 0.7 else 1), (if charger.gain > 0.3 then 0.88 else 1.08) + math.random() * 0.06)
+		self.full = 0
+	end
+	local turning = if isTurbo then self.boost else 0
+	loops.spool:set(follow(self, "spool", turning ^ 1.5 * 0.30, dt, 14), 0.62 + 0.55 * turning + 0.10 * self.rpm / 7000)
+	local whine = if charger and charger.kind == "blower" and not self.isDead then 0.07 + 0.30 * self.load else 0
+	loops.whine:set(follow(self, "whine", whine * math.clamp(self.rpm / 5000, 0.15, 1), dt, 10), 0.35 + 0.95 * self.rpm / 7000)
 end
 
 local function updateTires(self: any, dt: number)
@@ -189,6 +213,7 @@ end
 function CarSounds.update(self: any, dt: number, isInside: boolean, profile: string?, isNight: boolean)
 	self.time += dt
 	updateEngine(self, dt)
+	updateCharger(self, dt)
 	updateTires(self, dt)
 	local loops = self.loops
 	for name, panel in self.panels.list do

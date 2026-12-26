@@ -176,6 +176,34 @@ def nitrous(seconds=2.4):
     return jet * 0.5 + roar / np.sqrt(np.mean(roar * roar)) * 0.8
 
 
+def spool(seconds=2.4):
+    """A turbo wheel at full song: a thin whistle that is never quite still, in a rush of air."""
+    n = count(seconds)
+    turn = 2 * np.pi * np.cumsum(np.full(n, round(3150 * seconds) / seconds) + 9 * noise(n, band(0.4, 5))) / SR
+    turn -= (turn[-1] - 2 * np.pi * round(turn[-1] / (2 * np.pi))) * np.arange(1, n + 1) / n
+    tone = np.sin(turn) + 0.30 * np.sin(2 * turn + 0.4) + 0.10 * np.sin(3 * turn)
+    return tone * (1 + 0.10 * noise(n, band(5, 40))) * 0.5 + noise(n, slope(1500, 9000, -0.2)) * 0.45
+
+
+def whine(seconds=2.4):
+    """Two rotors and a toothed belt: a hollow chord that rises with the revs."""
+    n = count(seconds)
+    out = sum(g * wave(n, round(f * seconds), p) for f, g, p in ((620, 1.0, 0), (1240, 0.75, 0.3), (1860, 0.55, 1.1), (2480, 0.30, 0.7), (3720, 0.16, 2.0)))
+    beat = 1 + 0.16 * wave(n, round(41 * seconds)) + 0.08 * noise(n, band(6, 60))
+    return out * beat + noise(n, slope(500, 5000, -0.4)) * 0.35
+
+
+def let_go(seconds, beats):
+    """The valve on the charge pipe. beats: how often the air slams back instead of leaving."""
+    n = count(seconds)
+    t = times(seconds)
+    air = resonate(noise(n, slope(700, 9000, -0.35)), [(1500, 3, 1), (2900, 4, 0.7), (5200, 5, 0.4)], 0.5)
+    shape = np.minimum(t / 0.006, 1) * np.exp(-t / (seconds * 0.30))
+    if beats:
+        shape *= 0.12 + 0.88 * np.clip(np.sin(2 * np.pi * beats * t ** 0.92), 0, 1) ** 0.6
+    return fade(air / np.max(np.abs(air)) * shape, 0.001, 0.05)
+
+
 def scrape(seconds=2.4):
     n = count(seconds)
     shake = np.clip(1 + 0.8 * noise(n, band(12, 70)), 0, 4)
@@ -448,6 +476,7 @@ FILES = {
         "tires": ("loop", lambda: road(3.0), 0.17),
         "horn1": ("loop", lambda: horn((415, 523), 1.2), 0.20), "horn2": ("loop", lambda: horn((349, 440), 1.2), 0.20), "horn3": ("loop", lambda: horn((185, 233, 277), 1.2), 0.22),
     },
+    "boost": {"spool": ("loop", spool, 0.16), "whine": ("loop", whine, 0.18), "blowoff": ("once", lambda: let_go(0.55, 0), 0.7), "flutter": ("once", lambda: let_go(0.42, 26), 0.7)},
     "places": {"city": ("loop", city, 0.12), "country": ("loop", country, 0.09), "night": ("loop", night, 0.08), "workshop": ("loop", workshop, 0.09)},
     "screens": {
         "click": ("once", lambda: click(1900), 0.45), "hover": ("once", lambda: click(2900, 0.002), 0.18), "back": ("once", lambda: click(1200, 0.006), 0.42), "swipe": ("once", lambda: whoosh(0.42, 350, 4200, 0.4), 0.30),

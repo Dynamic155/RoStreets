@@ -82,6 +82,14 @@ assert(Catalog.fit(barred, "splitter", "splitter.lip") and Catalog.fit(barred, "
 check("a push bar takes the bumper and the lip off", barred.parts.splitter == "" and Catalog.mounted(barred.parts)["bumper.none"] and not Catalog.mounted(barred.parts)["bumper.front"])
 assert(Catalog.fit(barred, "splitter", "splitter.lip"))
 check("and a lip brings the bumper back", barred.parts.bar == "" and Catalog.mounted(barred.parts)["bumper.front"])
+local blown = Catalog.new()
+for _, id in { "turbo.big", "blower.roots", "intake.trumpets", "hood.scoop" } do blown.owned[id] = true end
+assert(Catalog.fit(blown, "hood", "hood.scoop") and Catalog.fit(blown, "intake", "intake.trumpets") and Catalog.mounted(blown.parts)["panel.whole"])
+assert(Catalog.fit(blown, "charger", "blower.roots"))
+check("a supercharger comes through the hood", Catalog.mounted(blown.parts)["panel.cut"] and not Catalog.mounted(blown.parts)["panel.whole"] and blown.parts.hood == "")
+check("and has no use for open trumpets", blown.parts.intake == "intake.stock")
+assert(Catalog.fit(blown, "intake", "intake.trumpets"))
+check("nor they for it", blown.parts.charger == "" and not Catalog.fit(blown, "intake", ""))
 local paint = Catalog.paint(plain, { body = { 1, 2, 3 }, rims = { 178, 26, 26 }, finish = "finish.chrome", wrap = "wrap.Camo", glow = "red", details = { 0 / 0, 1, 1 } })
 check("a mixed colour needs the mixer, a plain one does not", paint.body[1] == 208 and paint.rims[1] == 178)
 check("finishes and wraps need paying for", paint.finish == "finish.gloss" and paint.wrap == "")
@@ -130,13 +138,14 @@ end
 check("only what is on the car is built", next(body.isOn) ~= nil and not body.fitted.Body_bar_hoop_Accent, `{os.clock() - begun} s`)
 check("each wheel has its rim", count("WheelA", "wheels_stock") >= 2 and count("WheelD", "wheels_stock") >= 2)
 local pieces = #body.damage.pieces
-body:fit({ wheels = "wheels.drift", bar = "bar.lamps", spoiler = "spoiler.duck", diffuser = "diffuser.race" })
+local function with(more) local parts = table.clone(Catalog.new().parts) for k, v in more do parts[k] = v end return parts end
+body:fit(with { wheels = "wheels.drift", bar = "bar.lamps", spoiler = "spoiler.duck", diffuser = "diffuser.race" })
 check("new parts go on and old ones come off", count("WheelB", "wheels_drift") >= 2 and count("WheelB", "wheels_stock") == 0 and count("Body", "bar_lamps") >= 2 and count("Boot", "spoiler_duck") == 1 and count("Body", "diffuser_stock") == 0)
 check("a crash can bend them", #body.damage.pieces > pieces)
-body:fit({ wheels = "wheels.stock", diffuser = "diffuser.stock" })
+body:fit(Catalog.new().parts)
 check("and off again without a trace", #body.damage.pieces == pieces and count("Body", "bar_lamps") == 0 and count("WheelC", "wheels_stock") >= 2 and #body.byMaterial.Headlight == 2, #body.byMaterial.Headlight)
 -- Quickly through the shelf: the last one wins.
-for _, id in { "spoiler.duck", "spoiler.street", "spoiler.gt" } do task.spawn(function() body:fit({ wheels = "wheels.stock", diffuser = "diffuser.stock", spoiler = id }) end) end
+for _, id in { "spoiler.duck", "spoiler.street", "spoiler.gt" } do task.spawn(function() body:fit(with { spoiler = id }) end) end
 task.wait(0.4)
 check("in a hurry, only the last part stays on", count("Boot", "spoiler_gt") >= 2 and count("Boot", "spoiler_street") == 0 and count("Boot", "spoiler_duck") == 0)
 body:fit(stock.garage.parts)

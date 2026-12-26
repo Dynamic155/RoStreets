@@ -13,7 +13,7 @@ HOW IT WORKS
 Tuck in close behind a car to catch its slipstream, then pull out for a slingshot boost. Near misses, drifts, high speed and driving on the wrong side of the road all build your combo. One big crash ends the run, and your score pays cash.
 
 BUILD YOUR CAR
-Spend it in the workshop on paint, wraps, wheels, spoilers, push bars, roll cages and nitrous.
+Spend it in the workshop on paint, wraps, wheels, spoilers, push bars and roll cages. Then open the hood and fit a turbo, a supercharger, an exhaust or nitrous.
 
 FEATURES
 - A new road every time: city, countryside and highway

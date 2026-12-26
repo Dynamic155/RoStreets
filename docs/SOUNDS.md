@@ -1,15 +1,18 @@
 # Sounds
 
 All sounds of the game are our own. `tools/sounds.py` makes them from nothing, so there is no licence to worry about.
-They sit in six files in `sounds/`, because Roblox limits how many audio files an account may upload in a month.
+They sit in seven files in `sounds/`, because Roblox limits how many audio files an account may upload in a month.
 
 Until those files are uploaded, the game looks for free sounds in Roblox's own library when a server starts and plays
 those instead. The Output window says how many it found.
 
+`boost` is the newest: turbo whistle, blow-off valve and supercharger. While its number is 0, those are made of the hiss and
+the gust from the other files.
+
 ## Upload ours in Studio
 
 1. Open the place and publish it once (File > Publish to Roblox).
-2. Open the Asset Manager, press Import, and pick the six `rostreets_*.ogg` files.
+2. Open the Asset Manager, press Import, and pick the seven `rostreets_*.ogg` files.
 3. Once Roblox has checked them, right-click each one and copy its asset ID.
 4. In the Explorer open ReplicatedStorage > Shared > Sounds > Ids and put each number behind its name:
    `rostreets_engine` goes behind `engine`, and so on.
@@ -23,7 +26,7 @@ Make an API key at create.roblox.com > Credentials with the Assets API (read and
 
     ROBLOX_API_KEY=... python3 tools/upload_sounds.py YOUR_USER_ID
 
-It uploads the six files and writes the numbers into `src/shared/Sounds/Ids.luau`. Never put the key in the repository.
+It uploads the seven files and writes the numbers into `src/shared/Sounds/Ids.luau`. Never put the key in the repository.
 
 ## Changing a sound
 

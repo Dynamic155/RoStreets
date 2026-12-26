@@ -37,6 +37,7 @@ local LOOKS: { [string]: Look } = {
 	Banner = { color = rgb(18, 17, 21), material = Plastic, reflectance = 0.05 },
 	Gauge = { color = rgb(10, 10, 11), material = Plastic, reflectance = 0.05 },
 	Metal = { color = rgb(120, 122, 126), material = Metal },
+	Burnt = { color = rgb(112, 92, 128), material = Metal, reflectance = 0.12 }, -- steel that has glowed
 	Rim = { color = rgb(150, 151, 154), material = Metal, reflectance = 0.1 },
 	Bottle = { color = rgb(18, 74, 158), material = Metal, reflectance = 0.12 },
 	Rubber = { color = rgb(20, 20, 21), material = Enum.Material.Rubber },

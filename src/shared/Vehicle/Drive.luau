@@ -2,6 +2,7 @@
 -- Combustion engine, automatic clutch and automatic gearbox.
 local MathUtil = require("./MathUtil")
 local Settings = require("./Settings")
+local Tune = require("./Tune")
 
 local clamp01, inverseLerp, moveTowards, RPM = MathUtil.clamp01, MathUtil.inverseLerp, MathUtil.moveTowards, MathUtil.RPM
 
@@ -16,6 +17,8 @@ local LIMITER_BAND = 250
 local SHIFT_DELAY = 0.4
 local SHIFT_CUT, SHIFT_SHARE = 0.11, 0.35 -- s without full power between two gears, and what is left of it
 local DIRECTION_CHANGE_SPEED = 1
+local BLEED = 0.09 -- s for the boost to go when the throttle shuts
+local TALLER = 0.42 -- how much of the extra power goes into longer gears
 
 -- What the wheels tell the engine, averaged over the driven wheels, rad/s.
 export type Wheels = {
@@ -31,8 +34,12 @@ Drive.__index = Drive
 
 function Drive.new(engine: Settings.Engine, gearbox: Settings.Gearbox)
 	return setmetatable({
+		stock = engine,
+		stockBox = gearbox,
 		engine = engine,
 		gearbox = gearbox,
+		charger = nil :: Tune.Charger?,
+		boost = 0, -- 0..1 of what the charger can give
 		gear = 1, -- -1 is reverse
 		rpm = engine.idleRpm,
 		shiftTimer = 0,
@@ -44,7 +51,20 @@ end
 
 export type Drive = typeof(Drive.new(nil :: any, nil :: any))
 
+-- Bolts other parts to the engine. The gears are made longer to suit, or it would only run into the limiter sooner.
+function Drive.fit(self: Drive, tune: Tune.Tune)
+	local engine, box = table.clone(self.stock), table.clone(self.stockBox)
+	engine.maxTorque *= tune.power
+	engine.maxRpm += tune.revs
+	box.shiftUpRpm += tune.revs
+	box.shiftDownRpm += tune.revs * 0.5
+	local all = tune.power * (1 + if tune.charger then tune.charger.gain else 0)
+	box.finalDrive *= engine.maxRpm / self.stock.maxRpm / all ^ TALLER
+	self.engine, self.gearbox, self.charger, self.boost = engine, box, tune.charger, 0
+end
+
 function Drive.reset(self: Drive)
+	self.boost = 0
 	self.gear = 1
 	self.rpm = self.engine.idleRpm
 	self.shiftTimer = 0
@@ -114,6 +134,12 @@ function Drive.simulate(
 	self.isAtLimiter = false
 	self.isSlipping = true
 	local torque = engine.torqueCurve:evaluate(inverseLerp(idle, maxRpm, self.rpm)) * engine.maxTorque * throttle
+	local charger = self.charger
+	if charger then
+		local wanted = Tune.reach(charger, self.rpm) * (if self.cut > 0 then 0.75 else throttle)
+		self.boost += (wanted - self.boost) * (1 - math.exp(-dt / (if wanted > self.boost then charger.lag else BLEED)))
+		torque *= 1 + charger.gain * self.boost
+	end
 	local clutch = clamp01(throttle / CLUTCH_CLOSED_THROTTLE)
 	local engineBrake = engine.engineBrakeTorque
 		* inverseLerp(releaseRpm, maxRpm * FULL_ENGINE_BRAKE_SHARE, gearboxSpeed)
