@@ -58,8 +58,16 @@ local FINISHES: { [string]: Finish } = {
 	["finish.matte"] = { material = Enum.Material.Rubber, reflectance = 0 },
 	["finish.metallic"] = { material = Metal, reflectance = 0.1, flake = 1 },
 	["finish.pearl"] = { material = Metal, reflectance = 0.14, flake = 0.5, isPearl = true },
+	["finish.candy"] = { material = Metal, reflectance = 0.24, flake = 1.3 },
 	["finish.chrome"] = { material = Metal, reflectance = 0.6 },
 }
+
+-- The number plates: which side of the mesh faces out, and its size in pixels.
+local PLATES: { [string]: { face: Enum.NormalId, size: Vector2 } } = {
+	Body_Plate = { face = Enum.NormalId.Back, size = Vector2.new(440, 115) },
+	Body_bumper_front_Plate = { face = Enum.NormalId.Front, size = Vector2.new(360, 80) },
+}
+local BLACK, GOLD = rgb(16, 16, 18), rgb(222, 178, 92)
 
 local CarBody = {}
 CarBody.__index = CarBody
@@ -105,7 +113,8 @@ local function coat(paint: any): (Color3, any, any)
 end
 
 -- garage: which parts are fitted and how it is painted, as in Shared/Garage/Catalog. Yields while the meshes are made.
-function CarBody.new(car: Model, wheelNames: { string }, garage: any)
+function CarBody.new(car: Model, wheelNames: { string }, garage: any, onProgress: ((number) -> ())?)
+	local report: (number) -> () = onProgress or function(_share: number) end
 	local manifest = require(CarMesh:WaitForChild("Manifest")) :: any
 	local folder = Instance.new("Folder")
 	folder.Name = "Body"
@@ -125,18 +134,24 @@ function CarBody.new(car: Model, wheelNames: { string }, garage: any)
 		groups = {} :: { [string]: { Piece } },
 		byMaterial = {} :: { [string]: { MeshPart } },
 		fitted = {} :: { [string]: Fitted }, -- meshes of optional parts made so far, by name
+		making = {} :: { [string]: boolean }, -- on the way, so that nobody makes them twice
 		isOn = {} :: { [string]: boolean }, -- which of them are on the car
 		pivots = pivots,
 		parts = {} :: { BasePart },
 		frames = {} :: { CFrame },
+		plate = { text = "", isGold = false },
+		signs = {} :: { TextLabel },
 		paint = garage.paint,
 		sprayed = 0, -- counts paint jobs, so that an old one does not overtake a new one
 	}, CarBody)
 	self:tint(garage.paint)
 	self:make(function(entry)
 		return entry.option == nil
+	end, function(share: number)
+		report(share * 0.7)
 	end)
 	self:fit(garage.parts)
+	report(0.85)
 	self.damage:prime()
 	-- Shown once the paint is on, so that no one sees a blank car.
 	local start = os.clock()
@@ -160,6 +175,9 @@ local function dye(self: any, part: MeshPart, material: string)
 	part.Color = self.colors[material] or look.color
 	part.Material = look.material
 	part.Reflectance = look.reflectance or 0
+	if material == "Plate" and self.plate.isGold and PLATES[part.Name] then
+		part.Color = BLACK
+	end
 	if material == "Paint" then
 		local finish = FINISHES[self.paint.finish] or FINISHES["finish.gloss"]
 		part.Material, part.Reflectance = finish.material, finish.reflectance
@@ -181,6 +199,9 @@ local function build(self: any, entry: any)
 	if SOFT[entry.group] and not FIRM[entry.material] then
 		known = self.damage:add(part, entry.material, text, entry.group)
 	end
+	if PLATES[entry.name] then
+		self:sign(part)
+	end
 	self.byMaterial[entry.material] = self.byMaterial[entry.material] or {}
 	local all = {}
 	if entry.group == "Wheel" or entry.group == "Caliper" then
@@ -201,25 +222,65 @@ local function build(self: any, entry: any)
 	end
 end
 
+-- Room for the letters on a plate.
+function CarBody.sign(self: any, part: MeshPart)
+	local plate = PLATES[part.Name]
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Letters"
+	gui.Face = plate.face
+	gui.CanvasSize = plate.size
+	gui.LightInfluence = 1
+	gui.ZOffset = 0.02
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.AnchorPoint = Vector2.new(0.5, 0.5)
+	label.Position = UDim2.fromScale(0.5, 0.5)
+	label.Size = UDim2.fromScale(0.92, 0.94)
+	label.TextScaled = true
+	label.FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Heavy)
+	label.Text = self.plate.text
+	label.TextColor3 = if self.plate.isGold then GOLD else BLACK
+	label.Parent = gui
+	gui.Parent = part
+	table.insert(self.signs, label)
+end
+
+-- What is written on the plates. isGold: gold on black, instead of black on white.
+function CarBody.letter(self: any, text: string, isGold: boolean)
+	self.plate = { text = text, isGold = isGold }
+	for _, label in self.signs do
+		label.Text = text
+		label.TextColor3 = if isGold then GOLD else BLACK
+	end
+	for _, part in self.byMaterial.Plate or {} do
+		dye(self, part, "Plate")
+	end
+end
+
 -- Builds every mesh that wanted says yes to. Yields.
-function CarBody.make(self: any, wanted: (any) -> boolean)
+function CarBody.make(self: any, wanted: (any) -> boolean, onProgress: ((number) -> ())?)
 	local todo = {}
 	for _, entry in self.manifest.meshes do
 		if wanted(entry) then
+			self.making[entry.name] = true
 			table.insert(todo, entry)
 		end
 	end
 	local next_, left = 0, #todo
+	local report: (number) -> () = onProgress or function(_share: number) end
 	local problem: string? = nil
 	for _ = 1, BUILDERS do
 		task.spawn(function()
 			while next_ < #todo do
 				next_ += 1
-				local ok, result = pcall(build, self, todo[next_])
+				local entry = todo[next_]
+				local ok, result = pcall(build, self, entry)
+				self.making[entry.name] = nil
 				if not ok then
 					problem = tostring(result)
 				end
 				left -= 1
+				report(1 - left / #todo)
 			end
 		end)
 	end
@@ -237,8 +298,14 @@ function CarBody.fit(self: any, parts: { [string]: string })
 	self.wanted = wanted
 	-- The new ones first, so that nothing is missing for a moment.
 	self:make(function(entry)
-		return entry.option ~= nil and wanted[entry.option] == true and self.fitted[entry.name] == nil
+		return entry.option ~= nil and wanted[entry.option] == true and self.fitted[entry.name] == nil and not self.making[entry.name]
 	end)
+	-- Somebody else may still be making the rest.
+	for _, entry in self.manifest.meshes do
+		while entry.option and wanted[entry.option] and self.making[entry.name] and self.wanted == wanted do
+			task.wait()
+		end
+	end
 	if self.wanted ~= wanted then
 		return -- somebody has chosen something else in the meantime
 	end

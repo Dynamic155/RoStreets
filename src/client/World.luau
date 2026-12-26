@@ -130,6 +130,16 @@ local function propFor(name: string): Template
 end
 
 -- Makes every model before it is needed, one at a time, while the player is still in the garage.
+-- How much of what is around the car stands, 0 to 1.
+function World.share(self: World): number
+	local ready, all = 0, 0
+	for node in self.active do
+		all += 1
+		ready += if node.isReady then 1 else 0
+	end
+	return if all > 0 then ready / all else 0
+end
+
 function World.warm()
 	task.spawn(function()
 		for _, module in PropMesh:GetChildren() do

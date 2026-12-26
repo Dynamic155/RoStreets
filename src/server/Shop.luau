@@ -71,7 +71,7 @@ function Shop.start()
 		if not record then
 			return nil
 		end
-		return { ok = ok, cash = record.cash, garage = record.garage, settings = record.settings }
+		return { ok = ok, cash = record.cash, garage = record.garage, settings = record.settings, plate = record.plate, chances = record.chances }
 	end
 	remote.Parent = ReplicatedStorage
 end

@@ -12,9 +12,13 @@ Stock.__index = Stock
 function Stock.new()
 	local self: any = setmetatable({
 		remote = ReplicatedStorage:WaitForChild("Shop") :: RemoteFunction,
+		store = ReplicatedStorage:WaitForChild("Store") :: RemoteFunction,
+		onPlate = function() end,
 		cash = 0,
 		garage = Catalog.new(),
 		settings = Options.read(nil),
+		plate = "", -- own words, or ""
+		chances = 0,
 		asked = 0, -- counts questions, so that an old answer does not undo a newer choice
 		waiting = {} :: { [string]: any }, -- sent a moment later, in one go
 		onChange = function() end,
@@ -33,13 +37,41 @@ function Stock.ask(self: any, action: string, a: any?, b: any?): boolean?
 	if not ok or type(answer) ~= "table" then
 		return nil
 	end
-	self.cash = answer.cash
+	self.cash, self.plate, self.chances = answer.cash, answer.plate or "", answer.chances or 0
 	if mine == self.asked and next(self.waiting) == nil then
-		self.garage = Catalog.read(answer.garage)
+		self.garage = Catalog.read(answer.garage, answer.garage.passes)
 		self.settings = Options.read(answer.settings)
+	elseif type(answer.garage.passes) == "table" then
+		-- Something newer is on its way to the server, but what was bought counts at once.
+		self.garage.passes = answer.garage.passes
 	end
 	self.onChange()
 	return answer.ok == true
+end
+
+-- Own words for the plate. Yields. Returns what is on it now, or nil when that was refused.
+function Stock.write(self: any, text: string): string?
+	local ok, answer = pcall(function()
+		return self.store:InvokeServer("plate", text)
+	end)
+	if not ok or type(answer) ~= "string" then
+		return nil
+	end
+	self.plate = answer
+	self.onPlate()
+	return answer
+end
+
+-- Uses up a second chance. Yields. Returns whether there was one.
+function Stock.useChance(self: any): boolean
+	local ok, answer = pcall(function()
+		return self.store:InvokeServer("chance")
+	end)
+	if ok and answer == true then
+		self.chances = math.max(0, self.chances - 1)
+		return true
+	end
+	return false
 end
 
 -- Yields until the server has taken the money.

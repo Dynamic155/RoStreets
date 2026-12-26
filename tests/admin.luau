@@ -88,7 +88,7 @@ press("+1,000")
 check("for anyone in the server", Save.get(guest).cash == before + 1000 and told[guest] == 1, menu.name.Text)
 press("Unlock all")
 local Catalog = load("src/shared/Garage/Catalog")
-local function hasAll(garage) for _, slot in Catalog.slots do for _, thing in slot.items do if not Catalog.owns(garage, thing.id) then return false end end end return garage.owned.mixer == true end
+local function hasAll(garage) for _, slot in Catalog.slots do for _, thing in slot.items do if not thing.pass and not Catalog.owns(garage, thing.id) then return false end end end return garage.owned.mixer == true end
 check("every part is unlocked", hasAll(Save.get(guest).garage))
 press("Reset car")
 check("a reset asks first", hasAll(Save.get(guest).garage))

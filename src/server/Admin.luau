@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Catalog = require(Shared.Garage.Catalog)
 local Save = require("./Save")
+local Store = require("./Store")
 
 -- User IDs. Add a line for every admin.
 local ADMINS: { [number]: boolean } = {
@@ -58,7 +59,9 @@ local actions: { [string]: (Save.Record, any) -> string? } = {
 		return "Every part unlocked"
 	end,
 	strip = function(record)
+		local passes = record.garage.passes
 		record.garage = Catalog.new()
+		record.garage.passes = passes
 		return "Back to the starter car"
 	end,
 	records = function(record)
@@ -93,12 +96,17 @@ function Admin.start()
 		end
 		local run = if type(action) == "string" then actions[action] else nil
 		local target = if type(id) == "number" then Players:GetPlayerByUserId(id) else nil
-		if not run or not target or not Save.get(target) then
+		if not (run or action == "passes") or not target or not Save.get(target) then
 			return { players = list() }
+		end
+		if action == "passes" then
+			-- Only for this visit, and nothing is paid or saved.
+			Store.test(target, value == 1)
+			return { said = if value == 1 then "All passes on, to try them" else "Passes as bought", players = list() }
 		end
 		local said: string? = nil
 		Save.change(target, function(record)
-			said = run(record, value)
+			said = (run :: any)(record, value)
 		end)
 		if said then
 			print(`Admin {player.Name}: {action} for {target.Name} ({tostring(value)})`)

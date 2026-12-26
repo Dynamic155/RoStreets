@@ -9,13 +9,14 @@ local OPEN, SHUT = 7, 5 -- how fast the push comes and goes, per second
 
 -- seconds: how long a full tank lasts. 0 for a car without one.
 function Nitro.new(seconds: number)
-	return setmetatable({ seconds = seconds, left = 1, push = 0, isOpen = false, wasEmptied = false }, Nitro)
+	return setmetatable({ rate = 1, seconds = seconds, left = 1, push = 0, isOpen = false, wasEmptied = false }, Nitro)
 end
 
 export type Nitro = typeof(Nitro.new(1))
 
-function Nitro.fit(self: Nitro, seconds: number)
-	self.seconds = seconds
+-- rate: how much faster than usual it fills itself.
+function Nitro.fit(self: Nitro, seconds: number, rate: number?)
+	self.seconds, self.rate = seconds, rate or self.rate
 	self:refill()
 end
 
@@ -38,7 +39,7 @@ function Nitro.step(self: Nitro, wanted: boolean, isDriving: boolean, dt: number
 		self.wasEmptied = self.left == 0
 		self.push = math.min(1, self.push + OPEN * dt)
 	else
-		self.left = math.min(1, self.left + FILL * dt)
+		self.left = math.min(1, self.left + FILL * self.rate * dt)
 		self.push = math.max(0, self.push - SHUT * dt)
 	end
 	return self.push

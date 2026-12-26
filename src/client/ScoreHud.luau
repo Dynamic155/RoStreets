@@ -230,7 +230,7 @@ function ScoreHud.show(self: any, score: any, title: string, pay: () -> any)
 	end
 	self.number.Text = string.format("Job card %04d", answer.runs or 1)
 	self.record.Text = if answer.isBest then "Best run yet" else `Best run {Style.count(answer.best)}`
-	self.balance.Text = `You have ${Style.count(answer.cash)}`
+	self.balance.Text = `You have ${Style.count(answer.cash)}` .. (if (answer.more or 1) > 1 then string.format("   paid x%g", answer.more) else "")
 	self.cash.Text = `+${Style.count(answer.earned)}`
 	self.press.Scale = 1.7
 	task.delay(0.1, function()

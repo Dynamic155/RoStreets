@@ -16,6 +16,7 @@ local Settings = require(Shared.Vehicle.Settings)
 local Vehicle = require(Shared.Vehicle.Vehicle)
 local Units = require(Shared.Units)
 local Config = require(Shared.Config)
+local ContentProvider = game:GetService("ContentProvider")
 local AdminMenu = require("./AdminMenu")
 local CarSounds = require("./CarSounds")
 local CarVisuals = require("./CarVisuals")
@@ -23,7 +24,10 @@ local ChaseCamera = require("./ChaseCamera")
 local Controls = require("./Controls")
 local Crash = require("./Crash")
 local Hud = require("./Hud")
+local Market = require("./Market")
 local Menu = require("./Menu")
+local Offers = require(Shared.Garage.Offers)
+local Progress = require("./Progress")
 local Runs = require("./Runs")
 local Sky = require("./Sky")
 local Sounds = require("./Sounds")
@@ -33,6 +37,7 @@ local TrafficSounds = require("./TrafficSounds")
 local TrafficView = require("./TrafficView")
 local World = require("./World")
 
+Progress.step("Rolling the car out", 0.04, 0.10)
 local car = workspace:WaitForChild("Cars"):WaitForChild(`Car_{Players.LocalPlayer.UserId}`) :: Model
 while not car.PrimaryPart or #car:GetDescendants() < (car:GetAttribute("PartCount") :: number) do
 	task.wait()
@@ -55,7 +60,10 @@ if world then
 	end
 	local p = Units.toCar(chassis.Position)
 	road:update(p.x, p.z)
-	while not road:isReady() do
+	-- The street the car stands in has to be there. The next ones should be, but nobody waits for them forever.
+	local start = os.clock()
+	while not road:isReady() or (road:share() < 1 and os.clock() - start < 25) do
+		Progress.step("Laying the road", 0.10, 0.42, road:share())
 		task.wait()
 	end
 	World.warm()
@@ -65,12 +73,15 @@ if world then
 	end
 end
 local vehicle = Vehicle.new(RobloxBody.new(chassis, car, settings, ground), settings, Settings.fullAssists())
+Progress.step("Looking up your garage", 0.42, 0.46)
 local stock = Stock.new()
 local nitro = Nitro.new(0)
 local draft = Draft.new()
 local pedals = Pedals.new()
 local panels = Panels.new()
-local visuals = CarVisuals.new(car, vehicle, panels, stock.garage)
+local visuals = CarVisuals.new(car, vehicle, panels, stock.garage, function(share)
+	Progress.step("Bolting the car together", 0.46, 0.80, share)
+end)
 local camera = ChaseCamera.new(chassis, visuals.driverX)
 local ears = CarSounds.new(vehicle, panels)
 local others = if traffic then TrafficSounds.new() else nil
@@ -266,7 +277,20 @@ end, onNear = function(gap, car)
 	end
 	-- Daring fills the tank.
 	nitro:reward(if gap < 0.45 then 0.16 else 0.08)
-end })
+end, chance = {
+	left = function()
+		return stock.chances
+	end,
+	price = function()
+		return if Market.isOnSale("chance") then Market.price("chance") else nil
+	end,
+	buy = function()
+		return Market.buy("chance")
+	end,
+	use = function()
+		return stock:useChance()
+	end,
+} })
 
 -- What the player has set, wherever it matters.
 local function applySettings()
@@ -284,11 +308,25 @@ local function applySettings()
 	end
 end
 -- What is bolted to the engine, from the garage's shelf to the road.
+local function fitNitro()
+	nitro:fit(if admin and admin.on.nitro then 6 else Catalog.tanks[stock.garage.parts.nitro] or 0, if stock.garage.passes.vip then 1.25 else 1)
+end
+-- What shows on the outside: the light under the car and the plates.
+local function dressCar()
+	visuals.plate = {
+		text = if stock.garage.passes.plate and stock.plate ~= "" then stock.plate else Offers.plateFor(Players.LocalPlayer.UserId),
+		isGold = stock.garage.passes.vip == true,
+	}
+	visuals:letter()
+	visuals:light(stock.garage.paint.under)
+end
+stock.onPlate = dressCar
 local function fitEngine()
 	local tune = Tune.of(stock.garage.parts)
 	vehicle.drive:fit(tune)
 	ears.crackle = tune.pops
-	nitro:fit(if admin and admin.on.nitro then 6 else Catalog.tanks[stock.garage.parts.nitro] or 0)
+	fitNitro()
+	dressCar()
 end
 menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, play = function()
 	fitEngine()
@@ -436,8 +474,15 @@ end)
 -- An admin has changed what this player owns.
 local stockChanged = ReplicatedStorage:WaitForChild("StockChanged") :: RemoteEvent
 stockChanged.OnClientEvent:Connect(function()
+	local before = stock.garage
 	stock:ask("look")
+	dressCar()
 	if menu.trying then
+		-- Something that belongs to a pass may have gone.
+		if before.passes.vip and not stock.garage.passes.vip then
+			visuals.body:fit(stock.garage.parts)
+			visuals.body:respray(stock.garage.paint)
+		end
 		menu:putBack()
 	else
 		visuals.body:fit(stock.garage.parts)
@@ -501,7 +546,7 @@ if Players.LocalPlayer:GetAttribute("IsAdmin") == true then
 			elseif id == "telemetry" then
 				hud.telemetry.Visible = isOn
 			elseif id == "nitro" then
-				nitro:fit(if isOn then 6 else Catalog.tanks[stock.garage.parts.nitro] or 0)
+				fitNitro()
 			end
 		end,
 		facts = function(): string
@@ -522,6 +567,25 @@ if Players.LocalPlayer:GetAttribute("IsAdmin") == true then
 end
 
 applySettings()
+dressCar()
+
+-- The sounds, so that the engine is not silent for the first run. Whatever takes too long arrives later.
+Progress.step("Tuning the engine", 0.82, 0.92)
+do
+	local isLoaded = false
+	task.spawn(function()
+		pcall(function()
+			ContentProvider:PreloadAsync(Sounds.files())
+		end)
+		isLoaded = true
+	end)
+	local start = os.clock()
+	while not isLoaded and os.clock() - start < 8 do
+		Progress.step("Tuning the engine", 0.82, 0.92, (os.clock() - start) / 8)
+		task.wait()
+	end
+end
+Progress.step("Switching on the lights", 0.94, 0.98)
 -- In through the garage, or straight onto the road for those who would rather.
 if stock.settings.opens == 1 then
 	fitEngine()
@@ -532,6 +596,8 @@ else
 	hud:hide(true)
 	runs.board.board.Visible = false
 end
+-- A few frames for the first picture to be drawn behind the loading screen.
+task.delay(0.6, Progress.done)
 
 actions[Enum.KeyCode.ButtonY] = actions[Enum.KeyCode.C]
 actions[Enum.KeyCode.ButtonSelect] = again
@@ -561,7 +627,13 @@ UserInputService.InputBegan:Connect(function(input, handled)
 		return
 	end
 	local action = actions[input.KeyCode]
-	if runs.state == "Over" then
+	if runs.isOffering then
+		if input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.ButtonA then
+			task.spawn(runs.carryOn, runs)
+		elseif input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonB then
+			task.spawn(runs.decline, runs)
+		end
+	elseif runs.state == "Over" then
 		-- Nothing left to do but start again.
 		if input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA or input.KeyCode == Enum.KeyCode.ButtonSelect then
 			again()

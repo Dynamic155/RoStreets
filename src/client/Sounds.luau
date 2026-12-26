@@ -83,6 +83,19 @@ local function dress(sound: Sound, name: string): Source?
 	return source
 end
 
+-- Our own files, to be fetched ahead of time.
+function Sounds.files(): { any }
+	local all = {}
+	for _, id in Ids do
+		if id > 0 then
+			local sound = Instance.new("Sound")
+			sound.SoundId = `rbxassetid://{id}`
+			table.insert(all, sound)
+		end
+	end
+	return all
+end
+
 -- Whether there is anything to hear under this name yet.
 function Sounds.has(name: string): boolean
 	return sourceOf(name) ~= nil

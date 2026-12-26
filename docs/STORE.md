@@ -22,6 +22,7 @@ FEATURES
 - Day, sunset, night and morning. Night pays extra
 - Driving assists you can turn off
 - PC, phone and gamepad
+- Optional passes: 2x Cash, VIP, Underglow and Custom plate
 
 Single player for now. Multiplayer is planned.
 

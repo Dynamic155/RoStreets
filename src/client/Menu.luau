@@ -6,10 +6,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Catalog = require(Shared.Garage.Catalog)
+local Offers = require(Shared.Garage.Offers)
 local Options = require(Shared.Garage.Options)
 local Settings = require(Shared.Vehicle.Settings)
 local Tune = require(Shared.Vehicle.Tune)
 local Garage = require("./Garage")
+local Market = require("./Market")
+local ShopRoom = require("./ShopRoom")
 local Style = require("./Style")
 local Sky = require("./Sky")
 local Sounds = require("./Sounds")
@@ -20,6 +23,7 @@ Menu.__index = Menu
 
 local Key = Enum.KeyCode
 local MARGIN = 64
+local BUTTON_Y = 66
 local ENGINE = Settings.coupe().engine
 local rgb = Color3.fromRGB
 local CENTER, RIGHT = Enum.TextXAlignment.Center, Enum.TextXAlignment.Right
@@ -37,6 +41,9 @@ local VIEWS: { [string]: View } = {
 	cabin = { eye = Vector3.new(-2.2, 1.35, 0.55), look = Vector3.new(0.1, 0.75, -0.35), open = { DoorLeft = 1.05 } },
 	banner = { eye = Vector3.new(-1.3, 1.45, -3.6), look = Vector3.new(0, 1.0, -0.2) },
 	plush = { eye = Vector3.new(-1.3, 1.55, 3.0), look = Vector3.new(0.1, 0.95, 0.8) },
+	shop = { eye = Vector3.new(-3.9, 1.35, -3.7), look = Vector3.new(0, 0.55, 0) },
+	under = { eye = Vector3.new(-4.1, 0.75, -2.9), look = Vector3.new(0, 0.35, 0) },
+	plate = { eye = Vector3.new(-0.75, 0.85, 4.1), look = Vector3.new(0.12, 0.48, 2.0) },
 	engine = { eye = Vector3.new(-1.5, 2.05, -3.7), look = Vector3.new(0, 0.60, -1.3), open = { Hood = 1.0 } },
 	charger = { eye = Vector3.new(-0.95, 2.1, -3.5), look = Vector3.new(0.05, 0.62, -1.4), open = { Hood = 1.0 } },
 	blower = { eye = Vector3.new(-1.7, 1.75, -3.9), look = Vector3.new(0, 0.75, -1.0) },
@@ -70,6 +77,8 @@ function Menu.new(parts: any)
 		self:count()
 		if self.room == "Customize" then
 			self:refresh()
+		elseif self.room == "Shop" then
+			self.screens.Shop.refresh()
 		end
 	end
 	return self
@@ -225,6 +234,7 @@ local function build(self: any, name: string)
 		buildList(self, "Main", "Slipstream\nStreets", 76, {
 			{ name = "Play", note = "one more run", run = function() self:go("Play") end },
 			{ name = "Customize", note = "she needs work", run = function() self:go("Customize") end },
+			{ name = "Shop", note = "for Robux", run = function() self:go("Shop") end },
 			{ name = "Settings", note = "mind the fuse box", run = function() self:go("Settings") end },
 			{ name = "Credits", note = "who did this?", run = function() self:go("Credits") end },
 		}, 250)
@@ -234,6 +244,8 @@ local function build(self: any, name: string)
 			{ name = "Multiplayer", note = "not yet", isLocked = true, run = function() self:refuse() end },
 			{ name = "Back", run = function() self:go("Main", true) end },
 		}, 200)
+	elseif name == "Shop" then
+		ShopRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Credits" then
 		local on = screen(self, name)
 		local top = corner(self, on, 0, 0, 760, 720)
@@ -338,9 +350,9 @@ end
 
 -- ---------------------------------------------------------------- The booth
 
-local PAINT_TABS = { { "Body", "body" }, { "Finish", "finish" }, { "Wheels", "rims" }, { "Details", "details" }, { "Cabin glow", "glow" } }
+local PAINT_TABS = { { "Body", "body" }, { "Finish", "finish" }, { "Wheels", "rims" }, { "Details", "details" }, { "Cabin glow", "glow" }, { "Underglow", "under" } }
 local WRAP_TABS = { { "Wrap", "wrap" }, { "First colour", "ink1" }, { "Second colour", "ink2" } }
-local TAGS, CHIPS = 8, #Catalog.colors + 1
+local TAGS, CHIPS = 9, #Catalog.colors + 1
 
 local function same(a: { number }, b: { number }): boolean
 	return a[1] == b[1] and a[2] == b[2] and a[3] == b[3]
@@ -399,7 +411,7 @@ function Menu.buildBooth(self: any)
 	on.low = low
 	on.tabs, on.tags, on.chips = {}, {}, {}
 	on.line = Style.make("Frame", low, { Size = UDim2.fromOffset(60, 5), Position = UDim2.fromOffset(MARGIN, 68), BackgroundColor3 = Style.red, Rotation = -1 })
-	for i = 1, 5 do
+	for i = 1, 6 do
 		local tab = Style.make("TextButton", low, { TextSize = 21, FontFace = Style.bold, Position = UDim2.fromOffset(MARGIN + (i - 1) * 140, 36), Size = UDim2.fromOffset(130, 32), TextXAlignment = Enum.TextXAlignment.Left })
 		Style.edge(tab)
 		tab.Activated:Connect(function()
@@ -411,12 +423,12 @@ function Menu.buildBooth(self: any)
 	Style.edge(on.note)
 
 	for i = 1, TAGS do
-		local x = MARGIN + (i - 1) * 132
-		local tag = Style.make("TextButton", low, { BackgroundTransparency = 0, BackgroundColor3 = Style.paper, Position = UDim2.fromOffset(x, 88), Size = UDim2.fromOffset(124, 92) })
+		local x = MARGIN + (i - 1) * 122
+		local tag = Style.make("TextButton", low, { BackgroundTransparency = 0, BackgroundColor3 = Style.paper, Position = UDim2.fromOffset(x, 88), Size = UDim2.fromOffset(115, 92) })
 		-- A hole for the string.
 		Style.make("Frame", tag, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 7), Size = UDim2.fromOffset(9, 9), BackgroundColor3 = Style.ink, Rotation = 45 })
-		local name = Style.words(tag, "", 18, Style.bold, Style.ink, 9, 20, 108, { TextWrapped = true, Size = UDim2.fromOffset(108, 40), TextYAlignment = Enum.TextYAlignment.Top, LineHeight = 0.85 })
-		local price = Style.words(tag, "", 21, Style.marker, Style.ink, 9, 62, 106)
+		local name = Style.words(tag, "", 18, Style.bold, Style.ink, 9, 20, 100, { TextWrapped = true, Size = UDim2.fromOffset(100, 40), TextYAlignment = Enum.TextYAlignment.Top, LineHeight = 0.85 })
+		local price = Style.words(tag, "", 21, Style.marker, Style.ink, 9, 62, 100)
 		tag.Activated:Connect(function()
 			self:tap(i)
 		end)
@@ -446,7 +458,7 @@ function Menu.buildBooth(self: any)
 
 	-- Bottom right, by the thumb.
 	local right = corner(self, on, 1, 1, 330, 130)
-	local button = Style.make("TextButton", right, { Position = UDim2.fromOffset(0, 40), Size = UDim2.fromOffset(280, 58) })
+	local button = Style.make("TextButton", right, { Position = UDim2.fromOffset(0, BUTTON_Y), Size = UDim2.fromOffset(280, 54) })
 	on.buttonBack = Style.strip(button, Style.red, 21, { Size = UDim2.fromScale(1, 1) })
 	on.buttonText = Style.words(button, "", 26, Style.black, Style.chalk, 0, 12, 280, { TextXAlignment = CENTER, ZIndex = 2 })
 	button.Activated:Connect(function()
@@ -664,6 +676,13 @@ function Menu.turnTab(self: any, i: number, isNew: boolean?)
 	self:look()
 end
 
+-- The pass that what is being looked at comes with, if it is missing.
+local function passFor(self: any, thing: Catalog.Item?, what: string): string?
+	local passes = self.stock.garage.passes
+	local pass = if thing and thing.pass then thing.pass elseif what == "under" and not (thing and not Catalog.owns(self.stock.garage, thing.id)) then "glow" else nil
+	return if pass and not passes[pass] then pass else nil
+end
+
 -- Draws the counter as it is now.
 function Menu.refresh(self: any)
 	local on = self.screens.Customize
@@ -679,8 +698,8 @@ function Menu.refresh(self: any)
 			local isPicked = i == self.pick
 			local isOn = current(self, what) == thing.id
 			tag.name.Text = thing.name
-			tag.price.Text = if isOn then "on the car" elseif Catalog.owns(garage, thing.id) then (if thing.price > 0 then "yours" else "free") else `${Style.count(thing.price)}`
-			tag.price.TextColor3 = if isOn then Style.blue elseif Catalog.owns(garage, thing.id) or self.stock.cash >= thing.price then Style.ink else Style.red
+			tag.price.Text = if isOn then "on the car" elseif thing.pass then (if Catalog.owns(garage, thing.id) then "yours" else "VIP") elseif Catalog.owns(garage, thing.id) then (if thing.price > 0 then "yours" else "free") else `${Style.count(thing.price)}`
+			tag.price.TextColor3 = if isOn then Style.blue elseif thing.pass or Catalog.owns(garage, thing.id) or self.stock.cash >= thing.price then Style.ink else Style.red
 			tag.frame.BackgroundColor3 = if isPicked then Style.tape else Style.paper
 			Style.move(tag.frame, 0.15, { Position = UDim2.fromOffset(tag.x, if isPicked then 74 else 88), Rotation = if isPicked then -2 else 0 })
 		end
@@ -703,8 +722,15 @@ function Menu.refresh(self: any)
 		on.note.Text = if on.note.Text == "" then power else `{on.note.Text}. {power}`
 	end
 	local isForSale = thing ~= nil and not Catalog.owns(garage, thing.id)
-	on.button.Visible = isForSale
-	if isForSale and thing then
+	local pass = passFor(self, thing, what)
+	if what == "under" then
+		on.note.Text = if not Catalog.isLit(self.trying.paint.under) then "Off" elseif isMixing and garage.owned.mixer then "Your own mix" else on.note.Text
+	end
+	on.button.Visible = isForSale or pass ~= nil
+	if pass then
+		on.buttonText.Text = if Market.isOnSale(pass) then `Get {Offers.passes[pass].name}   R$ {Style.count(Market.price(pass))}` else `Comes with {Offers.passes[pass].name}`
+		Style.paint(on.buttonBack, if Market.isOnSale(pass) then Style.red else Style.ink)
+	elseif isForSale and thing then
 		local short = thing.price - self.stock.cash
 		on.buttonText.Text = if short > 0 then `${Style.count(short)} short` else `Buy   ${Style.count(thing.price)}`
 		Style.paint(on.buttonBack, if short > 0 then Style.ink else Style.red)
@@ -743,6 +769,10 @@ function Menu.choose(self: any, i: number)
 				self:look()
 			end
 		end
+	elseif i <= #Catalog.colors and what == "under" and not stock.garage.passes.glow then
+		-- Only to look at.
+		trying.paint.under = Catalog.colors[i][2]
+		wear(self, true)
 	elseif i <= #Catalog.colors then
 		self:dip(what, Catalog.colors[i][2])
 	else
@@ -760,7 +790,7 @@ end
 
 function Menu.mix(self: any, color: { number })
 	local list, what = goods(self)
-	if not list and self.stock.garage.owned.mixer then
+	if not list and self.stock.garage.owned.mixer and (what ~= "under" or self.stock.garage.passes.glow) then
 		self:dip(what, color)
 	end
 end
@@ -780,13 +810,31 @@ function Menu.take(self: any)
 	local on = self.screens.Customize
 	local list, what = goods(self)
 	local thing = if list then list[self.pick] elseif self.pick == CHIPS then Catalog.mixer else nil
-	if not thing or Catalog.owns(self.stock.garage, thing.id) or self.isBuying then
+	if self.isBuying then
+		return
+	end
+	local pass = passFor(self, thing, what)
+	if pass then
+		if not Market.isOnSale(pass) then
+			Sounds.play("no")
+			return
+		end
+		self.isBuying = true
+		local isBought = Market.buy(pass)
+		self.isBuying = false
+		if isBought then
+			Sounds.play("buy")
+		end
+		self:refresh()
+		return
+	end
+	if not thing or Catalog.owns(self.stock.garage, thing.id) then
 		return
 	end
 	if self.stock.cash < thing.price then
 		Sounds.play("no")
 		for i, off in { 9, -7, 4, 0 } do
-			Style.move(on.button, 0.05, { Position = UDim2.fromOffset(off, 40) }, Enum.EasingStyle.Linear, nil, (i - 1) * 0.05)
+			Style.move(on.button, 0.05, { Position = UDim2.fromOffset(off, BUTTON_Y) }, Enum.EasingStyle.Linear, nil, (i - 1) * 0.05)
 		end
 		return
 	end
@@ -825,13 +873,19 @@ end
 -- Points the camera at whatever is being worked on.
 function Menu.look(self: any, isAtOnce: boolean?)
 	local name = self.room
-	if name ~= "Customize" then
+	if name ~= "Customize" and name ~= "Shop" then
 		self.camera:hold(Garage.shot(name), Garage.shots[name].fov, isAtOnce)
 		return
 	end
-	local page = Catalog.pages[self.page]
-	local what = tabsOf(page)[self.tab][2]
-	local view = VIEWS[what] or VIEWS[page.id]
+	local what, page = "", Catalog.pages[self.page]
+	local view = VIEWS.shop
+	if name == "Shop" then
+		local key = Offers.order[self.screens.Shop.list.at]
+		view = if key == "glow" then VIEWS.under elseif key == "plate" then VIEWS.plate else VIEWS.shop
+	else
+		what = tabsOf(page)[self.tab][2]
+		view = VIEWS[what] or VIEWS[page.id]
+	end
 	if what == "rims" then
 		view = VIEWS.wheels
 	elseif what == "glow" then
@@ -841,7 +895,7 @@ function Menu.look(self: any, isAtOnce: boolean?)
 	end
 	self.visuals.opened = view.open or {}
 	self.view = view
-	local stage = Garage.stage("Customize") :: CFrame
+	local stage = Garage.stage(name) :: CFrame
 	local turn = CFrame.Angles(0, self.spin, 0) * CFrame.new(view.eye / 0.28)
 	local eye = turn.Position + Vector3.new(0, self.tilt / 0.28, 0)
 	local frame = CFrame.lookAt((stage * CFrame.new(eye)).Position, (stage * CFrame.new(view.look / 0.28)).Position)
@@ -870,6 +924,32 @@ local function enter(self: any, name: string)
 	end
 	on.root.Visible = true
 	self:look(true)
+end
+
+-- For the shop: a copy to try things on, and showing it.
+function Menu.begin(self: any)
+	self.trying = copy(self.stock.garage)
+	self.spin, self.tilt = 0, 0
+end
+
+function Menu.show(self: any, isPaint: boolean)
+	wear(self, isPaint)
+end
+
+-- Straight to one shelf of the booth.
+function Menu.shelf(self: any, page: string, tab: number)
+	if Swipe.isBusy then
+		return
+	end
+	Swipe.run(function()
+		for i, other in Catalog.pages do
+			if other.id == page then
+				self.page = i
+			end
+		end
+		enter(self, "Customize")
+		self:turnTab(tab)
+	end)
 end
 
 -- To another room, behind the swipe. back: the other way.
@@ -932,6 +1012,7 @@ end
 -- Puts the newest paint on the car, if there is any.
 function Menu.spray(self: any)
 	if self.wantsPaint and self.trying then
+		self.visuals:light(self.trying.paint.under)
 		self.wantsPaint = false
 		self.sprayIn = 0.1
 		if self.room == "Customize" then
@@ -947,7 +1028,7 @@ function Menu.update(self: any, dt: number)
 	if self.sprayIn <= 0 then
 		self:spray()
 	end
-	if self.room == "Customize" and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+	if (self.room == "Customize" or self.room == "Shop") and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
 		local delta = UserInputService:GetMouseDelta()
 		self.spin -= delta.X * 0.006

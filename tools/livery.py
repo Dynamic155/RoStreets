@@ -245,12 +245,41 @@ def project_car():
     return side, [(B, hood), (A, lid)], [], []
 
 
+def royal():
+    """Rows of fans that thin out towards the front, between two fine lines."""
+    def arc(x, y, r, thick, start=6, end=174):
+        points = [(x + r * math.cos(math.radians(a)), y + r * math.sin(math.radians(a))) for a in np.linspace(start, end, 22)]
+        return LineString(points).buffer(thick / 2, cap_style=2)
+
+    def fans(rows, ink_at):
+        out = []
+        for x, y, r in rows:
+            t = ink_at(x)
+            if t <= 0.05:
+                continue
+            out += [(B, arc(x, y, r * share, 0.0085 * (0.45 + 0.55 * t))) for share in (0.96, 0.70, 0.44)[: 1 + round(2 * t)]]
+        return out
+
+    side_rows = [(-2.10 + 0.24 * k + 0.12 * (row % 2), 0.245 + 0.108 * row, 0.120) for row in range(4) for k in range(15)]
+    side = fans(side_rows, lambda z: min(1.0, (0.95 - z) / 1.9))
+    line = [(-2.2, 0.735), (-1.2, 0.715), (0.2, 0.665), (1.4, 0.615), (2.4, 0.570)]
+    side += [(B, LineString(line).buffer(0.0085, cap_style=2)), (A, LineString([(z, y + 0.022) for z, y in line]).buffer(0.0045, cap_style=2))]
+    # On the hood one tall fan, open to the front.
+    top = [(B, LineString([(0.86 + r * math.cos(a), r * 0.72 * math.sin(a)) for a in np.linspace(-1.35, 1.35, 40)]).buffer(0.006 + 0.004 * (k % 2), cap_style=2)) for k, r in enumerate((0.20, 0.27, 0.46, 0.53, 0.76, 0.83, 1.08))]
+    top += [(A, LineString([(0.88 + 0.22 * math.cos(a), 0.16 * math.sin(a)), (0.88 + 1.02 * math.cos(a), 0.735 * math.sin(a))]).buffer(0.004, cap_style=2)) for a in np.linspace(-1.05, 1.05, 9)]
+    top += [(B, rect(-2.1, side_ * 0.60 - 0.007, -1.40, side_ * 0.60 + 0.007)) for side_ in (-1, 1)]
+    back = [(B, rect(-1.2, 0.728, 1.2, 0.744))]
+    return side, top, [], back
+
+
 WRAPS = {
+    "Royal": royal,
     "Stripes": twin_stripes, "TwoTone": two_tone, "Slash": street_slash, "Checkers": checkers, "Camo": camo, "Project": project_car,
     "Sakura": lambda: (side_art(), top_art(), end_art(True), end_art(False)),
 }
 # What each is printed in to begin with. The same as in src/shared/Garage/Catalog.luau.
 INKS = {
+    "Royal": ((28, 28, 30), (204, 160, 72)),
     "Stripes": ((28, 28, 30), (196, 44, 36)), "TwoTone": ((28, 28, 30), (214, 206, 188)), "Slash": ((28, 28, 30), (214, 62, 40)), "Checkers": ((28, 28, 30), (214, 62, 40)),
     "Camo": ((58, 62, 48), (104, 98, 72)), "Project": ((52, 88, 120), (128, 126, 122)), "Sakura": ((30, 28, 34), (226, 132, 176)),
 }

@@ -34,7 +34,7 @@ function AdminMenu.new(parts: any)
 		facts = parts.facts,
 		onSwitch = parts.onSwitch or function() end,
 		-- What is switched on. Read by whoever it concerns.
-		on = { safe = false, nitro = false, info = false, telemetry = false, wakes = false } :: { [string]: boolean },
+		on = { safe = false, nitro = false, info = false, telemetry = false, wakes = false, passes = false } :: { [string]: boolean },
 		players = {} :: { any },
 		at = 1,
 		isAsking = false,
@@ -144,7 +144,7 @@ function AdminMenu.new(parts: any)
 
 	heading("Testing, on this device", 264)
 	self.switches = {}
-	for i, item in { { "safe", "No damage" }, { "nitro", "Endless nitrous" }, { "telemetry", "Tire telemetry" }, { "info", "Debug numbers" }, { "wakes", "Show slipstreams" } } do
+	for i, item in { { "safe", "No damage" }, { "nitro", "Endless nitrous" }, { "telemetry", "Tire telemetry" }, { "info", "Debug numbers" }, { "wakes", "Show slipstreams" }, { "passes", "Every pass" } } do
 		local id, text = item[1], item[2]
 		local w = (INNER - 6) / 2
 		self.switches[id] = { text = text, button = button(text, PAD + (i - 1) % 2 * (w + 6), 292 + (i - 1) // 2 * 36, w, function()
@@ -187,6 +187,11 @@ function AdminMenu.switch(self: any, id: string)
 	self:paint(id)
 	self.info.Visible = self.on.info
 	self.onSwitch(id, self.on[id])
+	if id == "passes" then
+		task.spawn(function()
+			self:ask("passes", if self.on.passes then 1 else 0)
+		end)
+	end
 end
 
 function AdminMenu.toggle(self: any)

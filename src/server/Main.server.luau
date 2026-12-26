@@ -11,6 +11,7 @@ local Runs = require("./Runs")
 local Save = require("./Save")
 local Shop = require("./Shop")
 local Sounds = require("./Sounds")
+local Store = require("./Store")
 local Settings = require(ReplicatedStorage.Shared.Vehicle.Settings)
 local TestTrack = require("./TestTrack")
 
@@ -50,6 +51,7 @@ Runs.start()
 Shop.start()
 Sounds.start()
 Admin.start()
+Store.start()
 
 local function join(player: Player)
 	Admin.join(player)
@@ -79,6 +81,7 @@ end
 Players.PlayerRemoving:Connect(function(player)
 	Runs.leave(player)
 	Shop.leave(player)
+	Store.leave(player)
 	task.spawn(Save.leave, player)
 	local car = cars:FindFirstChild(`Car_{player.UserId}`)
 	if car then

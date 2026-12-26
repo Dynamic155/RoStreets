@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Passes = require(Shared.Scoring.Passes)
 local Score = require(Shared.Scoring.Score)
+local ChanceCard = require("./ChanceCard")
 local ScoreHud = require("./ScoreHud")
 local Style = require("./Style")
 local Swipe = require("./Swipe")
@@ -14,6 +15,8 @@ Runs.__index = Runs
 local SET_OFF = 12 / 3.6 -- m/s
 local LINGER = 1.7 -- s to look at the wreck
 local WORTH = 200 -- points; a shorter run is not worth a word
+local WORTH_SAVING = 1500 -- points; below that nobody is asked whether to carry on
+local PATIENCE = 20 -- s for a second chance that was paid for to arrive
 
 -- parts: hud, camera, restart (puts a fresh car on the road).
 function Runs.new(parts: any)
@@ -24,6 +27,11 @@ function Runs.new(parts: any)
 		garage = parts.garage or function() end, -- goes into the garage; called behind the swipe
 		onPaid = parts.onPaid or function() end, -- with the new balance
 		onNear = parts.onNear or function() end,
+		-- Second chances: left() how many there are, price() in Robux or nil, buy() and use(), which yield and say whether it worked.
+		chance = parts.chance,
+		isOffering = false,
+		isBuying = false,
+		isRevived = false, -- once a run
 		begin = ReplicatedStorage:WaitForChild("BeginRun") :: RemoteEvent,
 		finish = ReplicatedStorage:WaitForChild("FinishRun") :: RemoteFunction,
 		state = "Waiting", -- then Driving, then Over
@@ -40,6 +48,11 @@ function Runs.new(parts: any)
 		self:leave()
 	end)
 	self.board:reset()
+	self.card = ChanceCard.new(function()
+		self:carryOn()
+	end, function()
+		self:decline()
+	end)
 	return self
 end
 
@@ -56,6 +69,13 @@ local function settle(self: any, score: any): any
 		self.onPaid(answer.cash)
 	end
 	return answer
+end
+
+local function report(self: any, score: any)
+	self.isReported = true
+	self.board:show(score, "Wrecked", function()
+		return settle(self, score)
+	end)
 end
 
 -- Every frame. body: the car as traffic sees it. traffic: nil on the test track.
@@ -122,19 +142,72 @@ function Runs.wreck(self: any)
 	self.board.board.Visible = false
 	task.delay(LINGER, function()
 		if self.score == score and not Swipe.isBusy then
-			self.isReported = true
-			self.board:show(score, "Wrecked", function()
-				return settle(self, score)
-			end)
+			local chance = self.chance
+			local left, price = if chance then chance.left() else 0, if chance then chance.price() else nil
+			if not self.isRevived and score.total >= WORTH_SAVING and (left > 0 or price) then
+				self.isOffering = true
+				self.card:show(score.total, if left > 0 then `Carry on   {left} left` else `Carry on   R$ {price}`)
+			else
+				report(self, score)
+			end
 		end
 	end)
 end
 
--- Ends whatever is going on, pays for it and does what comes next behind the swipe.
-local function wrapUp(self: any, next_: () -> (), back: boolean?)
-	if Swipe.isBusy then
+-- No, thank you: on to the job card.
+function Runs.decline(self: any)
+	if self.isOffering and not self.isBuying then
+		self.isOffering = false
+		self.card:hide()
+		report(self, self.score)
+	end
+end
+
+-- The same run goes on with a fresh car. Yields.
+function Runs.carryOn(self: any)
+	if not self.isOffering or self.isBuying then
 		return
 	end
+	local chance, score = self.chance, self.score
+	self.isBuying = true
+	self.card:say("One moment")
+	if chance.left() < 1 and chance.buy() then
+		-- The server hands it over once Roblox has told it.
+		local start = os.clock()
+		while chance.left() < 1 and os.clock() - start < PATIENCE do
+			task.wait(0.1)
+		end
+	end
+	local isFine = chance.left() > 0 and chance.use()
+	self.isBuying = false
+	if self.score ~= score or not self.isOffering then
+		return
+	end
+	if not isFine or Swipe.isBusy then
+		local left, price = chance.left(), chance.price()
+		self.card:say(if left > 0 then `Carry on   {left} left` elseif price then `Carry on   R$ {price}` else "Not this time")
+		return
+	end
+	self.isOffering, self.isRevived = false, true
+	Swipe.run(function()
+		self.card:hide()
+		self.restart()
+		score:bump()
+		table.clear(score.events)
+		self.passes:clear()
+		self.camera:show(false)
+		self.hud:hide(false)
+		self.board.board.Visible = true
+	end)
+	self.state = "Driving"
+end
+
+-- Ends whatever is going on, pays for it and does what comes next behind the swipe.
+local function wrapUp(self: any, next_: () -> (), back: boolean?)
+	if Swipe.isBusy or self.isBuying then
+		return
+	end
+	self.isOffering = false
 	local old = self.score
 	-- A run cut short still pays. The report has already done it for the others.
 	local isOwed = self.state ~= "Waiting" and not self.isReported
@@ -151,7 +224,8 @@ local function wrapUp(self: any, next_: () -> (), back: boolean?)
 		self.restart()
 		self.score = Score.new()
 		self.passes:clear()
-		self.isReported, self.isAgainst = false, false
+		self.isReported, self.isAgainst, self.isRevived = false, false, false
+		self.card:hide()
 		self.camera:show(false)
 		self.hud:hide(false)
 		self.board:reset()

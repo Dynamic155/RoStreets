@@ -1364,6 +1364,12 @@ with option("wheels.mesh"):  # crossed thin spokes, as on touring cars of the ei
         thin = Polygon([(-0.0060, 0.050), (0.0060, 0.050), (0.0060 + lean * 0.052, 0.206), (-0.0060 + lean * 0.052, 0.206)])
         pieces += spokes(12, thin, face - 0.003 * (lean > 0), 0.018, None, 0.014)
     keep(join("Rim", barrel, *pieces, center(face), ledge(face)), "Wheel", "Rim")
+with option("wheels.crown"):  # seven forged forks behind a ring of bolts
+    face, barrel = lip_and_barrel(0.060, "Chrome")
+    fork = Polygon([(-0.014, 0.040), (0.014, 0.040), (0.0135, 0.108), (0.052, 0.207), (0.034, 0.207), (0, 0.132), (-0.034, 0.207), (-0.052, 0.207), (-0.0135, 0.108)]).buffer(-0.002).buffer(0.002)
+    keep(join("Rim", barrel, *spokes(7, fork, face, 0.026, None, 0.022), center(face), ledge(face)), "Wheel", "Rim")
+    keep(join("Bolts", *[cylinder("b", 0.0048, face, face + 0.007, "x", (0, 0.1995 * math.cos(a), 0.1995 * math.sin(a)), 6) for a in np.linspace(0, 2 * math.pi, 28, endpoint=False) + 0.1]), "Wheel", "Chrome")
+    keep(lathe("Crown", [(0.001, face + 0.010), (0.016, face + 0.010), (0.022, face + 0.004), (0.026, face - 0.012)], "x", (0, 0, 0), 7), "Wheel", "Chrome")
 keep(lathe("Disc", [(0.06, -0.012), (0.160, -0.012), (0.160, -0.034), (0.06, -0.034)], "x", (0, 0, 0), 40, closed=True), "Wheel", "Metal")
 arc = Polygon([(r * math.sin(a), r * math.cos(a)) for r, span in ((0.188, np.linspace(-0.42, 0.42, 9)), (0.105, np.linspace(0.42, -0.42, 9))) for a in span])
 caliper = soft(prism(arc, "x", -0.058, 0.008, "Caliper"))

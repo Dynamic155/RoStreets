@@ -1,15 +1,16 @@
 --!strict
 -- Everything the garage sells, and what is true of one player's car. No Roblox calls: colours are { r, g, b }.
-export type Item = { id: string, name: string, price: number, note: string? }
+export type Item = { id: string, name: string, price: number, note: string?, pass: string? } -- pass: comes with one, instead of a price
 export type Slot = { id: string, name: string, needed: string?, items: { Item } } -- needed: what is on the car if nothing else is
 export type Page = { id: string, name: string, slots: { string } }
 export type Rgb = { number }
 export type Paint = {
 	body: Rgb, rims: Rgb, details: Rgb, glow: Rgb, -- colours
+	under: Rgb, -- the light under the car, black for none
 	finish: string, wrap: string,
 	ink1: Rgb, ink2: Rgb, -- what the wrap is printed in
 }
-export type Garage = { parts: { [string]: string }, paint: Paint, owned: { [string]: boolean } }
+export type Garage = { parts: { [string]: string }, paint: Paint, owned: { [string]: boolean }, passes: { [string]: boolean } }
 
 local Catalog = {}
 
@@ -17,6 +18,10 @@ Catalog.start = 1500 -- dollars a new player has
 
 local function item(id: string, name: string, price: number, note: string?): Item
 	return { id = id, name = name, price = price, note = note }
+end
+
+local function vip(id: string, name: string, note: string?): Item
+	return { id = id, name = name, price = 0, note = note, pass = "vip" }
 end
 
 local function none(name: string): Item
@@ -49,7 +54,7 @@ Catalog.slots = {
 		none("No bar"), item("rearbar.hoop", "Rear hoop", 400),
 	} },
 	wheels = { id = "wheels", name = "Wheels", needed = "wheels.stock", items = {
-		item("wheels.stock", "Factory five", 0), item("wheels.steel", "Steelies", 250, "Cheap, heavy, honest"), item("wheels.mesh", "Cross mesh", 1500), item("wheels.drift", "Deep six", 1900, "Six spokes, a lot of lip"),
+		item("wheels.stock", "Factory five", 0), item("wheels.steel", "Steelies", 250, "Cheap, heavy, honest"), item("wheels.mesh", "Cross mesh", 1500), item("wheels.drift", "Deep six", 1900, "Six spokes, a lot of lip"), vip("wheels.crown", "Crown", "Seven forged forks and 28 bolts"),
 	} },
 	cage = { id = "cage", name = "Roll cage", items = { none("No cage"), item("cage.half", "Half cage", 950) } },
 	harness = { id = "harness", name = "Belts", items = { none("Stock belts"), item("harness.race", "Race harness", 350) } },
@@ -91,15 +96,16 @@ Catalog.pages = {
 Catalog.tanks = { ["nitro.single"] = 3, ["nitro.twin"] = 6 } :: { [string]: number }
 
 Catalog.finishes = {
-	item("finish.gloss", "Gloss", 0), item("finish.satin", "Satin", 300), item("finish.matte", "Matte", 500), item("finish.metallic", "Metallic", 800), item("finish.pearl", "Pearl", 2000, "Shifts colour from the sills to the roof"), item("finish.chrome", "Chrome", 5000),
+	item("finish.gloss", "Gloss", 0), item("finish.satin", "Satin", 300), item("finish.matte", "Matte", 500), item("finish.metallic", "Metallic", 800), item("finish.pearl", "Pearl", 2000, "Shifts colour from the sills to the roof"), item("finish.chrome", "Chrome", 5000), vip("finish.candy", "Candy", "Deep colour over metal flake"),
 } :: { Item }
 
 Catalog.wraps = {
-	none("No wrap"), item("wrap.Stripes", "Twin stripes", 700), item("wrap.TwoTone", "Two-tone", 800), item("wrap.Project", "Project car", 400, "Doors from one donor, a hood from another"), item("wrap.Slash", "Street slash", 1200), item("wrap.Checkers", "Checkers", 1200), item("wrap.Camo", "Camo", 1000), item("wrap.Sakura", "Sakura", 2500),
+	none("No wrap"), item("wrap.Stripes", "Twin stripes", 700), item("wrap.TwoTone", "Two-tone", 800), item("wrap.Project", "Project car", 400, "Doors from one donor, a hood from another"), item("wrap.Slash", "Street slash", 1200), item("wrap.Checkers", "Checkers", 1200), item("wrap.Camo", "Camo", 1000), item("wrap.Sakura", "Sakura", 2500), vip("wrap.Royal", "Royal", "Fans in gold leaf"),
 } :: { Item }
 
 -- What each wrap comes printed in. The same as INKS in tools/livery.py.
 Catalog.inks = {
+	["wrap.Royal"] = { { 28, 28, 30 }, { 204, 160, 72 } },
 	["wrap.Stripes"] = { { 28, 28, 30 }, { 196, 44, 36 } }, ["wrap.TwoTone"] = { { 28, 28, 30 }, { 214, 206, 188 } }, ["wrap.Slash"] = { { 28, 28, 30 }, { 214, 62, 40 } },
 	["wrap.Checkers"] = { { 28, 28, 30 }, { 214, 62, 40 } }, ["wrap.Camo"] = { { 58, 62, 48 }, { 104, 98, 72 } }, ["wrap.Project"] = { { 52, 88, 120 }, { 128, 126, 122 } }, ["wrap.Sakura"] = { { 30, 28, 34 }, { 226, 132, 176 } },
 } :: { [string]: { Rgb } }
@@ -146,15 +152,19 @@ function Catalog.new(): Garage
 	return {
 		parts = parts,
 		paint = {
-			body = { 208, 206, 200 }, rims = { 150, 151, 154 }, details = { 44, 44, 47 }, glow = { 255, 176, 92 },
+			body = { 208, 206, 200 }, rims = { 150, 151, 154 }, details = { 44, 44, 47 }, glow = { 255, 176, 92 }, under = { 20, 20, 22 },
 			finish = "finish.gloss", wrap = "", ink1 = { 28, 28, 30 }, ink2 = { 196, 44, 36 },
 		},
 		owned = {},
+		passes = {},
 	}
 end
 
 function Catalog.owns(garage: Garage, id: string): boolean
 	local thing = items[id]
+	if thing and thing.pass then
+		return garage.passes[thing.pass] == true
+	end
 	return id == "" or (thing ~= nil and (thing.price == 0 or garage.owned[id] == true))
 end
 
@@ -183,7 +193,7 @@ function Catalog.isFree(color: Rgb): boolean
 	return false
 end
 
-local COLORS = { "body", "rims", "details", "glow", "ink1", "ink2" }
+local COLORS = { "body", "rims", "details", "glow", "under", "ink1", "ink2" }
 
 -- Makes a paint job out of whatever was sent or saved. Anything not owned or not understood stays as it was.
 function Catalog.paint(garage: Garage, sent: any): Paint
@@ -201,7 +211,9 @@ function Catalog.paint(garage: Garage, sent: any): Paint
 	local fresh: any = Catalog.new().paint
 	for _, name in COLORS do
 		local color = rgb(sent[name])
-		if color then
+		if name == "under" and not garage.passes.glow then
+			new.under = fresh.under
+		elseif color then
 			local start = fresh[name]
 			local isStart = color[1] == start[1] and color[2] == start[2] and color[3] == start[3]
 			local isInk = false
@@ -218,9 +230,19 @@ function Catalog.paint(garage: Garage, sent: any): Paint
 	return new
 end
 
--- Reads a saved garage, however old or broken.
-function Catalog.read(saved: any): Garage
+-- Whether there is any light in this colour.
+function Catalog.isLit(color: Rgb): boolean
+	return math.max(color[1], color[2], color[3]) > 24
+end
+
+-- Reads a saved garage, however old or broken. passes: what the player owns on Roblox; anything that needs another comes off.
+function Catalog.read(saved: any, passes: any): Garage
 	local garage = Catalog.new()
+	if type(passes) == "table" then
+		for key, has in passes do
+			garage.passes[key] = has == true or nil
+		end
+	end
 	if type(saved) ~= "table" then
 		return garage
 	end
@@ -291,7 +313,7 @@ end
 -- Returns whether it was bought, and what it cost.
 function Catalog.buy(garage: Garage, cash: number, id: string): (boolean, number)
 	local thing = items[id]
-	if not thing or Catalog.owns(garage, id) or cash < thing.price then
+	if not thing or thing.pass or Catalog.owns(garage, id) or cash < thing.price then
 		return false, 0
 	end
 	garage.owned[id] = true

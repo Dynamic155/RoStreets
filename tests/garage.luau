@@ -153,7 +153,8 @@ body:fit(stock.garage.parts)
 -- ---------------------------------------------------------------- The menu
 load("src/client/Swipe").run = function(change) change() end
 local driven, applied, held = 0, 0, 0
-local visuals = { opened = {}, body = body, stage = nil }
+local lit, written = nil, nil
+local visuals = { opened = {}, body = body, stage = nil, light = function(_, color) lit = color end, letter = function(_, text, isGold) written = text body:letter(text or "SST 001", isGold == true) end }
 local menu = load("src/client/Menu").new({ stock = stock, visuals = visuals, camera = { hold = function(_, frame) held += 1 end }, settle = function() applied += 1 end, play = function() driven += 1 end })
 menu:open("Main")
 check("the menu opens in the workshop with the car", menu:isOpen() and visuals.stage ~= nil and fake.services.Lighting.ClockTime == 0)
@@ -200,9 +201,34 @@ for page = 1, #Catalog.pages do
 	for tab = 1, 5 do menu:turnTab(tab) for pick = 1, 17 do menu:choose(pick) end end
 end
 check("every page, tab and tag can be reached", true)
+-- The pass for the light under the car, tried on without owning it.
+menu:turnPage(1) menu:turnTab(6) frames(2)
+menu:choose(15) frames(8)
+check("underglow can be looked at, but not kept", lit[1] == 92 and stock.garage.paint.under[1] == 20)
+stock.garage.passes.glow = true
+menu:choose(13) frames(8)
+check("and kept with the pass", lit[1] == 28 and stock.garage.paint.under[1] == 28)
+stock.garage.passes.glow = nil
+stock:paint(stock.garage.paint)
+menu:turnPage(3) menu:choose(5) task.wait(0.3)
+check("VIP wheels can be tried on", count("WheelA", "wheels_crown") >= 2 and stock.garage.parts.wheels == "wheels.stock")
+local cashBefore = stock.cash
+menu:take()
+check("but not bought with cash", stock.cash == cashBefore and stock.garage.parts.wheels == "wheels.stock")
 menu:key(Key.Backspace)
 frames(6)
 check("leaving puts everything back", menu.room == "Main" and body.paint.wrap == "wrap.Stripes" and body.paint.finish == "finish.matte")
+menu:go("Shop") frames(10) task.wait(0.3)
+check("the shop opens on the first offer", menu.room == "Shop" and menu.screens.Shop.title.Text == "2x Cash" and menu.screens.Shop.label.Text == "Not on sale yet")
+menu:key(Key.Down) frames(12) task.wait(0.4)
+check("VIP is shown on the car", body.paint.finish == "finish.candy" and count("WheelA", "wheels_crown") >= 2 and stock.garage.paint.finish == "finish.matte" and body.plate.isGold)
+menu:key(Key.Down) frames(12) task.wait(0.4)
+check("and comes off again for the next", count("WheelA", "wheels_crown") == 0 and lit[1] == 92 and body.paint.finish == "finish.matte" and not body.plate.isGold)
+menu:key(Key.Down) frames(12)
+check("the plate shows a sample", written == "SLIDE 86" and lit[1] == 20)
+for _ = 1, 8 do menu:key(Key.Down) menu:key(Key.Return) frames(2) end
+menu:go("Main") frames(8)
+check("nothing of it stays", body.paint.finish == "finish.matte" and body.plate.text == "SST 001" and lit[1] == 20)
 menu:go("Settings") menu:key(Key.Down) menu:key(Key.Right)
 check("a setting changes at once", stock.settings.traffic == 2 and applied == 1)
 menu:go("Credits") menu:key(Key.Escape)

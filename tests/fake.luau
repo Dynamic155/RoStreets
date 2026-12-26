@@ -87,6 +87,8 @@ load = function(path: string): any
 		require = function(x) return if type(x) == "string" then load((path:match("^(.*)/") :: string) .. "/" .. x:gsub("^%./", "")) else load(x.__path) end,
 	}
 	local text = fs.readFile(path .. ".luau")
+	-- Lune knows no screen size.
+	if path:find("Loading.client$") then text = text:gsub("gui%.AbsoluteSize", "Vector2.new(1280, 720)") end
 	if path:find("World$") or path:find("TrafficView$") or path:find("CrashEffects$") or path:find("Garage$") or path:find("TrafficSounds$") then
 		text = text:gsub("folder%.Parent = workspace", "folder.Parent = __root"):gsub("ground%.Parent = workspace", "ground.Parent = __root"):gsub("set%.folder%.Parent = workspace", "set.folder.Parent = __root")
 		;(env :: any).__root = workspace

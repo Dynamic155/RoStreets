@@ -5,6 +5,7 @@
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Catalog = require(Shared.Garage.Catalog)
 local Options = require(Shared.Garage.Options)
@@ -19,9 +20,20 @@ export type Record = {
 	drift: number, -- s, the longest one
 	garage: Catalog.Garage,
 	settings: { [string]: number },
+	plate: string, -- own words on the number plate, or ""
+	chances: number, -- second chances not used yet
+	receipts: { string }, -- purchases that have been handed out
 }
 
 local Save = {}
+
+-- Filled in by Store. Both yield.
+Save.passesOf = function(_player: Player): { [string]: boolean }
+	return {}
+end
+Save.checkPlate = function(_player: Player, _text: string): string
+	return ""
+end
 
 local EVERY = 90 -- s between saves
 local TRIES = 4
@@ -36,7 +48,7 @@ local opened, store: any = pcall(function()
 end)
 
 local function blank(): Record
-	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, garage = Catalog.new(), settings = Options.read(nil) }
+	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, garage = Catalog.new(), settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
 end
 
 local function try(action: () -> any): (boolean, any)
@@ -62,6 +74,9 @@ end
 -- Yields.
 function Save.load(player: Player)
 	local record = blank()
+	-- First of all, because it decides what may be on the car.
+	local passes = Save.passesOf(player)
+	record.garage.passes = passes
 	if opened then
 		local ok, found = try(function()
 			return store:GetAsync(`Player_{player.UserId}`)
@@ -73,8 +88,18 @@ function Save.load(player: Player)
 					(record :: any)[name] = found[name]
 				end
 			end
-			record.garage = Catalog.read(found.garage)
+			record.garage = Catalog.read(found.garage, passes)
 			record.settings = Options.read(found.settings)
+			if type(found.receipts) == "table" then
+				for _, id in found.receipts do
+					if type(id) == "string" then
+						table.insert(record.receipts, id)
+					end
+				end
+			end
+			if type(found.plate) == "string" and found.plate ~= "" then
+				record.plate = Save.checkPlate(player, found.plate)
+			end
 		elseif not ok then
 			warn(`Slipstream Streets: the progress of {player.Name} could not be read and will not be saved this time. {found}`)
 		end
@@ -99,10 +124,10 @@ function Save.change(player: Player, edit: (Record) -> ())
 end
 
 -- Yields.
-local function write(player: Player)
+local function write(player: Player): boolean
 	local record = records[player]
 	if not record or not changed[player] or not safe[player] then
-		return
+		return false
 	end
 	changed[player] = nil
 	writing += 1
@@ -113,6 +138,9 @@ local function write(player: Player)
 			for name, value in record :: any do
 				new[name] = value
 			end
+			-- Passes belong to Roblox. They are asked for again next time.
+			new.garage = table.clone(record.garage) :: any
+			new.garage.passes = nil
 			return new, { player.UserId }
 		end)
 	end)
@@ -121,6 +149,21 @@ local function write(player: Player)
 		changed[player] = true
 		warn(`Slipstream Streets: the progress of {player.Name} could not be saved. {problem}`)
 	end
+	return ok
+end
+
+-- Whether what this player has can be saved at all. In Studio without a published game nothing can, and that is fine.
+function Save.isSafe(player: Player): boolean
+	return safe[player] == true or (not opened and RunService:IsStudio())
+end
+
+-- Saves right now. Returns whether everything up to this moment has been written. Yields.
+function Save.keep(player: Player): boolean
+	if not safe[player] then
+		return Save.isSafe(player)
+	end
+	changed[player] = true
+	return write(player)
 end
 
 function Save.leave(player: Player)

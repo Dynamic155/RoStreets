@@ -47,6 +47,14 @@ When syncing with `rojo serve` instead, copy the settings listed in `build.sh` o
 
 The car is modelled by a script. To change its shape, edit `tools/car_model.py` and run `python3 tools/car_model.py`. Add a folder name to get pictures of it, and `SHOTS=cockpit,dash,rear` to pick which. Parts that can be fitted are made inside `with option("spoiler.gt"):`; list them in `FIT=` to see them in the pictures. Wraps are drawn by `tools/livery.py` into `src/shared/Wraps`. Colours of the other materials are in `LOOKS` in `src/client/CarBody.luau`.
 
+## What is sold for Robux
+
+Passes and products are listed in `Shared/Garage/Offers.luau`. How to put them on sale: `docs/PASSES.md`.
+
+## While it loads
+
+`src/first/Loading.client.luau` covers the screen until the road, the car, the garage and the sounds are there. `client/Progress.luau` tells it how far things are.
+
 ## How the car works
 
 The car is its own chassis, not a Roblox constraint car and not a box on four rays. It runs 600 small steps a second and hands Roblox one force and one torque per physics step.

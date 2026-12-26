@@ -2,7 +2,9 @@
 -- Pays for runs. The driver's own device keeps the score, so the server checks that it could be true and works out
 -- the cash itself.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Score = require(ReplicatedStorage:WaitForChild("Shared").Scoring.Score)
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Offers = require(Shared.Garage.Offers)
+local Score = require(Shared.Scoring.Score)
 local Save = require("./Save")
 
 local Runs = {}
@@ -36,7 +38,8 @@ function Runs.start()
 		if type(total) ~= "number" or type(metres) ~= "number" or not Score.isPlausible(total, metres, os.clock() - from + 5) then
 			return nil
 		end
-		local earned = Score.cash(total)
+		local more = Offers.pay(record.garage.passes)
+		local earned = math.floor(Score.cash(total) * more + 0.001)
 		local isBest = total > record.best
 		Save.change(player, function(r)
 			r.cash += earned
@@ -47,7 +50,7 @@ function Runs.start()
 			r.combo = math.max(r.combo, number(sent.combo, 8))
 			r.drift = math.max(r.drift, number(sent.drift, 600))
 		end)
-		return { earned = earned, cash = record.cash, best = record.best, isBest = isBest, runs = record.runs }
+		return { earned = earned, cash = record.cash, best = record.best, isBest = isBest, runs = record.runs, more = more }
 	end
 end
 

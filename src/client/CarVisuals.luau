@@ -6,6 +6,7 @@ local Units = require(ReplicatedStorage.Shared.Units)
 local MathUtil = require(ReplicatedStorage.Shared.Vehicle.MathUtil)
 local CarBody = require("./CarBody")
 local Suspension = require("./Suspension")
+local Underglow = require("./Underglow")
 
 local M = Units.METRES_PER_STUD
 local STEER_SPEED = 320 -- deg/s, display only
@@ -26,7 +27,7 @@ local CarVisuals = {}
 CarVisuals.__index = CarVisuals
 
 -- Yields until the car is built.
-function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any)
+function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any, onProgress: ((number) -> ())?)
 	local chassis = car.PrimaryPart :: BasePart
 	local wheels, wheelNames = {}, {}
 	local com = vehicle.settings.centerOfMass
@@ -81,7 +82,7 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any)
 		end
 	end
 
-	local body = CarBody.new(car, wheelNames, garage)
+	local body = CarBody.new(car, wheelNames, garage, onProgress)
 	-- Phones do without what is hardly seen on them.
 	if THICK == 1 then
 		for _, w in wheels do
@@ -160,6 +161,8 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any)
 		cabin = cabin,
 		flames = flames,
 		flash = flash,
+		under = Underglow.new(body),
+		plate = { text = "", isGold = false }, -- what is really on the car
 		-- In the garage: where the car stands, instead of on the road, and what is held open for a look.
 		stage = nil :: CFrame?,
 		opened = {} :: { [string]: number },
@@ -238,6 +241,16 @@ local function updateLights(self: any, dt: number)
 	for name, active in sides do
 		light(self, name, if active then Color3.fromRGB(255, 150, 20) else Color3.fromRGB(150, 80, 10), active)
 	end
+end
+
+-- The light under the car. Black is none.
+function CarVisuals.light(self: any, color: { number })
+	self.under:set(if math.max(color[1], color[2], color[3]) > 24 then Color3.fromRGB(color[1], color[2], color[3]) else nil)
+end
+
+-- The plates. nil for what is really on the car.
+function CarVisuals.letter(self: any, text: string?, isGold: boolean?)
+	self.body:letter(text or self.plate.text, if isGold == nil then self.plate.isGold else isGold)
 end
 
 -- A bang in the exhaust.
