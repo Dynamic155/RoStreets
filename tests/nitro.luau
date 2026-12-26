@@ -19,14 +19,17 @@ check("tricks fill it, but no further than full", n.left == 1)
 check("nothing happens without the gas", n:step(true, false, DT) == 0 or not n.isOpen)
 local none = Nitro.new(0)
 check("a car without a bottle has none", none:step(true, true, DT) == 0)
-local function sprint(push)
+local function sprint(push, wake, sling)
 	local c = Rig.car(60, {})
 	c.settle(1)
-	c.v.input.throttle, c.v.nitro = 1, push
+	c.v.input.throttle, c.v.nitro, c.v.wake, c.v.sling = 1, push, wake or 0, sling or 0
 	c.settle(8)
 	return c.kmh(), c.v.slideAngle
 end
 local slow, fast = sprint(0), sprint(1)
 check("it is faster with it, km/h after 8 s", fast > slow + 15, fast)
 check("and stays straight", select(2, sprint(1)) < 1)
+local slung, towed = sprint(0, 0, 1), sprint(0, 1, 0)
+check("a slingshot helps too, but less", slung > slow + 8 and slung < fast, slung)
+check("and a tow a little", towed > slow, towed)
 print("all checks passed")

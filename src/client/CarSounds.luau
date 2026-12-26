@@ -23,6 +23,7 @@ function CarSounds.new(vehicle: any, panels: any)
 	end
 	loops.nitrous = Sounds.loop("nitrous", "Engine")
 	loops.horn = Sounds.loop("horn1", "World")
+	loops.wake = Sounds.loop("wind", "World")
 	return setmetatable({
 		vehicle = vehicle,
 		panels = panels,
@@ -142,7 +143,7 @@ local function updateEngine(self: any, dt: number)
 	for name, loop in self.engine do
 		loop:set(mix[name].volume, mix[name].speed)
 	end
-	self.loops.nitrous:set(follow(self, "nitrous", vehicle.nitro * 0.8, dt), 1)
+	self.loops.nitrous:set(follow(self, "nitrous", math.max(vehicle.nitro * 0.8, vehicle.sling * 0.4), dt), 1 + 0.25 * vehicle.sling * (1 - vehicle.nitro))
 end
 
 local function updateTires(self: any, dt: number)
@@ -176,7 +177,10 @@ local function updateTires(self: any, dt: number)
 	loops.dirt:set(follow(self, "dirt", soft / 4 * math.clamp(speed / 16, 0, 1) * 0.8, dt), 0.75 + 0.6 * rolling)
 	loops.road:set(follow(self, "road", (down - soft) / 4 * rolling ^ 1.2 * 0.42, dt), 0.7 + 0.7 * rolling)
 	local air = math.clamp(speed / 62, 0, 1)
-	loops.wind:set(follow(self, "wind", air * air * 0.75, dt), 0.8 + 0.6 * air)
+	loops.wind:set(follow(self, "wind", air * air * 0.75 * (1 - 0.55 * vehicle.wake), dt), 0.8 + 0.6 * air)
+	-- Behind another car the wind goes quiet, and what is left of it is low and beats on the roof.
+	local beat = 0.75 + 0.25 * math.sin(self.time * 31) * math.sin(self.time * 7.3)
+	loops.wake:set(follow(self, "wake", vehicle.wake * 0.6 * beat, dt, 5), 0.5 + 0.2 * air)
 	loops.scrape:set(follow(self, "scrape", self.scraping, dt, 14), 0.85 + 0.35 * rolling)
 	self.scraping = 0
 end

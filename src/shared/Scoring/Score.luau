@@ -8,9 +8,10 @@ export type Sample = {
 	isGrounded: boolean,
 	isOncoming: boolean, -- on the wrong side of the road
 	x: number, z: number, -- metres that never shift
+	draft: number?, -- 0 to 1, how deep in a slipstream
 	pay: number, -- worth of everything, for how busy the road is
 }
-export type Parts = { distance: number, speed: number, near: number, oncoming: number, drift: number }
+export type Parts = { distance: number, speed: number, near: number, oncoming: number, drift: number, draft: number }
 -- Something to show: a trick that just paid, or a lost combo.
 export type Event = { kind: string, points: number }
 
@@ -22,6 +23,7 @@ local FAST, FASTEST = 80, 240 -- km/h, where speed starts to pay and where it pa
 local SPEED_WORTH = 2.5 -- points for a metre at FASTEST, on top of the one for the way itself
 local ONCOMING_WORTH = 1.2 -- points for a metre
 local DRIFT_WORTH = 2.2 -- points for a metre sideways at 35 degrees
+local DRAFT_WORTH, SLING = 1.6, 200 -- points for a metre right behind someone, and for a full slingshot
 local NEAR, VERY_NEAR = 100, 220
 local ONCOMING_SPEED = 40 / KMH -- slower does not count as daring
 local DRIFT_ANGLE, DRIFT_SPEED = 12, 25 / KMH
@@ -33,7 +35,7 @@ local HERE, WAIT = 45, 9 -- m, s: who is still this close after this long is goi
 
 function Score.new()
 	return setmetatable({
-		parts = { distance = 0, speed = 0, near = 0, oncoming = 0, drift = 0 } :: Parts,
+		parts = { distance = 0, speed = 0, near = 0, oncoming = 0, drift = 0, draft = 0 } :: Parts,
 		total = 0,
 		metres = 0,
 		seconds = 0,
@@ -46,6 +48,8 @@ function Score.new()
 		drifted = 0,
 		wrong = 0, -- s in oncoming traffic, and the points for it
 		wronged = 0,
+		tucked = 0, -- s in a slipstream, and the points for it
+		tuckedFor = 0,
 		longest = 0, -- s, the longest drift
 		events = {} :: { Event },
 		trail = {} :: { vector }, -- where it was, once a second
@@ -84,6 +88,13 @@ local function endOncoming(self: Score)
 		tell(self, "Oncoming", self.wronged)
 	end
 	self.wrong, self.wronged = 0, 0
+end
+
+local function endDraft(self: Score)
+	if self.tucked > 1 then
+		tell(self, "Slipstream", self.tuckedFor)
+	end
+	self.tucked, self.tuckedFor = 0, 0
 end
 
 local function lookBack(self: Score, x: number, z: number, dt: number)
@@ -139,6 +150,16 @@ function Score.step(self: Score, dt: number, now: Sample)
 		endOncoming(self)
 	end
 
+	local draft = now.draft or 0
+	if draft > 0.15 and now.isGrounded then
+		self.tucked += dt
+		self.tuckedFor += earn(self, "draft", way * draft * DRAFT_WORTH * worth)
+		-- Lying in wait does not cost the combo.
+		self.left = math.max(self.left, 1.5)
+	elseif self.tucked > 0 then
+		endDraft(self)
+	end
+
 	if self.combo > 1 then
 		self.left -= dt * (if now.speed < SLOW and self.drifting == 0 then 3 else 1)
 		if self.left <= 0 then
@@ -158,10 +179,21 @@ function Score.near(self: Score, gap: number, speed: number, pay: number)
 	tell(self, if isTight then "Very close" else "Near miss", earn(self, "near", points))
 end
 
+-- Pulled out of a slipstream. charge: how much of it was gathered, 0 to 1.
+function Score.sling(self: Score, charge: number, pay: number)
+	endDraft(self)
+	if self.isCircling then
+		return
+	end
+	raise(self, 0.5)
+	tell(self, "Slingshot", earn(self, "draft", SLING * charge * self.combo * pay))
+end
+
 -- Touched something. The combo is gone; the points stay.
 function Score.bump(self: Score)
 	endDrift(self)
 	endOncoming(self)
+	endDraft(self)
 	if self.combo > 1 then
 		tell(self, "Combo lost", 0)
 	end
@@ -172,6 +204,7 @@ end
 function Score.finish(self: Score)
 	endDrift(self)
 	endOncoming(self)
+	endDraft(self)
 end
 
 -- How long the combo still lasts, 0 to 1.

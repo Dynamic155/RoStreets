@@ -167,8 +167,10 @@ end
 local function buildList(self: any, name: string, title: string, titleSize: number, entries: { Entry }, y: number)
 	local on = screen(self, name)
 	local top = corner(self, on, 0, 0, 760, 720)
-	local head = Style.words(top, title, titleSize, Style.marker, Style.chalk, MARGIN - 6, 44, 700, { Rotation = -2 })
-	Style.edge(head, 2)
+	-- A second line is set in a little, as one would write it on a wall.
+	for i, words in string.split(title, "\n") do
+		Style.edge(Style.words(top, words, titleSize, Style.marker, Style.chalk, MARGIN - 6 + (i - 1) * 70, 36 + (i - 1) * titleSize * 1.0, 700, { Rotation = -2 }), 2)
+	end
 	on.list = column(top, entries, y, 50, 68, function(i)
 		on.list.choose(i)
 	end, function(i)
@@ -213,12 +215,12 @@ local CREDITS = {
 
 local function build(self: any, name: string)
 	if name == "Main" then
-		buildList(self, "Main", "RoStreets", 76, {
+		buildList(self, "Main", "Slipstream\nStreets", 76, {
 			{ name = "Play", note = "one more run", run = function() self:go("Play") end },
 			{ name = "Customize", note = "she needs work", run = function() self:go("Customize") end },
 			{ name = "Settings", note = "mind the fuse box", run = function() self:go("Settings") end },
 			{ name = "Credits", note = "who did this?", run = function() self:go("Credits") end },
-		}, 236)
+		}, 250)
 	elseif name == "Play" then
 		buildList(self, "Play", "Which door?", 52, {
 			{ name = "Singleplayer", note = "door's open", run = function() self:drive() end },

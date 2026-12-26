@@ -104,7 +104,7 @@ local function prepare(names: { string }, done: () -> ())
 					part.CastShadow = job[2] ~= "Plate"
 					table.insert(templates[job[1]], { part = part, center = center :: Vector3, material = job[2], text = job[3] })
 				else
-					warn(`RoStreets: a traffic model could not be built. {part}`)
+					warn(`Slipstream Streets: a traffic model could not be built. {part}`)
 				end
 				left -= 1
 				task.wait()

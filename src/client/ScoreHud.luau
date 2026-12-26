@@ -10,7 +10,7 @@ ScoreHud.__index = ScoreHud
 
 local POPUPS = 4
 local ROWS = {
-	{ "distance", "Distance" }, { "speed", "Speed" }, { "near", "Near misses" }, { "oncoming", "Wrong side of the road" }, { "drift", "Going sideways" },
+	{ "distance", "Distance" }, { "speed", "Speed" }, { "near", "Near misses" }, { "oncoming", "Wrong side of the road" }, { "drift", "Going sideways" }, { "draft", "Slipstream" },
 }
 local LEFT, PAGE = Enum.TextXAlignment.Left, 440
 
@@ -56,7 +56,7 @@ function ScoreHud.new(onAgain: () -> (), onGarage: () -> ())
 	end
 	local rows = {}
 	for i, row in ROWS do
-		local y = 134 + i * 36
+		local y = 139 + i * 30
 		Style.make("Frame", card, { Position = UDim2.fromOffset(36, y - 4), Size = UDim2.fromOffset(PAGE, 1), BackgroundColor3 = Style.shade })
 		Style.words(card, row[2], 20, Style.text, Style.ink, 36, y, 260)
 		rows[i] = { key = row[1], value = Style.words(card, "", 24, Style.marker, Style.blue, 36, y - 1, PAGE, { TextXAlignment = Enum.TextXAlignment.Right }) }
@@ -105,7 +105,7 @@ function ScoreHud.new(onAgain: () -> (), onGarage: () -> ())
 end
 
 local COLORS: { [string]: Color3 } = {
-	["Very close"] = Style.tape, ["Combo lost"] = Color3.fromRGB(240, 92, 76),
+	["Very close"] = Style.tape, ["Slingshot"] = Style.tape, ["Combo lost"] = Color3.fromRGB(240, 92, 76),
 }
 
 -- A trick: written under the combo, pushes the older ones down and fades.

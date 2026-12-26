@@ -30,7 +30,7 @@ local function look(find: any): number?
 			elseif try == 1 then
 				task.wait(3) -- asked too often, most likely
 			else
-				warn(`RoStreets: Roblox's sound library did not answer. {tracks}`)
+				warn(`Slipstream Streets: Roblox's sound library did not answer. {tracks}`)
 				return nil
 			end
 		end
@@ -69,7 +69,7 @@ function Sounds.start()
 			end
 		end
 		if sought > 0 then
-			print(`RoStreets: borrowed {sought - missing} of {sought} sounds from Roblox's library. Upload our own to replace them, see docs/SOUNDS.md.`)
+			print(`Slipstream Streets: borrowed {sought - missing} of {sought} sounds from Roblox's library. Upload our own to replace them, see docs/SOUNDS.md.`)
 		end
 	end)
 end

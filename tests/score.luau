@@ -74,6 +74,46 @@ check("the parts add up to the total", math.abs(sum - s.total), 0, 1e-6)
 check("cash", Score.cash(12345), 1234, 1234)
 assert(Score.isPlausible(s.total, s.metres, s.seconds) and not Score.isPlausible(1e9, 100, 60) and not Score.isPlausible(0 / 0, 0, 1) and not Score.isPlausible(100, 1e6, 60))
 
+-- Slipstreaming.
+local Draft = require("../src/shared/Scoring/Draft")
+s = Score.new()
+for _ = 1, 180 do s:step(DT, { speed = 30, slide = 0, isGrounded = true, isOncoming = false, x = 0, z = s.metres, pay = 1, draft = 1 }) end
+check("a tow pays", s.parts.draft, 130, 160)
+s:sling(1, 1)
+check("and pulling out raises the combo", s.combo, 1.5, 1.5)
+assert(s.events[1].kind == "Slipstream" and s.events[2].kind == "Slingshot")
+-- Follows for a while, then does something else. Returns the draft and the charge of its slingshot.
+local function tow(room, seconds, after, options)
+	options = options or {}
+	local d, slung = Draft.new(), nil
+	local speed = options.speed or 28
+	local car = { x = 5, z = 0, h = options.h or 0, v = speed, half = 2.2, width = options.width or 1.8, state = "Drive" }
+	local mine = { x = 5 + (options.off or 0), z = -(room + 4.44), h = 0, v = speed, half = 2.24, width = 1.78 }
+	for i = 1, (seconds + 1) * 60 do
+		if i > seconds * 60 then after(mine, car, d) end
+		slung = d:step(DT, mine, { car }, not options.lift) or slung
+	end
+	return d, slung
+end
+local function stay() end
+local function swerve(mine) mine.x = math.min(mine.x + 0.08, 8.5) end
+check("right behind, sheltered", tow(4, 3, stay).wake, 0.95, 1)
+check("and charged after a while", tow(4, 3, stay).charge, 1, 1)
+check("further back, less of both", tow(16, 1, stay).charge, 0.1, 0.7)
+check("too far back, nothing", tow(30, 3, stay).charge, 0, 0)
+check("a truck reaches further", tow(30, 3, stay, { width = 2.5 }).charge, 0.05, 1)
+check("nothing in the next lane", tow(6, 3, stay, { off = 3.2 }).charge, 0, 0)
+check("nor behind one coming the other way", tow(6, 3, stay, { h = math.pi }).charge, 0, 0)
+check("nor at walking pace", tow(6, 3, stay, { speed = 9 }).charge, 0, 0)
+local _, slung = tow(4, 3, swerve)
+check("pulling out throws it all in", slung or 0, 1, 1)
+check("which pushes", tow(4, 3, swerve).sling, 0.9, 1)
+check("not without the gas", select(2, tow(4, 3, swerve, { lift = true })) or 0, 0, 0)
+check("nor when the other one just drives off", select(2, tow(4, 3, function(_, car) car.z += 1.2 end)) or 0, 0, 0)
+local broken = tow(4, 3, stay)
+broken:clear()
+check("a knock loses it", broken.charge + broken.wake + broken.sling, 0, 0)
+
 -- Passing cars.
 local function pass(gap, mine, theirs, facing, hit)
 	local p, count, least = Passes.new(), 0, 0

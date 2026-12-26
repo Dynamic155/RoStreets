@@ -67,7 +67,7 @@ function Swipe.run(change: () -> (), back: boolean?)
 	screen.Enabled = false
 	Swipe.isBusy = false
 	if not ok then
-		warn(`RoStreets: something went wrong between two screens. {problem}`)
+		warn(`Slipstream Streets: something went wrong between two screens. {problem}`)
 	end
 end
 

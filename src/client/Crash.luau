@@ -36,6 +36,7 @@ function Crash.new(parts: any)
 		scrapes = {} :: { Contact },
 		effects = CrashEffects.new(),
 		smoke = CrashEffects.engineSmoke(parts.chassis, Vector3.new(0, 0.4 / M, -1.5 / M)),
+		isSafe = false, -- nothing leaves a mark, for testing
 		harm = 0, -- 0 fine, 1 wrecked
 		isWrecked = false,
 		other = nil :: any, -- the last car it touched
@@ -226,6 +227,9 @@ function Crash.update(self: any, dt: number)
 	local velocity = self.chassis.AssemblyLinearVelocity
 	local hits, scrapes = self.hits, self.scrapes
 	self.hits, self.scrapes = {}, {}
+	if self.isSafe then
+		hits, scrapes = {}, {}
+	end
 	for _, hit in hits do
 		take(self, hit, origin, velocity)
 	end

@@ -226,7 +226,7 @@ function CarBody.make(self: any, wanted: (any) -> boolean)
 		task.wait()
 	end
 	if problem then
-		warn(`RoStreets: some car meshes could not be built. If this is a published game, turn on "Allow Mesh / Image APIs". {problem}`)
+		warn(`Slipstream Streets: some car meshes could not be built. If this is a published game, turn on "Allow Mesh / Image APIs". {problem}`)
 	end
 end
 

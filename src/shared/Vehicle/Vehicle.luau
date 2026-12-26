@@ -22,6 +22,8 @@ local STABILITY_BRAKE = 1500 -- N m
 local CLUTCH_PLATES = 55 -- N m per rad/s between the wheels of a limited-slip axle
 local MIN_SLIDE_SPEED_SQUARED = 1
 local NITRO_PUSH = 0.75 -- extra torque on nitrous
+local SLING_PUSH = 0.55 -- and in a slingshot
+local SHELTER = 0.5 -- share of the drag that is gone right behind another car
 local LIFT_THROTTLE = 0.15
 local CONTROL_THROTTLE = 0.3
 local TURN_IN_TORQUE = 1500 -- N m, most the active differential moves to the outer wheel
@@ -107,6 +109,8 @@ function Vehicle.new(body: Types.Body, settings: Settings.Vehicle, assists: Sett
 		driftIntent = 0,
 		driftControl = 0,
 		nitro = 0, -- 0..1, how much nitrous goes into the engine
+		wake = 0, -- 0..1, how sheltered the car is from the air
+		sling = 0, -- 0..1, the push on pulling out of a slipstream
 		driftHold = 0, -- 0..1, how far the drift helper has taken hold
 		counterSteerSide = 1,
 		rearCounterSteered = 0,
@@ -122,7 +126,7 @@ export type Vehicle = typeof(Vehicle.new(nil :: any, nil :: any, nil :: any))
 function Vehicle.reset(self: Vehicle)
 	self.drive:reset()
 	self.speedForward, self.travelSpeed, self.acceleration = 0, 0, 0
-	self.nitro = 0
+	self.nitro, self.wake, self.sling = 0, 0, 0
 	self.slideAngle, self.driftIntent, self.driftControl, self.driftHold = 0, 0, 0, 0
 	self.rearCounterSteered, self.handbrakeHeld = 0, 0
 	for _, wheel in self.wheels do
@@ -465,7 +469,7 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 		-- The air: drag against the car's travel, and downforce over each axle.
 		local speedNow = vector.magnitude(bodyVelocity)
 		local pressure = 0.5 * AIR_DENSITY * speedNow
-		force -= bodyVelocity * (pressure * settings.dragArea * carried)
+		force -= bodyVelocity * (pressure * settings.dragArea * carried * (1 - SHELTER * self.wake))
 		local ahead = vector.dot(bodyVelocity, forward)
 		local press = 0.5 * AIR_DENSITY * ahead * math.abs(ahead)
 		if ahead > 0 then
@@ -478,8 +482,9 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 		end
 
 		local driveTorque = self.drive:simulate(drivenWheels(self), input.throttle, self.travelSpeed, self.driftIntent, h)
-		if self.nitro > 0 and driveTorque * self.speedForward > 0 and input.throttle > 0 then
-			driveTorque *= 1 + NITRO_PUSH * self.nitro
+		local boost = NITRO_PUSH * self.nitro + SLING_PUSH * self.sling
+		if boost > 0 and driveTorque * self.speedForward > 0 and input.throttle > 0 then
+			driveTorque *= 1 + boost
 		end
 		if settings.speedLimit > 0 and driveTorque * self.speedForward > 0 then
 			driveTorque *= inverseLerp(settings.speedLimit, settings.speedLimit - 2, math.abs(self.speedForward) * 3.6)

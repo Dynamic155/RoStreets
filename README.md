@@ -1,4 +1,4 @@
-# RoStreets
+# Slipstream Streets
 
 An endless driving game for Roblox: a road that builds itself, live traffic in both directions, and points for distance, speed and near misses.
 
@@ -7,7 +7,7 @@ An endless driving game for Roblox: a road that builds itself, live traffic in b
 
 ## Play it
 
-Open `RoStreets.rbxlx` in Roblox Studio and press Play.
+Open `SlipstreamStreets.rbxlx` in Roblox Studio and press Play.
 
 | Key | Action |
 |---|---|
@@ -17,6 +17,7 @@ Open `RoStreets.rbxlx` in Roblox Studio and press Play.
 | W + S from a stop | Burnout |
 | Shift | Nitrous, once a bottle is fitted |
 | F | Horn |
+| P | Admin menu, for admins only |
 | L | Headlights |
 | Q / E / X | Left, right and hazard lights |
 | 1 / 2 | Left and right door |
@@ -76,6 +77,14 @@ A run begins when the car sets off and ends with a wreck, with R for a new one, 
 - `Scoring/Score.luau` holds every rule and number, `Scoring/Passes.luau` finds the near misses.
 - `client/Runs.luau` runs the show, `client/ScoreHud.luau` draws it, `client/Swipe.luau` is the sweep between screens.
 - `server/Runs.luau` checks that a score is possible and pays, `server/Save.luau` keeps cash and records. Saving needs a published place, with "Enable Studio Access to API Services" turned on to try it in Studio.
+
+## How slipstreaming works
+
+`Scoring/Draft.luau` holds the rules. Close behind another car, up to 24 m or 36 m behind something big, drag drops by up to half and a charge builds. Pull out to the side with the foot down and the charge becomes a slingshot: extra torque for up to 2.6 seconds, points, half a step of combo and a little nitrous. Touching anything loses the charge.
+
+## Admins
+
+`src/server/Admin.luau` lists the user IDs of the admins and checks every request against them. The menu (P, or the button at the top) changes cash, parts and records of anyone in the server, and has switches for testing.
 
 ## How the garage works
 
@@ -152,6 +161,7 @@ luau tests/dressing.luau     # nothing solid stands on the road
 luau -O2 --codegen tests/traffic.luau   # hours of traffic: crashes, red lights, jams, a parked or reckless player
 luau tests/score.luau         # what earns points, and the combo
 lune run tests/garage        # buying, painting and fitting, through the real menu and server
+lune run tests/admin        # who may use the admin menu, and what it does
 lune run tests/runs          # whole runs, with the screens and the server
 lune run tests/damage        # hits felt, metal bent, paint scratched, and a wreck
 lune run tests/trafficview   # traffic drawn on a streamed road, and rammed

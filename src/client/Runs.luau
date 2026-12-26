@@ -30,6 +30,7 @@ function Runs.new(parts: any)
 		score = Score.new(),
 		passes = Passes.new(),
 		isReported = false, -- the report is on the screen, and the run paid
+		pay = 1,
 		againstIn = 0,
 		isAgainst = false,
 	}, Runs)
@@ -48,7 +49,7 @@ local function settle(self: any, score: any): any
 		return self.finish:InvokeServer({ total = score.total, metres = score.metres, combo = score.best, drift = score.longest })
 	end)
 	if not ok then
-		warn(`RoStreets: the run could not be sent. {answer}`)
+		warn(`Slipstream Streets: the run could not be sent. {answer}`)
 		return nil
 	end
 	if answer then
@@ -70,6 +71,7 @@ function Runs.update(self: any, dt: number, body: any, vehicle: any, traffic: an
 		self.state = "Driving"
 		self.begin:FireServer()
 	end
+	self.pay = pay
 	local score = self.score
 	local wheels = 0
 	for _, wheel in vehicle.wheels do
@@ -81,7 +83,7 @@ function Runs.update(self: any, dt: number, body: any, vehicle: any, traffic: an
 		self.isAgainst = pay > 0.3 and traffic:isAgainst(body)
 	end
 	score:step(dt, {
-		speed = speed, slide = vehicle.slideAngle, isGrounded = wheels >= 2, isOncoming = self.isAgainst, x = body.x, z = body.z, pay = pay,
+		speed = speed, slide = vehicle.slideAngle, isGrounded = wheels >= 2, isOncoming = self.isAgainst, x = body.x, z = body.z, pay = pay, draft = vehicle.wake,
 	})
 	if traffic then
 		self.passes:step(dt, body, traffic.cars, function(gap: number, passing: number, car: any)
@@ -90,6 +92,13 @@ function Runs.update(self: any, dt: number, body: any, vehicle: any, traffic: an
 		end)
 	end
 	self.board:update(score, dt)
+end
+
+-- Pulled out of a slipstream.
+function Runs.sling(self: any, charge: number)
+	if self.state == "Driving" then
+		self.score:sling(charge, self.pay)
+	end
 end
 
 -- The car touched something.

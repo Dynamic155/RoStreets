@@ -12,7 +12,7 @@ local REDLINE = 0.86 -- share of the revs
 local WIDE = 264
 
 local HELP = {
-	{ "W S", "gas, brake" }, { "A D", "steer" }, { "Space", "handbrake, drift" }, { "Shift", "nitrous" }, { "C", "camera" }, { "L", "lights" }, { "Q E X", "signals" }, { "F", "horn" }, { "N", "time of day" }, { "1 2 3 4", "doors, hood, boot" }, { "R", "new run" }, { "M", "garage" }, { "H", "hide this" },
+	{ "W S", "gas, brake" }, { "A D", "steer" }, { "Space", "handbrake, drift" }, { "Shift", "nitrous" }, { "Tuck in", "follow close, then pull out for a slingshot" }, { "C", "camera" }, { "L", "lights" }, { "Q E X", "signals" }, { "F", "horn" }, { "N", "time of day" }, { "1 2 3 4", "doors, hood, boot" }, { "R", "new run" }, { "M", "garage" }, { "H", "hide this" },
 }
 
 local function label(parent: Instance, text: string, size: number, font: Font, position: UDim2, box: UDim2): TextLabel
@@ -50,7 +50,7 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	local help = Style.make("Frame", side, { BackgroundTransparency = 1, Position = UDim2.fromOffset(40, 320 - 30 - #HELP * 23), Size = UDim2.fromOffset(360, #HELP * 23), Visible = not isTouch })
 	for i, line in HELP do
 		Style.edge(Style.words(help, line[1], 17, Style.black, Style.chalk, 0, (i - 1) * 23, 80))
-		Style.edge(Style.words(help, line[2], 17, Style.text, Style.chalk, 84, (i - 1) * 23, 260))
+		Style.edge(Style.words(help, line[2], 17, Style.text, Style.chalk, 84, (i - 1) * 23, 330))
 	end
 
 	if isTouch then
@@ -129,9 +129,17 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	local bodyText = label(telemetry, "", 14, FONT, UDim2.fromOffset(2, 260), UDim2.fromOffset(380, 40))
 	bodyText.TextXAlignment = Enum.TextXAlignment.Left
 	bodyText.TextYAlignment = Enum.TextYAlignment.Top
+	-- The slipstream: a strip of tape that fills while the car hides behind another.
+	local tow = Style.make("Frame", gui, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, if isTouch then 0.62 else 0.76), Size = UDim2.fromOffset(220, 40), Rotation = -1, Visible = false })
+	Style.fit(gui, tow)
+	local towText = Style.words(tow, "Slipstream", 22, Style.marker, Style.chalk, 0, 0, 220, { TextXAlignment = Enum.TextXAlignment.Center })
+	Style.edge(towText, 2)
+	local towBack = Style.make("Frame", tow, { Position = UDim2.fromOffset(0, 30), Size = UDim2.fromOffset(220, 8), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.35 })
+	local towFill = Style.make("Frame", towBack, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.tape, ZIndex = 2 })
 	local message = Style.words(gui, "", 26, Style.marker, Style.chalk, 0, 0, 700, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.26), TextXAlignment = Enum.TextXAlignment.Center, TextTransparency = 1, Rotation = -1 })
 	local edge = Style.edge(message, 2)
 	return setmetatable({
+		tow = tow, towText = towText, towFill = towFill,
 		gui = gui, message = message, edge = edge, messageFor = 0, telemetry = telemetry, cards = cards, bodyText = bodyText,
 		speed = speed, unit = unit, gear = gear, revs = revs, tank = tank, left = left, status = status, help = help, isMph = false,
 	}, Hud)
@@ -174,8 +182,15 @@ local function updateTelemetry(self: any, vehicle: any)
 	)
 end
 
--- nitro: the tank, or one that holds nothing.
-function Hud.update(self: any, vehicle: any, dt: number, nitro: any)
+-- nitro: the tank, or one that holds nothing. draft: the slipstream, if there is traffic.
+function Hud.update(self: any, vehicle: any, dt: number, nitro: any, draft: any?)
+	local isSling = draft ~= nil and draft.sling > 0
+	self.tow.Visible = draft ~= nil and (isSling or draft.charge > 0.04)
+	if draft and self.tow.Visible then
+		self.towText.Text = if isSling then "Slingshot!" else "Slipstream"
+		self.towFill.Size = UDim2.fromScale(if isSling then draft.sling else draft.charge, 1)
+		self.towFill.BackgroundColor3 = if isSling then Style.chalk elseif draft.charge >= 1 then Style.red else Style.tape
+	end
 	self.messageFor = math.max(0, self.messageFor - dt)
 	local shown = math.min(self.messageFor * 2.5, 1)
 	self.message.TextTransparency = 1 - shown

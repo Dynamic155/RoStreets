@@ -47,7 +47,7 @@ check("and nothing rather than rubbish", Mix.choose({ { Title = "Horn", Duration
 -- A made-up car.
 local wheels = {}
 for i = 1, 4 do wheels[i] = { isGrounded = true, surfaceRolling = 0, slip = 0.2, springLength = 0.25, rub = 0, slide = function(self) return self.rub end } end
-local vehicle = { drive = { rpm = 1000, gear = 1, isAtLimiter = false }, input = { throttle = 0 }, speedForward = 0, nitro = 0, wheels = wheels }
+local vehicle = { drive = { rpm = 1000, gear = 1, isAtLimiter = false }, input = { throttle = 0 }, speedForward = 0, nitro = 0, wake = 0, sling = 0, wheels = wheels }
 local panels = { list = { Hood = { isLatched = true } } }
 local CarSounds = load("src/client/CarSounds")
 local ears, bangs = CarSounds.new(vehicle, panels), 0

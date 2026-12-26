@@ -130,7 +130,7 @@ local function close(piece: Piece): boolean
 			piece.isBusy = false
 			piece.owner:dress(piece)
 			if not ok then
-				warn(`RoStreets: a mesh could not be closed. {result}`)
+				warn(`Slipstream Streets: a mesh could not be closed. {result}`)
 			end
 			settle(piece)
 			return ok and result == true
@@ -270,7 +270,7 @@ function run()
 									end
 								end)
 							else
-								warn(`RoStreets: a part could not be bent. {problem}`)
+								warn(`Slipstream Streets: a part could not be bent. {problem}`)
 							end
 						end
 						settle(piece)
@@ -398,7 +398,7 @@ local function judgeAll()
 		while #shocked > 0 do
 			local ok, problem = pcall(judge, table.remove(shocked, 1))
 			if not ok then
-				warn(`RoStreets: a part could not come off. {problem}`)
+				warn(`Slipstream Streets: a part could not come off. {problem}`)
 			end
 		end
 		isJudging = false

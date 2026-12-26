@@ -3552,7 +3552,7 @@ local NAMES = {
 	{ "Bright Keys & Locks", "Oswald" }, { "Tin Roof Kitchen", "Kalam" }, { "Paper Boat Toys", "FredokaOne" }, { "GYM", "Oswald" }, { "Old Dog Tattoo", "Kalam" }, { "Marrow & Co.", "Merriweather" },
 }
 
-local POSTERS = { "ROSTREETS FM\n99.5", "SLOW DOWN\nLIVE LONGER", "DAWN PATROL\nCOFFEE", "GRIPWELL\nTIRES", "NIGHT OWL\nDINER  NEXT EXIT", "YOUR AD HERE" }
+local POSTERS = { "SLIPSTREAM FM\n99.5", "SLOW DOWN\nLIVE LONGER", "DAWN PATROL\nCOFFEE", "GRIPWELL\nTIRES", "NIGHT OWL\nDINER  NEXT EXIT", "YOUR AD HERE" }
 local PLACES = { "City Centre", "Harbour", "Airport", "Old Town", "North Ridge", "Stadium", "Riverside", "Hill Park" }
 
 -- How likely each thing on the road is, per 100 m.
@@ -5174,6 +5174,120 @@ return RobloxBody
         </Properties>
         <Item class="ModuleScript" referent="260">
           <Properties>
+            <string name="Name">Draft</string>
+            <string name="Source"><![CDATA[--!strict
+-- Slipstreaming. Close behind another car the air is already parted: less drag, and a charge that builds up.
+-- Pull out of the wake with the foot down and the charge is thrown into a slingshot. No Roblox calls.
+type Car = { x: number, z: number, h: number, v: number, half: number, width: number }
+
+local Draft = {}
+Draft.__index = Draft
+
+local NOSE = 4 -- m of room from which there is no more to gain
+Draft.REACH, Draft.BIG_REACH = 24, 36 -- m the wake reaches behind a car, and behind something tall
+local BIG = 2.1 -- m wide
+local STRAIGHT = 0.5 -- m off the middle of the wake that make no difference
+local SLOW, FAST = 45 / 3.6, 75 / 3.6 -- m/s: where the air begins to matter, and where all of it does
+local FILL = 1 / 2.2 -- of the charge in a second
+local LEAK = 0.6 -- the same, once the car ahead has got away
+local LEAST = 0.18 -- charge that is worth a slingshot
+local SHORT, LONG = 0.8, 2.6 -- s a slingshot lasts
+local GRACE = 0.12 -- s out of the wake before it counts as pulling out
+
+function Draft.new()
+	return setmetatable({
+		wake = 0, -- 0..1, how sheltered the car is
+		charge = 0, -- 0..1
+		sling = 0, -- 0..1, how hard the slingshot pushes
+		lead = nil :: any, -- the car it hides behind
+		left = 0, -- s of slingshot
+		power = 0,
+		away = 0,
+	}, Draft)
+end
+
+export type Draft = typeof(Draft.new())
+
+-- Where a is as seen from the tail of b: metres of room, and metres off its middle.
+local function behind(a: Car, b: Car): (number, number)
+	local s, c = math.sin(b.h), math.cos(b.h)
+	local dx, dz = b.x - a.x, b.z - a.z
+	return dx * s + dz * c - a.half - b.half, math.abs(dx * c - dz * s)
+end
+
+function Draft.reach(car: Car): number
+	return if car.width > BIG then Draft.BIG_REACH else Draft.REACH
+end
+
+-- 0 to 1: how much of the wake of b reaches a.
+function Draft.shelter(a: Car, b: Car): number
+	if a.v < SLOW or b.v < SLOW * 0.5 or math.cos(a.h - b.h) < 0.9 then
+		return 0
+	end
+	local room, off = behind(a, b)
+	local reach = Draft.reach(b)
+	if room < -1 or room > reach then
+		return 0
+	end
+	local along = math.clamp((reach - room) / (reach - NOSE), 0, 1)
+	local across = 1 - math.clamp((off - STRAIGHT) / (b.width * 0.5 + 0.3), 0, 1)
+	return along * across * math.clamp((a.v - SLOW) / (FAST - SLOW), 0, 1)
+end
+
+-- Every frame. isPushing: on the throttle. Returns the charge if a slingshot has just begun.
+function Draft.step(self: Draft, dt: number, me: Car, cars: { any }, isPushing: boolean): number?
+	local best, lead = 0, nil
+	for _, car in cars do
+		if car.state == "Drive" and math.abs(car.x - me.x) + math.abs(car.z - me.z) < 70 then
+			local shelter = Draft.shelter(me, car)
+			if shelter > best then
+				best, lead = shelter, car
+			end
+		end
+	end
+	self.wake += (best - self.wake) * (1 - math.exp(-9 * dt))
+	self.left = math.max(0, self.left - dt)
+	self.sling = self.power * math.min(1, self.left / 0.4)
+
+	if lead then
+		self.lead, self.away = lead, 0
+		self.charge = math.min(1, self.charge + best * FILL * dt)
+		return nil
+	end
+	local old = self.lead
+	if not old then
+		self.charge = math.max(0, self.charge - LEAK * dt)
+		return nil
+	end
+	self.away += dt
+	if self.away < GRACE then
+		return nil
+	end
+	self.lead = nil
+	-- Out to the side and still going for it, or simply left behind?
+	local room, off = behind(me, old)
+	local isOut = old.state == "Drive" and room < Draft.reach(old) and room > -(me.half + old.half) * 2 and off > 0.8
+	if isOut and isPushing and self.charge >= LEAST then
+		local charge = self.charge
+		self.charge = 0
+		self.power = 0.55 + 0.45 * charge
+		self.left = SHORT + (LONG - SHORT) * charge
+		return charge
+	end
+	return nil
+end
+
+-- After a knock or a new start.
+function Draft.clear(self: Draft)
+	self.wake, self.charge, self.sling, self.lead, self.left, self.power, self.away = 0, 0, 0, nil, 0, 0, 0
+end
+
+return Draft
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="261">
+          <Properties>
             <string name="Name">Passes</string>
             <string name="Source"><![CDATA[--!strict
 -- Watches every car in traffic for one that the player only just missed. No Roblox calls.
@@ -5263,7 +5377,7 @@ return Passes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="261">
+        <Item class="ModuleScript" referent="262">
           <Properties>
             <string name="Name">Score</string>
             <string name="Source"><![CDATA[--!strict
@@ -5276,9 +5390,10 @@ export type Sample = {
 	isGrounded: boolean,
 	isOncoming: boolean, -- on the wrong side of the road
 	x: number, z: number, -- metres that never shift
+	draft: number?, -- 0 to 1, how deep in a slipstream
 	pay: number, -- worth of everything, for how busy the road is
 }
-export type Parts = { distance: number, speed: number, near: number, oncoming: number, drift: number }
+export type Parts = { distance: number, speed: number, near: number, oncoming: number, drift: number, draft: number }
 -- Something to show: a trick that just paid, or a lost combo.
 export type Event = { kind: string, points: number }
 
@@ -5290,6 +5405,7 @@ local FAST, FASTEST = 80, 240 -- km/h, where speed starts to pay and where it pa
 local SPEED_WORTH = 2.5 -- points for a metre at FASTEST, on top of the one for the way itself
 local ONCOMING_WORTH = 1.2 -- points for a metre
 local DRIFT_WORTH = 2.2 -- points for a metre sideways at 35 degrees
+local DRAFT_WORTH, SLING = 1.6, 200 -- points for a metre right behind someone, and for a full slingshot
 local NEAR, VERY_NEAR = 100, 220
 local ONCOMING_SPEED = 40 / KMH -- slower does not count as daring
 local DRIFT_ANGLE, DRIFT_SPEED = 12, 25 / KMH
@@ -5301,7 +5417,7 @@ local HERE, WAIT = 45, 9 -- m, s: who is still this close after this long is goi
 
 function Score.new()
 	return setmetatable({
-		parts = { distance = 0, speed = 0, near = 0, oncoming = 0, drift = 0 } :: Parts,
+		parts = { distance = 0, speed = 0, near = 0, oncoming = 0, drift = 0, draft = 0 } :: Parts,
 		total = 0,
 		metres = 0,
 		seconds = 0,
@@ -5314,6 +5430,8 @@ function Score.new()
 		drifted = 0,
 		wrong = 0, -- s in oncoming traffic, and the points for it
 		wronged = 0,
+		tucked = 0, -- s in a slipstream, and the points for it
+		tuckedFor = 0,
 		longest = 0, -- s, the longest drift
 		events = {} :: { Event },
 		trail = {} :: { vector }, -- where it was, once a second
@@ -5352,6 +5470,13 @@ local function endOncoming(self: Score)
 		tell(self, "Oncoming", self.wronged)
 	end
 	self.wrong, self.wronged = 0, 0
+end
+
+local function endDraft(self: Score)
+	if self.tucked > 1 then
+		tell(self, "Slipstream", self.tuckedFor)
+	end
+	self.tucked, self.tuckedFor = 0, 0
 end
 
 local function lookBack(self: Score, x: number, z: number, dt: number)
@@ -5407,6 +5532,16 @@ function Score.step(self: Score, dt: number, now: Sample)
 		endOncoming(self)
 	end
 
+	local draft = now.draft or 0
+	if draft > 0.15 and now.isGrounded then
+		self.tucked += dt
+		self.tuckedFor += earn(self, "draft", way * draft * DRAFT_WORTH * worth)
+		-- Lying in wait does not cost the combo.
+		self.left = math.max(self.left, 1.5)
+	elseif self.tucked > 0 then
+		endDraft(self)
+	end
+
 	if self.combo > 1 then
 		self.left -= dt * (if now.speed < SLOW and self.drifting == 0 then 3 else 1)
 		if self.left <= 0 then
@@ -5426,10 +5561,21 @@ function Score.near(self: Score, gap: number, speed: number, pay: number)
 	tell(self, if isTight then "Very close" else "Near miss", earn(self, "near", points))
 end
 
+-- Pulled out of a slipstream. charge: how much of it was gathered, 0 to 1.
+function Score.sling(self: Score, charge: number, pay: number)
+	endDraft(self)
+	if self.isCircling then
+		return
+	end
+	raise(self, 0.5)
+	tell(self, "Slingshot", earn(self, "draft", SLING * charge * self.combo * pay))
+end
+
 -- Touched something. The combo is gone; the points stay.
 function Score.bump(self: Score)
 	endDrift(self)
 	endOncoming(self)
+	endDraft(self)
 	if self.combo > 1 then
 		tell(self, "Combo lost", 0)
 	end
@@ -5440,6 +5586,7 @@ end
 function Score.finish(self: Score)
 	endDrift(self)
 	endOncoming(self)
+	endDraft(self)
 end
 
 -- How long the combo still lasts, 0 to 1.
@@ -5462,11 +5609,11 @@ return Score
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="262">
+      <Item class="Folder" referent="263">
         <Properties>
           <string name="Name">Sounds</string>
         </Properties>
-        <Item class="ModuleScript" referent="263">
+        <Item class="ModuleScript" referent="264">
           <Properties>
             <string name="Name">Finds</string>
             <string name="Source"><![CDATA[--!strict
@@ -5526,7 +5673,7 @@ return { list = Finds, same = Same }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="264">
+        <Item class="ModuleScript" referent="265">
           <Properties>
             <string name="Name">Ids</string>
             <string name="Source"><![CDATA[--!strict
@@ -5543,7 +5690,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="265">
+        <Item class="ModuleScript" referent="266">
           <Properties>
             <string name="Name">Mix</string>
             <string name="Source"><![CDATA[--!strict
@@ -5615,7 +5762,7 @@ return Mix
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="266">
+        <Item class="ModuleScript" referent="267">
           <Properties>
             <string name="Name">Pack</string>
             <string name="Source"><![CDATA[--!strict
@@ -5679,7 +5826,7 @@ return {
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="267">
+      <Item class="ModuleScript" referent="268">
         <Properties>
           <string name="Name">Surfaces</string>
           <string name="Source"><![CDATA[--!strict
@@ -5703,11 +5850,11 @@ end
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="268">
+      <Item class="Folder" referent="269">
         <Properties>
           <string name="Name">Traffic</string>
         </Properties>
-        <Item class="ModuleScript" referent="269">
+        <Item class="ModuleScript" referent="270">
           <Properties>
             <string name="Name">Kinds</string>
             <string name="Source"><![CDATA[--!strict
@@ -5798,7 +5945,7 @@ return Kinds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="270">
+        <Item class="ModuleScript" referent="271">
           <Properties>
             <string name="Name">Lanes</string>
             <string name="Source"><![CDATA[--!strict
@@ -6162,7 +6309,7 @@ return Lanes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="271">
+        <Item class="ModuleScript" referent="272">
           <Properties>
             <string name="Name">Signals</string>
             <string name="Source"><![CDATA[--!strict
@@ -6193,7 +6340,7 @@ return Signals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="272">
+        <Item class="ModuleScript" referent="273">
           <Properties>
             <string name="Name">Traffic</string>
             <string name="Source"><![CDATA[--!strict
@@ -7721,11 +7868,11 @@ return Traffic
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="273">
+      <Item class="Folder" referent="274">
         <Properties>
           <string name="Name">TrafficMesh</string>
         </Properties>
-        <Item class="ModuleScript" referent="274">
+        <Item class="ModuleScript" referent="275">
           <Properties>
             <string name="Name">Bus</string>
             <string name="Source"><![CDATA[return {
@@ -7743,7 +7890,7 @@ return Traffic
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="275">
+        <Item class="ModuleScript" referent="276">
           <Properties>
             <string name="Name">BusRight</string>
             <string name="Source"><![CDATA[return {
@@ -7761,7 +7908,7 @@ return Traffic
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="276">
+        <Item class="ModuleScript" referent="277">
           <Properties>
             <string name="Name">Hatch</string>
             <string name="Source"><![CDATA[return {
@@ -7778,7 +7925,7 @@ return Traffic
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="277">
+        <Item class="ModuleScript" referent="278">
           <Properties>
             <string name="Name">Manifest</string>
             <string name="Source"><![CDATA[--!strict
@@ -7796,7 +7943,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="278">
+        <Item class="ModuleScript" referent="279">
           <Properties>
             <string name="Name">Pickup</string>
             <string name="Source"><![CDATA[return {
@@ -7813,7 +7960,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="279">
+        <Item class="ModuleScript" referent="280">
           <Properties>
             <string name="Name">Sedan</string>
             <string name="Source"><![CDATA[return {
@@ -7830,7 +7977,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="280">
+        <Item class="ModuleScript" referent="281">
           <Properties>
             <string name="Name">Suv</string>
             <string name="Source"><![CDATA[return {
@@ -7847,7 +7994,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="281">
+        <Item class="ModuleScript" referent="282">
           <Properties>
             <string name="Name">TaxiSign</string>
             <string name="Source"><![CDATA[return {
@@ -7857,7 +8004,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="282">
+        <Item class="ModuleScript" referent="283">
           <Properties>
             <string name="Name">Truck</string>
             <string name="Source"><![CDATA[return {
@@ -7875,7 +8022,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="283">
+        <Item class="ModuleScript" referent="284">
           <Properties>
             <string name="Name">Van</string>
             <string name="Source"><![CDATA[return {
@@ -7892,7 +8039,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="284">
+        <Item class="ModuleScript" referent="285">
           <Properties>
             <string name="Name">WheelCar</string>
             <string name="Source"><![CDATA[return {
@@ -7903,7 +8050,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="285">
+        <Item class="ModuleScript" referent="286">
           <Properties>
             <string name="Name">WheelTruck</string>
             <string name="Source"><![CDATA[return {
@@ -7915,7 +8062,7 @@ return {
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="286">
+      <Item class="ModuleScript" referent="287">
         <Properties>
           <string name="Name">Units</string>
           <string name="Source"><![CDATA[--!strict
@@ -7957,11 +8104,11 @@ return Units
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="287">
+      <Item class="Folder" referent="288">
         <Properties>
           <string name="Name">Vehicle</string>
         </Properties>
-        <Item class="ModuleScript" referent="288">
+        <Item class="ModuleScript" referent="289">
           <Properties>
             <string name="Name">Curve</string>
             <string name="Source"><![CDATA[--!strict
@@ -8027,7 +8174,7 @@ return Curve
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="289">
+        <Item class="ModuleScript" referent="290">
           <Properties>
             <string name="Name">Drive</string>
             <string name="Source"><![CDATA[--!strict
@@ -8181,7 +8328,7 @@ return Drive
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="290">
+        <Item class="ModuleScript" referent="291">
           <Properties>
             <string name="Name">MathUtil</string>
             <string name="Source"><![CDATA[--!strict
@@ -8234,7 +8381,7 @@ return MathUtil
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="291">
+        <Item class="ModuleScript" referent="292">
           <Properties>
             <string name="Name">Nitro</string>
             <string name="Source"><![CDATA[--!strict
@@ -8294,7 +8441,7 @@ return Nitro
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="292">
+        <Item class="ModuleScript" referent="293">
           <Properties>
             <string name="Name">Panels</string>
             <string name="Source"><![CDATA[--!strict
@@ -8501,7 +8648,7 @@ return Panels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="293">
+        <Item class="ModuleScript" referent="294">
           <Properties>
             <string name="Name">Pedals</string>
             <string name="Source"><![CDATA[--!strict
@@ -8638,7 +8785,7 @@ return Pedals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="294">
+        <Item class="ModuleScript" referent="295">
           <Properties>
             <string name="Name">Settings</string>
             <string name="Source"><![CDATA[--!strict
@@ -8815,7 +8962,7 @@ return Settings
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="295">
+        <Item class="ModuleScript" referent="296">
           <Properties>
             <string name="Name">SteerLimit</string>
             <string name="Source"><![CDATA[--!strict
@@ -8887,7 +9034,7 @@ return SteerLimit
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="296">
+        <Item class="ModuleScript" referent="297">
           <Properties>
             <string name="Name">Tire</string>
             <string name="Source"><![CDATA[--!strict
@@ -8976,7 +9123,7 @@ return Tire
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="297">
+        <Item class="ModuleScript" referent="298">
           <Properties>
             <string name="Name">Types</string>
             <string name="Source"><![CDATA[--!strict
@@ -9011,7 +9158,7 @@ return {}
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="298">
+        <Item class="ModuleScript" referent="299">
           <Properties>
             <string name="Name">Vehicle</string>
             <string name="Source"><![CDATA[--!strict
@@ -9038,6 +9185,8 @@ local STABILITY_BRAKE = 1500 -- N m
 local CLUTCH_PLATES = 55 -- N m per rad/s between the wheels of a limited-slip axle
 local MIN_SLIDE_SPEED_SQUARED = 1
 local NITRO_PUSH = 0.75 -- extra torque on nitrous
+local SLING_PUSH = 0.55 -- and in a slingshot
+local SHELTER = 0.5 -- share of the drag that is gone right behind another car
 local LIFT_THROTTLE = 0.15
 local CONTROL_THROTTLE = 0.3
 local TURN_IN_TORQUE = 1500 -- N m, most the active differential moves to the outer wheel
@@ -9123,6 +9272,8 @@ function Vehicle.new(body: Types.Body, settings: Settings.Vehicle, assists: Sett
 		driftIntent = 0,
 		driftControl = 0,
 		nitro = 0, -- 0..1, how much nitrous goes into the engine
+		wake = 0, -- 0..1, how sheltered the car is from the air
+		sling = 0, -- 0..1, the push on pulling out of a slipstream
 		driftHold = 0, -- 0..1, how far the drift helper has taken hold
 		counterSteerSide = 1,
 		rearCounterSteered = 0,
@@ -9138,7 +9289,7 @@ export type Vehicle = typeof(Vehicle.new(nil :: any, nil :: any, nil :: any))
 function Vehicle.reset(self: Vehicle)
 	self.drive:reset()
 	self.speedForward, self.travelSpeed, self.acceleration = 0, 0, 0
-	self.nitro = 0
+	self.nitro, self.wake, self.sling = 0, 0, 0
 	self.slideAngle, self.driftIntent, self.driftControl, self.driftHold = 0, 0, 0, 0
 	self.rearCounterSteered, self.handbrakeHeld = 0, 0
 	for _, wheel in self.wheels do
@@ -9481,7 +9632,7 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 		-- The air: drag against the car's travel, and downforce over each axle.
 		local speedNow = vector.magnitude(bodyVelocity)
 		local pressure = 0.5 * AIR_DENSITY * speedNow
-		force -= bodyVelocity * (pressure * settings.dragArea * carried)
+		force -= bodyVelocity * (pressure * settings.dragArea * carried * (1 - SHELTER * self.wake))
 		local ahead = vector.dot(bodyVelocity, forward)
 		local press = 0.5 * AIR_DENSITY * ahead * math.abs(ahead)
 		if ahead > 0 then
@@ -9494,8 +9645,9 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 		end
 
 		local driveTorque = self.drive:simulate(drivenWheels(self), input.throttle, self.travelSpeed, self.driftIntent, h)
-		if self.nitro > 0 and driveTorque * self.speedForward > 0 and input.throttle > 0 then
-			driveTorque *= 1 + NITRO_PUSH * self.nitro
+		local boost = NITRO_PUSH * self.nitro + SLING_PUSH * self.sling
+		if boost > 0 and driveTorque * self.speedForward > 0 and input.throttle > 0 then
+			driveTorque *= 1 + boost
 		end
 		if settings.speedLimit > 0 and driveTorque * self.speedForward > 0 then
 			driveTorque *= inverseLerp(settings.speedLimit, settings.speedLimit - 2, math.abs(self.speedForward) * 3.6)
@@ -9596,7 +9748,7 @@ return Vehicle
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="299">
+        <Item class="ModuleScript" referent="300">
           <Properties>
             <string name="Name">Wheel</string>
             <string name="Source"><![CDATA[--!strict
@@ -9935,11 +10087,11 @@ return Wheel
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="300">
+      <Item class="Folder" referent="301">
         <Properties>
           <string name="Name">Wraps</string>
         </Properties>
-        <Item class="ModuleScript" referent="301">
+        <Item class="ModuleScript" referent="302">
           <Properties>
             <string name="Name">Camo</string>
             <string name="Source"><![CDATA[--!strict
@@ -9954,7 +10106,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="302">
+        <Item class="ModuleScript" referent="303">
           <Properties>
             <string name="Name">Checkers</string>
             <string name="Source"><![CDATA[--!strict
@@ -9969,7 +10121,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="303">
+        <Item class="ModuleScript" referent="304">
           <Properties>
             <string name="Name">Project</string>
             <string name="Source"><![CDATA[--!strict
@@ -9984,7 +10136,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="304">
+        <Item class="ModuleScript" referent="305">
           <Properties>
             <string name="Name">Sakura</string>
             <string name="Source"><![CDATA[--!strict
@@ -9999,7 +10151,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="305">
+        <Item class="ModuleScript" referent="306">
           <Properties>
             <string name="Name">Slash</string>
             <string name="Source"><![CDATA[--!strict
@@ -10014,7 +10166,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="306">
+        <Item class="ModuleScript" referent="307">
           <Properties>
             <string name="Name">Stripes</string>
             <string name="Source"><![CDATA[--!strict
@@ -10029,7 +10181,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="307">
+        <Item class="ModuleScript" referent="308">
           <Properties>
             <string name="Name">TwoTone</string>
             <string name="Source"><![CDATA[--!strict
@@ -10047,15 +10199,138 @@ return {
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="308">
+  <Item class="ServerScriptService" referent="309">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="309">
+    <Item class="Folder" referent="310">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="310">
+      <Item class="ModuleScript" referent="311">
+        <Properties>
+          <string name="Name">Admin</string>
+          <string name="Source"><![CDATA[--!strict
+-- The tools of those who run the game. Who that is stands here, on the server, and every request is checked here:
+-- a changed client can draw itself the menu, but it cannot use it.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Catalog = require(Shared.Garage.Catalog)
+local Save = require("./Save")
+
+-- User IDs. Add a line for every admin.
+local ADMINS: { [number]: boolean } = {
+	[2026671852] = true,
+}
+
+local MOST = 1e9 -- cash
+
+local Admin = {}
+
+function Admin.is(player: Player): boolean
+	return ADMINS[player.UserId] == true
+end
+
+local function isNumber(value: any): boolean
+	return type(value) == "number" and value == value and math.abs(value) <= MOST
+end
+
+local actions: { [string]: (Save.Record, any) -> string? } = {
+	setCash = function(record, value)
+		if not isNumber(value) then
+			return nil
+		end
+		record.cash = math.clamp(math.floor(value), 0, MOST)
+		return "Cash set"
+	end,
+	addCash = function(record, value)
+		if not isNumber(value) then
+			return nil
+		end
+		record.cash = math.clamp(record.cash + math.floor(value), 0, MOST)
+		return "Cash changed"
+	end,
+	unlock = function(record)
+		for _, slot in Catalog.slots do
+			for _, thing in slot.items do
+				if thing.id ~= "" then
+					record.garage.owned[thing.id] = true
+				end
+			end
+		end
+		for _, list in { Catalog.finishes, Catalog.wraps } do
+			for _, thing in list do
+				if thing.id ~= "" then
+					record.garage.owned[thing.id] = true
+				end
+			end
+		end
+		record.garage.owned[Catalog.mixer.id] = true
+		return "Every part unlocked"
+	end,
+	strip = function(record)
+		record.garage = Catalog.new()
+		return "Back to the starter car"
+	end,
+	records = function(record)
+		record.best, record.runs, record.metres, record.farthest, record.combo, record.drift = 0, 0, 0, 0, 1, 0
+		return "Records cleared"
+	end,
+}
+
+local function list(): { any }
+	local all = {}
+	for _, player in Players:GetPlayers() do
+		local record = Save.get(player)
+		table.insert(all, { id = player.UserId, name = player.Name, cash = if record then record.cash else 0 })
+	end
+	return all
+end
+
+function Admin.start()
+	-- Tells a player's own device that something of theirs was changed.
+	local changed = Instance.new("RemoteEvent")
+	changed.Name = "StockChanged"
+	changed.Parent = ReplicatedStorage
+
+	local remote = Instance.new("RemoteFunction")
+	remote.Name = "Admin"
+	remote.OnServerInvoke = function(player: Player, action: any, id: any, value: any): any
+		if not Admin.is(player) then
+			return nil
+		end
+		if action == "look" then
+			return { players = list() }
+		end
+		local run = if type(action) == "string" then actions[action] else nil
+		local target = if type(id) == "number" then Players:GetPlayerByUserId(id) else nil
+		if not run or not target or not Save.get(target) then
+			return { players = list() }
+		end
+		local said: string? = nil
+		Save.change(target, function(record)
+			said = run(record, value)
+		end)
+		if said then
+			print(`Admin {player.Name}: {action} for {target.Name} ({tostring(value)})`)
+			changed:FireClient(target)
+		end
+		return { said = said, players = list() }
+	end
+	remote.Parent = ReplicatedStorage
+end
+
+-- Lets the client know whether to draw the menu.
+function Admin.join(player: Player)
+	player:SetAttribute("IsAdmin", Admin.is(player))
+end
+
+return Admin
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="312">
         <Properties>
           <string name="Name">CarBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -10135,7 +10410,7 @@ return CarBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="311">
+      <Item class="Script" referent="313">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -10145,6 +10420,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PhysicsService = game:GetService("PhysicsService")
 
+local Admin = require("./Admin")
 local CarBuilder = require("./CarBuilder")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Runs = require("./Runs")
@@ -10189,8 +10465,10 @@ Save.start()
 Runs.start()
 Shop.start()
 Sounds.start()
+Admin.start()
 
 local function join(player: Player)
+	Admin.join(player)
 	task.spawn(Save.load, player)
 	local settings = Settings.coupe()
 	local car = CarBuilder.build(settings)
@@ -10226,7 +10504,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="312">
+      <Item class="ModuleScript" referent="314">
         <Properties>
           <string name="Name">Runs</string>
           <string name="Source"><![CDATA[--!strict
@@ -10290,7 +10568,7 @@ return Runs
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="313">
+      <Item class="ModuleScript" referent="315">
         <Properties>
           <string name="Name">Save</string>
           <string name="Source"><![CDATA[--!strict
@@ -10371,7 +10649,7 @@ function Save.load(player: Player)
 			record.garage = Catalog.read(found.garage)
 			record.settings = Options.read(found.settings)
 		elseif not ok then
-			warn(`RoStreets: the progress of {player.Name} could not be read and will not be saved this time. {found}`)
+			warn(`Slipstream Streets: the progress of {player.Name} could not be read and will not be saved this time. {found}`)
 		end
 	end
 	if player.Parent == Players then
@@ -10414,7 +10692,7 @@ local function write(player: Player)
 	writing -= 1
 	if not ok then
 		changed[player] = true
-		warn(`RoStreets: the progress of {player.Name} could not be saved. {problem}`)
+		warn(`Slipstream Streets: the progress of {player.Name} could not be saved. {problem}`)
 	end
 end
 
@@ -10425,7 +10703,7 @@ end
 
 function Save.start()
 	if not opened then
-		warn("RoStreets: progress is not saved, because this place is not published. Everything else works.")
+		warn("Slipstream Streets: progress is not saved, because this place is not published. Everything else works.")
 	end
 	task.spawn(function()
 		while true do
@@ -10450,7 +10728,7 @@ return Save
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="314">
+      <Item class="ModuleScript" referent="316">
         <Properties>
           <string name="Name">Shop</string>
           <string name="Source"><![CDATA[--!strict
@@ -10544,7 +10822,7 @@ return Shop
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="315">
+      <Item class="ModuleScript" referent="317">
         <Properties>
           <string name="Name">Sounds</string>
           <string name="Source"><![CDATA[--!strict
@@ -10579,7 +10857,7 @@ local function look(find: any): number?
 			elseif try == 1 then
 				task.wait(3) -- asked too often, most likely
 			else
-				warn(`RoStreets: Roblox's sound library did not answer. {tracks}`)
+				warn(`Slipstream Streets: Roblox's sound library did not answer. {tracks}`)
 				return nil
 			end
 		end
@@ -10618,7 +10896,7 @@ function Sounds.start()
 			end
 		end
 		if sought > 0 then
-			print(`RoStreets: borrowed {sought - missing} of {sought} sounds from Roblox's library. Upload our own to replace them, see docs/SOUNDS.md.`)
+			print(`Slipstream Streets: borrowed {sought - missing} of {sought} sounds from Roblox's library. Upload our own to replace them, see docs/SOUNDS.md.`)
 		end
 	end)
 end
@@ -10627,7 +10905,7 @@ return Sounds
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="316">
+      <Item class="ModuleScript" referent="318">
         <Properties>
           <string name="Name">TestTrack</string>
           <string name="Source"><![CDATA[--!strict
@@ -10721,19 +10999,313 @@ return TestTrack
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="317">
+  <Item class="StarterPlayer" referent="319">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="318">
+    <Item class="StarterPlayerScripts" referent="320">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="319">
+      <Item class="Folder" referent="321">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="320">
+        <Item class="ModuleScript" referent="322">
+          <Properties>
+            <string name="Name">AdminMenu</string>
+            <string name="Source"><![CDATA[--!strict
+-- The admins' own menu: money and parts, asked of the server, and switches for testing on this device.
+-- It is only made for admins, and the server refuses everyone else in any case.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Stats = game:GetService("Stats")
+local UserInputService = game:GetService("UserInputService")
+local Sounds = require("./Sounds")
+local Style = require("./Style")
+
+local AdminMenu = {}
+AdminMenu.__index = AdminMenu
+
+local WIDE, TALL, PAD = 420, 640, 24
+local INNER = WIDE - PAD * 2
+local CENTER = Enum.TextXAlignment.Center
+local ZONES = 10 -- wakes drawn at once
+local M = 0.28
+
+-- 25000, 25,000, 25k or 1.5m.
+function AdminMenu.read(text: string): number?
+	local digits, unit = string.match((string.gsub(string.lower(text), "[%s,$]", "")), "^(%-?[%d%.]+)([km]?)$")
+	local value = tonumber(digits)
+	return if value then value * (if unit == "k" then 1e3 elseif unit == "m" then 1e6 else 1) else nil
+end
+
+-- parts: actions { { text, run } }, times and densities the same way, facts () -> string.
+function AdminMenu.new(parts: any)
+	local gui = Style.screen("Admin", 40)
+	local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	local self: any = setmetatable({
+		gui = gui,
+		remote = ReplicatedStorage:WaitForChild("Admin") :: RemoteFunction,
+		facts = parts.facts,
+		onSwitch = parts.onSwitch or function() end,
+		-- What is switched on. Read by whoever it concerns.
+		on = { safe = false, nitro = false, info = false, telemetry = false, wakes = false } :: { [string]: boolean },
+		players = {} :: { any },
+		at = 1,
+		isAsking = false,
+		sure = nil :: string?, -- waits for a second press
+		infoIn = 0,
+		frames = 0,
+		zones = {} :: { BasePart },
+	}, AdminMenu)
+
+	local opener = Style.make("TextButton", gui, {
+		-- On a phone the dials are at the top.
+		AnchorPoint = Vector2.new(0.5, if isTouch then 1 else 0), Position = UDim2.new(0.5, 0, if isTouch then 1 else 0, if isTouch then -6 else 6), Size = UDim2.fromOffset(92, 28), Text = if isTouch then "Admin" else "Admin   P", TextSize = 15, FontFace = Style.bold, BackgroundColor3 = Style.ink, BackgroundTransparency = 0.35,
+	})
+	opener.Activated:Connect(function()
+		self:toggle()
+	end)
+
+	local place = Style.corner(gui, 1, 0.5, WIDE + 60, TALL + 40)
+	local card = Style.make("Frame", place, { Position = UDim2.fromOffset(30, 20), Size = UDim2.fromOffset(WIDE, TALL), BackgroundColor3 = Style.paper, Active = true })
+	place.Visible = false
+	self.place = place
+
+	local function button(text: string, x: number, y: number, w: number, run: (any) -> (), color: Color3?): any
+		local b = Style.make("TextButton", card, {
+			Text = text, TextSize = 16, FontFace = Style.bold, TextXAlignment = CENTER, BackgroundTransparency = 0, BackgroundColor3 = color or Style.ink, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, 30),
+		})
+		b.Activated:Connect(function()
+			Sounds.play("click", nil, 0.8)
+			run(b)
+		end)
+		return b
+	end
+	-- A row of buttons that share the width.
+	local function row(y: number, list: { any })
+		local gap = 6
+		local w = (INNER - gap * (#list - 1)) / #list
+		for i, item in list do
+			button(item.text, PAD + (i - 1) * (w + gap), y, w, item.run, item.color)
+		end
+	end
+	local function heading(text: string, y: number)
+		Style.words(card, text, 16, Style.black, Style.ink, PAD, y, INNER)
+		Style.make("Frame", card, { Position = UDim2.fromOffset(PAD, y + 21), Size = UDim2.fromOffset(INNER, 2), BackgroundColor3 = Style.ink })
+	end
+
+	Style.words(card, "Admin", 32, Style.black, Style.ink, PAD, 10, 200)
+	button("Close", WIDE - PAD - 70, 16, 70, function()
+		self:toggle()
+	end)
+
+	heading("Player", 56)
+	button("<", PAD, 84, 34, function()
+		self:turn(-1)
+	end)
+	button(">", WIDE - PAD - 34, 84, 34, function()
+		self:turn(1)
+	end)
+	self.name = Style.words(card, "", 18, Style.bold, Style.ink, PAD + 40, 87, INNER - 80, { TextXAlignment = CENTER })
+
+	heading("Money and parts", 122)
+	local box = Style.make("TextBox", card, {
+		Position = UDim2.fromOffset(PAD, 150), Size = UDim2.fromOffset(150, 30), BackgroundTransparency = 0, BackgroundColor3 = Style.shade, TextColor3 = Style.ink, FontFace = Style.bold, TextSize = 17, PlaceholderText = "25000 or 25k", ClearTextOnFocus = false,
+	})
+	self.box = box
+	local function typed(action: string)
+		local value = AdminMenu.read(box.Text)
+		if value then
+			self:ask(action, value)
+		else
+			self:say("Type an amount first")
+		end
+	end
+	button("Set to this", PAD + 156, 150, 105, function()
+		typed("setCash")
+	end)
+	button("Add this", PAD + 267, 150, 105, function()
+		typed("addCash")
+	end)
+	local function give(amount: number)
+		return function()
+			self:ask("addCash", amount)
+		end
+	end
+	row(186, { { text = "+1,000", run = give(1e3) }, { text = "+10,000", run = give(1e4) }, { text = "+100,000", run = give(1e5) } })
+	local function twice(action: string, text: string)
+		return { text = text, color = Style.red, run = function(b: any)
+			-- These cannot be taken back, so they want a second press.
+			if self.sure == action then
+				self.sure = nil
+				b.Text = text
+				self:ask(action)
+				return
+			end
+			self.sure = action
+			b.Text = "Sure?"
+			task.delay(2.5, function()
+				if self.sure == action then
+					self.sure = nil
+				end
+				b.Text = text
+			end)
+		end }
+	end
+	row(222, { { text = "Unlock all", run = function()
+		self:ask("unlock")
+	end }, twice("strip", "Reset car"), twice("records", "Reset records") })
+
+	heading("Testing, on this device", 264)
+	self.switches = {}
+	for i, item in { { "safe", "No damage" }, { "nitro", "Endless nitrous" }, { "telemetry", "Tire telemetry" }, { "info", "Debug numbers" }, { "wakes", "Show slipstreams" } } do
+		local id, text = item[1], item[2]
+		local w = (INNER - 6) / 2
+		self.switches[id] = { text = text, button = button(text, PAD + (i - 1) % 2 * (w + 6), 292 + (i - 1) // 2 * 36, w, function()
+			self:switch(id)
+		end) }
+	end
+
+	heading("Car", 408)
+	row(436, parts.actions)
+	heading("Time and traffic", 480)
+	row(508, parts.times)
+	row(544, parts.densities)
+	self.note = Style.words(card, "", 18, Style.marker, Style.blue, PAD, 594, INNER)
+
+	-- The numbers, over the key list.
+	self.info = Style.make("TextLabel", gui, {
+		AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -16), Size = UDim2.fromOffset(330, 212), BackgroundTransparency = 0.1, BackgroundColor3 = Style.ink, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Visible = false,
+	})
+	Style.make("UIPadding", self.info, { PaddingLeft = UDim.new(0, 10), PaddingTop = UDim.new(0, 8) })
+	for id in self.on do
+		self:paint(id)
+	end
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	return self
+end
+
+function AdminMenu.say(self: any, text: string)
+	self.note.Text = text
+end
+
+function AdminMenu.paint(self: any, id: string)
+	local item = self.switches[id]
+	item.button.BackgroundColor3 = if self.on[id] then Style.tape else Style.shade
+	item.button.TextColor3 = Style.ink
+	item.button.Text = if self.on[id] then `{item.text}: on` else `{item.text}: off`
+end
+
+function AdminMenu.switch(self: any, id: string)
+	self.on[id] = not self.on[id]
+	self:paint(id)
+	self.info.Visible = self.on.info
+	self.onSwitch(id, self.on[id])
+end
+
+function AdminMenu.toggle(self: any)
+	self.place.Visible = not self.place.Visible
+	if self.place.Visible then
+		task.spawn(function()
+			self:ask("look")
+		end)
+	end
+end
+
+local function show(self: any)
+	local who = self.players[self.at]
+	self.name.Text = if who then `{who.name}   ${Style.count(who.cash)}` else "Nobody"
+end
+
+function AdminMenu.turn(self: any, by: number)
+	if #self.players > 0 then
+		self.at = (self.at - 1 + by) % #self.players + 1
+	end
+	show(self)
+end
+
+-- Yields until the server has answered.
+function AdminMenu.ask(self: any, action: string, value: number?)
+	if self.isAsking then
+		return
+	end
+	self.isAsking = true
+	local who = self.players[self.at]
+	local id = if who then who.id else Players.LocalPlayer.UserId
+	local ok, answer = pcall(function()
+		return self.remote:InvokeServer(action, id, value)
+	end)
+	self.isAsking = false
+	if not ok or type(answer) ~= "table" then
+		self:say("The server said no")
+		return
+	end
+	self.players, self.at = answer.players, 1
+	for i, other in answer.players do
+		if other.id == id then
+			self.at = i
+		end
+	end
+	show(self)
+	self:say(answer.said or (if action == "look" then "" else "That did not work"))
+end
+
+-- Boxes on the road where a car's wake is felt.
+local function drawZones(self: any, cars: { any }, world: any, Draft: any)
+	local used = 0
+	if self.on.wakes and world then
+		for _, car in cars do
+			if used >= ZONES then
+				break
+			end
+			if car.state ~= "Drive" or car.v < 6 then
+				continue
+			end
+			used += 1
+			local zone = self.zones[used]
+			if not zone then
+				zone = Instance.new("Part")
+				zone.Name = "Wake"
+				zone.Anchored = true
+				zone.CanCollide, zone.CanQuery, zone.CanTouch, zone.CastShadow = false, false, false, false
+				zone.Material = Enum.Material.Neon
+				zone.Color = Style.blue
+				zone.Transparency = 0.75
+				self.zones[used] = zone
+			end
+			local reach = Draft.reach(car)
+			local back = car.half + reach / 2
+			zone.Size = Vector3.new(car.width, 0.1, reach) / M
+			zone.CFrame = CFrame.new((car.x - math.sin(car.h) * back - world.originX) / M, (car.y + 0.15) / M, -(car.z - math.cos(car.h) * back - world.originZ) / M) * CFrame.Angles(0, -car.h, 0)
+			zone.Parent = workspace
+		end
+	end
+	for i = used + 1, #self.zones do
+		self.zones[i].Parent = nil
+	end
+end
+
+-- Every frame. near: the cars around the player.
+function AdminMenu.update(self: any, dt: number, near: { any }, world: any, Draft: any)
+	drawZones(self, near, world, Draft)
+	self.frames += 1
+	self.infoIn += dt
+	if self.infoIn >= 0.25 then
+		if self.on.info then
+			local own = string.format("%d fps   %d MB   %d instances", self.frames / self.infoIn, Stats:GetTotalMemoryUsageMb(), Stats.InstanceCount)
+			self.info.Text = own .. "\n" .. self.facts()
+		end
+		self.frames, self.infoIn = 0, 0
+	end
+end
+
+return AdminMenu
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="323">
           <Properties>
             <string name="Name">CarBody</string>
             <string name="Source"><![CDATA[--!strict
@@ -10964,7 +11536,7 @@ function CarBody.make(self: any, wanted: (any) -> boolean)
 		task.wait()
 	end
 	if problem then
-		warn(`RoStreets: some car meshes could not be built. If this is a published game, turn on "Allow Mesh / Image APIs". {problem}`)
+		warn(`Slipstream Streets: some car meshes could not be built. If this is a published game, turn on "Allow Mesh / Image APIs". {problem}`)
 	end
 end
 
@@ -11060,7 +11632,7 @@ return CarBody
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="321">
+        <Item class="ModuleScript" referent="324">
           <Properties>
             <string name="Name">CarDamage</string>
             <string name="Source"><![CDATA[--!strict
@@ -11195,7 +11767,7 @@ local function close(piece: Piece): boolean
 			piece.isBusy = false
 			piece.owner:dress(piece)
 			if not ok then
-				warn(`RoStreets: a mesh could not be closed. {result}`)
+				warn(`Slipstream Streets: a mesh could not be closed. {result}`)
 			end
 			settle(piece)
 			return ok and result == true
@@ -11335,7 +11907,7 @@ function run()
 									end
 								end)
 							else
-								warn(`RoStreets: a part could not be bent. {problem}`)
+								warn(`Slipstream Streets: a part could not be bent. {problem}`)
 							end
 						end
 						settle(piece)
@@ -11463,7 +12035,7 @@ local function judgeAll()
 		while #shocked > 0 do
 			local ok, problem = pcall(judge, table.remove(shocked, 1))
 			if not ok then
-				warn(`RoStreets: a part could not come off. {problem}`)
+				warn(`Slipstream Streets: a part could not come off. {problem}`)
 			end
 		end
 		isJudging = false
@@ -11719,7 +12291,7 @@ return CarDamage
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="322">
+        <Item class="ModuleScript" referent="325">
           <Properties>
             <string name="Name">CarSounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -11747,6 +12319,7 @@ function CarSounds.new(vehicle: any, panels: any)
 	end
 	loops.nitrous = Sounds.loop("nitrous", "Engine")
 	loops.horn = Sounds.loop("horn1", "World")
+	loops.wake = Sounds.loop("wind", "World")
 	return setmetatable({
 		vehicle = vehicle,
 		panels = panels,
@@ -11866,7 +12439,7 @@ local function updateEngine(self: any, dt: number)
 	for name, loop in self.engine do
 		loop:set(mix[name].volume, mix[name].speed)
 	end
-	self.loops.nitrous:set(follow(self, "nitrous", vehicle.nitro * 0.8, dt), 1)
+	self.loops.nitrous:set(follow(self, "nitrous", math.max(vehicle.nitro * 0.8, vehicle.sling * 0.4), dt), 1 + 0.25 * vehicle.sling * (1 - vehicle.nitro))
 end
 
 local function updateTires(self: any, dt: number)
@@ -11900,7 +12473,10 @@ local function updateTires(self: any, dt: number)
 	loops.dirt:set(follow(self, "dirt", soft / 4 * math.clamp(speed / 16, 0, 1) * 0.8, dt), 0.75 + 0.6 * rolling)
 	loops.road:set(follow(self, "road", (down - soft) / 4 * rolling ^ 1.2 * 0.42, dt), 0.7 + 0.7 * rolling)
 	local air = math.clamp(speed / 62, 0, 1)
-	loops.wind:set(follow(self, "wind", air * air * 0.75, dt), 0.8 + 0.6 * air)
+	loops.wind:set(follow(self, "wind", air * air * 0.75 * (1 - 0.55 * vehicle.wake), dt), 0.8 + 0.6 * air)
+	-- Behind another car the wind goes quiet, and what is left of it is low and beats on the roof.
+	local beat = 0.75 + 0.25 * math.sin(self.time * 31) * math.sin(self.time * 7.3)
+	loops.wake:set(follow(self, "wake", vehicle.wake * 0.6 * beat, dt, 5), 0.5 + 0.2 * air)
 	loops.scrape:set(follow(self, "scrape", self.scraping, dt, 14), 0.85 + 0.35 * rolling)
 	self.scraping = 0
 end
@@ -11948,7 +12524,7 @@ return CarSounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="323">
+        <Item class="ModuleScript" referent="326">
           <Properties>
             <string name="Name">CarVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -12296,7 +12872,7 @@ return CarVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="324">
+        <Item class="ModuleScript" referent="327">
           <Properties>
             <string name="Name">ChaseCamera</string>
             <string name="Source"><![CDATA[--!strict
@@ -12487,7 +13063,7 @@ return ChaseCamera
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="325">
+        <Item class="ModuleScript" referent="328">
           <Properties>
             <string name="Name">Controls</string>
             <string name="Source"><![CDATA[--!strict
@@ -12548,7 +13124,7 @@ return Controls
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="326">
+        <Item class="ModuleScript" referent="329">
           <Properties>
             <string name="Name">Crash</string>
             <string name="Source"><![CDATA[--!strict
@@ -12589,6 +13165,7 @@ function Crash.new(parts: any)
 		scrapes = {} :: { Contact },
 		effects = CrashEffects.new(),
 		smoke = CrashEffects.engineSmoke(parts.chassis, Vector3.new(0, 0.4 / M, -1.5 / M)),
+		isSafe = false, -- nothing leaves a mark, for testing
 		harm = 0, -- 0 fine, 1 wrecked
 		isWrecked = false,
 		other = nil :: any, -- the last car it touched
@@ -12779,6 +13356,9 @@ function Crash.update(self: any, dt: number)
 	local velocity = self.chassis.AssemblyLinearVelocity
 	local hits, scrapes = self.hits, self.scrapes
 	self.hits, self.scrapes = {}, {}
+	if self.isSafe then
+		hits, scrapes = {}, {}
+	end
 	for _, hit in hits do
 		take(self, hit, origin, velocity)
 	end
@@ -12830,7 +13410,7 @@ return Crash
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="327">
+        <Item class="ModuleScript" referent="330">
           <Properties>
             <string name="Name">CrashEffects</string>
             <string name="Source"><![CDATA[--!strict
@@ -13004,7 +13584,7 @@ return CrashEffects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="328">
+        <Item class="ModuleScript" referent="331">
           <Properties>
             <string name="Name">Garage</string>
             <string name="Source"><![CDATA[--!strict
@@ -13568,7 +14148,7 @@ local builders: { [string]: (Set) -> () } = {
 		s:shell(7, 6, 3.4, CONCRETE, BRICK, Mat.Brick)
 		local tag = s:box(3.1, 0.75, 0.01, 1.05, 2.62, -2.985, BRICK, Mat.Brick)
 		tag.Transparency = 1
-		s:write(tag, Enum.NormalId.Back, "ROSTREETS", 460, rgb(236, 230, 214), Enum.Font.PermanentMarker, { TextWrapped = false })
+		s:write(tag, Enum.NormalId.Back, "SLIPSTREAM STREETS", 240, rgb(236, 230, 214), Enum.Font.PermanentMarker, { TextWrapped = false })
 		local cars = { RED, rgb(228, 118, 166), rgb(226, 224, 218), rgb(28, 72, 160), YELLOW, rgb(40, 40, 42), rgb(24, 74, 50) }
 		for i, note in { "first start", "it drifts!", "traffic day", "bent it again", "new wing", "3 am", "sold (never)" } do
 			local x, y = 0.05 + ((i - 1) % 4) * 0.62 + s.rng:NextNumber(-0.05, 0.05), 1.92 - ((i - 1) // 4) * 0.66 + s.rng:NextNumber(-0.05, 0.05)
@@ -13624,7 +14204,7 @@ return Garage
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="329">
+        <Item class="ModuleScript" referent="332">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[--!strict
@@ -13641,7 +14221,7 @@ local REDLINE = 0.86 -- share of the revs
 local WIDE = 264
 
 local HELP = {
-	{ "W S", "gas, brake" }, { "A D", "steer" }, { "Space", "handbrake, drift" }, { "Shift", "nitrous" }, { "C", "camera" }, { "L", "lights" }, { "Q E X", "signals" }, { "F", "horn" }, { "N", "time of day" }, { "1 2 3 4", "doors, hood, boot" }, { "R", "new run" }, { "M", "garage" }, { "H", "hide this" },
+	{ "W S", "gas, brake" }, { "A D", "steer" }, { "Space", "handbrake, drift" }, { "Shift", "nitrous" }, { "Tuck in", "follow close, then pull out for a slingshot" }, { "C", "camera" }, { "L", "lights" }, { "Q E X", "signals" }, { "F", "horn" }, { "N", "time of day" }, { "1 2 3 4", "doors, hood, boot" }, { "R", "new run" }, { "M", "garage" }, { "H", "hide this" },
 }
 
 local function label(parent: Instance, text: string, size: number, font: Font, position: UDim2, box: UDim2): TextLabel
@@ -13679,7 +14259,7 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	local help = Style.make("Frame", side, { BackgroundTransparency = 1, Position = UDim2.fromOffset(40, 320 - 30 - #HELP * 23), Size = UDim2.fromOffset(360, #HELP * 23), Visible = not isTouch })
 	for i, line in HELP do
 		Style.edge(Style.words(help, line[1], 17, Style.black, Style.chalk, 0, (i - 1) * 23, 80))
-		Style.edge(Style.words(help, line[2], 17, Style.text, Style.chalk, 84, (i - 1) * 23, 260))
+		Style.edge(Style.words(help, line[2], 17, Style.text, Style.chalk, 84, (i - 1) * 23, 330))
 	end
 
 	if isTouch then
@@ -13758,9 +14338,17 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	local bodyText = label(telemetry, "", 14, FONT, UDim2.fromOffset(2, 260), UDim2.fromOffset(380, 40))
 	bodyText.TextXAlignment = Enum.TextXAlignment.Left
 	bodyText.TextYAlignment = Enum.TextYAlignment.Top
+	-- The slipstream: a strip of tape that fills while the car hides behind another.
+	local tow = Style.make("Frame", gui, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, if isTouch then 0.62 else 0.76), Size = UDim2.fromOffset(220, 40), Rotation = -1, Visible = false })
+	Style.fit(gui, tow)
+	local towText = Style.words(tow, "Slipstream", 22, Style.marker, Style.chalk, 0, 0, 220, { TextXAlignment = Enum.TextXAlignment.Center })
+	Style.edge(towText, 2)
+	local towBack = Style.make("Frame", tow, { Position = UDim2.fromOffset(0, 30), Size = UDim2.fromOffset(220, 8), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.35 })
+	local towFill = Style.make("Frame", towBack, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.tape, ZIndex = 2 })
 	local message = Style.words(gui, "", 26, Style.marker, Style.chalk, 0, 0, 700, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.26), TextXAlignment = Enum.TextXAlignment.Center, TextTransparency = 1, Rotation = -1 })
 	local edge = Style.edge(message, 2)
 	return setmetatable({
+		tow = tow, towText = towText, towFill = towFill,
 		gui = gui, message = message, edge = edge, messageFor = 0, telemetry = telemetry, cards = cards, bodyText = bodyText,
 		speed = speed, unit = unit, gear = gear, revs = revs, tank = tank, left = left, status = status, help = help, isMph = false,
 	}, Hud)
@@ -13803,8 +14391,15 @@ local function updateTelemetry(self: any, vehicle: any)
 	)
 end
 
--- nitro: the tank, or one that holds nothing.
-function Hud.update(self: any, vehicle: any, dt: number, nitro: any)
+-- nitro: the tank, or one that holds nothing. draft: the slipstream, if there is traffic.
+function Hud.update(self: any, vehicle: any, dt: number, nitro: any, draft: any?)
+	local isSling = draft ~= nil and draft.sling > 0
+	self.tow.Visible = draft ~= nil and (isSling or draft.charge > 0.04)
+	if draft and self.tow.Visible then
+		self.towText.Text = if isSling then "Slingshot!" else "Slipstream"
+		self.towFill.Size = UDim2.fromScale(if isSling then draft.sling else draft.charge, 1)
+		self.towFill.BackgroundColor3 = if isSling then Style.chalk elseif draft.charge >= 1 then Style.red else Style.tape
+	end
 	self.messageFor = math.max(0, self.messageFor - dt)
 	local shown = math.min(self.messageFor * 2.5, 1)
 	self.message.TextTransparency = 1 - shown
@@ -13845,7 +14440,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="330">
+        <Item class="ModuleScript" referent="333">
           <Properties>
             <string name="Name">Looks</string>
             <string name="Source"><![CDATA[--!strict
@@ -13928,7 +14523,7 @@ return Looks
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="331">
+        <Item class="LocalScript" referent="334">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -13940,6 +14535,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Panels = require(Shared.Vehicle.Panels)
 local Catalog = require(Shared.Garage.Catalog)
+local Draft = require(Shared.Scoring.Draft)
 local Nitro = require(Shared.Vehicle.Nitro)
 local Pedals = require(Shared.Vehicle.Pedals)
 local RobloxBody = require(Shared.RobloxBody)
@@ -13947,6 +14543,7 @@ local Settings = require(Shared.Vehicle.Settings)
 local Vehicle = require(Shared.Vehicle.Vehicle)
 local Units = require(Shared.Units)
 local Config = require(Shared.Config)
+local AdminMenu = require("./AdminMenu")
 local CarSounds = require("./CarSounds")
 local CarVisuals = require("./CarVisuals")
 local ChaseCamera = require("./ChaseCamera")
@@ -13997,6 +14594,7 @@ end
 local vehicle = Vehicle.new(RobloxBody.new(chassis, car, settings, ground), settings, Settings.fullAssists())
 local stock = Stock.new()
 local nitro = Nitro.new(0)
+local draft = Draft.new()
 local pedals = Pedals.new()
 local panels = Panels.new()
 local visuals = CarVisuals.new(car, vehicle, panels, stock.garage)
@@ -14033,6 +14631,7 @@ end
 local crash: any = nil
 local runs: any = nil
 local menu: any = nil
+local admin: any = nil
 
 -- Physics, at a fixed rate. Input is read once per frame below, not here.
 local function step(dt: number)
@@ -14056,7 +14655,7 @@ task.delay(1, function()
 	if fixedSteps > 0 then
 		return
 	end
-	warn("RoStreets: turn on Workspace.UseFixedSimulation for the smoothest car physics.")
+	warn("Slipstream Streets: turn on Workspace.UseFixedSimulation for the smoothest car physics.")
 	RunService.PreSimulation:Connect(function(dt)
 		step(math.clamp(dt, 1 / 240, 1 / 30))
 	end)
@@ -14074,6 +14673,7 @@ local function reset()
 	vehicle:reset()
 	panels:reset()
 	nitro:refill()
+	draft:clear()
 	crash:repair()
 	ears:start()
 end
@@ -14211,7 +14811,7 @@ local function applySettings()
 	end
 end
 menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, play = function()
-	nitro:fit(Catalog.tanks[stock.garage.parts.nitro] or 0)
+	nitro:fit(if admin and admin.on.nitro then 6 else Catalog.tanks[stock.garage.parts.nitro] or 0)
 	applySettings()
 	reset()
 	visuals.headlights = Sky.time == Sky.NIGHT
@@ -14233,6 +14833,7 @@ ears.onPop = function()
 	visuals:backfire()
 end
 crash.onBump = function()
+	draft:clear()
 	runs:bump()
 end
 if traffic then
@@ -14248,6 +14849,19 @@ if traffic then
 	end
 end
 
+-- The nearest cars, for the admins' eyes.
+local function near(): { any }
+	local found = {}
+	if traffic then
+		for _, other in traffic.traffic.cars do
+			if math.abs(other.x - me.x) + math.abs(other.z - me.z) < 160 then
+				table.insert(found, other)
+			end
+		end
+	end
+	return found
+end
+
 RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local isParked = menu:isOpen()
 	keys = if isParked or runs:isLocked() then { forward = 0, backward = 0, handbrake = 0, steer = 0, nitro = 0, analog = false } else Controls.read()
@@ -14260,14 +14874,20 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 			others:quiet()
 		end
 		rushing:hide(true)
+		if admin then
+			admin:update(dt, {}, nil, Draft)
+		end
 		visuals:update(dt)
 		visuals.body.damage:update()
 		visuals.body.damage:update()
 		camera:update(dt)
 		return
 	end
+	if admin and admin.on.nitro then
+		nitro.left, nitro.wasEmptied = 1, false
+	end
 	vehicle.nitro = nitro:step(keys.nitro > 0, vehicle.input.throttle > 0.2 and vehicle.speedForward > 2, dt)
-	camera.rush = vehicle.nitro
+	camera.rush = math.max(vehicle.nitro, vehicle.sling * 0.7, vehicle.wake * 0.25)
 	local soft = 0
 	for _, wheel in vehicle.wheels do
 		soft += if wheel.isGrounded and wheel.surfaceRolling > 0.005 then 0.25 else 0
@@ -14302,6 +14922,23 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		traffic:update(dt, workspace:GetServerTimeNow(), me, view.CFrame, world.isNight)
 		-- This runs before the physics of the frame; look just past the end of it.
 		traffic:beforePhysics(me, math.min(dt, 0.1) + 1 / 60)
+		-- Tucked in behind somebody, or just pulling out.
+		if runs:isLocked() then
+			draft:clear()
+		else
+			local charge = draft:step(dt, me, traffic.traffic.cars, vehicle.input.throttle > 0.2)
+			if charge then
+				runs:sling(charge)
+				nitro:reward(0.12 * charge)
+				rushing:flash(0.6 + 0.4 * charge)
+				camera:jolt(0.12 + 0.12 * charge)
+				Sounds.play("gust", "World", 0.5 + 0.4 * charge, 0.85)
+			end
+		end
+		vehicle.wake, vehicle.sling = draft.wake, draft.sling
+		if admin then
+			admin:update(dt, near(), world, Draft)
+		end
 		if others then
 			others:update(dt, traffic.traffic, me, world)
 		end
@@ -14311,10 +14948,95 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	end
 	ears:update(dt, camera.isInside, if world then world:profile() else nil, Sky.time == Sky.NIGHT)
 	rushing:hide(camera.isShowing)
-	rushing:update(if camera.isShowing then 0 else dt, chassis.Position, chassis.AssemblyLinearVelocity, vehicle.nitro, camera.isInside)
+	rushing:update(if camera.isShowing then 0 else dt, chassis.Position, chassis.AssemblyLinearVelocity, math.max(vehicle.nitro, vehicle.sling * 0.8, vehicle.wake * 0.3), camera.isInside)
 	runs:update(math.min(dt, 0.1), me, vehicle, if traffic then traffic.traffic else nil, payFor(busy))
-	hud:update(vehicle, dt, nitro)
+	hud:update(vehicle, dt, nitro, if traffic then draft else nil)
 end)
+
+-- An admin has changed what this player owns.
+local stockChanged = ReplicatedStorage:WaitForChild("StockChanged") :: RemoteEvent
+stockChanged.OnClientEvent:Connect(function()
+	stock:ask("look")
+	if menu.trying then
+		menu:putBack()
+	else
+		visuals.body:fit(stock.garage.parts)
+		visuals.body:respray(stock.garage.paint)
+	end
+end)
+
+if Players.LocalPlayer:GetAttribute("IsAdmin") == true then
+	-- Only while driving: in the garage the car stands on a stage.
+	local function onRoad(run: () -> ()): () -> ()
+		return function()
+			if menu:isOpen() or runs:isLocked() then
+				admin:say("Drive first")
+			else
+				run()
+			end
+		end
+	end
+	local function time(value: number)
+		return { text = Sky.names[value], run = function()
+			stock:set("time", value)
+			Sky.set(value, 0.8)
+			visuals.headlights = Sky.time == Sky.NIGHT
+		end }
+	end
+	local function density(text: string, value: number)
+		return { text = text, run = function()
+			busy = value
+			if traffic then
+				traffic:setDensity(value)
+			end
+		end }
+	end
+	admin = AdminMenu.new({
+		actions = {
+			{ text = "Repair", run = onRoad(function()
+				crash:repair()
+			end) },
+			{ text = "Respawn", run = onRoad(reset) },
+			{ text = "150 km/h", run = onRoad(function()
+				crash:jump()
+				chassis.AssemblyLinearVelocity = chassis.CFrame.LookVector * (150 / 3.6 / 0.28)
+			end) },
+			{ text = "Wreck", run = onRoad(function()
+				if runs.state ~= "Driving" then
+					admin:say("Set off first")
+					return
+				end
+				crash.isWrecked = true
+				crash.onWreck()
+			end) },
+		},
+		times = { time(0), time(1), time(2), time(3) },
+		densities = { density("Empty", 0), density("Light", 0.45), density("Normal", 1), density("Heavy", 2) },
+		onSwitch = function(id: string, isOn: boolean)
+			if id == "safe" then
+				crash.isSafe = isOn
+			elseif id == "telemetry" then
+				hud.telemetry.Visible = isOn
+			elseif id == "nitro" then
+				nitro:fit(if isOn then 6 else Catalog.tanks[stock.garage.parts.nitro] or 0)
+			end
+		end,
+		facts = function(): string
+			local score = runs.score
+			return table.concat({
+				`Seed {seed or "none"}   {if world then world:profile() else "Test track"}`,
+				string.format("At %d, %d", me.x, me.z),
+				`Cars {if traffic then #traffic.traffic.cars else 0}   density {busy}`,
+				string.format("%d km/h   gear %d   %d rpm", vehicle.speedForward * 3.6, vehicle.drive.gear, vehicle.drive.rpm),
+				string.format("Slide %.1f   harm %d%%", vehicle.slideAngle, crash.harm * 100),
+				string.format("Wake %.2f   charge %.2f   sling %.2f", draft.wake, draft.charge, draft.sling),
+				string.format("Nitrous %.2f   push %.2f", nitro.left, vehicle.nitro),
+				string.format("Run %s   %d points   x%g", runs.state, score.total, score.combo),
+				string.format("Pay x%.2f   physics %s", payFor(busy), if fixedSteps > 0 then "fixed" else "per frame"),
+			}, "\n")
+		end,
+	})
+end
 
 applySettings()
 -- In through the garage, or straight onto the road for those who would rather.
@@ -14344,6 +15066,10 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 UserInputService.InputBegan:Connect(function(input, handled)
+	if input.KeyCode == Enum.KeyCode.P and admin and not handled then
+		admin:toggle()
+		return
+	end
 	if isHorn(input.KeyCode) and not handled and not menu:isOpen() then
 		ears.isHorn = true
 	end
@@ -14366,7 +15092,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="332">
+        <Item class="ModuleScript" referent="335">
           <Properties>
             <string name="Name">Menu</string>
             <string name="Source"><![CDATA[--!strict
@@ -14538,8 +15264,10 @@ end
 local function buildList(self: any, name: string, title: string, titleSize: number, entries: { Entry }, y: number)
 	local on = screen(self, name)
 	local top = corner(self, on, 0, 0, 760, 720)
-	local head = Style.words(top, title, titleSize, Style.marker, Style.chalk, MARGIN - 6, 44, 700, { Rotation = -2 })
-	Style.edge(head, 2)
+	-- A second line is set in a little, as one would write it on a wall.
+	for i, words in string.split(title, "\n") do
+		Style.edge(Style.words(top, words, titleSize, Style.marker, Style.chalk, MARGIN - 6 + (i - 1) * 70, 36 + (i - 1) * titleSize * 1.0, 700, { Rotation = -2 }), 2)
+	end
 	on.list = column(top, entries, y, 50, 68, function(i)
 		on.list.choose(i)
 	end, function(i)
@@ -14584,12 +15312,12 @@ local CREDITS = {
 
 local function build(self: any, name: string)
 	if name == "Main" then
-		buildList(self, "Main", "RoStreets", 76, {
+		buildList(self, "Main", "Slipstream\nStreets", 76, {
 			{ name = "Play", note = "one more run", run = function() self:go("Play") end },
 			{ name = "Customize", note = "she needs work", run = function() self:go("Customize") end },
 			{ name = "Settings", note = "mind the fuse box", run = function() self:go("Settings") end },
 			{ name = "Credits", note = "who did this?", run = function() self:go("Credits") end },
-		}, 236)
+		}, 250)
 	elseif name == "Play" then
 		buildList(self, "Play", "Which door?", 52, {
 			{ name = "Singleplayer", note = "door's open", run = function() self:drive() end },
@@ -15315,7 +16043,7 @@ return Menu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="333">
+        <Item class="ModuleScript" referent="336">
           <Properties>
             <string name="Name">MeshFactory</string>
             <string name="Source"><![CDATA[--!strict
@@ -15607,7 +16335,7 @@ return MeshFactory
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="334">
+        <Item class="ModuleScript" referent="337">
           <Properties>
             <string name="Name">Runs</string>
             <string name="Source"><![CDATA[--!strict
@@ -15642,6 +16370,7 @@ function Runs.new(parts: any)
 		score = Score.new(),
 		passes = Passes.new(),
 		isReported = false, -- the report is on the screen, and the run paid
+		pay = 1,
 		againstIn = 0,
 		isAgainst = false,
 	}, Runs)
@@ -15660,7 +16389,7 @@ local function settle(self: any, score: any): any
 		return self.finish:InvokeServer({ total = score.total, metres = score.metres, combo = score.best, drift = score.longest })
 	end)
 	if not ok then
-		warn(`RoStreets: the run could not be sent. {answer}`)
+		warn(`Slipstream Streets: the run could not be sent. {answer}`)
 		return nil
 	end
 	if answer then
@@ -15682,6 +16411,7 @@ function Runs.update(self: any, dt: number, body: any, vehicle: any, traffic: an
 		self.state = "Driving"
 		self.begin:FireServer()
 	end
+	self.pay = pay
 	local score = self.score
 	local wheels = 0
 	for _, wheel in vehicle.wheels do
@@ -15693,7 +16423,7 @@ function Runs.update(self: any, dt: number, body: any, vehicle: any, traffic: an
 		self.isAgainst = pay > 0.3 and traffic:isAgainst(body)
 	end
 	score:step(dt, {
-		speed = speed, slide = vehicle.slideAngle, isGrounded = wheels >= 2, isOncoming = self.isAgainst, x = body.x, z = body.z, pay = pay,
+		speed = speed, slide = vehicle.slideAngle, isGrounded = wheels >= 2, isOncoming = self.isAgainst, x = body.x, z = body.z, pay = pay, draft = vehicle.wake,
 	})
 	if traffic then
 		self.passes:step(dt, body, traffic.cars, function(gap: number, passing: number, car: any)
@@ -15702,6 +16432,13 @@ function Runs.update(self: any, dt: number, body: any, vehicle: any, traffic: an
 		end)
 	end
 	self.board:update(score, dt)
+end
+
+-- Pulled out of a slipstream.
+function Runs.sling(self: any, charge: number)
+	if self.state == "Driving" then
+		self.score:sling(charge, self.pay)
+	end
 end
 
 -- The car touched something.
@@ -15791,7 +16528,7 @@ return Runs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="335">
+        <Item class="ModuleScript" referent="338">
           <Properties>
             <string name="Name">ScoreHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -15806,7 +16543,7 @@ ScoreHud.__index = ScoreHud
 
 local POPUPS = 4
 local ROWS = {
-	{ "distance", "Distance" }, { "speed", "Speed" }, { "near", "Near misses" }, { "oncoming", "Wrong side of the road" }, { "drift", "Going sideways" },
+	{ "distance", "Distance" }, { "speed", "Speed" }, { "near", "Near misses" }, { "oncoming", "Wrong side of the road" }, { "drift", "Going sideways" }, { "draft", "Slipstream" },
 }
 local LEFT, PAGE = Enum.TextXAlignment.Left, 440
 
@@ -15852,7 +16589,7 @@ function ScoreHud.new(onAgain: () -> (), onGarage: () -> ())
 	end
 	local rows = {}
 	for i, row in ROWS do
-		local y = 134 + i * 36
+		local y = 139 + i * 30
 		Style.make("Frame", card, { Position = UDim2.fromOffset(36, y - 4), Size = UDim2.fromOffset(PAGE, 1), BackgroundColor3 = Style.shade })
 		Style.words(card, row[2], 20, Style.text, Style.ink, 36, y, 260)
 		rows[i] = { key = row[1], value = Style.words(card, "", 24, Style.marker, Style.blue, 36, y - 1, PAGE, { TextXAlignment = Enum.TextXAlignment.Right }) }
@@ -15901,7 +16638,7 @@ function ScoreHud.new(onAgain: () -> (), onGarage: () -> ())
 end
 
 local COLORS: { [string]: Color3 } = {
-	["Very close"] = Style.tape, ["Combo lost"] = Color3.fromRGB(240, 92, 76),
+	["Very close"] = Style.tape, ["Slingshot"] = Style.tape, ["Combo lost"] = Color3.fromRGB(240, 92, 76),
 }
 
 -- A trick: written under the combo, pushes the older ones down and fades.
@@ -16045,7 +16782,7 @@ return ScoreHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="336">
+        <Item class="ModuleScript" referent="339">
           <Properties>
             <string name="Name">Sky</string>
             <string name="Source"><![CDATA[--!strict
@@ -16151,7 +16888,7 @@ return Sky
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="337">
+        <Item class="ModuleScript" referent="340">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -16330,7 +17067,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="338">
+        <Item class="ModuleScript" referent="341">
           <Properties>
             <string name="Name">SpeedEffects</string>
             <string name="Source"><![CDATA[--!strict
@@ -16473,7 +17210,7 @@ return SpeedEffects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="339">
+        <Item class="ModuleScript" referent="342">
           <Properties>
             <string name="Name">Stock</string>
             <string name="Source"><![CDATA[--!strict
@@ -16577,7 +17314,7 @@ return Stock
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="340">
+        <Item class="ModuleScript" referent="343">
           <Properties>
             <string name="Name">Style</string>
             <string name="Source"><![CDATA[--!strict
@@ -16724,7 +17461,7 @@ return Style
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="341">
+        <Item class="ModuleScript" referent="344">
           <Properties>
             <string name="Name">Suspension</string>
             <string name="Source"><![CDATA[--!strict
@@ -16805,7 +17542,7 @@ return Suspension
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="342">
+        <Item class="ModuleScript" referent="345">
           <Properties>
             <string name="Name">Swipe</string>
             <string name="Source"><![CDATA[--!strict
@@ -16877,7 +17614,7 @@ function Swipe.run(change: () -> (), back: boolean?)
 	screen.Enabled = false
 	Swipe.isBusy = false
 	if not ok then
-		warn(`RoStreets: something went wrong between two screens. {problem}`)
+		warn(`Slipstream Streets: something went wrong between two screens. {problem}`)
 	end
 end
 
@@ -16885,7 +17622,7 @@ return Swipe
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="343">
+        <Item class="ModuleScript" referent="346">
           <Properties>
             <string name="Name">TrafficSounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -17033,7 +17770,7 @@ return TrafficSounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="344">
+        <Item class="ModuleScript" referent="347">
           <Properties>
             <string name="Name">TrafficView</string>
             <string name="Source"><![CDATA[--!strict
@@ -17142,7 +17879,7 @@ local function prepare(names: { string }, done: () -> ())
 					part.CastShadow = job[2] ~= "Plate"
 					table.insert(templates[job[1]], { part = part, center = center :: Vector3, material = job[2], text = job[3] })
 				else
-					warn(`RoStreets: a traffic model could not be built. {part}`)
+					warn(`Slipstream Streets: a traffic model could not be built. {part}`)
 				end
 				left -= 1
 				task.wait()
@@ -17599,7 +18336,7 @@ return TrafficView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="345">
+        <Item class="ModuleScript" referent="348">
           <Properties>
             <string name="Name">World</string>
             <string name="Source"><![CDATA[--!strict
@@ -18043,7 +18780,7 @@ local function build(self: World)
 				local ok, message = pcall(job)
 				if not ok and not self.problem then
 					self.problem = tostring(message)
-					warn(`RoStreets: part of the road could not be built. If this is a published game, turn on "Allow Mesh / Image APIs". {message}`)
+					warn(`Slipstream Streets: part of the road could not be built. If this is a published game, turn on "Allow Mesh / Image APIs". {message}`)
 				end
 				if i == 1 and node.folder then
 					-- The road itself shows first, then what stands beside it.
@@ -18327,7 +19064,7 @@ return World
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="346">
+  <Item class="Workspace" referent="349">
     <Properties>
       <string name="Name">Workspace</string>
       <token name="UseFixedSimulation">2</token>
@@ -18335,11 +19072,11 @@ return World
       <bool name="NeedsPivotMigration">false</bool>
       <bool name="StreamingEnabled">false</bool>
     </Properties>
-    <Item class="Terrain" referent="347">
+    <Item class="Terrain" referent="350">
       <Properties>
         <string name="Name">Terrain</string>
       </Properties>
-      <Item class="Clouds" referent="348">
+      <Item class="Clouds" referent="351">
         <Properties>
           <string name="Name">Clouds</string>
           <Color3 name="Color">

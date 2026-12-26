@@ -76,7 +76,7 @@ function Save.load(player: Player)
 			record.garage = Catalog.read(found.garage)
 			record.settings = Options.read(found.settings)
 		elseif not ok then
-			warn(`RoStreets: the progress of {player.Name} could not be read and will not be saved this time. {found}`)
+			warn(`Slipstream Streets: the progress of {player.Name} could not be read and will not be saved this time. {found}`)
 		end
 	end
 	if player.Parent == Players then
@@ -119,7 +119,7 @@ local function write(player: Player)
 	writing -= 1
 	if not ok then
 		changed[player] = true
-		warn(`RoStreets: the progress of {player.Name} could not be saved. {problem}`)
+		warn(`Slipstream Streets: the progress of {player.Name} could not be saved. {problem}`)
 	end
 end
 
@@ -130,7 +130,7 @@ end
 
 function Save.start()
 	if not opened then
-		warn("RoStreets: progress is not saved, because this place is not published. Everything else works.")
+		warn("Slipstream Streets: progress is not saved, because this place is not published. Everything else works.")
 	end
 	task.spawn(function()
 		while true do

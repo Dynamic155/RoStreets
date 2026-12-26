@@ -8,7 +8,7 @@ those instead. The Output window says how many it found.
 
 ## Upload ours in Studio
 
-1. Open the place, save it to Roblox once (File > Save to Roblox).
+1. Open the place and publish it once (File > Publish to Roblox).
 2. Open the Asset Manager, press Import, and pick the six `rostreets_*.ogg` files.
 3. Once Roblox has checked them, right-click each one and copy its asset ID.
 4. In the Explorer open ReplicatedStorage > Shared > Sounds > Ids and put each number behind its name:

@@ -7,6 +7,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Panels = require(Shared.Vehicle.Panels)
 local Catalog = require(Shared.Garage.Catalog)
+local Draft = require(Shared.Scoring.Draft)
 local Nitro = require(Shared.Vehicle.Nitro)
 local Pedals = require(Shared.Vehicle.Pedals)
 local RobloxBody = require(Shared.RobloxBody)
@@ -14,6 +15,7 @@ local Settings = require(Shared.Vehicle.Settings)
 local Vehicle = require(Shared.Vehicle.Vehicle)
 local Units = require(Shared.Units)
 local Config = require(Shared.Config)
+local AdminMenu = require("./AdminMenu")
 local CarSounds = require("./CarSounds")
 local CarVisuals = require("./CarVisuals")
 local ChaseCamera = require("./ChaseCamera")
@@ -64,6 +66,7 @@ end
 local vehicle = Vehicle.new(RobloxBody.new(chassis, car, settings, ground), settings, Settings.fullAssists())
 local stock = Stock.new()
 local nitro = Nitro.new(0)
+local draft = Draft.new()
 local pedals = Pedals.new()
 local panels = Panels.new()
 local visuals = CarVisuals.new(car, vehicle, panels, stock.garage)
@@ -100,6 +103,7 @@ end
 local crash: any = nil
 local runs: any = nil
 local menu: any = nil
+local admin: any = nil
 
 -- Physics, at a fixed rate. Input is read once per frame below, not here.
 local function step(dt: number)
@@ -123,7 +127,7 @@ task.delay(1, function()
 	if fixedSteps > 0 then
 		return
 	end
-	warn("RoStreets: turn on Workspace.UseFixedSimulation for the smoothest car physics.")
+	warn("Slipstream Streets: turn on Workspace.UseFixedSimulation for the smoothest car physics.")
 	RunService.PreSimulation:Connect(function(dt)
 		step(math.clamp(dt, 1 / 240, 1 / 30))
 	end)
@@ -141,6 +145,7 @@ local function reset()
 	vehicle:reset()
 	panels:reset()
 	nitro:refill()
+	draft:clear()
 	crash:repair()
 	ears:start()
 end
@@ -278,7 +283,7 @@ local function applySettings()
 	end
 end
 menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, play = function()
-	nitro:fit(Catalog.tanks[stock.garage.parts.nitro] or 0)
+	nitro:fit(if admin and admin.on.nitro then 6 else Catalog.tanks[stock.garage.parts.nitro] or 0)
 	applySettings()
 	reset()
 	visuals.headlights = Sky.time == Sky.NIGHT
@@ -300,6 +305,7 @@ ears.onPop = function()
 	visuals:backfire()
 end
 crash.onBump = function()
+	draft:clear()
 	runs:bump()
 end
 if traffic then
@@ -315,6 +321,19 @@ if traffic then
 	end
 end
 
+-- The nearest cars, for the admins' eyes.
+local function near(): { any }
+	local found = {}
+	if traffic then
+		for _, other in traffic.traffic.cars do
+			if math.abs(other.x - me.x) + math.abs(other.z - me.z) < 160 then
+				table.insert(found, other)
+			end
+		end
+	end
+	return found
+end
+
 RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local isParked = menu:isOpen()
 	keys = if isParked or runs:isLocked() then { forward = 0, backward = 0, handbrake = 0, steer = 0, nitro = 0, analog = false } else Controls.read()
@@ -327,14 +346,20 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 			others:quiet()
 		end
 		rushing:hide(true)
+		if admin then
+			admin:update(dt, {}, nil, Draft)
+		end
 		visuals:update(dt)
 		visuals.body.damage:update()
 		visuals.body.damage:update()
 		camera:update(dt)
 		return
 	end
+	if admin and admin.on.nitro then
+		nitro.left, nitro.wasEmptied = 1, false
+	end
 	vehicle.nitro = nitro:step(keys.nitro > 0, vehicle.input.throttle > 0.2 and vehicle.speedForward > 2, dt)
-	camera.rush = vehicle.nitro
+	camera.rush = math.max(vehicle.nitro, vehicle.sling * 0.7, vehicle.wake * 0.25)
 	local soft = 0
 	for _, wheel in vehicle.wheels do
 		soft += if wheel.isGrounded and wheel.surfaceRolling > 0.005 then 0.25 else 0
@@ -369,6 +394,23 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		traffic:update(dt, workspace:GetServerTimeNow(), me, view.CFrame, world.isNight)
 		-- This runs before the physics of the frame; look just past the end of it.
 		traffic:beforePhysics(me, math.min(dt, 0.1) + 1 / 60)
+		-- Tucked in behind somebody, or just pulling out.
+		if runs:isLocked() then
+			draft:clear()
+		else
+			local charge = draft:step(dt, me, traffic.traffic.cars, vehicle.input.throttle > 0.2)
+			if charge then
+				runs:sling(charge)
+				nitro:reward(0.12 * charge)
+				rushing:flash(0.6 + 0.4 * charge)
+				camera:jolt(0.12 + 0.12 * charge)
+				Sounds.play("gust", "World", 0.5 + 0.4 * charge, 0.85)
+			end
+		end
+		vehicle.wake, vehicle.sling = draft.wake, draft.sling
+		if admin then
+			admin:update(dt, near(), world, Draft)
+		end
 		if others then
 			others:update(dt, traffic.traffic, me, world)
 		end
@@ -378,10 +420,95 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	end
 	ears:update(dt, camera.isInside, if world then world:profile() else nil, Sky.time == Sky.NIGHT)
 	rushing:hide(camera.isShowing)
-	rushing:update(if camera.isShowing then 0 else dt, chassis.Position, chassis.AssemblyLinearVelocity, vehicle.nitro, camera.isInside)
+	rushing:update(if camera.isShowing then 0 else dt, chassis.Position, chassis.AssemblyLinearVelocity, math.max(vehicle.nitro, vehicle.sling * 0.8, vehicle.wake * 0.3), camera.isInside)
 	runs:update(math.min(dt, 0.1), me, vehicle, if traffic then traffic.traffic else nil, payFor(busy))
-	hud:update(vehicle, dt, nitro)
+	hud:update(vehicle, dt, nitro, if traffic then draft else nil)
 end)
+
+-- An admin has changed what this player owns.
+local stockChanged = ReplicatedStorage:WaitForChild("StockChanged") :: RemoteEvent
+stockChanged.OnClientEvent:Connect(function()
+	stock:ask("look")
+	if menu.trying then
+		menu:putBack()
+	else
+		visuals.body:fit(stock.garage.parts)
+		visuals.body:respray(stock.garage.paint)
+	end
+end)
+
+if Players.LocalPlayer:GetAttribute("IsAdmin") == true then
+	-- Only while driving: in the garage the car stands on a stage.
+	local function onRoad(run: () -> ()): () -> ()
+		return function()
+			if menu:isOpen() or runs:isLocked() then
+				admin:say("Drive first")
+			else
+				run()
+			end
+		end
+	end
+	local function time(value: number)
+		return { text = Sky.names[value], run = function()
+			stock:set("time", value)
+			Sky.set(value, 0.8)
+			visuals.headlights = Sky.time == Sky.NIGHT
+		end }
+	end
+	local function density(text: string, value: number)
+		return { text = text, run = function()
+			busy = value
+			if traffic then
+				traffic:setDensity(value)
+			end
+		end }
+	end
+	admin = AdminMenu.new({
+		actions = {
+			{ text = "Repair", run = onRoad(function()
+				crash:repair()
+			end) },
+			{ text = "Respawn", run = onRoad(reset) },
+			{ text = "150 km/h", run = onRoad(function()
+				crash:jump()
+				chassis.AssemblyLinearVelocity = chassis.CFrame.LookVector * (150 / 3.6 / 0.28)
+			end) },
+			{ text = "Wreck", run = onRoad(function()
+				if runs.state ~= "Driving" then
+					admin:say("Set off first")
+					return
+				end
+				crash.isWrecked = true
+				crash.onWreck()
+			end) },
+		},
+		times = { time(0), time(1), time(2), time(3) },
+		densities = { density("Empty", 0), density("Light", 0.45), density("Normal", 1), density("Heavy", 2) },
+		onSwitch = function(id: string, isOn: boolean)
+			if id == "safe" then
+				crash.isSafe = isOn
+			elseif id == "telemetry" then
+				hud.telemetry.Visible = isOn
+			elseif id == "nitro" then
+				nitro:fit(if isOn then 6 else Catalog.tanks[stock.garage.parts.nitro] or 0)
+			end
+		end,
+		facts = function(): string
+			local score = runs.score
+			return table.concat({
+				`Seed {seed or "none"}   {if world then world:profile() else "Test track"}`,
+				string.format("At %d, %d", me.x, me.z),
+				`Cars {if traffic then #traffic.traffic.cars else 0}   density {busy}`,
+				string.format("%d km/h   gear %d   %d rpm", vehicle.speedForward * 3.6, vehicle.drive.gear, vehicle.drive.rpm),
+				string.format("Slide %.1f   harm %d%%", vehicle.slideAngle, crash.harm * 100),
+				string.format("Wake %.2f   charge %.2f   sling %.2f", draft.wake, draft.charge, draft.sling),
+				string.format("Nitrous %.2f   push %.2f", nitro.left, vehicle.nitro),
+				string.format("Run %s   %d points   x%g", runs.state, score.total, score.combo),
+				string.format("Pay x%.2f   physics %s", payFor(busy), if fixedSteps > 0 then "fixed" else "per frame"),
+			}, "\n")
+		end,
+	})
+end
 
 applySettings()
 -- In through the garage, or straight onto the road for those who would rather.
@@ -411,6 +538,10 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 UserInputService.InputBegan:Connect(function(input, handled)
+	if input.KeyCode == Enum.KeyCode.P and admin and not handled then
+		admin:toggle()
+		return
+	end
 	if isHorn(input.KeyCode) and not handled and not menu:isOpen() then
 		ears.isHorn = true
 	end

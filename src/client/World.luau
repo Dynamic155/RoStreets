@@ -439,7 +439,7 @@ local function build(self: World)
 				local ok, message = pcall(job)
 				if not ok and not self.problem then
 					self.problem = tostring(message)
-					warn(`RoStreets: part of the road could not be built. If this is a published game, turn on "Allow Mesh / Image APIs". {message}`)
+					warn(`Slipstream Streets: part of the road could not be built. If this is a published game, turn on "Allow Mesh / Image APIs". {message}`)
 				end
 				if i == 1 and node.folder then
 					-- The road itself shows first, then what stands beside it.

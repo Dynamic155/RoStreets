@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PhysicsService = game:GetService("PhysicsService")
 
+local Admin = require("./Admin")
 local CarBuilder = require("./CarBuilder")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Runs = require("./Runs")
@@ -48,8 +49,10 @@ Save.start()
 Runs.start()
 Shop.start()
 Sounds.start()
+Admin.start()
 
 local function join(player: Player)
+	Admin.join(player)
 	task.spawn(Save.load, player)
 	local settings = Settings.coupe()
 	local car = CarBuilder.build(settings)

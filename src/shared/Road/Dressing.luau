@@ -27,7 +27,7 @@ local NAMES = {
 	{ "Bright Keys & Locks", "Oswald" }, { "Tin Roof Kitchen", "Kalam" }, { "Paper Boat Toys", "FredokaOne" }, { "GYM", "Oswald" }, { "Old Dog Tattoo", "Kalam" }, { "Marrow & Co.", "Merriweather" },
 }
 
-local POSTERS = { "ROSTREETS FM\n99.5", "SLOW DOWN\nLIVE LONGER", "DAWN PATROL\nCOFFEE", "GRIPWELL\nTIRES", "NIGHT OWL\nDINER  NEXT EXIT", "YOUR AD HERE" }
+local POSTERS = { "SLIPSTREAM FM\n99.5", "SLOW DOWN\nLIVE LONGER", "DAWN PATROL\nCOFFEE", "GRIPWELL\nTIRES", "NIGHT OWL\nDINER  NEXT EXIT", "YOUR AD HERE" }
 local PLACES = { "City Centre", "Harbour", "Airport", "Old Town", "North Ridge", "Stadium", "Riverside", "Hill Park" }
 
 -- How likely each thing on the road is, per 100 m.
