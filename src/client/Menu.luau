@@ -86,8 +86,9 @@ function Menu.new(parts: any)
 		stock = parts.stock,
 		visuals = parts.visuals,
 		camera = parts.camera,
-		play = parts.play, -- with true for the road of the room, and maybe whose car to ride in; false and why if it cannot be
+		play = parts.play,
 		party = parts.party,
+		join = parts.join or function() end, -- out to the others, who are on the road already
 		-- Rolls a car onto the stage; yields until it stands there. Filled in by Main.
 		showCar = parts.showCar or function(_id: string) end,
 		settle = parts.settle or function() end, -- applies changed settings
@@ -1095,17 +1096,12 @@ function Menu.close(self: any)
 	self.camera:hold(nil)
 end
 
--- Out through the open door. isRoom: onto the road one shares with the others. ride: the number of whoever drives.
-function Menu.drive(self: any, isRoom: boolean?, ride: number?)
+-- Out through the open door, alone.
+function Menu.drive(self: any)
 	if not Swipe.isBusy then
 		Swipe.run(function()
 			self:close()
-			local ok, problem = self.play(isRoom, ride)
-			if ok == false then
-				self:open(if self.party and self.party:isIn() then "Lobby" else "Rooms")
-				local on = self.screens[self.room]
-				on.say.Text = problem or ""
-			end
+			self.play()
 		end)
 	end
 end
@@ -1128,7 +1124,7 @@ function Menu.onRoom(self: any, room: any, before: any)
 				end
 			end)
 		end
-	elseif room and not before then
+	elseif room and not before and not room.isOn then
 		task.spawn(function()
 			while Swipe.isBusy do
 				task.wait()

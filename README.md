@@ -61,12 +61,15 @@ The pickup is modelled by `tools/truck_model.py` and `tools/truck_parts.py`, whi
 
 A room has a code of five letters, up to eight players, and a host who decides about the mode, contact, traffic, light, driving side and riding along. Quick join finds an open room, on this server or another; there contact is always off.
 
+- **A party moves together.** The host sets off and everybody goes along; the host goes in and everybody comes back. A guest who goes in leaves the party. Whoever joins one that is out drives straight in behind the others, or looks on from another car until the next race if a race is running.
+- **An open room** has no such host: one comes straight onto the road, always a free cruise, and leaves by going in.
+
 - **The road** is never sent. Everyone builds it from the same number, and somebody who comes later starts from the exit a little way behind the others.
 - **Cars** are run by their own player's device, which tells the others about 20 times a second (`Shared/Net/Wire.luau`). `client/Remote.luau` draws a friend's car where it must be by now, and makes it solid when it is near and contact is on.
 - **Traffic is one pool.** Every car is driven by the device of whoever is nearest, and the others follow what they hear. It changes hands when somebody else gets clearly nearer, hits it, or its driver leaves. New cars appear only where nobody is looking, and go when nobody is near. See the parts about guests in `Traffic/Traffic.luau`.
 - **The server** (`server/Rooms.luau`) keeps the rooms, passes messages on to whoever is close enough, counts, pays, and checks that what it is told could be true. Rules, prizes and goals are in `Shared/Net/Rules.luau`.
 - **Free cruise:** come and go. **Race:** a new road, everyone lined up, first over the distance wins, and a wreck costs 2.5 seconds. **Team score:** everybody's points fill one goal, which pays everyone and then grows.
-- **Riding along:** a passenger sees the friend's car from outside or from the next seat, and gets half of what the driver's runs pay.
+- **Riding along:** asked for in the room before setting off. A passenger sees the friend's car from outside or from the next seat, and gets half of what the driver's runs pay.
 - `client/Party.luau` is the room on the player's side, `client/LobbyRoom.luau` and `client/PartyHud.luau` its screens.
 
 ## Records

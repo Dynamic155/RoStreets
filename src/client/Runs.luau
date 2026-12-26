@@ -24,6 +24,10 @@ function Runs.new(parts: any)
 		hud = parts.hud,
 		camera = parts.camera,
 		restart = parts.restart,
+		-- Out with others there is another way home. Returns whether it was taken.
+		onLeave = parts.onLeave or function(): boolean
+			return false
+		end,
 		garage = parts.garage or function() end, -- goes into the garage; called behind the swipe
 		onPaid = parts.onPaid or function() end, -- with the new balance
 		onNear = parts.onNear or function() end,
@@ -283,6 +287,9 @@ end
 
 -- Calls it a day.
 function Runs.leave(self: any)
+	if self.onLeave() then
+		return
+	end
 	wrapUp(self, self.garage, true)
 end
 

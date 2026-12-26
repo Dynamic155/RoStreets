@@ -9,7 +9,9 @@ Audience page of the Creator Hub always shows what is missing.
 - [ ] **Two or more players.** Test > Clients and Servers, 2 or 3 players. One hosts a room, the others type in the code.
   - Free cruise: you see each other, the same traffic, dents and lamps. Lean on each other with contact on, then off.
   - Both hit the same car in traffic. It should move once, and not jump back.
-  - Ride along: get in, look about with C, get out with M.
+  - The host presses Start driving: everybody goes. The host presses M: everybody comes back. A guest presses M twice: only they leave.
+  - Ride along: ask for the seat in the room, look about with C, take your own car with R.
+  - Join by code while the others drive, and while they race.
   - Race: start, countdown, somebody wrecks, somebody wins, "Race again".
   - Team: reach a goal, everyone is paid.
   - The host leaves in the middle of each of these.

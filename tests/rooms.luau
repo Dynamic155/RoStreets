@@ -66,6 +66,8 @@ c.ask("join", code)
 check("the host can send somebody off", a.ask("kick", c.room.me) == true and c.room == nil and c.ask("join", code) == false)
 
 -- ---------------------------------------------------------------- On the road
+check("nobody goes before the host does", a.ask("drive") == false and b.ask("start") == false and b.ask("home") == false)
+check("who takes everybody along", a.ask("start") == true and a.room.isOn and b.room.isOn and b.room.round == 1 and a.ask("start") == false)
 check("one drives off, the other after them", a.ask("drive").hasOthers == false)
 a.event:FireServer("place", { frame = { x = 1, y = 0, z = 700, heading = 0 }, profile = "City", plan = { seed = 1, index = 3, axis = 0, left = 2, last = "Road" }, isSide = false })
 drive(a, 710)
@@ -110,11 +112,22 @@ records[a.player].car = "truck"
 check("a pickup has two", c.ask("ride", a.room.me) == true)
 a.ask("park")
 check("when the driver goes in, everyone is out", a.room.members[2].rides == nil and a.room.members[3].rides == nil)
-b.ask("park") c.ask("park")
+c.ask("ride", a.room.me) a.ask("drive")
+c.ask("ride", a.room.me)
+records[c.player].cash = 0
+task.wait(1)
+check("the host takes everybody home", b.ask("home") == false and a.ask("home") == true and not c.room.isOn and not c.room.members[1].isDriving and c.room.members[3].rides == nil)
+Rooms.share(a.player, 1000, 2)
+task.wait(0.1)
+check("and whoever rode along is still paid", records[c.player].cash > 100, records[c.player].cash)
+check("a seat can be asked for before setting off", c.ask("ride", a.room.me) == true and a.room.members[3].wants == a.room.me and b.ask("ride", c.room.me) == false)
+a.ask("start")
+check("and is taken when they do", c.room.members[3].rides == a.room.me)
+c.ask("ride") a.ask("home")
 
 -- ---------------------------------------------------------------- Team
 check("a team", a.ask("set", "mode", "Team") == true)
-a.ask("drive") b.ask("drive")
+a.ask("start") a.ask("drive") b.ask("drive")
 local goal = Rules.goal(0, 2)
 local total = { a = 0, b = 0 }
 local before = records[a.player].cash
@@ -129,7 +142,7 @@ while a.room.level == 0 and os.clock() - start < 25 do
 end
 task.wait(0.1)
 check("points of all are added up, and the goal pays everyone", a.room.level == 1 and a.bonus == Rules.bonus(0) and b.bonus == Rules.bonus(0) and records[a.player].cash == before + a.bonus and Rules.goal(1, 2) > goal, total.a + total.b)
-a.ask("park") b.ask("park")
+a.ask("home")
 
 -- ---------------------------------------------------------------- Race
 check("a race", a.ask("set", "mode", "Race") == true and a.ask("set", "distance", 2000) == true and a.ask("drive") == false and b.ask("start") == false)
@@ -141,6 +154,11 @@ a.event:FireServer("ready")
 task.wait(0.4)
 check("it waits for the slower one", a.room.phase == "Loading")
 b.event:FireServer("ready")
+c.ask("join", code)
+local watched = c.ask("watch")
+check("whoever comes in the middle of it looks on", c.ask("drive") == false and watched.serial == a.room.me and c.room.members[3].isWatching and not c.room.members[3].isRacing)
+check("at one or at the other", c.ask("watch", true).serial == b.room.me and c.ask("watch").serial == b.room.me and c.ask("watch", true).serial == a.room.me and a.ask("watch") == false)
+c.ask("leave")
 task.wait(0.4)
 check("then counts down", a.room.phase == "Count" and a.room.startAt > line.now() + 3)
 drive(a, 0, 0, 5000)
@@ -161,6 +179,7 @@ b.ask("park")
 task.wait(0.3)
 check("once nobody is left, there are results", a.room.phase == "Results" and b.room.phase == "Results")
 check("a prize is paid", records[a.player].cash > before)
+check("nobody is left to look at then", (c.ask("join", code)) == true and c.ask("watch") == false and c.ask("leave") == true)
 check("the next one can start", a.ask("start") == true and a.room.phase == "Loading" and a.room.members[1].finished == nil)
 a.ask("leave")
 check("the room lives on without its host", a.room == nil and b.room.host == b.room.me)

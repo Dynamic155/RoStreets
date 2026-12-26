@@ -90,13 +90,22 @@ function LobbyRoom.build(menu: any, tools: any): any
 	local names = {}
 	for i = 1, Rules.MOST do
 		local y = 196 + (i - 1) * 40
-		local line = Style.make("Frame", side, { BackgroundTransparency = 1, Position = UDim2.fromOffset(60, y), Size = UDim2.fromOffset(540, 38) })
+		local line = Style.make("Frame", side, { BackgroundTransparency = 1, Position = UDim2.fromOffset(60, y), Size = UDim2.fromOffset(566, 38) })
 		local name = Style.words(line, "", 27, Style.black, Style.chalk, 0, 0, 260)
 		Style.edge(name)
 		local note = Style.words(line, "", 19, Style.marker, Style.tape, 0, 7, 400, { TextXAlignment = RIGHT })
 		Style.edge(note)
 		local act = Style.make("TextButton", line, { Position = UDim2.fromOffset(416, 3), Size = UDim2.fromOffset(112, 32), Text = "", TextSize = 17, FontFace = Style.bold, TextColor3 = Style.chalk, BackgroundTransparency = 0.2, BackgroundColor3 = Style.ink })
-		names[i] = { line = line, name = name, note = note, act = act, member = nil :: any, does = nil :: string? }
+		-- For the host: out with them.
+		local kick = Style.make("TextButton", line, { Position = UDim2.fromOffset(534, 3), Size = UDim2.fromOffset(30, 32), Text = "X", TextSize = 18, FontFace = Style.black, TextColor3 = Style.chalk, BackgroundTransparency = 0, BackgroundColor3 = Style.red })
+		names[i] = { line = line, name = name, note = note, act = act, kick = kick, member = nil :: any, does = nil :: string? }
+		kick.Activated:Connect(function()
+			local row: any = names[i]
+			if row.member then
+				Sounds.play("click")
+				on.act("kick", row.member)
+			end
+		end)
 		act.Activated:Connect(function()
 			local row: any = names[i]
 			if row.member and row.does then
@@ -177,20 +186,18 @@ function LobbyRoom.build(menu: any, tools: any): any
 		if not room or isGoing then
 			return
 		end
-		local isRace = room.settings.mode == "Race"
-		if isRace and not party:isHost() then
-			on.tell("The host starts the race")
+		if room.isOn then
+			menu.join()
+			return
+		elseif not party:isHost() then
+			on.tell("The host sets off. You will be taken along")
 			return
 		end
 		isGoing = true
-		if isRace then
-			-- Everybody is called out onto the road, this player as well.
-			local ok, problem = party:ask("start")
-			if not ok then
-				on.tell(problem or "")
-			end
-		else
-			menu:drive(true)
+		-- Everybody is called out onto the road, this player as well.
+		local ok, problem = party:ask("start")
+		if not ok then
+			on.tell(problem or "")
 		end
 		isGoing = false
 	end
@@ -200,7 +207,7 @@ function LobbyRoom.build(menu: any, tools: any): any
 	local _, leaveText = button(330, 230, Style.ink, function()
 		task.spawn(on.leave)
 	end)
-	leaveText.Text = "Leave the room"
+	leaveText.Text = "Leave the party"
 	on.goText, on.code, on.names, on.rows, on.say = goText, code, names, rows, say
 
 	function on.tell(text: string)
@@ -214,13 +221,14 @@ function LobbyRoom.build(menu: any, tools: any): any
 	end
 	function on.act(what: string, member: any)
 		task.spawn(function()
-			if what == "ride" then
-				menu:drive(true, member.serial)
+			local ok, problem = nil, nil
+			if what == "own" then
+				ok, problem = party:ask("ride")
 			else
-				local ok, problem = party:ask("kick", member.serial)
-				if not ok then
-					on.tell(problem or "")
-				end
+				ok, problem = party:ask(what, member.serial)
+			end
+			if not ok then
+				on.tell(problem or "")
 			end
 		end)
 	end
@@ -256,16 +264,22 @@ function LobbyRoom.build(menu: any, tools: any): any
 			if m then
 				row.name.Text = m.name
 				row.name.TextColor3 = if m.serial == room.me then Style.tape else Style.chalk
-				row.note.Text = if m.serial == room.host then "host" elseif m.rides then "riding along" elseif m.isDriving then "on the road" else Cars.find(m.look.car).name
+				row.note.Text = if m.serial == room.host then "host" elseif m.isWatching then "watching" elseif m.rides then "riding along" elseif m.isDriving then "on the road" else Cars.find(m.look.car).name
+				local driver = if m.wants and not room.isOn then party:member(m.wants) else nil
+				if driver then
+					row.note.Text = `rides with {driver.name}`
+				end
+				row.kick.Visible = isHost and m.serial ~= room.me
 				if m.serial ~= room.me then
-					if m.isDriving and not m.rides and room.settings.rides and not isRace then
+					local mine = party:me()
+					if mine and mine.wants == m.serial then
+						row.does = "own"
+					elseif not room.isOn and room.settings.rides and not isRace and not m.wants then
 						row.does = "ride"
-					elseif isHost then
-						row.does = "kick"
 					end
 				end
 				row.act.Visible = row.does ~= nil
-				row.act.Text = if row.does == "ride" then "Ride along" else "Send off"
+				row.act.Text = if row.does == "ride" then "Ride along" else "Own car"
 			end
 		end
 		for i, option in Rules.options do
@@ -274,18 +288,9 @@ function LobbyRoom.build(menu: any, tools: any): any
 			rows[i].name.TextTransparency = if isOut then 0.6 else 0
 			rows[i].value.TextTransparency = if isOut then 0.6 elseif isHost then 0 else 0.2
 		end
-		local isOn = room.phase ~= "Open" and room.phase ~= "Results"
-		goText.Text = if not isRace then "Drive" elseif isHost and not isOn then "Start the race" else "Wait"
+		goText.Text = if room.isOn then "Join them" elseif not isHost then "Wait" elseif isRace then "Start the race" else "Start driving"
 		Style.paint(goStrip, if goText.Text == "Wait" then Style.grey else Style.red)
-		if isRace and isOn then
-			on.tell("A race is on. You are in for the next one")
-		elseif isRace and not isHost then
-			on.tell("The host starts the race")
-		elseif isRace then
-			on.tell("New road, same start, same traffic")
-		else
-			on.tell("")
-		end
+		on.tell(if room.isOn then "They are out on the road" elseif not isHost then "The host takes everybody along" elseif isRace then "New road, same start, same traffic" else "Everybody goes with you, and comes back with you")
 	end
 	function on.open()
 		on.refresh()

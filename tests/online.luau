@@ -42,6 +42,7 @@ end }
 local camera = { CFrame = CFrame.new(), FieldOfView = 70, ViewportSize = roblox.Vector2.new(1280, 720) }
 fake.world_ = { Gravity = G, CurrentCamera = camera, FindFirstChild = function() return nil end, GetServerTimeNow = function() return line.now() end, GetPartBoundsInRadius = function() return {} end, Raycast = function() return nil end,
 	GetAttribute = function(_, name) return ({ RoadSeed = 4000, DriveOnLeft = true })[name] end }
+Rules.WAIT = 4 -- s for the slower one
 load("src/server/Rooms").start()
 
 -- ---------------------------------------------------------------- The first player
@@ -66,7 +67,7 @@ for name, module in {
 		return menu
 	end },
 	Hud = { new = function() return blank({ help = {}, telemetry = {}, say = function(_, text) table.insert(said, text) end }) end },
-	Runs = { new = function(p) runs = blank({ closed = 0, parts = p, state = "Driving", score = score, board = { board = {}, reset = function() end }, isLocked = function() return false end, close = function() runs.closed += 1 end, leave = function() p.restart() p.garage() end }) return runs end },
+	Runs = { new = function(p) runs = blank({ closed = 0, isBuying = false, isOffering = false, parts = p, state = "Driving", score = score, board = { board = {}, reset = function() end }, isLocked = function() return false end, close = function() runs.closed += 1 end, leave = function() p.restart() p.garage() end }) return runs end },
 	Controls = { touch = false, read = function() return keys end },
 	Sky = blank({ NIGHT = 2, time = 0, names = { [0] = "Day", "Sunset", "Night", "Morning" } }),
 	SpeedEffects = { new = function() return blank() end }, CarSounds = { new = function(vehicle) return blank({ vehicle = vehicle }) end },
@@ -216,7 +217,13 @@ run(0.3)
 local code = first.room.code
 check("the second one comes in", friend.party:ask("join", code) == true)
 run(0.3)
-menu:drive(true)
+check("the host sets off", first:ask("start") == true)
+local function settled(isIn)
+	local start = os.clock()
+	while (open ~= (isIn == true) or swipe.isBusy) and os.clock() - start < 30 do run(0.05) end
+	run(0.05)
+end
+settled()
 check("the first one drives off, on the road of the room", not open and first.world and first.world.leftHand and not chassis.Anchored)
 keys.forward = 0.35
 run(5)
@@ -266,12 +273,16 @@ run(0.3)
 -- Riding along.
 swipe.run(function() parts.camera:hold(nil) end)
 friend.speed = 14
-runs:leave()
-check("back by the door of the room", open and went == "Lobby")
-run(0.5)
-check("and gone from the friend's road", not friend.party.friends[first.room.me].isShown)
-menu:drive(true, friend.party.room.me)
-run(2)
+check("the way home is the way of the party", parts.camera ~= nil and runs.parts.onLeave() == true)
+run(0.6)
+check("the host goes in, back by the door of the room", open and went == "Lobby" and not first.room.isOn and not friend.party.room.isOn)
+check("and is gone from the friend's road", not friend.party.friends[first.room.me].isShown)
+check("a seat in their car, please", first:ask("ride", friend.party.room.me) == true)
+friend.view:destroy() friend.world:destroy() friend.view, friend.world = nil, nil
+check("off again", first:ask("start") == true)
+task.spawn(function() task.wait(0.3) lay() end)
+settled()
+run(1)
 check("in the seat beside them", first:driver() ~= nil and parts.camera.chassis == shown().chassis and mine.Parent == nil and not open)
 local before = Vector3.new(friend.body.x, 0, friend.body.z)
 run(5)
@@ -282,8 +293,13 @@ check("a passenger drives no traffic", first.view.traffic.onlyWatches and #first
 friend.party:ask("park")
 friend.party:quit()
 friend.view:destroy() friend.world:destroy() friend.view, friend.world = nil, nil
-run(1.5)
-check("when they go in, one is let out", open and went == "Lobby" and mine.Parent ~= nil and parts.camera.chassis == chassis)
+run(0.3)
+settled()
+run(1)
+check("when they go in, one takes one's own car", not open and first:driver() == nil and mine.Parent ~= nil and parts.camera.chassis == chassis and not chassis.Anchored)
+first:ask("home")
+run(0.6)
+settled(true)
 
 -- A race.
 check("the host wants a race", first:ask("set", "mode", "Race") == true and first:ask("set", "distance", 2000) == true and first:ask("set", "density", 0) == true)
@@ -292,6 +308,7 @@ check("and starts it", first:ask("start") == true)
 run(0.2)
 local tries = os.clock()
 while (open or swipe.isBusy) and os.clock() - tries < 20 do task.wait(0.05) end
+task.wait(0.1)
 lay()
 friend.party.event:FireServer("ready")
 friend.speed = 0
@@ -323,8 +340,7 @@ chassis.CFrame = CFrame.new(0, -400, 0)
 run(0.5)
 check("so is one that fell out of the world", standing())
 fake.quiet = nil
-first:ask("park")
-run(0.6)
+run(5)
 check("results for both", first.room.phase == "Results" and results > 0)
 -- Another one, straight from the first.
 friend.view:destroy() friend.world:destroy() friend.view, friend.world = nil, nil
@@ -336,9 +352,42 @@ friend.party.event:FireServer("ready")
 run(2)
 check("lined up again on a new road", standing())
 check("both of its lanes are asphalt", (function() for lane = 1, 2 do local at = first.world:spawn(0, 12, 0, lane) local up, grip = first.world:ground(at.X * STUD, -at.Z * STUD) if math.abs(up) > 0.12 or grip < 0.9 then return false end end return true end)())
+-- Somebody else is the host, and a race is on when one comes in.
 first:ask("leave")
 run(0.5)
 check("leaving the room leads indoors", open and went == "Rooms" and runs.closed > 0)
+friend.party:ask("leave")
+friend.party:ask("create")
+friend.party:ask("set", "mode", "Race")
+friend.party:ask("start")
+lay()
+friend.party.event:FireServer("ready")
+friend.speed = 15
+run(Rules.COUNT + 1.5)
+check("a race without the first one", friend.party.room.phase == "Racing", friend.party.room.phase)
+check("comes in by the code", first:ask("join", friend.party.room.code) == true)
+settled()
+run(2)
+check("and looks on until the next one", not open and first:me().isWatching and first:driver() == shown() and parts.camera.chassis == shown().chassis and mine.Parent == nil)
+friend.party:ask("home")
+friend.party:quit()
+friend.view:destroy() friend.world:destroy() friend.view, friend.world = nil, nil
+run(0.6)
+settled(true)
+check("when that host goes in, so does everybody", open and went == "Lobby" and mine.Parent ~= nil)
+friend.party:ask("set", "mode", "Cruise")
+friend.party:ask("start")
+run(0.3)
+settled()
+run(0.5)
+check("and out again with them", not open and first.world ~= nil and not chassis.Anchored and standing())
+runs.parts.onLeave()
+run(0.3)
+check("a guest is asked once more", first:isIn() and not open)
+runs.parts.onLeave()
+run(1)
+settled(true)
+check("and then leaves the party", not first:isIn() and open and went == "Rooms" and #friend.party.room.members == 1)
 menu:drive()
 run(1)
 check("alone again, on the road of before", not first:isIn() and first.world == nil and not open and not chassis.Anchored)

@@ -169,7 +169,10 @@ local driven, applied, held = 0, 0, 0
 local lit, written = nil, nil
 local visuals = { spec = Cars.find("coupe"), fit = function(_, parts) body:fit(parts) end, opened = {}, body = body, stage = nil, light = function(_, color) lit = color end, letter = function(_, text, isGold) written = text body:letter(text or "SST 001", isGold == true) end }
 local Rules = load("src/shared/Net/Rules")
+local joined = 0
 local asked, party = {}, { room = nil }
+function party:member(n) for _, m in self.room.members do if m.serial == n then return m end end return nil end
+function party:me() return self:member(self.room.me) end
 function party:isIn() return self.room ~= nil end
 function party:isHost() return self.room.me == self.room.host end
 function party:ask(action, a, b)
@@ -177,7 +180,7 @@ function party:ask(action, a, b)
 	if action == "join" and a ~= "KDRGF" then return false, "No room has that code" end
 	return true
 end
-local menu = load("src/client/Menu").new({ stock = stock, visuals = visuals, camera = { hold = function(_, frame) held += 1 end }, settle = function() applied += 1 end, party = party, play = function() driven += 1 end })
+local menu = load("src/client/Menu").new({ stock = stock, visuals = visuals, camera = { hold = function(_, frame) held += 1 end }, settle = function() applied += 1 end, party = party, join = function() joined += 1 end, play = function() driven += 1 end })
 menu:open("Main")
 check("the menu opens in the workshop with the car", menu:isOpen() and visuals.stage ~= nil and fake.services.Lighting.ClockTime == 0)
 menu:key(Key.Return)
@@ -197,10 +200,17 @@ local room = { code = "KDRGF", me = 1, host = 2, isPublic = false, settings = Ru
 party.room = room
 menu:onRoom(room, nil) task.wait(0.05)
 local lobby = menu.screens.Lobby
-check("inside, the board by the door says who and what", menu.room == "Lobby" and lobby.code.Text == "KDRGF" and lobby.names[1].name.Text == "Ann" and lobby.names[1].note.Text == "host" and lobby.rows[1].value.Text == "Free cruise" and lobby.goText.Text == "Drive")
+check("inside, the board by the door says who and what", menu.room == "Lobby" and lobby.code.Text == "KDRGF" and lobby.names[1].name.Text == "Ann" and lobby.names[1].note.Text == "host" and lobby.rows[1].value.Text == "Free cruise" and lobby.goText.Text == "Wait" and lobby.names[1].does == "ride" and not lobby.names[1].kick.Visible)
 local before = #asked
 menu:key(Key.Right) task.wait(0.05)
 check("a guest cannot change the rules", #asked == before)
+menu:key(Key.Return) task.wait(0.05)
+check("nor set off", #asked == before and driven == 0)
+lobby.act("ride", room.members[1]) task.wait(0.05)
+check("but may ask for a seat", asked[#asked][1] == "ride" and asked[#asked][2] == 2)
+room.isOn = true menu:onRoom(room, room) menu:key(Key.Return) task.wait(0.05)
+check("and join those who are out", lobby.goText.Text == "Join them" and joined == 1)
+room.isOn = false
 room.host = 1 menu:onRoom(room, room)
 menu:key(Key.Right) task.wait(0.05)
 check("the host can", asked[#asked][1] == "set" and asked[#asked][2] == "mode" and asked[#asked][3] == "Race")

@@ -39,6 +39,10 @@ function PartyHud.new(onAgain: () -> (), onLobby: () -> ())
 	Style.edge(count, 4)
 	local grow = Style.make("UIScale", count, {})
 
+	-- Things one is told while the other screens are away.
+	local note = Style.words(gui, "", 26, Style.marker, Style.chalk, 0, 0, 800, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.17), TextXAlignment = CENTER, Rotation = -1, Visible = false, ZIndex = 20 })
+	Style.edge(note, 2)
+
 	local card = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(PAGE + 72, 560), BackgroundColor3 = Style.paper, Rotation = 1, Visible = false })
 	Style.fit(gui, card)
 	Style.make("Frame", card, { ZIndex = 0, Position = UDim2.fromOffset(-7, 8), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.shade, Rotation = -1.3 })
@@ -69,10 +73,11 @@ function PartyHud.new(onAgain: () -> (), onLobby: () -> ())
 	end
 	local again, againText = button(36, 228, Style.red, onAgain)
 	local lobby, lobbyText = button(278, 228, Style.ink, onLobby)
-	againText.Text, lobbyText.Text = "Race again", "Back to the room"
+	againText.Text = "Race again"
+	local waits = Style.words(card, "The host decides what comes next", 20, Style.marker, Style.blue, 36, 426, PAGE, { TextXAlignment = CENTER })
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	return setmetatable({
-		gui = gui, board = board, title = title, back = back, fill = fill, rows = rows, count = count, grow = grow, card = card, facts = facts, results = results, again = again, lobby = lobby,
+		gui = gui, board = board, title = title, back = back, fill = fill, rows = rows, count = count, grow = grow, card = card, facts = facts, results = results, again = again, lobby = lobby, lobbyText = lobbyText, waits = waits, note = note, noteFor = 0,
 		last = nil :: number?, everyIn = 0, isMph = false,
 	}, PartyHud)
 end
@@ -82,6 +87,10 @@ local function far(self: any, metres: number): string
 		return if metres < 160 then string.format("%d ft", metres * 3.28) else string.format("%.1f mi", metres / 1609.34)
 	end
 	return if metres < 1000 then string.format("%d m", metres) else string.format("%.1f km", metres / 1000)
+end
+
+function PartyHud.say(self: any, text: string, seconds: number?)
+	self.note.Text, self.noteFor = text, seconds or 3
 end
 
 function PartyHud.clock(_: any, seconds: number): string
@@ -96,6 +105,8 @@ function PartyHud.update(self: any, dt: number, party: any, me: any, metres: num
 		return
 	end
 	self.gui.Enabled = true
+	self.noteFor = math.max(0, self.noteFor - dt)
+	self.note.Visible = self.noteFor > 0
 	local now = party:now()
 	-- Three, two, one.
 	local left = room.startAt - now
@@ -128,7 +139,9 @@ function PartyHud.update(self: any, dt: number, party: any, me: any, metres: num
 		local friend = party.friends[m.serial]
 		local score = party.scores[m.serial]
 		local text, order = "", 0
-		if m.rides then
+		if m.isWatching then
+			text, order = "watching", 2e9
+		elseif m.rides then
 			local driver = party:member(m.rides)
 			text, order = if driver then "riding" else "", 1e9
 		elseif mode == "Race" then
@@ -202,6 +215,8 @@ function PartyHud.show(self: any, party: any)
 		line.prize.Text = if m and m.prize then `+${Style.count(m.prize)}` else ""
 	end
 	self.again.Visible = party:isHost()
+	self.waits.Visible = not party:isHost()
+	self.lobbyText.Text = if party:isHost() then "Everybody in" else "Leave the party"
 	self.lobby.Position = UDim2.fromOffset(if party:isHost() then 278 else 157, 464)
 	if not self.card.Visible then
 		self.card.Visible = true
@@ -215,6 +230,7 @@ function PartyHud.hide(self: any)
 	self.card.Visible = false
 	self.gui.Enabled = false
 	self.count.Visible, self.last = false, nil
+	self.noteFor, self.note.Visible = 0, false
 end
 
 return PartyHud

@@ -15355,7 +15355,9 @@ local HOLD = 30 -- s a place is kept warm for nobody
 
 type Member = {
 	player: Player, serial: number, room: Room,
-	isDriving: boolean, isReady: boolean, rides: number?, rideFor: number, -- s
+	isDriving: boolean, isReady: boolean, rideFor: number, -- s
+	rides: number?, rode: number?, wants: number?, -- whose car they sit in, sat in until just now, or would like to sit in
+	isWatching: boolean, -- came in the middle of a race; rides says whom they look at
 	place: any, -- the exit behind them, for those who want to come
 	x: number, z: number, at: number, -- where and when they were last heard of
 	last: number, counted: number, credit: number, -- points of the run going on, and all that the team was given
@@ -15365,6 +15367,7 @@ type Member = {
 }
 type Room = {
 	code: string, isPublic: boolean, host: number, members: { Member }, nextSerial: number, seed: number, settings: Rules.Settings,
+	isOn: boolean, -- out on the road, all of them together. A room for strangers always is
 	phase: string, -- Open; for a race Loading, Count, Racing and Results
 	round: number, startAt: number, endAt: number, since: number, total: number, level: number, tallyIn: number, banned: { [number]: boolean },
 }
@@ -15400,13 +15403,13 @@ local function show(room: Room)
 	local members = {}
 	for _, m in room.members do
 		table.insert(members, {
-			serial = m.serial, name = m.player.DisplayName, id = m.player.UserId, look = lookOf(m.player), isDriving = m.isDriving, rides = m.rides,
+			serial = m.serial, name = m.player.DisplayName, id = m.player.UserId, look = lookOf(m.player), isDriving = m.isDriving, rides = m.rides, wants = m.wants, isWatching = m.isWatching,
 			isRacing = m.isRacing, finished = m.finished, rank = m.rank, prize = m.prize, metres = m.metres,
 		})
 	end
 	for _, m in room.members do
 		events:FireClient(m.player, "room", {
-			code = room.code, isPublic = room.isPublic, me = m.serial, host = room.host, settings = room.settings, seed = room.seed,
+			code = room.code, isPublic = room.isPublic, isOn = room.isOn, me = m.serial, host = room.host, settings = room.settings, seed = room.seed,
 			phase = room.phase, round = room.round, startAt = room.startAt, endAt = room.endAt, total = room.total, level = room.level, members = members,
 		})
 	end
@@ -15451,8 +15454,12 @@ local function list(room: Room)
 	if not codes then
 		return
 	end
-	local entry = { job = game.JobId, count = #room.members }
-	local isOpen = room.isPublic and #room.members < Rules.MOST
+	-- A room may have space while the server has none.
+	local isFull = try(function()
+		return #Players:GetPlayers() >= Players.MaxPlayers
+	end) == true
+	local entry = { job = game.JobId, count = #room.members, isFull = isFull }
+	local isOpen = room.isPublic and #room.members < Rules.MOST and not isFull
 	task.spawn(try, function()
 		codes:SetAsync(room.code, entry, TTL)
 	end)
@@ -15511,7 +15518,7 @@ local function newRoom(isPublic: boolean): Room
 	settings.contact = not isPublic
 	local room: Room = {
 		code = code, isPublic = isPublic, host = 0, members = {}, nextSerial = 1, seed = pick:NextInteger(1, 2 ^ 31 - 1), settings = settings,
-		phase = "Open", round = 0, startAt = 0, endAt = 0, since = now(), total = 0, level = 0, tallyIn = 0, banned = {},
+		isOn = isPublic, phase = "Open", round = if isPublic then 1 else 0, startAt = 0, endAt = 0, since = now(), total = 0, level = 0, tallyIn = 0, banned = {},
 	}
 	rooms[code] = room
 	return room
@@ -15544,8 +15551,10 @@ local function leave(player: Player, isGone: boolean?)
 	end
 	for _, other in room.members do
 		if other.rides == m.serial then
-			other.rides = nil
-			events:FireClient(other.player, "say", `{player.DisplayName} has left. Back to your own car`)
+			other.rode, other.rides = m.serial, nil
+		end
+		if other.wants == m.serial then
+			other.wants = nil
 		end
 	end
 	if room.host == m.serial then
@@ -15569,7 +15578,7 @@ local function enter(player: Player, room: Room): (boolean, string?)
 	end
 	leave(player)
 	local m: Member = {
-		player = player, serial = room.nextSerial, room = room, isDriving = false, isReady = false, rides = nil, rideFor = 0, place = nil,
+		player = player, serial = room.nextSerial, room = room, isDriving = false, isReady = false, rideFor = 0, rides = nil, rode = nil, wants = nil, isWatching = false, place = nil,
 		x = 0, z = 0, at = 0, last = 0, counted = 0, credit = 1000, metres = 0, finished = nil, prize = nil, rank = nil, isRacing = false, skipped = 0, second = 0, packets = 0, bytes = 0, events = 0,
 	}
 	-- Numbers are not used again for a long time, since the cars of whoever had it before may still be about.
@@ -15604,6 +15613,8 @@ local function join(player: Player, code: string): (boolean, string?)
 		return false, "No room has that code"
 	elseif type(entry.count) == "number" and entry.count >= Rules.MOST then
 		return false, "That room is full"
+	elseif entry.isFull then
+		return false, "The server of that room is full. Try again in a minute"
 	end
 	return send(player, entry.job, code), "Could not get to that room"
 end
@@ -15624,7 +15635,7 @@ local function quick(player: Player): (boolean, string?)
 	end) else nil
 	for _, item in (found or {}) :: { any } do
 		local entry = item.value
-		if type(entry) == "table" and type(entry.job) == "string" and entry.job ~= game.JobId and (entry.count or 0) < Rules.MOST then
+		if type(entry) == "table" and type(entry.job) == "string" and entry.job ~= game.JobId and (entry.count or 0) < Rules.MOST and not entry.isFull then
 			if send(player, entry.job, item.key) then
 				return true, nil
 			end
@@ -15637,12 +15648,12 @@ end
 -- ---------------------------------------------------------------- What a member may ask
 
 local function canRide(m: Member, driver: Member?): boolean
-	if not driver or driver == m or not m.room.settings.rides or driver.rides or not driver.isDriving then
+	if not driver or driver == m or not m.room.settings.rides or driver.rides or driver.wants then
 		return false
 	end
 	local taken = 0
 	for _, other in m.room.members do
-		taken += if other.rides == driver.serial and other ~= m then 1 else 0
+		taken += if (other.rides == driver.serial or other.wants == driver.serial) and not other.isWatching and other ~= m then 1 else 0
 	end
 	local record = Save.get(driver.player)
 	return taken < (if record then Cars.find(record.car).seats else 1)
@@ -15663,13 +15674,18 @@ local actions: { [string]: (Member, any, any) -> (any, string?) } = {
 			return false, "Only the host decides that"
 		elseif id == "contact" and room.isPublic then
 			return false, "Contact stays off with strangers"
-		elseif option.isFixed and #drivers(room) > 0 then
-			return false, "Not while somebody is on the road"
+		elseif room.isPublic then
+			return false, "Open rooms all have the same rules"
+		elseif option.isFixed and room.isOn then
+			return false, "Not while you are on the road"
 		end
 		(room.settings :: any)[id] = value
 		if id == "rides" and not value then
 			for _, other in room.members do
-				other.rides = nil
+				other.wants = nil
+				if not other.isWatching then
+					other.rides = nil
+				end
 			end
 		end
 		if id == "mode" then
@@ -15682,7 +15698,9 @@ local actions: { [string]: (Member, any, any) -> (any, string?) } = {
 	-- Out onto the road. Returns the place to come in at.
 	drive = function(m)
 		local room = m.room
-		if room.settings.mode == "Race" and not (m.isRacing and room.phase ~= "Results") then
+		if not room.isOn then
+			return false, "The host sets off first"
+		elseif room.settings.mode == "Race" and not (m.isRacing and room.phase ~= "Results") then
 			return false, "The host starts the race"
 		end
 		local place, x, z = nil, 0, 0
@@ -15695,38 +15713,51 @@ local actions: { [string]: (Member, any, any) -> (any, string?) } = {
 				end
 			end
 		end
-		m.isDriving, m.rides, m.last, m.at, m.x, m.z = true, nil, 0, now(), 0, 0
+		m.isDriving, m.rides, m.isWatching, m.last, m.at, m.x, m.z = true, nil, false, 0, now(), 0, 0
 		show(room)
 		return { place = place, x = x, z = z, hasOthers = #drivers(room) > 1 }
 	end,
 	park = function(m)
-		m.isDriving, m.rides, m.place, m.last = false, nil, nil, 0
+		m.isDriving, m.rides, m.isWatching, m.place, m.last = false, nil, false, nil, 0
 		if m.isRacing and not m.finished then
 			m.isRacing = false
 		end
 		for _, other in m.room.members do
 			if other.rides == m.serial then
-				other.rides = nil
+				other.rode, other.rides = m.serial, nil
 			end
 		end
 		show(m.room)
 		return true
 	end,
-	-- Gets into somebody's car. Without a number, back into one's own.
+	-- Gets into somebody's car, or asks for the seat while everyone is still indoors. Without a number, one's own.
 	ride = function(m, serial)
 		if serial == nil then
-			m.rides = nil
+			m.wants = nil
+			if not m.isWatching then
+				m.rides = nil
+			end
 		else
 			local driver = find(m.room, serial)
 			if m.room.settings.mode == "Race" or not canRide(m, driver) then
 				return false, "There is no seat free in that car"
+			end
+			if not m.room.isOn then
+				for _, other in m.room.members do
+					if other.wants == m.serial then
+						other.wants = nil -- who has no car of their own out cannot take anybody
+					end
+				end
+				m.wants = serial
+				show(m.room)
+				return true
 			end
 			for _, other in m.room.members do
 				if other.rides == m.serial then
 					other.rides = nil
 				end
 			end
-			m.rides, m.rideFor, m.isDriving, m.last = serial, 0, true, 0
+			m.rides, m.rode, m.rideFor, m.isDriving, m.last = serial, nil, 0, true, 0
 		end
 		show(m.room)
 		return true
@@ -15736,19 +15767,61 @@ local actions: { [string]: (Member, any, any) -> (any, string?) } = {
 		local other = find(m.room, serial)
 		return if other and other.isDriving then { place = other.place, x = other.x, z = other.z } else false
 	end,
-	-- A race, on a road nobody has seen.
+	-- For whoever came in the middle of a race: looks at one of those who drive, or with isNext at the next of them.
+	watch = function(m, isNext)
+		local room = m.room
+		if not room.isOn or room.settings.mode ~= "Race" or m.isRacing then
+			return false, "There is no race to watch"
+		end
+		local racers: { Member }, at = {}, 0
+		for _, other in room.members do
+			if other ~= m and other.isRacing and (not other.finished or other.serial == m.rides) then
+				table.insert(racers, other)
+				if other.serial == m.rides then
+					at = #racers
+				end
+			end
+		end
+		if #racers == 0 then
+			return false, "The race is just over. You are in for the next one"
+		end
+		local chosen = racers[if at > 0 and not isNext then at else at % #racers + 1]
+		m.rides, m.isWatching, m.isDriving = chosen.serial, true, true
+		show(room)
+		return { serial = chosen.serial }
+	end,
+	-- Everybody out, on a road nobody has seen.
 	start = function(m)
 		local room = m.room
-		if m.serial ~= room.host or room.settings.mode ~= "Race" then
-			return false, "The host starts the race"
-		elseif room.phase ~= "Open" and room.phase ~= "Results" then
-			return false, "It is already under way"
+		local isRace = room.settings.mode == "Race"
+		if m.serial ~= room.host or room.isPublic then
+			return false, "The host sets off"
+		elseif room.isOn and not (isRace and room.phase == "Results") then
+			return false, "You are out already"
 		end
 		stopRace(room)
-		room.phase, room.since, room.round = "Loading", now(), room.round + 1
+		room.isOn, room.since, room.round, room.total, room.level = true, now(), room.round + 1, 0, 0
+		room.phase = if isRace then "Loading" else "Open"
 		room.seed = pick:NextInteger(1, 2 ^ 31 - 1)
 		for _, member in room.members do
-			member.isRacing, member.isDriving, member.rides, member.place = true, false, nil, nil
+			member.isRacing, member.isDriving, member.isWatching, member.place, member.counted = isRace, false, false, nil, 0
+			member.rides, member.rideFor = if isRace then nil else member.wants, 0
+		end
+		show(room)
+		return true
+	end,
+	-- Everybody in again.
+	home = function(m)
+		local room = m.room
+		if m.serial ~= room.host or room.isPublic or not room.isOn then
+			return false, "The host decides that"
+		end
+		stopRace(room)
+		room.isOn = false
+		for _, member in room.members do
+			-- What the drivers are still to be paid counts for those beside them.
+			member.rode, member.rides = if member.isWatching then nil else member.rides, nil
+			member.isDriving, member.isWatching, member.place, member.last = false, false, nil, 0
 		end
 		show(room)
 		return true
@@ -16006,7 +16079,8 @@ function Rooms.share(player: Player, earned: number, seconds: number)
 		return
 	end
 	for _, other in m.room.members do
-		if other.rides == m.serial then
+		if (other.rides == m.serial or other.rode == m.serial) and not other.isWatching then
+			other.rode = nil
 			local cash = math.floor(earned * 0.5 * math.clamp(other.rideFor / math.max(seconds, 1), 0, 1))
 			other.rideFor = 0
 			if cash > 0 then
@@ -16110,6 +16184,11 @@ function Rooms.start()
 		end
 	end)
 	packets.OnServerEvent:Connect(pass)
+	pcall(function()
+		TeleportService.TeleportInitFailed:Connect(function(player: Player, result: Enum.TeleportResult)
+			events:FireClient(player, "say", if result == Enum.TeleportResult.GameFull then "The server of that room is full" else "Could not get to that room. Try again")
+		end)
+	end)
 	remote.Parent, events.Parent, packets.Parent = ReplicatedStorage, ReplicatedStorage, ReplicatedStorage
 
 	task.spawn(function()
@@ -21520,13 +21599,22 @@ function LobbyRoom.build(menu: any, tools: any): any
 	local names = {}
 	for i = 1, Rules.MOST do
 		local y = 196 + (i - 1) * 40
-		local line = Style.make("Frame", side, { BackgroundTransparency = 1, Position = UDim2.fromOffset(60, y), Size = UDim2.fromOffset(540, 38) })
+		local line = Style.make("Frame", side, { BackgroundTransparency = 1, Position = UDim2.fromOffset(60, y), Size = UDim2.fromOffset(566, 38) })
 		local name = Style.words(line, "", 27, Style.black, Style.chalk, 0, 0, 260)
 		Style.edge(name)
 		local note = Style.words(line, "", 19, Style.marker, Style.tape, 0, 7, 400, { TextXAlignment = RIGHT })
 		Style.edge(note)
 		local act = Style.make("TextButton", line, { Position = UDim2.fromOffset(416, 3), Size = UDim2.fromOffset(112, 32), Text = "", TextSize = 17, FontFace = Style.bold, TextColor3 = Style.chalk, BackgroundTransparency = 0.2, BackgroundColor3 = Style.ink })
-		names[i] = { line = line, name = name, note = note, act = act, member = nil :: any, does = nil :: string? }
+		-- For the host: out with them.
+		local kick = Style.make("TextButton", line, { Position = UDim2.fromOffset(534, 3), Size = UDim2.fromOffset(30, 32), Text = "X", TextSize = 18, FontFace = Style.black, TextColor3 = Style.chalk, BackgroundTransparency = 0, BackgroundColor3 = Style.red })
+		names[i] = { line = line, name = name, note = note, act = act, kick = kick, member = nil :: any, does = nil :: string? }
+		kick.Activated:Connect(function()
+			local row: any = names[i]
+			if row.member then
+				Sounds.play("click")
+				on.act("kick", row.member)
+			end
+		end)
 		act.Activated:Connect(function()
 			local row: any = names[i]
 			if row.member and row.does then
@@ -21607,20 +21695,18 @@ function LobbyRoom.build(menu: any, tools: any): any
 		if not room or isGoing then
 			return
 		end
-		local isRace = room.settings.mode == "Race"
-		if isRace and not party:isHost() then
-			on.tell("The host starts the race")
+		if room.isOn then
+			menu.join()
+			return
+		elseif not party:isHost() then
+			on.tell("The host sets off. You will be taken along")
 			return
 		end
 		isGoing = true
-		if isRace then
-			-- Everybody is called out onto the road, this player as well.
-			local ok, problem = party:ask("start")
-			if not ok then
-				on.tell(problem or "")
-			end
-		else
-			menu:drive(true)
+		-- Everybody is called out onto the road, this player as well.
+		local ok, problem = party:ask("start")
+		if not ok then
+			on.tell(problem or "")
 		end
 		isGoing = false
 	end
@@ -21630,7 +21716,7 @@ function LobbyRoom.build(menu: any, tools: any): any
 	local _, leaveText = button(330, 230, Style.ink, function()
 		task.spawn(on.leave)
 	end)
-	leaveText.Text = "Leave the room"
+	leaveText.Text = "Leave the party"
 	on.goText, on.code, on.names, on.rows, on.say = goText, code, names, rows, say
 
 	function on.tell(text: string)
@@ -21644,13 +21730,14 @@ function LobbyRoom.build(menu: any, tools: any): any
 	end
 	function on.act(what: string, member: any)
 		task.spawn(function()
-			if what == "ride" then
-				menu:drive(true, member.serial)
+			local ok, problem = nil, nil
+			if what == "own" then
+				ok, problem = party:ask("ride")
 			else
-				local ok, problem = party:ask("kick", member.serial)
-				if not ok then
-					on.tell(problem or "")
-				end
+				ok, problem = party:ask(what, member.serial)
+			end
+			if not ok then
+				on.tell(problem or "")
 			end
 		end)
 	end
@@ -21686,16 +21773,22 @@ function LobbyRoom.build(menu: any, tools: any): any
 			if m then
 				row.name.Text = m.name
 				row.name.TextColor3 = if m.serial == room.me then Style.tape else Style.chalk
-				row.note.Text = if m.serial == room.host then "host" elseif m.rides then "riding along" elseif m.isDriving then "on the road" else Cars.find(m.look.car).name
+				row.note.Text = if m.serial == room.host then "host" elseif m.isWatching then "watching" elseif m.rides then "riding along" elseif m.isDriving then "on the road" else Cars.find(m.look.car).name
+				local driver = if m.wants and not room.isOn then party:member(m.wants) else nil
+				if driver then
+					row.note.Text = `rides with {driver.name}`
+				end
+				row.kick.Visible = isHost and m.serial ~= room.me
 				if m.serial ~= room.me then
-					if m.isDriving and not m.rides and room.settings.rides and not isRace then
+					local mine = party:me()
+					if mine and mine.wants == m.serial then
+						row.does = "own"
+					elseif not room.isOn and room.settings.rides and not isRace and not m.wants then
 						row.does = "ride"
-					elseif isHost then
-						row.does = "kick"
 					end
 				end
 				row.act.Visible = row.does ~= nil
-				row.act.Text = if row.does == "ride" then "Ride along" else "Send off"
+				row.act.Text = if row.does == "ride" then "Ride along" else "Own car"
 			end
 		end
 		for i, option in Rules.options do
@@ -21704,18 +21797,9 @@ function LobbyRoom.build(menu: any, tools: any): any
 			rows[i].name.TextTransparency = if isOut then 0.6 else 0
 			rows[i].value.TextTransparency = if isOut then 0.6 elseif isHost then 0 else 0.2
 		end
-		local isOn = room.phase ~= "Open" and room.phase ~= "Results"
-		goText.Text = if not isRace then "Drive" elseif isHost and not isOn then "Start the race" else "Wait"
+		goText.Text = if room.isOn then "Join them" elseif not isHost then "Wait" elseif isRace then "Start the race" else "Start driving"
 		Style.paint(goStrip, if goText.Text == "Wait" then Style.grey else Style.red)
-		if isRace and isOn then
-			on.tell("A race is on. You are in for the next one")
-		elseif isRace and not isHost then
-			on.tell("The host starts the race")
-		elseif isRace then
-			on.tell("New road, same start, same traffic")
-		else
-			on.tell("")
-		end
+		on.tell(if room.isOn then "They are out on the road" elseif not isHost then "The host takes everybody along" elseif isRace then "New road, same start, same traffic" else "Everybody goes with you, and comes back with you")
 	end
 	function on.open()
 		on.refresh()
@@ -22017,6 +22101,8 @@ end
 -- The room, if there is one. isOut: on its road. rider: in somebody else's car.
 local party = if ownSeed then Party.new(cars) else nil
 local isOut = false
+local isWatching = false -- of somebody who races
+local outAs = "" -- the room and the round one was last called out for
 local rider: any = nil
 local startedAt = 0 -- m, where this player began the race
 local function isRace(): boolean
@@ -22123,8 +22209,11 @@ local function reset(to: CFrame?)
 end
 
 -- Ends the run and starts a new one.
+local changeSeat: (boolean?) -> ()
 local function again()
-	if runs then
+	if rider then
+		task.spawn(changeSeat, true)
+	elseif runs then
 		runs:again()
 	end
 end
@@ -22231,17 +22320,17 @@ hud = Hud.new(Controls.touch, {
 -- Back in the workshop, by the door of the room if one has been out with others.
 local partyHud: any = nil
 function goIndoors()
-	local wasOut = isOut
-	isOut = false
+	local wasOut, isIn = isOut, party ~= nil and party:isIn()
+	isOut, isWatching = false, false
 	if wasOut then
 		party:quit()
 		partyHud:hide()
-		if party:isIn() then
-			task.spawn(party.ask, party, "park")
-		end
+	end
+	if isIn and party.room.isOn then
+		task.spawn(party.ask, party, "park") -- the others are still out
 	end
 	chassis.Anchored = true
-	menu:open(if wasOut then (if party:isIn() then "Lobby" else "Rooms") else "Main")
+	menu:open(if isIn then "Lobby" elseif wasOut then "Rooms" else "Main")
 	hud:hide(true)
 	runs.board.board.Visible = false
 end
@@ -22250,6 +22339,11 @@ runs = Runs.new({ hud = hud, camera = camera, restart = function()
 	reset()
 end, garage = function()
 	goIndoors()
+end, onLeave = function(): boolean
+	if isOut then
+		comeIn()
+	end
+	return isOut
 end, penalty = function(): number?
 	return if isRace() then Rules.RESPAWN else nil
 end, onPaid = function(cash)
@@ -22385,20 +22479,23 @@ local function setOff(to: CFrame?)
 	hud:hide(false)
 end
 
--- Into the seat beside a friend. Yields until their car is there.
-local function getIn(friend: any)
+-- Into the seat beside a friend, or only to look at how they do. Yields until their car is there; returns whether it is.
+local function getIn(friend: any): boolean
 	rider = friend
 	friend.isRidden = true
 	rig.visuals:hide(true)
 	chassis.Anchored = true
 	car.Parent = nil
 	local start = os.clock()
-	while not (friend.chassis and friend.isShown) and party:driver() == friend and os.clock() - start < 20 do
+	while party:driver() ~= friend and os.clock() - start < 2 do
+		task.wait()
+	end
+	while not (friend.chassis and friend.isShown) and party:driver() == friend and os.clock() - start < 25 do
 		friend:update(1 / 60, party:now(), world, nil, false)
 		task.wait()
 	end
-	if not friend.chassis then
-		return
+	if not (friend.chassis and friend.isShown) then
+		return false
 	end
 	camera.chassis = friend.chassis
 	camera:take(friend.spec, -friend.visuals.driverX)
@@ -22408,7 +22505,8 @@ local function getIn(friend: any)
 	runs.board.board.Visible = false
 	runs.state = "Waiting"
 	hud:hide(false)
-	hud:say(`Riding with {friend.name}`, 3)
+	partyHud:say(if isWatching then `Watching {friend.name} until the next race   R for somebody else` else `Riding with {friend.name}   R for your own car`, 6)
+	return true
 end
 -- And out of it again, into one's own car.
 local function getOut()
@@ -22425,16 +22523,27 @@ local function getOut()
 	rig.visuals:hide(false)
 end
 
--- Out onto the road of the room. ride: the number of whoever one gets in with. Returns false and why if that is not
--- to be. Yields.
-local function goOut(ride: number?): (boolean, string?)
-	if not party or not party:isIn() then
+-- Out onto the road of the room: in one's own car, in the seat one has asked for, or, in the middle of a race, to look
+-- on. isOwn: in one's own car in any case. isNext: looks at somebody else. Returns false and why if that is not to be.
+-- Yields.
+local goOut: (boolean?, boolean?) -> (boolean, string?)
+function goOut(isOwn: boolean?, isNext: boolean?): (boolean, string?)
+	local mine = if party then party:me() else nil
+	if not mine then
 		return false, "You are not in a room"
 	end
+	isWatching = party.room.settings.mode == "Race" and not mine.isRacing
 	local answer: any, problem = nil, nil
-	if ride then
+	local ride: number? = nil
+	if isWatching then
+		answer, problem = party:ask("watch", isNext)
+		ride = if answer then answer.serial else nil
+	elseif mine.rides and not isOwn then
+		ride = mine.rides
 		answer, problem = party:ask("ride", ride)
-	else
+	end
+	if not answer and not isWatching then
+		ride = nil
 		answer, problem = party:ask("drive")
 	end
 	local room = party.room
@@ -22444,11 +22553,12 @@ local function goOut(ride: number?): (boolean, string?)
 	local rules = room.settings
 	local x, z, place = nil :: number?, nil :: number?, nil :: any
 	local friend = if ride then party.friends[ride] else nil
-	if friend and friend.state then
+	if friend then
 		-- Where they are now, or as near as one knows.
 		local fresh = party:ask("where", ride)
-		if type(fresh) == "table" then
-			place, x, z = fresh.place, fresh.x, fresh.z
+		if type(fresh) == "table" and (fresh.x ~= 0 or fresh.z ~= 0) then
+			local at: any = fresh
+			place, x, z = at.place, at.x, at.z
 		end
 	elseif type(answer) == "table" and answer.hasOthers then
 		place, x, z = answer.place, answer.x, answer.z
@@ -22471,25 +22581,29 @@ local function goOut(ride: number?): (boolean, string?)
 	party:enter(world, traffic, type(answer) == "table" and answer.hasOthers == true and rules.mode ~= "Race")
 	if friend then
 		applySettings()
-		getIn(friend)
-		return true, nil
+		if getIn(friend) then
+			return true, nil
+		end
+		getOut()
+		if isWatching or not party:isIn() then
+			return false, "Lost sight of them"
+		end
+		party:quit()
+		return goOut(true)
 	end
 	-- Two abreast, the first ones in front; or a little way behind the others.
-	local lane, back = 1, 0
-	if rules.mode == "Race" then
-		local place_, racers = 1, 0
-		for _, m in room.members do
-			if m.isRacing then
-				racers += 1
-				if m.serial == room.me then
-					place_ = racers
-				end
+	local place_, drivers = 1, 0
+	for _, m in room.members do
+		if (rules.mode ~= "Race" or m.isRacing) and not m.rides then
+			drivers += 1
+			if m.serial == room.me then
+				place_ = drivers
 			end
 		end
-		x, z = 0, 12 + ((racers - 1) // 2 - (place_ - 1) // 2) * 9
-		lane = (place_ - 1) % 2 + 1
-	elseif x then
-		back = 26
+	end
+	local lane, back = (place_ - 1) % 2 + 1, 26 + place_ // 2 * 9
+	if rules.mode == "Race" or not x then
+		x, z, back = 0, 12 + ((math.max(drivers, 1) - 1) // 2 - (place_ - 1) // 2) * 9, 0
 	end
 	local spawnPoint = world:spawn((x or 0) - world.originX, (z or 12) - world.originZ, back, lane)
 	setOff(spawnPoint)
@@ -22501,48 +22615,122 @@ local function goOut(ride: number?): (boolean, string?)
 	return true, nil
 end
 
--- Called out for a race, from the workshop or from the road.
-local function callOut()
-	local round = party.room.round
-	while Swipe.isBusy do
-		task.wait()
-	end
-	if not party:isIn() or party.room.round ~= round or party.room.phase ~= "Loading" then
+-- Leaves whatever one was doing, for something else behind the swipe.
+local function drop()
+	if menu:isOpen() then
+		menu:close()
 		return
 	end
-	Swipe.run(function()
-		partyHud:hide()
-		if menu:isOpen() then
-			menu:close()
-		else
-			runs:close()
-			if rider then
-				getOut()
-			end
-			if isOut then
-				party:quit()
-			end
-		end
-		local ok, problem = goOut()
-		if not ok then
-			goIndoors()
-			menu.screens[menu.room].say.Text = problem or ""
-		end
-	end)
+	runs:close()
+	if rider then
+		getOut()
+	end
+	partyHud:hide()
+	if isOut then
+		party:quit()
+	end
 end
 
--- Off the road of the room, whether driving or riding along.
-function comeIn()
-	if rider then
-		if Swipe.isBusy then
-			return
+local function goOutOrBack(isOwn: boolean?, isNext: boolean?)
+	local ok, problem = goOut(isOwn, isNext)
+	if not ok then
+		goIndoors()
+		if menu.screens[menu.room].say then
+			menu.screens[menu.room].say.Text = problem or ""
 		end
+	end
+end
+
+-- Keeps this player where the room is: out when the host sets off, in when the host goes in. Whatever happens
+-- meanwhile is seen to afterwards.
+local isUp, isTending = false, false
+local function tend()
+	if isTending or not isUp then
+		return
+	end
+	isTending = true
+	while true do
+		while Swipe.isBusy or runs.isBuying do
+			task.wait()
+		end
+		local room, mine = party.room, party:me()
+		if room and room.isOn and mine then
+			local name = `{room.code} {room.round}`
+			local isLeftOut = isOut and room.settings.mode == "Race" and not mine.isRacing and not isWatching
+			if name == outAs and not isLeftOut then
+				break
+			end
+			outAs = name
+			Swipe.run(function()
+				drop()
+				goOutOrBack()
+			end)
+		else
+			outAs = ""
+			if not isOut then
+				break
+			end
+			Swipe.run(function()
+				drop()
+				goIndoors()
+			end, true)
+		end
+	end
+	isTending = false
+end
+
+-- Somebody in the seat beside a driver wants another place, or needs one because the driver has gone. isAsked: by the
+-- player.
+local isChanging = false
+function changeSeat(isAsked: boolean?)
+	if isChanging or isTending or Swipe.isBusy or not rider or not party:isIn() or not party.room.isOn then
+		return
+	end
+	isChanging = true
+	if isWatching and party.room.phase == "Results" then
+		partyHud:say("You are in for the next one")
+	elseif isWatching and isAsked and #party.room.members < 3 then
+		partyHud:say("There is nobody else")
+	else
 		Swipe.run(function()
 			getOut()
+			party:quit()
+			goOutOrBack(not isWatching, isAsked)
+		end)
+	end
+	isChanging = false
+end
+
+-- Off the road. The host of a party takes everybody along; anyone else leaves it, once they have said so twice.
+local askedAt = -math.huge
+function comeIn()
+	if not isOut then
+		if not runs.isOffering then
+			runs:leave()
+		end
+		return
+	elseif Swipe.isBusy or isTending or not party:isIn() then
+		return
+	end
+	local isPublic = party.room.isPublic
+	if party:isHost() and not isPublic then
+		task.spawn(party.ask, party, "home")
+	elseif os.clock() - askedAt > 4 then
+		askedAt = os.clock()
+		partyHud:say(if isPublic then "Once more to leave these people" else "Once more to leave the party", 4)
+	else
+		askedAt = -math.huge
+		Swipe.run(function()
+			-- Paid first, so that whoever rides along gets their half.
+			drop()
+			party:ask("leave")
+			local start = os.clock()
+			while party:isIn() and os.clock() - start < 1 do
+				task.wait() -- the word that it is so comes by another way
+			end
+			outAs = ""
 			goIndoors()
 		end, true)
-	elseif not runs.isOffering then
-		runs:leave()
 	end
 end
 
@@ -22552,10 +22740,10 @@ end, function()
 	comeIn()
 end)
 
-menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, showCar = showCar, party = party, play = function(isRoom: boolean?, ride: number?): (boolean, string?)
-	if isRoom then
-		return goOut(ride)
-	end
+menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, showCar = showCar, party = party, join = function()
+	outAs = ""
+	task.spawn(tend)
+end, play = function()
 	if party and party:isIn() then
 		party:ask("leave")
 	end
@@ -22566,38 +22754,14 @@ menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = ap
 		sit(ownLeft)
 	end
 	setOff(if ownSeed then nil else workspace:GetAttribute("Spawn") :: CFrame)
-	return true, nil
 end })
 
 if party then
 	party.onRoom = function(room, before)
 		menu:onRoom(room, before)
+		task.spawn(tend)
 		if not room then
-			if isOut and not menu:isOpen() then
-				task.spawn(function()
-					while Swipe.isBusy do
-						task.wait()
-					end
-					if isOut and not party:isIn() then
-						Swipe.run(function()
-							if rider then
-								getOut()
-							end
-							runs:close()
-							goIndoors()
-						end, true)
-					end
-				end)
-			end
 			return
-		end
-		if room.phase == "Loading" and not (before and before.code == room.code and before.round == room.round and before.phase == "Loading") then
-			local mine = party:me()
-			if mine and mine.isRacing then
-				task.spawn(callOut)
-			end
-		elseif not before and not menu:isOpen() and not isOut then
-			hud:say(`You are in room {room.code}. M takes you there`, 5)
 		end
 		if isOut then
 			if before and (before.settings.time ~= room.settings.time or before.settings.density ~= room.settings.density) then
@@ -22627,7 +22791,8 @@ if party then
 				on.say.Text = text
 			end
 		else
-			hud:say(text, 3)
+			local screen: any = if isOut then partyHud else hud
+			screen:say(text, 3)
 		end
 	end
 	local function earned(cash: number)
@@ -22747,10 +22912,9 @@ end
 local function ride(dt: number)
 	local friend = rider
 	if party:driver() ~= friend or not friend.chassis then
-		-- They have gone in, or left.
-		if not Swipe.isBusy then
-			task.spawn(comeIn)
-		end
+		-- They have left, or are done.
+		task.spawn(changeSeat, false)
+		partyHud:update(dt, party, me, 0)
 		return
 	end
 	-- A moment ahead of the pictures, so that nothing trembles.
@@ -23036,12 +23200,16 @@ if stock.settings.opens == 1 then
 	visuals.headlights = Sky.time == Sky.NIGHT
 else
 	-- Whoever was invited goes straight to the room.
-	menu:open(if party and party:isIn() then "Lobby" else "Main")
+	menu:open(if party and party:isIn() and not party.room.isOn then "Lobby" else "Main")
 	hud:hide(true)
 	runs.board.board.Visible = false
 end
 -- A few frames for the first picture to be drawn behind the loading screen.
 task.delay(0.6, Progress.done)
+if party then
+	isUp = true
+	task.spawn(tend)
+end
 
 actions[Enum.KeyCode.ButtonY] = actions[Enum.KeyCode.C]
 actions[Enum.KeyCode.ButtonSelect] = again
@@ -23076,6 +23244,8 @@ UserInputService.InputBegan:Connect(function(input, handled)
 			camera:next()
 		elseif input.KeyCode == Enum.KeyCode.M then
 			comeIn()
+		elseif input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.ButtonSelect then
+			again()
 		end
 		return
 	end
@@ -23272,8 +23442,9 @@ function Menu.new(parts: any)
 		stock = parts.stock,
 		visuals = parts.visuals,
 		camera = parts.camera,
-		play = parts.play, -- with true for the road of the room, and maybe whose car to ride in; false and why if it cannot be
+		play = parts.play,
 		party = parts.party,
+		join = parts.join or function() end, -- out to the others, who are on the road already
 		-- Rolls a car onto the stage; yields until it stands there. Filled in by Main.
 		showCar = parts.showCar or function(_id: string) end,
 		settle = parts.settle or function() end, -- applies changed settings
@@ -24281,17 +24452,12 @@ function Menu.close(self: any)
 	self.camera:hold(nil)
 end
 
--- Out through the open door. isRoom: onto the road one shares with the others. ride: the number of whoever drives.
-function Menu.drive(self: any, isRoom: boolean?, ride: number?)
+-- Out through the open door, alone.
+function Menu.drive(self: any)
 	if not Swipe.isBusy then
 		Swipe.run(function()
 			self:close()
-			local ok, problem = self.play(isRoom, ride)
-			if ok == false then
-				self:open(if self.party and self.party:isIn() then "Lobby" else "Rooms")
-				local on = self.screens[self.room]
-				on.say.Text = problem or ""
-			end
+			self.play()
 		end)
 	end
 end
@@ -24314,7 +24480,7 @@ function Menu.onRoom(self: any, room: any, before: any)
 				end
 			end)
 		end
-	elseif room and not before then
+	elseif room and not before and not room.isOn then
 		task.spawn(function()
 			while Swipe.isBusy do
 				task.wait()
@@ -25068,6 +25234,10 @@ function PartyHud.new(onAgain: () -> (), onLobby: () -> ())
 	Style.edge(count, 4)
 	local grow = Style.make("UIScale", count, {})
 
+	-- Things one is told while the other screens are away.
+	local note = Style.words(gui, "", 26, Style.marker, Style.chalk, 0, 0, 800, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.17), TextXAlignment = CENTER, Rotation = -1, Visible = false, ZIndex = 20 })
+	Style.edge(note, 2)
+
 	local card = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(PAGE + 72, 560), BackgroundColor3 = Style.paper, Rotation = 1, Visible = false })
 	Style.fit(gui, card)
 	Style.make("Frame", card, { ZIndex = 0, Position = UDim2.fromOffset(-7, 8), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.shade, Rotation = -1.3 })
@@ -25098,10 +25268,11 @@ function PartyHud.new(onAgain: () -> (), onLobby: () -> ())
 	end
 	local again, againText = button(36, 228, Style.red, onAgain)
 	local lobby, lobbyText = button(278, 228, Style.ink, onLobby)
-	againText.Text, lobbyText.Text = "Race again", "Back to the room"
+	againText.Text = "Race again"
+	local waits = Style.words(card, "The host decides what comes next", 20, Style.marker, Style.blue, 36, 426, PAGE, { TextXAlignment = CENTER })
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	return setmetatable({
-		gui = gui, board = board, title = title, back = back, fill = fill, rows = rows, count = count, grow = grow, card = card, facts = facts, results = results, again = again, lobby = lobby,
+		gui = gui, board = board, title = title, back = back, fill = fill, rows = rows, count = count, grow = grow, card = card, facts = facts, results = results, again = again, lobby = lobby, lobbyText = lobbyText, waits = waits, note = note, noteFor = 0,
 		last = nil :: number?, everyIn = 0, isMph = false,
 	}, PartyHud)
 end
@@ -25111,6 +25282,10 @@ local function far(self: any, metres: number): string
 		return if metres < 160 then string.format("%d ft", metres * 3.28) else string.format("%.1f mi", metres / 1609.34)
 	end
 	return if metres < 1000 then string.format("%d m", metres) else string.format("%.1f km", metres / 1000)
+end
+
+function PartyHud.say(self: any, text: string, seconds: number?)
+	self.note.Text, self.noteFor = text, seconds or 3
 end
 
 function PartyHud.clock(_: any, seconds: number): string
@@ -25125,6 +25300,8 @@ function PartyHud.update(self: any, dt: number, party: any, me: any, metres: num
 		return
 	end
 	self.gui.Enabled = true
+	self.noteFor = math.max(0, self.noteFor - dt)
+	self.note.Visible = self.noteFor > 0
 	local now = party:now()
 	-- Three, two, one.
 	local left = room.startAt - now
@@ -25157,7 +25334,9 @@ function PartyHud.update(self: any, dt: number, party: any, me: any, metres: num
 		local friend = party.friends[m.serial]
 		local score = party.scores[m.serial]
 		local text, order = "", 0
-		if m.rides then
+		if m.isWatching then
+			text, order = "watching", 2e9
+		elseif m.rides then
 			local driver = party:member(m.rides)
 			text, order = if driver then "riding" else "", 1e9
 		elseif mode == "Race" then
@@ -25231,6 +25410,8 @@ function PartyHud.show(self: any, party: any)
 		line.prize.Text = if m and m.prize then `+${Style.count(m.prize)}` else ""
 	end
 	self.again.Visible = party:isHost()
+	self.waits.Visible = not party:isHost()
+	self.lobbyText.Text = if party:isHost() then "Everybody in" else "Leave the party"
 	self.lobby.Position = UDim2.fromOffset(if party:isHost() then 278 else 157, 464)
 	if not self.card.Visible then
 		self.card.Visible = true
@@ -25244,6 +25425,7 @@ function PartyHud.hide(self: any)
 	self.card.Visible = false
 	self.gui.Enabled = false
 	self.count.Visible, self.last = false, nil
+	self.noteFor, self.note.Visible = 0, false
 end
 
 return PartyHud
@@ -25865,6 +26047,10 @@ function Runs.new(parts: any)
 		hud = parts.hud,
 		camera = parts.camera,
 		restart = parts.restart,
+		-- Out with others there is another way home. Returns whether it was taken.
+		onLeave = parts.onLeave or function(): boolean
+			return false
+		end,
 		garage = parts.garage or function() end, -- goes into the garage; called behind the swipe
 		onPaid = parts.onPaid or function() end, -- with the new balance
 		onNear = parts.onNear or function() end,
@@ -26124,6 +26310,9 @@ end
 
 -- Calls it a day.
 function Runs.leave(self: any)
+	if self.onLeave() then
+		return
+	end
 	wrapUp(self, self.garage, true)
 end
 
