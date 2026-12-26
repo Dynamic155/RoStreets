@@ -1694,6 +1694,7 @@ end
 local function guest(self: Traffic, id: number, kind: number, tint: number, owner: number, lane: Lane, s: number, v: number): Car
 	local car = make(self, lane, s, v, Kinds.list[kind])
 	car.id, car.tint, car.isGuest, car.owner = id, tint, true, owner
+	car.held = -10
 	table.insert(self.cars, car)
 	self.byId[id] = car
 	return car

@@ -460,7 +460,7 @@ local builders: { [string]: (Set) -> () } = {
 			s:rod(0.020, 0.13, -3.05 + i * 0.115, 1.22 - (1 - (i / 6) ^ 2) * 0.10, -4.24, "x", rgb(150, 150, 152), Mat.Metal, 0, (i % 2) * 90)
 		end
 		local sign = s:box(1.15, 0.52, 0.02, -3.05, 1.50, -4.22, rgb(178, 140, 94), Mat.Cardboard, 0, 0, 3)
-		s:write(sign, Enum.NormalId.Back, "MULTIPLAYER\nnot yet", 150, rgb(30, 28, 26))
+		s:write(sign, Enum.NormalId.Back, "MULTIPLAYER\nnow open", 150, rgb(30, 28, 26))
 		s:tires(4.35, -3.6, 4)
 		s:drum(4.4, -2.75, YELLOW:Lerp(RUST, 0.4))
 		s:shelves(-4.45, -1.2, 2.2, 2.1, 90)

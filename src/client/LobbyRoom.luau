@@ -307,7 +307,7 @@ function LobbyRoom.build(menu: any, tools: any): any
 		end
 	end
 	if not menu.isTouch then
-		tools.hint(tools.corner(menu, on, 0, 1, 1100, 26), "Enter to drive     B for the workshop, you stay in the room")
+		tools.hint(tools.corner(menu, on, 0, 1, 1100, 26), "Enter to go     B for the workshop, you stay in the room")
 	end
 	return on
 end

@@ -5,7 +5,7 @@
 local Wire = {}
 
 Wire.CAR, Wire.TRAFFIC, Wire.WRECKS = 1, 2, 3
-Wire.MOST = 900 -- bytes. Roblox drops unreliable messages of 1000 and more.
+Wire.MOST = 860 -- bytes. Roblox drops unreliable messages of more than 900, with a few bytes of its own in them.
 local HEAD = 11
 local CAR_SIZE = HEAD + 48
 local NEWS_SIZE, WRECK_SIZE = 19, 30

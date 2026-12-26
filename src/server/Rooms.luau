@@ -730,7 +730,11 @@ function Rooms.start()
 	packets.Name = "RoomPacket"
 	local remote = Instance.new("RemoteFunction")
 	remote.Name = "Room"
+	-- Nobody else can be sent to a private server, so its rooms are for those who are on it.
 	try(function()
+		if game.PrivateServerId ~= "" then
+			return nil
+		end
 		codes, open = MemoryStoreService:GetHashMap("Rooms"), MemoryStoreService:GetSortedMap("OpenRooms")
 		return nil
 	end)

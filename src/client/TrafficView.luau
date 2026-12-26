@@ -409,7 +409,9 @@ end
 local function frameOf(self: any, pose: Traffic.Pose): CFrame
 	local late = math.min(self.traffic.clock - pose.at, 0.25)
 	local place = Vector3.new((pose.x + pose.vx * late - self.world.originX) / M, pose.y / M, -(pose.z + pose.vz * late - self.world.originZ) / M)
-	return CFrame.lookAt(place, place + Vector3.new(pose.ahead.x, pose.ahead.y, -pose.ahead.z), Vector3.new(pose.up.x, pose.up.y, -pose.up.z))
+	local ahead = Vector3.new(pose.ahead.x, pose.ahead.y, -pose.ahead.z).Unit
+	local right = ahead:Cross(Vector3.new(pose.up.x, pose.up.y, -pose.up.z)).Unit
+	return CFrame.fromMatrix(place, right, right:Cross(ahead), -ahead)
 end
 
 -- Everything this device drives, for the others in the room.

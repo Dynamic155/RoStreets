@@ -396,8 +396,9 @@ local function judgeAll()
 	isJudging = true
 	task.spawn(function()
 		while #shocked > 0 do
-			local ok, problem = pcall(judge, table.remove(shocked, 1))
-			if not ok then
+			local owner = table.remove(shocked, 1) :: any
+			local ok, problem = pcall(judge, owner)
+			if not ok and not owner.isGone then
 				warn(`Slipstream Streets: a part could not come off. {problem}`)
 			end
 		end

@@ -144,6 +144,42 @@ for _, piece in look.damage.pieces do
 	end
 end
 check("at the back and not at the front, m", rear > 0.1 and front < 0.02, rear)
+
+-- The same wreck on somebody else's device, over the line, and what happens when they hit it too.
+do
+	local Wire = load("src/shared/Net/Wire")
+	local other = TrafficView.new(w, 4000, 0, 2)
+	while not other.isReady do task.wait() end
+	other.traffic.onlyWatches = true
+	local claims = {}
+	other.traffic.onClaim = function(id) table.insert(claims, id) end
+	local eye = CFrame.new(hull.CFrame.Position + Vector3.new(0, 3, 20))
+	local far = { x = me.x + 300, y = 0, z = me.z, h = 0, v = 0, vx = 0, vz = 0, half = 2.2, width = 1.8, signal = 0 }
+	local function show()
+		local list, wrecks = view:news()
+		for _, b in Wire.traffic(list, 1, 0) do for _, n in Wire.readTraffic(b) do other.traffic:hear(n, 1, 0) end end
+		for _, b in Wire.wrecks(wrecks, 1, 0) do for _, n in Wire.readWrecks(b, 0) do other.traffic:hearWreck(n, 1) end end
+		other:update(DT, time, far, eye, false)
+		task.wait()
+	end
+	other:update(DT, time, far, eye, false)
+	for _ = 1, 5 do show() end
+	local same = other.traffic.byId[target.id]
+	check("others see the wreck too, moved by nobody but its owner", same and same.isGuest and same.pose and other.looks[same].hull == nil, #other.traffic.cars)
+	local a, b = other.looks[same].body[1].part.CFrame, look.body[1].part.CFrame
+	check("right where it lies, studs", (a.Position - b.Position).Magnitude < hull.AssemblyLinearVelocity.Magnitude * DT + 0.3 and a.LookVector:Dot(b.LookVector) > 0.999, (a.Position - b.Position).Magnitude)
+	hull.AssemblyLinearVelocity += Vector3.new(6 / M, 0, 0)
+	for _ = 1, 10 do show() end
+	check("when it is hit again it dents there as well", other.looks[same].damage ~= nil)
+	far.x, far.z, far.h, far.y = same.x - math.sin(same.h) * (same.half + 1.5), same.z - math.cos(same.h) * (same.half + 1.5), same.h, same.y
+	other:beforePhysics(far, DT)
+	check("whoever hits it has it", not same.isGuest and other.looks[same].hull ~= nil and claims[1] == same.id and #claims == 1, #claims)
+	view.traffic:give(target.id, 2)
+	view:update(DT, time, me, eye, false)
+	check("and the other lets go", target.isGuest and view.looks[target].hull == nil and target.pose ~= nil)
+	other:destroy()
+	check("nothing is left behind", next(other.looks) == nil)
+end
 local before = fake.bends.pictures
 view:setDensity(0)
 check("its picture goes with it", fake.bends.pictures == before - 1)

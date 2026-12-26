@@ -6,26 +6,23 @@ Slipstream Streets
 
 ## Description
 
+Roblox takes up to 1,000 characters.
+
 ```
-Slipstream Streets is an endless street driving game. Weave through live traffic, drift past oncoming cars and see how far you get before you wreck.
+Slipstream Streets is an endless street driving game. Weave through live traffic, alone or with friends, and see how far you get before you wreck.
 
-HOW IT WORKS
-Tuck in close behind a car to catch its slipstream, then pull out for a slingshot boost. Near misses, drifts, high speed and driving on the wrong side of the road all build your combo. One big crash ends the run, and your score pays cash.
-
-BUILD YOUR CAR
-Spend it in the workshop on paint, wraps, wheels, spoilers, push bars and roll cages. Then open the hood and fit a turbo, a supercharger, an exhaust or nitrous.
+Tuck in close behind a car to catch its slipstream, then pull out for a slingshot. Near misses, drifts and the wrong side of the road build your combo. One big crash ends the run, and your score pays cash.
 
 FEATURES
 - A new road every time: city, countryside and highway
-- Traffic that brakes, overtakes and honks
+- Rooms for up to 8: free cruise, races and team goals, in the same traffic
+- Ride along in a friend's car
+- A coupe and a pickup, with engines, wraps, wheels and a bed to load up
 - Crashes that dent, scratch and break parts off
-- Worldwide leaderboards and your own driving stats
-- Day, sunset, night and morning. Night pays extra
-- Driving assists you can turn off
+- Worldwide leaderboards
+- Day, sunset, night and morning
 - PC, phone and gamepad
 - Optional passes: 2x Cash, VIP, Underglow and Custom plate
-
-Single player for now. Multiplayer is planned.
 
 CONTROLS (PC)
 WASD drive, Space handbrake, Shift nitrous, C camera, F horn, R new run, M garage
@@ -33,11 +30,11 @@ WASD drive, Space handbrake, Shift nitrous, C camera, F horn, R new run, M garag
 
 ## One line, for sharing
 
-Tuck in, slingshot out, don't crash. Endless street driving through live traffic.
+Tuck in, slingshot out, don't crash. Endless street driving through live traffic, alone or with friends.
 
 ## First update note
 
-V1 is here. An endless road, live traffic, slipstreaming, drifting, crash damage and a workshop full of parts. Tell us what to fix first.
+V1 is here. An endless road, live traffic, slipstreaming, crash damage, two cars, a workshop full of parts, and rooms to drive, race and score with friends. Tell us what to fix first.
 
 ## Pictures
 

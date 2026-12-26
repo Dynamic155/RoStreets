@@ -168,13 +168,54 @@ load("src/client/Swipe").run = function(change) change() end
 local driven, applied, held = 0, 0, 0
 local lit, written = nil, nil
 local visuals = { spec = Cars.find("coupe"), fit = function(_, parts) body:fit(parts) end, opened = {}, body = body, stage = nil, light = function(_, color) lit = color end, letter = function(_, text, isGold) written = text body:letter(text or "SST 001", isGold == true) end }
-local menu = load("src/client/Menu").new({ stock = stock, visuals = visuals, camera = { hold = function(_, frame) held += 1 end }, settle = function() applied += 1 end, play = function() driven += 1 end })
+local Rules = load("src/shared/Net/Rules")
+local asked, party = {}, { room = nil }
+function party:isIn() return self.room ~= nil end
+function party:isHost() return self.room.me == self.room.host end
+function party:ask(action, a, b)
+	table.insert(asked, { action, a, b })
+	if action == "join" and a ~= "KDRGF" then return false, "No room has that code" end
+	return true
+end
+local menu = load("src/client/Menu").new({ stock = stock, visuals = visuals, camera = { hold = function(_, frame) held += 1 end }, settle = function() applied += 1 end, party = party, play = function() driven += 1 end })
 menu:open("Main")
 check("the menu opens in the workshop with the car", menu:isOpen() and visuals.stage ~= nil and fake.services.Lighting.ClockTime == 0)
 menu:key(Key.Return)
 check("Play leads to the doors", menu.room == "Play")
 menu:key(Key.Down) menu:key(Key.Return)
-check("multiplayer stays shut", menu.room == "Play" and driven == 0)
+check("multiplayer asks who is coming", menu.room == "Rooms" and driven == 0)
+menu:key(Key.Return) task.wait(0.05)
+check("quick join asks the server", asked[1][1] == "quick")
+menu:key(Key.Down) menu:key(Key.Down) menu:key(Key.Return)
+check("a code can be typed", menu.room == "Join")
+local join = menu.screens.Join
+join.box.Text = "BBBBB" menu:key(Key.Return) task.wait(0.05)
+check("a wrong one is said to be wrong", join.say.Text == "No room has that code", join.say.Text)
+join.box.Text = "KDRGF" menu:key(Key.Return) task.wait(0.05)
+local function member(n, name) return { serial = n, name = name, id = n, look = { car = "coupe" }, isDriving = false } end
+local room = { code = "KDRGF", me = 1, host = 2, isPublic = false, settings = Rules.start(), phase = "Open", round = 0, members = { member(2, "Ann"), member(1, "Me") } }
+party.room = room
+menu:onRoom(room, nil) task.wait(0.05)
+local lobby = menu.screens.Lobby
+check("inside, the board by the door says who and what", menu.room == "Lobby" and lobby.code.Text == "KDRGF" and lobby.names[1].name.Text == "Ann" and lobby.names[1].note.Text == "host" and lobby.rows[1].value.Text == "Free cruise" and lobby.goText.Text == "Drive")
+local before = #asked
+menu:key(Key.Right) task.wait(0.05)
+check("a guest cannot change the rules", #asked == before)
+room.host = 1 menu:onRoom(room, room)
+menu:key(Key.Right) task.wait(0.05)
+check("the host can", asked[#asked][1] == "set" and asked[#asked][2] == "mode" and asked[#asked][3] == "Race")
+room.settings.mode = "Race" menu:onRoom(room, room)
+check("and starts the race", lobby.goText.Text == "Start the race")
+menu:key(Key.Return) task.wait(0.05)
+check("for everyone", asked[#asked][1] == "start" and driven == 0)
+menu:key(Key.Backspace)
+check("the workshop stays open to those in a room", menu.room == "Main")
+menu:key(Key.Return) menu:key(Key.Down) menu:key(Key.Return)
+check("and the door leads back to it", menu.room == "Lobby")
+party.room = nil menu:onRoom(nil, room) task.wait(0.1)
+check("sent off, one stands outside", menu.room == "Rooms")
+menu:key(Key.Backspace)
+check("back goes one door at a time", menu.room == "Play")
 menu:key(Key.Backspace) menu:key(Key.Down) menu:key(Key.Down) menu:key(Key.Return)
 check("Customize leads to the booth", menu.room == "Customize")
 local function frames(n) for _ = 1, n do menu:update(1 / 60) body.damage:update() task.wait() end end

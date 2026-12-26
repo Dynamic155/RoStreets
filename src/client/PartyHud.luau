@@ -35,7 +35,7 @@ function PartyHud.new(onAgain: () -> (), onLobby: () -> ())
 		rows[i] = { name = name, value = value }
 	end
 
-	local count = Style.words(gui, "", 150, Style.black, Style.chalk, 0, 0, 500, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), TextXAlignment = CENTER, Rotation = -3 })
+	local count = Style.words(gui, "", 150, Style.black, Style.chalk, 0, 0, 500, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), TextXAlignment = CENTER, Rotation = -3, Visible = false })
 	Style.edge(count, 4)
 	local grow = Style.make("UIScale", count, {})
 
@@ -105,6 +105,7 @@ function PartyHud.update(self: any, dt: number, party: any, me: any, metres: num
 	end
 	if shown ~= self.last then
 		self.last = shown
+		self.count.Visible = shown ~= nil
 		self.count.Text = if shown == nil then "" elseif shown == 0 then "Go!" else tostring(shown)
 		if shown then
 			Sounds.play(if shown == 0 then "bank" else "tick", nil, 1, if shown == 0 then 1.3 else 1)
@@ -155,6 +156,7 @@ function PartyHud.update(self: any, dt: number, party: any, me: any, metres: num
 	end)
 	for i, row in self.rows do
 		local line = list[i]
+		row.name.Visible, row.value.Visible = line ~= nil, line ~= nil
 		row.name.Text = if line then (if mode == "Race" then `{i}   {line.name}` else line.name) else ""
 		row.value.Text = if line then line.text else ""
 		if line then
@@ -212,7 +214,7 @@ end
 function PartyHud.hide(self: any)
 	self.card.Visible = false
 	self.gui.Enabled = false
-	self.count.Text, self.last = "", nil
+	self.count.Visible, self.last = false, nil
 end
 
 return PartyHud

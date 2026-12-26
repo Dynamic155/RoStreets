@@ -2,8 +2,8 @@
 
 An endless driving game for Roblox: a road that builds itself, live traffic in both directions, and points for distance, speed and near misses.
 
-**Now:** a coupe and a pickup on an endless road through city, country and highway, with live traffic in both directions, crashes that dent, scratch and wreck, and scored runs that pay cash.
-**Next:** multiplayer.
+**Now:** a coupe and a pickup on an endless road through city, country and highway, with live traffic in both directions, crashes that dent, scratch and wreck, and scored runs that pay cash. Alone, or in rooms of up to eight.
+**Next:** the list in [docs/LAUNCH.md](docs/LAUNCH.md), then the public.
 
 ## Play it
 
@@ -43,7 +43,7 @@ With [Rojo](https://rojo.space) 7.5 or newer:
 
 When syncing with `rojo serve` instead, copy the settings listed in `build.sh` once in Studio.
 
-**Before publishing:** turn on Experience Settings > Security > Allow Mesh / Image APIs. The car's meshes are built in code and need it.
+**Before publishing:** go through [docs/LAUNCH.md](docs/LAUNCH.md). Above all, turn on Experience Settings > Security > Allow Mesh / Image APIs. The car's meshes are built in code and need it.
 
 The coupe is modelled by a script. To change its shape, edit `tools/car_model.py` and run `python3 tools/car_model.py`. Add a folder name to get pictures of it, and `SHOTS=cockpit,dash,rear` to pick which. Parts that can be fitted are made inside `with option("spoiler.gt"):`; list them in `FIT=` to see them in the pictures. Wraps are drawn by `tools/livery.py` into `src/shared/Wraps`, the girl on one of them by `tools/anime.py`, and words by `tools/lettering.py` from two free typefaces in `tools/fonts`. Colours of the other materials are in `LOOKS` in `src/client/CarBody.luau`.
 
@@ -56,6 +56,18 @@ The pickup is modelled by `tools/truck_model.py` and `tools/truck_parts.py`, whi
 **The load.** `Vehicle/Cargo.luau` moves every barrel, crate, rock and log as a body of its own in the truck's frame, 240 times a second. What they press the bed with goes back into the truck: it sits lower at the back, leans further out, pulls away more slowly, and things slide and fall out. A full load pays up to a fifth more, and less as it falls off.
 
 **Underneath.** `client/Underbody.luau` draws the anti-roll bars, steering rack, differential, shafts and the pickup's solid axle, all from where the wheels are. "Show forces" in the admin menu draws the forces the physics works with.
+
+## Multiplayer
+
+A room has a code of five letters, up to eight players, and a host who decides about the mode, contact, traffic, light, driving side and riding along. Quick join finds an open room, on this server or another; there contact is always off.
+
+- **The road** is never sent. Everyone builds it from the same number, and somebody who comes later starts from the exit a little way behind the others.
+- **Cars** are run by their own player's device, which tells the others about 20 times a second (`Shared/Net/Wire.luau`). `client/Remote.luau` draws a friend's car where it must be by now, and makes it solid when it is near and contact is on.
+- **Traffic is one pool.** Every car is driven by the device of whoever is nearest, and the others follow what they hear. It changes hands when somebody else gets clearly nearer, hits it, or its driver leaves. New cars appear only where nobody is looking, and go when nobody is near. See the parts about guests in `Traffic/Traffic.luau`.
+- **The server** (`server/Rooms.luau`) keeps the rooms, passes messages on to whoever is close enough, counts, pays, and checks that what it is told could be true. Rules, prizes and goals are in `Shared/Net/Rules.luau`.
+- **Free cruise:** come and go. **Race:** a new road, everyone lined up, first over the distance wins, and a wreck costs 2.5 seconds. **Team score:** everybody's points fill one goal, which pays everyone and then grows.
+- **Riding along:** a passenger sees the friend's car from outside or from the next seat, and gets half of what the driver's runs pay.
+- `client/Party.luau` is the room on the player's side, `client/LobbyRoom.luau` and `client/PartyHud.luau` its screens.
 
 ## Records
 
@@ -157,6 +169,7 @@ Every sound is our own, made by `tools/sounds.py`. Until the files in `sounds/` 
 | `src/shared/Road` | Plans the road from a seed: route, surface, meshes and everything beside it. No Roblox calls |
 | `src/shared/Traffic` | Lanes, traffic lights, vehicles and drivers. No Roblox calls |
 | `src/shared/Garage` | What is for sale, and the settings. No Roblox calls |
+| `src/shared/Net` | Rooms: their rules and what is sent. No Roblox calls |
 | `src/shared/Sounds` | Where each sound lies, its upload number and its stand-in |
 | `sounds` | Our sound files, ready to upload |
 | `src/shared/Wraps` | Pictures for the paint, written by `tools/livery.py` |
@@ -168,7 +181,7 @@ Every sound is our own, made by `tools/sounds.py`. Until the files in `sounds/` 
 | `src/client/TrafficView.luau` | Draws traffic and hands cars to physics when they are hit |
 | `src/client/World.luau` | Builds the road ahead and clears it behind |
 | `src/shared/CarMesh` | The car's meshes, written by `tools/car_model.py` |
-| `src/server` | Builds the car's physics body and the test track |
+| `src/server` | Saves, the shop, purchases, leaderboards, rooms and the test track |
 | `src/client` | Input, camera, HUD, car body, lights, smoke and tire marks |
 | `tests` | Scripted test drives |
 
@@ -182,10 +195,13 @@ luau tests/road.luau         # the road plan: joints, overlaps, repeatability
 luau tests/tiles.luau        # road meshes against the surface the wheels feel
 luau tests/dressing.luau     # nothing solid stands on the road
 luau -O2 --codegen tests/traffic.luau   # hours of traffic: crashes, red lights, jams, a parked or reckless player
+luau -O2 --codegen tests/pool.luau      # several players sharing one traffic over a bad line
 luau tests/score.luau         # what earns points, and the combo
 lune run tests/garage        # buying, painting and fitting, through the real menu and server
 lune run tests/admin        # who may use the admin menu, and what it does
 lune run tests/runs          # whole runs, with the screens and the server
+lune run tests/rooms         # codes, hosts, races, goals, passengers and other servers
+lune run tests/online        # two players on one server, in real time, with the real main script
 lune run tests/damage        # hits felt, metal bent, paint scratched, and a wreck
 lune run tests/trafficview   # traffic drawn on a streamed road, and rammed
 lune run tests/world         # 54 km through the streaming code
