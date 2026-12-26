@@ -13,7 +13,8 @@ local Save = require("./Save")
 local Shop = require("./Shop")
 local Sounds = require("./Sounds")
 local Store = require("./Store")
-local Settings = require(ReplicatedStorage.Shared.Vehicle.Settings)
+local Cars = require(ReplicatedStorage.Shared.Garage.Cars)
+local CarShape = require(ReplicatedStorage.Shared.CarShape)
 local TestTrack = require("./TestTrack")
 
 -- Real gravity at 0.28 m per stud. Also set in the place; repeated here because the car depends on it.
@@ -55,18 +56,29 @@ Admin.start()
 Store.start()
 Boards.start()
 
+-- Gives the car on the road the shape of the one the player has chosen.
+local function dress(player: Player)
+	local record = Save.get(player)
+	local car = cars:FindFirstChild(`Car_{player.UserId}`) :: Model?
+	if record and car and car:GetAttribute("Car") ~= record.car then
+		CarShape.apply(car, Cars.find(record.car))
+	end
+end
+Shop.onDrive = dress
+Admin.onDrive = dress
+
 local function join(player: Player)
 	Admin.join(player)
-	task.spawn(Save.load, player)
-	local settings = Settings.coupe()
-	local car = CarBuilder.build(settings)
+	-- The first car until the save says otherwise.
+	local first = Cars.list[1]
+	local car = CarBuilder.build(first)
 	car.Name = `Car_{player.UserId}`
 	car:SetAttribute("Owner", player.UserId)
 	car:SetAttribute("Spawn", spawnPoint)
 	-- 1 puts the driver on the right, for driving on the left.
 	car:SetAttribute("DriverSide", if Config.driveOnLeft then 1 else -1)
 	-- Players have no character: they are always in their car.
-	car:PivotTo(spawnPoint * CFrame.new(0, settings.centerOfMass.y / 0.28 + 0.2, 0))
+	car:PivotTo(spawnPoint * CFrame.new(0, first.settings().centerOfMass.y / 0.28 + 0.2, 0))
 	-- Lets the client wait until the whole car has arrived.
 	car:SetAttribute("PartCount", #car:GetDescendants())
 	car.Parent = cars
@@ -74,6 +86,8 @@ local function join(player: Player)
 	-- The driver's own device runs the car, so there is no input lag.
 	local chassis = car.PrimaryPart :: BasePart
 	chassis:SetNetworkOwner(player)
+	Save.load(player)
+	dress(player)
 end
 
 Players.PlayerAdded:Connect(join)

@@ -2,29 +2,18 @@
 -- The car as the physics sees it: one weighted box and a collision hull, both invisible.
 -- Each client draws the modelled body around it (see client/CarBody).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Settings = require(ReplicatedStorage.Shared.Vehicle.Settings)
-local Units = require(ReplicatedStorage.Shared.Units)
-
-local M = Units.METRES_PER_STUD
+local Cars = require(ReplicatedStorage.Shared.Garage.Cars)
+local CarShape = require(ReplicatedStorage.Shared.CarShape)
 
 local CarBuilder = {}
 
--- Car frame in metres: x right, y up from the ground, z forward.
-local function at(x: number, y: number, z: number): CFrame
-	return CFrame.new(x / M, y / M, -z / M)
-end
-
-function CarBuilder.build(settings: Settings.Vehicle): Model
+function CarBuilder.build(car: Cars.Car): Model
 	local model = Instance.new("Model")
 	model.Name = "Car"
 
 	-- All the mass sits in one box around the centre of mass, sized for a real car's inertia.
-	local com = settings.centerOfMass
 	local chassis = Instance.new("Part")
 	chassis.Name = "Chassis"
-	local box = settings.inertiaBox
-	chassis.Size = Vector3.new(box.x, box.y, box.z) / M
-	chassis.CFrame = at(com.x, com.y, com.z)
 	chassis.Transparency = 1
 	chassis.CanCollide = false
 	chassis.CanQuery = false
@@ -52,22 +41,21 @@ function CarBuilder.build(settings: Settings.Vehicle): Model
 	torque.Parent = chassis
 
 	-- Collision hull, above the kerbs so the suspension does the work. Slippery and dull, so that scraping
-	-- a wall slides along it and does not trip the car or throw it back.
-	for _, hull in { { 1.74, 0.5, 4.4, 0.55, 0.10 }, { 1.3, 0.5, 1.9, 1.03, -0.4 } } do
+	-- a wall slides along it and does not trip the car or throw it back. CarShape gives the pieces their sizes.
+	for i = 1, CarShape.hulls do
 		local part = Instance.new("Part")
-		part.Name = "Hull"
-		part.Size = Vector3.new(hull[1], hull[2], hull[3]) / M
-		part.CFrame = at(0, hull[4], hull[5])
+		part.Name = `Hull{i}`
 		part.Transparency = 1
 		part.CollisionGroup = "Cars"
 		part.Massless = true
 		part.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.12, 0.02, 4, 4)
-		part.Parent = model
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = chassis
-		weld.Part1 = part
+		part.CFrame = chassis.CFrame
+		local weld = Instance.new("Weld")
+		weld.Part0, weld.Part1 = chassis, part
 		weld.Parent = part
+		part.Parent = model
 	end
+	CarShape.apply(model, car)
 	return model
 end
 

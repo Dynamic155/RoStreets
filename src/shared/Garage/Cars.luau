@@ -1,0 +1,113 @@
+--!strict
+-- The cars that can be owned, and everything about each that is not a part or a colour: sizes, places and meshes.
+-- Metres in the car's own frame, from the ground under it. Vectors called ...At are x right, y up, z BACKWARDS, as
+-- Roblox has it; the rest are x right, y up, z ahead, as the physics has it.
+local Cargo = require("../Vehicle/Cargo")
+local Settings = require("../Vehicle/Settings")
+
+type Parts = { [string]: string }
+export type Pipe = { at: vector, way: vector } -- an open end, and where it blows
+export type Car = {
+	id: string,
+	name: string,
+	price: number,
+	note: string,
+	facts: { string },
+	meshes: string, -- folder in Shared
+	settings: (parts: Parts?) -> Settings.Vehicle,
+	-- Boxes that hit things: width, height, length, middle's height, middle's place ahead.
+	hulls: { { number } },
+	shell: vector, -- half the size of its outside
+	middle: vector, -- of that
+	low: vector, high: vector, -- bounds of the paint, z backwards
+	wide: number, -- half the width without mirrors
+	plates: { [string]: { way: number, width: number, height: number } },
+	driver: number, -- from the middle to the driver
+	wheelAt: vector, -- the steering wheel's hub, on the driver's centre line
+	cabinAt: vector, -- the lamp in the roof
+	eyeAt: vector, -- the driver's, from the centre of mass
+	bonnetAt: vector, -- the camera on the hood, likewise
+	far: number, -- how much further away the camera stands
+	smokeAt: vector, -- where it smokes when it is done for, from the centre of mass
+	pipes: (parts: Parts) -> { Pipe },
+	tubes: { { vector } }, -- the light under the car, from end to end, z backwards
+	under: { live: boolean, box: vector, middle: vector? }, -- live: a solid rear axle. box: where the shaft to it begins, and middle where it rests on the way
+	bed: ((parts: Parts) -> Cargo.Bed)?,
+}
+
+local v = vector.create
+local Cars = {}
+
+local pickupPipes: { [string]: { Pipe } } = {
+	["pipes.stock"] = { { at = v(0.93, 0.35, 2.60), way = v(1, 0, 0.55) } },
+	["pipes.twin"] = { { at = v(-0.61, 0.415, 3.01), way = v(0, 0, 1) }, { at = v(0.61, 0.415, 3.01), way = v(0, 0, 1) } },
+	["pipes.side"] = { { at = v(-1.055, 0.34, 1.02), way = v(-0.75, 0, 1) }, { at = v(1.055, 0.34, 1.02), way = v(0.75, 0, 1) } },
+	["pipes.stacks"] = { { at = v(-0.69, 1.98, 1.18), way = v(0, 1, 0.42) }, { at = v(0.69, 1.98, 1.18), way = v(0, 1, 0.42) } },
+}
+
+Cars.list = {
+	{
+		id = "coupe", name = "The coupe", price = 0, note = "she started it all",
+		facts = { "Low, light and happy sideways", "Rear-wheel drive, five gears" },
+		meshes = "CarMesh",
+		settings = function()
+			return Settings.coupe()
+		end,
+		hulls = { { 1.74, 0.5, 4.4, 0.55, 0.10 }, { 1.3, 0.5, 1.9, 1.03, -0.4 } },
+		shell = v(0.88, 0.5, 2.24), middle = v(0, 0.66, 0.1),
+		low = v(-1.04, 0.10, -2.40), high = v(1.04, 1.30, 2.21), wide = 0.87,
+		plates = { Body_Plate = { way = 1, width = 0.44, height = 0.115 }, Body_bumper_front_Plate = { way = -1, width = 0.36, height = 0.080 } },
+		driver = 0.36, wheelAt = v(0, 0.68, -0.30), cabinAt = v(0, 0.62, 0.10),
+		eyeAt = v(0, 0.6356, 0.49), bonnetAt = v(0, 0.70, -0.672), far = 1,
+		smokeAt = v(0, 0.4, -1.5),
+		pipes = function()
+			return { { at = v(0.235, 0.232, 2.21), way = v(0, 0, 1) }, { at = v(0.345, 0.232, 2.21), way = v(0, 0, 1) } }
+		end,
+		tubes = {
+			{ v(-0.74, 0.187, -0.755), v(-0.74, 0.193, 0.795) }, { v(0.74, 0.187, -0.755), v(0.74, 0.193, 0.795) },
+			{ v(-0.45, 0.173, -1.72), v(0.45, 0.173, -1.72) }, { v(-0.45, 0.196, 1.58), v(0.45, 0.196, 1.58) },
+		},
+		under = { live = false, box = v(0, 0.192, 0.74), middle = v(0, 0.192, -0.90) },
+	},
+	{
+		id = "truck", name = "The pickup", price = 12000, note = "she carries things",
+		facts = { "Big V8, long bed, slow to turn", "Barrels, crates, rocks and logs in the back", "Four driven wheels if you want them" },
+		meshes = "TruckMesh",
+		settings = Settings.truck,
+		hulls = { { 1.90, 0.60, 5.60, 0.80, -0.05 }, { 1.50, 0.62, 1.50, 1.42, -0.20 } },
+		shell = v(0.98, 0.62, 2.86), middle = v(0, 0.92, -0.06),
+		low = v(-1.04, 0.36, -2.76), high = v(1.04, 1.88, 2.86), wide = 0.97,
+		plates = { Body_Plate = { way = 1, width = 0.40, height = 0.110 }, Body_face_stock_Plate = { way = -1, width = 0.40, height = 0.110 }, Body_nose_winch_Plate = { way = -1, width = 0.40, height = 0.110 } },
+		driver = 0.40, wheelAt = v(0, 0.95, -0.49), cabinAt = v(0, 1.05, -0.05),
+		eyeAt = v(0, 0.80, 0.37), bonnetAt = v(0, 0.74, -0.75), far = 1.24,
+		smokeAt = v(0, 0.42, -1.5),
+		pipes = function(parts)
+			return pickupPipes[parts.exhaust :: string] or pickupPipes["pipes.stock"]
+		end,
+		tubes = {
+			{ v(-0.80, 0.402, -1.18), v(-0.80, 0.402, 0.86) }, { v(0.80, 0.402, -1.18), v(0.80, 0.402, 0.86) },
+			{ v(-0.38, 0.405, -2.25), v(0.38, 0.405, -2.25) }, { v(-0.38, 0.405, 2.45), v(0.38, 0.405, 2.45) },
+		},
+		under = { live = true, box = v(0, 0.42, 0.40) },
+		bed = function(parts)
+			-- A tool box or stacks take the front of it.
+			local front = if parts.bed == "bed.box" then -1.46 elseif parts.exhaust == "pipes.stacks" then -1.24 else -1.03
+			return { half = 0.79, floor = 0.775, top = 1.12, front = front, back = -2.72, cab = 1.8, gate = 0.42, arch = { x = 0.605, y = 0.455, z = -1.79, r = 0.50 } }
+		end,
+	},
+} :: { Car }
+
+function Cars.find(id: any): Car
+	for _, car in Cars.list do
+		if car.id == id then
+			return car
+		end
+	end
+	return Cars.list[1]
+end
+
+function Cars.exists(id: any): boolean
+	return Cars.find(id).id == id
+end
+
+return Cars

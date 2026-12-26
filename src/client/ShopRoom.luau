@@ -18,9 +18,10 @@ local SAMPLE = "SLIDE 86" -- on the plate until one has been written
 local function dress(menu: any, key: string)
 	local trying = menu.trying
 	if key == "vip" then
-		trying.parts.wheels = "wheels.crown"
-		trying.paint.finish, trying.paint.wrap = "finish.candy", "wrap.Royal"
-		trying.paint.ink1, trying.paint.ink2 = Catalog.inks["wrap.Royal"][1], Catalog.inks["wrap.Royal"][2]
+		local show = Catalog.book(trying.car).show
+		trying.parts.wheels = show.wheels
+		trying.paint.finish, trying.paint.wrap = "finish.candy", show.wrap
+		trying.paint.ink1, trying.paint.ink2 = Catalog.inks[show.wrap][1], Catalog.inks[show.wrap][2]
 		if trying.paint.body[1] == trying.paint.body[2] or trying.paint.body[1] == 208 then
 			trying.paint.body = { 92, 48, 130 } -- candy says little on white
 		end

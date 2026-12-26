@@ -1,12 +1,11 @@
 --!strict
--- Builds the modelled car from the mesh data in Shared/CarMesh and moves it with the chassis.
+-- Builds a modelled car from its mesh data and moves it with the chassis. Which car: see Shared/Garage/Cars.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EncodingService = game:GetService("EncodingService")
 
 local Damage = require("./CarDamage")
 local Catalog = require(ReplicatedStorage:WaitForChild("Shared").Garage.Catalog)
-local CarMesh = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CarMesh")
 local Wraps = ReplicatedStorage.Shared:WaitForChild("Wraps")
 local MeshFactory = require("./MeshFactory")
 local M = 0.28
@@ -48,6 +47,7 @@ local LOOKS: { [string]: Look } = {
 	IndicatorRight = { color = rgb(150, 80, 10), material = Plastic, reflectance = 0.08 },
 	ReverseLight = { color = rgb(180, 180, 180), material = Plastic, reflectance = 0.08 },
 	Headlight = { color = rgb(200, 205, 210), material = Plastic, reflectance = 0.2 },
+	Marker = { color = rgb(168, 96, 18), material = Plastic, reflectance = 0.1 }, -- small amber lamps on a roof
 }
 
 -- How each finish looks. flake and pearl are painted into the picture, the rest is up to the material.
@@ -62,11 +62,6 @@ local FINISHES: { [string]: Finish } = {
 	["finish.chrome"] = { material = Metal, reflectance = 0.6 },
 }
 
--- The number plates: which side of the mesh faces out, its size in metres and in pixels.
-local PLATES: { [string]: { way: number, width: number, height: number } } = {
-	Body_Plate = { way = 1, width = 0.44, height = 0.115 },
-	Body_bumper_front_Plate = { way = -1, width = 0.36, height = 0.080 },
-}
 local BLACK, GOLD = rgb(16, 16, 18), rgb(222, 178, 92)
 
 local CarBody = {}
@@ -112,10 +107,12 @@ local function coat(paint: any): (Color3, any, any)
 	return toColor(paint.body), livery, sparkle
 end
 
--- garage: which parts are fitted and how it is painted, as in Shared/Garage/Catalog. Yields while the meshes are made.
-function CarBody.new(car: Model, wheelNames: { string }, garage: any, onProgress: ((number) -> ())?)
+-- spec: which car, from Shared/Garage/Cars. garage: which parts are fitted and how it is painted, as in
+-- Shared/Garage/Catalog. Yields while the meshes are made.
+function CarBody.new(car: Model, wheelNames: { string }, garage: any, spec: any, onProgress: ((number) -> ())?)
 	local report: (number) -> () = onProgress or function(_share: number) end
-	local manifest = require(CarMesh:WaitForChild("Manifest")) :: any
+	local source = ReplicatedStorage.Shared:WaitForChild(spec.meshes)
+	local manifest = require(source:WaitForChild("Manifest")) :: any
 	local folder = Instance.new("Folder")
 	folder.Name = "Body"
 	local color, livery, finish = coat(garage.paint)
@@ -123,12 +120,19 @@ function CarBody.new(car: Model, wheelNames: { string }, garage: any, onProgress
 	for group, p in manifest.pivots do
 		pivots[group] = CFrame.new(p.x / M, p.y / M, -p.z / M)
 	end
+	local axles = {}
+	for i, axle in spec.settings().axles do
+		axles[i] = -axle.position
+	end
 	local self = setmetatable({
+		spec = spec,
+		source = source,
+		plates = spec.plates,
 		folder = folder,
 		wheelNames = wheelNames,
 		manifest = manifest,
 		damage = Damage.new({
-			low = vector.create(-1.04, 0.10, -2.40), high = vector.create(1.04, 1.30, 2.21), wide = 0.87, axles = { -1.51, 1.26 },
+			low = spec.low, high = spec.high, wide = spec.wide, axles = axles,
 			picture = 1024, color = color, rank = 1, seed = 1, livery = livery, finish = finish,
 		}),
 		groups = {} :: { [string]: { Piece } },
@@ -162,7 +166,7 @@ function CarBody.new(car: Model, wheelNames: { string }, garage: any, onProgress
 	return self
 end
 
-export type CarBody = typeof(CarBody.new(nil :: any, {}, nil :: any))
+export type CarBody = typeof(CarBody.new(nil :: any, {}, nil :: any, nil :: any))
 
 local function put(self: any, group: string, piece: Piece)
 	piece.part.Parent = self.folder
@@ -175,7 +179,7 @@ local function dye(self: any, part: BasePart, material: string)
 	part.Color = self.colors[material] or look.color
 	part.Material = look.material
 	part.Reflectance = look.reflectance or 0
-	if material == "Plate" and self.plate.isGold and PLATES[part.Name] then
+	if material == "Plate" and self.plate.isGold and self.plates[part.Name] then
 		part.Color = BLACK
 	end
 	if material == "Paint" then
@@ -188,7 +192,7 @@ local function dye(self: any, part: BasePart, material: string)
 end
 
 local function build(self: any, entry: any)
-	local text = (require :: any)(CarMesh:WaitForChild(entry.name))
+	local text = (require :: any)(self.source:WaitForChild(entry.name))
 	local part, center = MeshFactory.fromText(text)
 	local look = LOOKS[entry.material]
 	part.Name = entry.name
@@ -213,7 +217,7 @@ local function build(self: any, entry: any)
 		put(self, one.group, one.piece)
 		table.insert(self.byMaterial[entry.material], one.piece.part)
 	end
-	if PLATES[entry.name] then
+	if self.plates[entry.name] then
 		local letters = self:sign(entry, center, known)
 		if entry.option then
 			-- They come off and go on with their plate.
@@ -254,7 +258,7 @@ local function write(self: any, plate: any): (BasePart, TextLabel)
 end
 
 function CarBody.sign(self: any, entry: any, center: Vector3, known: any)
-	local plate = PLATES[entry.name]
+	local plate = self.plates[entry.name]
 	local part, label = write(self, plate)
 	local home = CFrame.new(center + Vector3.new(0, 0, plate.way * 0.0075 / M))
 	local piece = { part = part, offset = home }
@@ -325,7 +329,14 @@ end
 
 -- The same letters on a plate that has come off. part: the loose plate.
 function CarBody.copyLetters(self: any, part: BasePart): BasePart
-	local plate = if part.Size.X * M > 0.40 then PLATES.Body_Plate else PLATES.Body_bumper_front_Plate
+	-- The one it is most like.
+	local plate: any, least = nil, math.huge
+	for _, other in self.plates do
+		local off = math.abs(other.width - part.Size.X * M) + (if other.way > 0 then 0 else 0.001)
+		if off < least then
+			plate, least = other, off
+		end
+	end
 	local letters = write(self, plate)
 	letters.CFrame = part.CFrame * CFrame.new(0, 0, plate.way * (part.Size.Z / 2 + 0.003 / M))
 	letters.Anchored = false
@@ -402,7 +413,7 @@ end
 
 -- Takes parts off and puts others on. parts: the option for each slot. The car has to be whole. Yields.
 function CarBody.fit(self: any, parts: { [string]: string })
-	local wanted = Catalog.mounted(parts)
+	local wanted = Catalog.mounted(self.spec.id, parts)
 	self.wanted = wanted
 	-- The new ones first, so that nothing is missing for a moment.
 	self:make(function(entry)
@@ -478,6 +489,12 @@ function CarBody.respray(self: any, paint: any)
 	-- The clean copies a repair goes back to only lend their shape, so they need no paint.
 end
 
+-- For good.
+function CarBody.destroy(self: any)
+	self.damage:destroy()
+	self.folder:Destroy()
+end
+
 -- Queues a group at a frame. Everything moves at once in flush.
 function CarBody.place(self: any, group: string, frame: CFrame)
 	for _, piece in self.groups[group] or {} do
@@ -489,6 +506,9 @@ end
 -- Turns a group about its hinge.
 function CarBody.hinge(self: any, group: string, origin: CFrame, turn: CFrame)
 	local pivot = self.pivots[group]
+	if not pivot then
+		return -- this car has none of those
+	end
 	self:place(group, origin * pivot * turn * pivot:Inverse())
 end
 

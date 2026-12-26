@@ -50,7 +50,8 @@ local function door(side: number): Spec
 	}
 end
 
-local SPECS: { [string]: Spec } = {
+local SETS: { [string]: { [string]: Spec } } = {}
+SETS.coupe = {
 	DoorLeft = door(-1),
 	DoorRight = door(1),
 	Hood = {
@@ -81,12 +82,60 @@ local SPECS: { [string]: Spec } = {
 	},
 }
 
+local function wideDoor(side: number): Spec
+	return {
+		pivot = v(side * 0.955, 0.8, 0.970),
+		axis = v(0, -side, 0),
+		center = v(side * 0.02, 0, -0.58),
+		normal = v(side, 0, 0),
+		mass = 31,
+		area = 0.95,
+		open = math.rad(66),
+		strut = 0,
+		friction = 12,
+		lift = 0.03,
+		hand = 62,
+	}
+end
+SETS.truck = {
+	DoorLeft = wideDoor(-1),
+	DoorRight = wideDoor(1),
+	Hood = {
+		pivot = v(0, 1.085, 1.100),
+		axis = v(-1, 0, 0),
+		center = v(0, -0.02, 0.74),
+		normal = v(0, 1, 0),
+		mass = 24,
+		area = 1.9,
+		open = math.rad(52),
+		strut = 190,
+		friction = 12,
+		lift = 0.42,
+		hand = 260,
+	},
+	-- The tailgate. It hangs on its lower edge, so its own weight opens it.
+	Boot = {
+		pivot = v(0, 0.712, -2.760),
+		axis = v(-1, 0, 0),
+		center = v(0, 0.21, 0),
+		normal = v(0, 0, -1),
+		mass = 19,
+		area = 0.6,
+		open = math.rad(90),
+		strut = 0,
+		friction = 7,
+		lift = 0,
+		hand = 95,
+	},
+}
+
 local Panels = {}
 Panels.__index = Panels
 
-function Panels.new()
+-- car: whose doors and lids, as in Garage/Cars.
+function Panels.new(car: string?)
 	local list: { [string]: Panel } = {}
-	for name, spec in SPECS do
+	for name, spec in SETS[car or "coupe"] do
 		list[name] = { spec = spec, angle = 0, speed = 0, isLatched = true, isBroken = false, push = 0, pushTime = 0 }
 	end
 	return setmetatable({ list = list, velocity = nil :: vector?, time = 0 }, Panels)

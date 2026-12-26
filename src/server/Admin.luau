@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Cars = require(Shared.Garage.Cars)
 local Catalog = require(Shared.Garage.Catalog)
 local Boards = require("./Boards")
 local Save = require("./Save")
@@ -17,6 +18,9 @@ local ADMINS: { [number]: boolean } = {
 local MOST = 1e9 -- cash
 
 local Admin = {}
+
+-- Filled in by Main: gives the car on the road the shape of the chosen one.
+Admin.onDrive = function(_player: Player) end
 
 function Admin.is(player: Player): boolean
 	return ADMINS[player.UserId] == true
@@ -42,27 +46,21 @@ local actions: { [string]: (Save.Record, any) -> string? } = {
 		return "Cash changed"
 	end,
 	unlock = function(record)
-		for _, slot in Catalog.slots do
-			for _, thing in slot.items do
-				if thing.id ~= "" then
-					record.garage.owned[thing.id] = true
-				end
+		for _, car in Cars.list do
+			Save.give(record, car.id)
+		end
+		for id, garage in record.garages do
+			for thing in Catalog.book(id).items do
+				garage.owned[thing] = true
 			end
 		end
-		for _, list in { Catalog.finishes, Catalog.wraps } do
-			for _, thing in list do
-				if thing.id ~= "" then
-					record.garage.owned[thing.id] = true
-				end
-			end
-		end
-		record.garage.owned[Catalog.mixer.id] = true
-		return "Every part unlocked"
+		return "Every car and part unlocked"
 	end,
 	strip = function(record)
-		local passes = record.garage.passes
-		record.garage = Catalog.new()
-		record.garage.passes = passes
+		local first, passes = Catalog.new(), record.garage.passes
+		first.passes = passes
+		record.garages = { [first.car] = first }
+		Save.drive(record, first.car)
 		return "Back to the starter car"
 	end,
 	records = function(record)
@@ -115,6 +113,7 @@ function Admin.start()
 				Boards.wipe(target)
 			end
 			print(`Admin {player.Name}: {action} for {target.Name} ({tostring(value)})`)
+			Admin.onDrive(target)
 			changed:FireClient(target)
 		end
 		return { said = said, players = list() }

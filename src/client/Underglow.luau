@@ -5,22 +5,18 @@ local Underglow = {}
 Underglow.__index = Underglow
 
 local THICK = 0.024 -- m
--- From end to end in metres, in the car's own frame. The heights are those of the underside of the body right there,
--- so half of each tube is sunk into it. These places stay the same whatever bumper, skirts or diffuser is fitted.
-local TUBES = {
-	{ Vector3.new(-0.74, 0.187, -0.755), Vector3.new(-0.74, 0.193, 0.795) }, { Vector3.new(0.74, 0.187, -0.755), Vector3.new(0.74, 0.193, 0.795) },
-	{ Vector3.new(-0.45, 0.173, -1.72), Vector3.new(0.45, 0.173, -1.72) }, { Vector3.new(-0.45, 0.196, 1.58), Vector3.new(0.45, 0.196, 1.58) },
-}
+-- Where they run comes from Shared/Garage/Cars. The heights there are those of the underside of the body right at that
+-- spot, so half of each tube is sunk into it. The places stay the same whatever is fitted.
 
 -- body: a CarBody. The tubes move with it from then on.
 function Underglow.new(body: any)
 	local self = setmetatable({ tubes = {} :: { Part }, lights = {} :: { Light } }, Underglow)
-	for i, tube in TUBES do
+	for i, tube in body.spec.tubes do
 		local part = Instance.new("Part")
 		part.Name = "Underglow"
 		part.Anchored = true
 		part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
-		local from, to = tube[1], tube[2]
+		local from, to = Vector3.new(tube[1].x, tube[1].y, tube[1].z), Vector3.new(tube[2].x, tube[2].y, tube[2].z)
 		local way = to - from
 		local isLong = math.abs(way.Z) > math.abs(way.X)
 		part.Size = (if isLong then Vector3.new(THICK, THICK, way.Magnitude) else Vector3.new(way.Magnitude, THICK, THICK)) / M

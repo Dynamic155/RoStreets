@@ -5,13 +5,15 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Cars = require(Shared.Garage.Cars)
+local Cargo = require(Shared.Vehicle.Cargo)
 local Catalog = require(Shared.Garage.Catalog)
 local Offers = require(Shared.Garage.Offers)
 local Options = require(Shared.Garage.Options)
-local Settings = require(Shared.Vehicle.Settings)
 local Tune = require(Shared.Vehicle.Tune)
 local Garage = require("./Garage")
 local Market = require("./Market")
+local CarsRoom = require("./CarsRoom")
 local RecordsRoom = require("./RecordsRoom")
 local ShopRoom = require("./ShopRoom")
 local Style = require("./Style")
@@ -25,13 +27,13 @@ Menu.__index = Menu
 local Key = Enum.KeyCode
 local MARGIN = 64
 local BUTTON_Y = 66
-local ENGINE = Settings.coupe().engine
 local rgb = Color3.fromRGB
 local CENTER, RIGHT = Enum.TextXAlignment.Center, Enum.TextXAlignment.Right
 
 -- The camera for each page of the booth: eye and look in metres, in the car's own frame (x right, y up, -z ahead).
 type View = { eye: Vector3, look: Vector3, fov: number?, open: { [string]: number }? }
-local VIEWS: { [string]: View } = {
+local VIEWS: { [string]: { [string]: View } } = {}
+VIEWS.coupe = {
 	paint = { eye = Vector3.new(-3.7, 1.35, -3.9), look = Vector3.new(0, 0.55, -0.1) },
 	wraps = { eye = Vector3.new(-4.4, 1.5, -1.6), look = Vector3.new(0, 0.55, 0) },
 	wheels = { eye = Vector3.new(-3.1, 0.62, -2.5), look = Vector3.new(-0.7, 0.36, -1.35) },
@@ -51,6 +53,29 @@ local VIEWS: { [string]: View } = {
 	exhaust = { eye = Vector3.new(1.9, 0.95, 4.2), look = Vector3.new(0.1, 0.42, 1.7) },
 	nitro = { eye = Vector3.new(-1.2, 1.95, 3.9), look = Vector3.new(0, 0.62, 1.4), open = { Boot = 1.05 } },
 }
+VIEWS.truck = {
+	paint = { eye = Vector3.new(-4.1, 1.7, -4.4), look = Vector3.new(0, 0.85, -0.1) },
+	wraps = { eye = Vector3.new(-4.2, 1.8, -2.4), look = Vector3.new(0, 0.80, 0) },
+	wheels = { eye = Vector3.new(-3.3, 0.75, -2.9), look = Vector3.new(-0.8, 0.44, -1.65) },
+	front = { eye = Vector3.new(-2.1, 1.3, -4.9), look = Vector3.new(0, 0.72, -1.9) },
+	hood = { eye = Vector3.new(-2.0, 2.15, -4.4), look = Vector3.new(0, 0.95, -1.4) },
+	roof = { eye = Vector3.new(-2.6, 2.4, -3.9), look = Vector3.new(0, 1.45, -0.5) },
+	sides = { eye = Vector3.new(-4.2, 1.0, -1.6), look = Vector3.new(0, 0.65, 0) },
+	bed = { eye = Vector3.new(-2.9, 2.6, 4.7), look = Vector3.new(0, 0.95, 1.6) },
+	tow = { eye = Vector3.new(-1.5, 1.05, 4.9), look = Vector3.new(0, 0.55, 2.7) },
+	cabin = { eye = Vector3.new(-2.5, 1.75, 0.35), look = Vector3.new(0.1, 1.05, -0.25), open = { DoorLeft = 1.1 } },
+	plush = { eye = Vector3.new(-1.1, 1.75, -2.2), look = Vector3.new(0, 1.18, -0.75) },
+	cage = { eye = Vector3.new(-1.9, 1.9, 2.4), look = Vector3.new(0.1, 1.25, 0.6) },
+	shop = { eye = Vector3.new(-4.2, 1.7, -4.3), look = Vector3.new(0, 0.85, 0) },
+	under = { eye = Vector3.new(-4.2, 1.0, -3.4), look = Vector3.new(0, 0.55, 0) },
+	plate = { eye = Vector3.new(-0.9, 1.0, 4.9), look = Vector3.new(0.12, 0.62, 2.8) },
+	engine = { eye = Vector3.new(-1.6, 2.5, -4.3), look = Vector3.new(0, 0.85, -1.6), open = { Hood = 0.9 } },
+	charger = { eye = Vector3.new(-1.0, 2.5, -4.0), look = Vector3.new(0.05, 0.85, -1.75), open = { Hood = 0.9 } },
+	blower = { eye = Vector3.new(-1.9, 2.1, -4.3), look = Vector3.new(0, 1.0, -1.5) },
+	exhaust = { eye = Vector3.new(3.3, 1.5, 4.5), look = Vector3.new(0.1, 0.80, 1.6) },
+	chassis = { eye = Vector3.new(-4.4, 0.55, -2.6), look = Vector3.new(0, 0.55, 0) },
+	nitro = { eye = Vector3.new(-1.9, 1.9, 2.6), look = Vector3.new(0, 1.0, 0.7) },
+}
 
 -- parts: stock, visuals, camera, play (starts driving; called behind the swipe).
 function Menu.new(parts: any)
@@ -61,6 +86,8 @@ function Menu.new(parts: any)
 		visuals = parts.visuals,
 		camera = parts.camera,
 		play = parts.play,
+		-- Rolls a car onto the stage; yields until it stands there. Filled in by Main.
+		showCar = parts.showCar or function(_id: string) end,
 		settle = parts.settle or function() end, -- applies changed settings
 		isTouch = isTouch,
 		gui = gui,
@@ -76,6 +103,9 @@ function Menu.new(parts: any)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	parts.stock.onChange = function()
 		self:count()
+		if self.room == "Cars" then
+			self.screens.Cars.refresh()
+		end
 		if self.room == "Customize" then
 			self:refresh()
 		elseif self.room == "Shop" then
@@ -212,7 +242,8 @@ local function buildList(self: any, name: string, title: string, titleSize: numb
 	for i, words in string.split(title, "\n") do
 		Style.edge(Style.words(top, words, titleSize, Style.marker, Style.chalk, MARGIN - 6 + (i - 1) * 70, 36 + (i - 1) * titleSize * 1.0, 700, { Rotation = -2 }), 2)
 	end
-	on.list = column(top, entries, y, 50, 68, function(i)
+	local isLong = #entries > 6
+	on.list = column(top, entries, y, if isLong then 44 else 50, if isLong then 59 else 68, function(i)
 		on.list.choose(i)
 	end, function(i)
 		local run = entries[i].run
@@ -258,18 +289,21 @@ local function build(self: any, name: string)
 	if name == "Main" then
 		buildList(self, "Main", "Slipstream\nStreets", 76, {
 			{ name = "Play", note = "one more run", run = function() self:go("Play") end },
+			{ name = "Cars", note = "keys on the hook", run = function() self:go("Cars") end },
 			{ name = "Customize", note = "she needs work", run = function() self:go("Customize") end },
 			{ name = "Shop", note = "for Robux", run = function() self:go("Shop") end },
 			{ name = "Records", note = "who is the fastest?", run = function() self:go("Records") end },
 			{ name = "Settings", note = "mind the fuse box", run = function() self:go("Settings") end },
 			{ name = "Credits", note = "who did this?", run = function() self:go("Credits") end },
-		}, 236)
+		}, 224)
 	elseif name == "Play" then
 		buildList(self, "Play", "Which door?", 52, {
 			{ name = "Singleplayer", note = "door's open", run = function() self:drive() end },
 			{ name = "Multiplayer", note = "not yet", isLocked = true, run = function() self:refuse() end },
 			{ name = "Back", run = function() self:go("Main", true) end },
 		}, 200)
+	elseif name == "Cars" then
+		CarsRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Shop" then
 		ShopRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Records" then
@@ -387,11 +421,16 @@ local function same(a: { number }, b: { number }): boolean
 end
 
 local function copy(garage: any): any
-	return { parts = table.clone(garage.parts), paint = table.clone(garage.paint) }
+	return { car = garage.car, parts = table.clone(garage.parts), paint = table.clone(garage.paint) }
+end
+
+-- What can be done to the car that is being worked on.
+local function bookOf(self: any): Catalog.Book
+	return Catalog.book(self.stock.garage.car)
 end
 
 -- The tabs of a page: what is shown and what it changes.
-local function tabsOf(page: Catalog.Page): { { any } }
+local function tabsOf(self: any, page: Catalog.Page): { { any } }
 	if page.id == "paint" then
 		return PAINT_TABS
 	elseif page.id == "wraps" then
@@ -399,23 +438,23 @@ local function tabsOf(page: Catalog.Page): { { any } }
 	end
 	local tabs = {}
 	for i, id in page.slots do
-		tabs[i] = { Catalog.slots[id].name, id }
+		tabs[i] = { bookOf(self).slots[id].name, id }
 	end
 	return tabs
 end
 
 -- What lies on the counter: goods with a price, or paint chips.
 local function goods(self: any): ({ Catalog.Item }?, string)
-	local page = Catalog.pages[self.page]
-	local what = tabsOf(page)[self.tab][2]
+	local page = bookOf(self).pages[self.page]
+	local what = tabsOf(self, page)[self.tab][2]
 	if what == "finish" then
 		return Catalog.finishes, what
 	elseif what == "wrap" then
-		return Catalog.wraps, what
+		return bookOf(self).wraps, what
 	elseif page.id == "paint" or page.id == "wraps" then
 		return nil, what
 	end
-	return Catalog.slots[what].items, what
+	return bookOf(self).slots[what].items, what
 end
 
 local function current(self: any, what: string): string
@@ -425,9 +464,10 @@ end
 
 function Menu.buildBooth(self: any)
 	local on = screen(self, "Customize")
+	on.car = self.stock.garage.car
 	local side = corner(self, on, 0, 0, 420, 560)
 	local entries: { Entry } = {}
-	for i, page in Catalog.pages do
+	for i, page in bookOf(self).pages do
 		entries[i] = { name = page.name }
 	end
 	on.list = column(side, entries, 48, 32, 47, function() end, function(i)
@@ -509,7 +549,7 @@ function Menu.buildBooth(self: any)
 		self.visuals.opened = {}
 	end
 	function on.key(key: Enum.KeyCode)
-		local n = #Catalog.pages
+		local n = #bookOf(self).pages
 		if key == Key.Down or key == Key.S or key == Key.DPadDown then
 			self:turnPage(self.page % n + 1)
 		elseif key == Key.Up or key == Key.W or key == Key.DPadUp then
@@ -613,7 +653,7 @@ local function wear(self: any, isPaint: boolean)
 		self.wantsPaint = true
 	else
 		task.spawn(function()
-			self.visuals.body:fit(self.trying.parts)
+			self.visuals:fit(self.trying.parts)
 		end)
 	end
 end
@@ -652,8 +692,8 @@ end
 
 function Menu.turnTab(self: any, i: number, isNew: boolean?)
 	local on = self.screens.Customize
-	local page = Catalog.pages[self.page]
-	local tabs = tabsOf(page)
+	local page = bookOf(self).pages[self.page]
+	local tabs = tabsOf(self, page)
 	-- Colours for a wrap only make sense with a wrap on.
 	local count = if page.id == "wraps" and self.stock.garage.paint.wrap == "" then 1 else #tabs
 	i = math.clamp(i, 1, count)
@@ -739,9 +779,12 @@ function Menu.refresh(self: any)
 
 	local thing: Catalog.Item? = if list then list[self.pick] elseif isMixing then Catalog.mixer else nil
 	on.note.Text = if thing then thing.note or "" else Catalog.colors[self.pick][1]
-	if Catalog.pages[self.page].id == "engine" then
-		local power = `{Tune.horsepower(ENGINE, Tune.of(self.trying.parts))} hp`
+	if bookOf(self).pages[self.page].id == "engine" then
+		local power = `{Tune.horsepower(Cars.find(garage.car).settings().engine, Tune.of(self.trying.parts))} hp`
 		on.note.Text = if on.note.Text == "" then power else `{on.note.Text}. {power}`
+	end
+	if what == "load" and thing and thing.id ~= "" then
+		on.note.Text = `{thing.note or thing.name}. {math.round(Cargo.weight(thing.id))} kg, and it pays`
 	end
 	local isForSale = thing ~= nil and not Catalog.owns(garage, thing.id)
 	local pass = passFor(self, thing, what)
@@ -782,7 +825,7 @@ function Menu.choose(self: any, i: number)
 			end
 		else
 			trying.parts[what] = id
-			Catalog.settle(trying.parts, what)
+			Catalog.settle(stock.garage.car, trying.parts, what)
 			wear(self, false)
 			if Catalog.owns(stock.garage, id) then
 				stock:fit(what, id)
@@ -895,29 +938,30 @@ end
 -- Points the camera at whatever is being worked on.
 function Menu.look(self: any, isAtOnce: boolean?)
 	local name = self.room
-	if name ~= "Customize" and name ~= "Shop" then
+	if name ~= "Customize" and name ~= "Shop" and name ~= "Cars" then
 		self.camera:hold(Garage.shot(name), Garage.shots[name].fov, isAtOnce)
 		return
 	end
-	local what, page = "", Catalog.pages[self.page]
-	local view = VIEWS.shop
+	local what, page = "", bookOf(self).pages[self.page]
+	local views = VIEWS[self.visuals.spec.id]
+	local view = views.shop
 	if name == "Shop" then
 		local key = Offers.order[self.screens.Shop.list.at]
-		view = if key == "glow" then VIEWS.under elseif key == "plate" then VIEWS.plate else VIEWS.shop
-	else
-		what = tabsOf(page)[self.tab][2]
-		view = VIEWS[what] or VIEWS[page.id]
+		view = if key == "glow" then views.under elseif key == "plate" then views.plate else views.shop
+	elseif name == "Customize" then
+		what = tabsOf(self, page)[self.tab][2]
+		view = views[what] or views[page.id]
 	end
 	if what == "rims" then
-		view = VIEWS.wheels
+		view = views.wheels
 	elseif what == "glow" then
-		view = VIEWS.cabin
+		view = views.cabin
 	elseif what == "charger" and self.trying and self.trying.parts.charger == "blower.roots" then
-		view = VIEWS.blower
+		view = views.blower
 	end
 	self.visuals.opened = view.open or {}
 	self.view = view
-	local stage = Garage.stage(name) :: CFrame
+	local stage = Garage.stage(name, false) :: CFrame
 	local turn = CFrame.Angles(0, self.spin, 0) * CFrame.new(view.eye / 0.28)
 	local eye = turn.Position + Vector3.new(0, self.tilt / 0.28, 0)
 	local frame = CFrame.lookAt((stage * CFrame.new(eye)).Position, (stage * CFrame.new(view.look / 0.28)).Position)
@@ -935,10 +979,16 @@ local function enter(self: any, name: string)
 	end
 	Garage.open(name)
 	self.room = name
+	if name == "Customize" and self.screens.Customize and self.screens.Customize.car ~= self.stock.garage.car then
+		-- Another car, other shelves.
+		self.screens.Customize.root:Destroy()
+		self.screens.Customize = nil
+		self.page, self.tab, self.pick = 1, 1, 1
+	end
 	if not self.screens[name] then
 		build(self, name)
 	end
-	self.visuals.stage = Garage.stage(name) or self.visuals.stage
+	self.visuals.stage = Garage.stage(name, self.visuals.spec.far > 1) or self.visuals.stage
 	local on: any = self.screens[name]
 	local begin: (() -> ())? = on.open
 	if begin then
@@ -946,6 +996,13 @@ local function enter(self: any, name: string)
 	end
 	on.root.Visible = true
 	self:look(true)
+end
+
+-- Puts the car that is shown where it belongs in this room.
+function Menu.place(self: any)
+	if self.room then
+		self.visuals.stage = Garage.stage(self.room, self.visuals.spec.far > 1) or self.visuals.stage
+	end
 end
 
 -- For the shop: a copy to try things on, and showing it.
@@ -964,7 +1021,7 @@ function Menu.shelf(self: any, page: string, tab: number)
 		return
 	end
 	Swipe.run(function()
-		for i, other in Catalog.pages do
+		for i, other in bookOf(self).pages do
 			if other.id == page then
 				self.page = i
 			end
@@ -1051,7 +1108,7 @@ function Menu.update(self: any, dt: number)
 	if self.sprayIn <= 0 then
 		self:spray()
 	end
-	if (self.room == "Customize" or self.room == "Shop") and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+	if (self.room == "Customize" or self.room == "Shop" or self.room == "Cars") and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
 		local delta = UserInputService:GetMouseDelta()
 		self.spin -= delta.X * 0.006

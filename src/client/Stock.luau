@@ -2,6 +2,7 @@
 -- This player's cash, parts, paint and settings, as the server last told, plus what has been asked for since.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Cars = require(Shared.Garage.Cars)
 local Catalog = require(Shared.Garage.Catalog)
 local Options = require(Shared.Garage.Options)
 
@@ -15,10 +16,13 @@ function Stock.new()
 		store = ReplicatedStorage:WaitForChild("Store") :: RemoteFunction,
 		onPlate = function() end,
 		cash = 0,
-		garage = Catalog.new(),
+		car = "coupe", -- the one being driven
+		garages = {} :: { [string]: any }, -- of every car that is owned
+		garage = Catalog.new(), -- of the one being driven
 		settings = Options.read(nil),
 		plate = "", -- own words, or ""
 		chances = 0,
+		sending = 0, -- questions without an answer yet
 		asked = 0, -- counts questions, so that an old answer does not undo a newer choice
 		waiting = {} :: { [string]: any }, -- sent a moment later, in one go
 		onChange = function() end,
@@ -31,19 +35,26 @@ end
 function Stock.ask(self: any, action: string, a: any?, b: any?): boolean?
 	self.asked += 1
 	local mine = self.asked
+	self.sending += 1
 	local ok, answer = pcall(function()
 		return self.remote:InvokeServer(action, a, b)
 	end)
+	self.sending -= 1
 	if not ok or type(answer) ~= "table" then
 		return nil
 	end
 	self.cash, self.plate, self.chances = answer.cash, answer.plate or "", answer.chances or 0
 	if mine == self.asked and next(self.waiting) == nil then
-		self.garage = Catalog.read(answer.garage, answer.garage.passes)
+		self.garages = {}
+		for id, garage in answer.garages do
+			self.garages[id] = Catalog.read(garage, garage.passes, id)
+		end
+		self.car = answer.car
+		self.garage = self.garages[self.car]
 		self.settings = Options.read(answer.settings)
-	elseif type(answer.garage.passes) == "table" then
+	elseif self.car == answer.car then
 		-- Something newer is on its way to the server, but what was bought counts at once.
-		self.garage.passes = answer.garage.passes
+		self.garage.passes = answer.garages[answer.car].passes
 	end
 	self.onChange()
 	return answer.ok == true
@@ -76,7 +87,7 @@ end
 
 -- Yields until the server has taken the money.
 function Stock.buy(self: any, id: string): boolean
-	local thing = Catalog.find(id)
+	local thing = Catalog.find(self.garage, id)
 	if not thing or self.cash < thing.price then
 		return false
 	end
@@ -85,6 +96,39 @@ function Stock.buy(self: any, id: string): boolean
 		self.garage.owned[id] = true
 	end
 	return ok
+end
+
+-- What has been fitted to this car has to reach the server before it hears of another one. Yields.
+local function settled(self: any)
+	local start = os.clock()
+	for key in self.waiting do
+		task.spawn(self.flush, self, key)
+	end
+	while (next(self.waiting) ~= nil or self.sending > 0) and os.clock() - start < 6 do
+		task.wait()
+	end
+end
+
+function Stock.has(self: any, car: string): boolean
+	return self.garages[car] ~= nil
+end
+
+-- Takes another car that is owned. Yields. Returns whether that worked.
+function Stock.drive(self: any, car: string): boolean
+	if car == self.car then
+		return true
+	end
+	settled(self)
+	return self:ask("drive", car) == true and self.car == car
+end
+
+-- Buys a car and takes it. Yields.
+function Stock.buyCar(self: any, car: string): boolean
+	if self:has(car) or self.cash < Cars.find(car).price then
+		return false
+	end
+	settled(self)
+	return self:ask("buyCar", car) == true and self.car == car
 end
 
 local function soon(self: any, key: string, action: string, a: any, b: any?, wait: number?)

@@ -6,7 +6,7 @@ local CrashEffects = {}
 CrashEffects.__index = CrashEffects
 
 local MOST_BITS = 40
-local MOST_PARTS = 24 -- fallen parts lying about
+local MOST_PARTS = 34 -- fallen parts lying about
 local M = 0.28
 -- The floor that things land on lies this far below the road one sees, in studs, so everything that falls gets a
 -- collider that is as much larger all round.
@@ -103,8 +103,8 @@ function CrashEffects.crash(self: any, at: Vector3, out: Vector3, velocity: Vect
 	end
 end
 
--- Lets go of a mirror, a lamp or a plate. parts and frames: its meshes and where they are. velocity: of the car.
-function CrashEffects.drop(self: any, parts: { MeshPart }, frames: { CFrame }, velocity: Vector3, out: Vector3)
+-- One loose thing made of several meshes, in a box that falls and rolls, or a drum if it is round.
+local function loosen(self: any, parts: { MeshPart }, frames: { CFrame }, isRound: boolean?): Part
 	local base = frames[1]
 	local low: Vector3, high: Vector3 = Vector3.one * math.huge, Vector3.one * -math.huge
 	for i, part in parts do
@@ -116,6 +116,12 @@ function CrashEffects.drop(self: any, parts: { MeshPart }, frames: { CFrame }, v
 	root.Name = "Bit"
 	root.Size = high - low + Vector3.one * SINK * 2
 	root.CFrame = base * CFrame.new((low + high) / 2)
+	if isRound then
+		local size = root.Size
+		root.Shape = Enum.PartType.Cylinder
+		root.Size = Vector3.new(size.Y, size.X, size.Z)
+		root.CFrame *= CFrame.Angles(0, 0, math.rad(90))
+	end
 	root.Transparency = 1
 	root.CanTouch = false
 	root.CanQuery = false
@@ -132,13 +138,31 @@ function CrashEffects.drop(self: any, parts: { MeshPart }, frames: { CFrame }, v
 		part.Parent = root
 	end
 	root.Parent = self.folder
-	local spread = Vector3.new(math.random() - 0.5, math.random(), math.random() - 0.5) * 8
-	root.AssemblyLinearVelocity = velocity * 0.85 + out * (6 + math.random() * 10) + spread
-	root.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 24
 	table.insert(self.parts, root)
 	if #self.parts > MOST_PARTS then
 		(table.remove(self.parts, 1) :: BasePart):Destroy()
 	end
+	return root
+end
+
+-- Lets go of something that lay in a bed, as it was moving. velocity in studs/s, spin in rad/s.
+function CrashEffects.spill(self: any, parts: { MeshPart }, frames: { CFrame }, velocity: Vector3, spin: Vector3)
+	local isRound = false
+	for _, part in parts do
+		isRound = isRound or part.Name == "Drum"
+	end
+	local root = loosen(self, parts, frames, isRound)
+	root.CustomPhysicalProperties = PhysicalProperties.new(1.2, 0.5, 0.25)
+	root.AssemblyLinearVelocity = velocity
+	root.AssemblyAngularVelocity = spin
+end
+
+-- Lets go of a mirror, a lamp or a plate. parts and frames: its meshes and where they are. velocity: of the car.
+function CrashEffects.drop(self: any, parts: { MeshPart }, frames: { CFrame }, velocity: Vector3, out: Vector3)
+	local root = loosen(self, parts, frames)
+	local spread = Vector3.new(math.random() - 0.5, math.random(), math.random() - 0.5) * 8
+	root.AssemblyLinearVelocity = velocity * 0.85 + out * (6 + math.random() * 10) + spread
+	root.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 24
 end
 
 -- Smoke that hangs from a part, for a broken engine. Set its Rate.

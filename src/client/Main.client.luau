@@ -5,6 +5,8 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Cars = require(Shared.Garage.Cars)
+local CarShape = require(Shared.CarShape)
 local Panels = require(Shared.Vehicle.Panels)
 local Catalog = require(Shared.Garage.Catalog)
 local Tune = require(Shared.Vehicle.Tune)
@@ -23,6 +25,7 @@ local CarVisuals = require("./CarVisuals")
 local ChaseCamera = require("./ChaseCamera")
 local Controls = require("./Controls")
 local Crash = require("./Crash")
+local ForceLines = require("./ForceLines")
 local Hud = require("./Hud")
 local Market = require("./Market")
 local Menu = require("./Menu")
@@ -46,7 +49,6 @@ local chassis = car.PrimaryPart :: BasePart
 chassis:WaitForChild("DriveForce")
 chassis:WaitForChild("DriveTorque")
 
-local settings = Settings.coupe()
 -- Without a seed the server has laid out the test track instead.
 local seed = workspace:GetAttribute("RoadSeed") :: number?
 local world = if seed then World.new(seed, workspace:GetAttribute("DriveOnLeft") ~= false) else nil
@@ -72,17 +74,42 @@ if world then
 		pad:Destroy()
 	end
 end
-local vehicle = Vehicle.new(RobloxBody.new(chassis, car, settings, ground), settings, Settings.fullAssists())
 Progress.step("Looking up your garage", 0.42, 0.46)
 local stock = Stock.new()
 local nitro = Nitro.new(0)
 local draft = Draft.new()
 local pedals = Pedals.new()
-local panels = Panels.new()
-local visuals = CarVisuals.new(car, vehicle, panels, stock.garage, function(share)
+
+-- One of the player's cars, or one that is only being looked at: its springs and engine, its doors and how it looks.
+type Rig = { spec: Cars.Car, vehicle: any, panels: any, visuals: any }
+local rigs: { [string]: Rig } = {}
+local building: { [string]: boolean } = {}
+local function rigOf(id: string, onProgress: ((number) -> ())?): Rig
+	while building[id] do
+		task.wait()
+	end
+	if not rigs[id] then
+		building[id] = true
+		local spec = Cars.find(id)
+		local garage = stock.garages[id] or Catalog.new(id)
+		local new = Vehicle.new(nil :: any, spec.settings(garage.parts), Settings.fullAssists())
+		local doors = Panels.new(id)
+		local ok, looks = pcall(CarVisuals.new, car, spec, new, doors, garage, onProgress)
+		building[id] = nil
+		if not ok then
+			error(looks)
+		end
+		rigs[id] = { spec = spec, vehicle = new, panels = doors, visuals = looks }
+	end
+	return rigs[id]
+end
+local rig = rigOf(stock.car, function(share)
 	Progress.step("Bolting the car together", 0.46, 0.80, share)
 end)
-local camera = ChaseCamera.new(chassis, visuals.driverX)
+local vehicle, panels, visuals = rig.vehicle, rig.panels, rig.visuals
+CarShape.apply(car, rig.spec)
+vehicle.body = RobloxBody.new(chassis, car, vehicle.settings, ground)
+local camera = ChaseCamera.new(chassis, rig.spec, visuals.driverX)
 local ears = CarSounds.new(vehicle, panels)
 local others = if traffic then TrafficSounds.new() else nil
 local rushing = SpeedEffects.new()
@@ -90,16 +117,14 @@ local keys = Controls.read()
 
 -- The car as traffic sees it, in metres that never shift.
 local me = { x = 0, y = 0, z = 0, h = 0, v = 0, vx = 0, vz = 0, half = 2.24, width = 1.78, signal = 0, isPlayer = true }
-if traffic then
-	traffic.massPerKg = chassis.AssemblyMass / Settings.sprungMass(settings)
-end
 local function lookAtMe()
 	local ox, oz = if world then world.originX else 0, if world then world.originZ else 0
 	local state = vehicle.body:read()
 	local f, v = state.forward, state.velocity
-	me.x = state.position.x + ox + f.x * 0.1
+	local ahead = rig.spec.middle.z
+	me.x = state.position.x + ox + f.x * ahead
 	me.y = state.position.y
-	me.z = state.position.z + oz + f.z * 0.1
+	me.z = state.position.z + oz + f.z * ahead
 	me.h = math.atan2(f.x, f.z)
 	me.v = v.x * f.x + v.z * f.z
 	me.vx, me.vz = v.x, v.z
@@ -109,13 +134,24 @@ end
 -- Busier roads are worth more, and empty ones hardly anything. The night pays a tenth on top.
 local function payFor(density: number): number
 	local base = if density <= 0 then 0.25 elseif density < 1 then 0.8 elseif density > 1 then 1.25 else 1
-	return base * (if Sky.time == Sky.NIGHT then 1.1 else 1)
+	-- So does whatever is still in the bed: up to a fifth for a full load.
+	local view = visuals.cargo
+	local cargo = if view then 1 + 0.2 * view.cargo:left() else 1
+	return base * (if Sky.time == Sky.NIGHT then 1.1 else 1) * cargo
 end
 
 local crash: any = nil
+local dressCar: () -> ()
 local runs: any = nil
 local menu: any = nil
 local admin: any = nil
+local forces: any = nil -- lines for the admins
+
+-- Standing in the garage.
+local LEVEL = {
+	position = vector.zero, right = vector.create(1, 0, 0), up = vector.create(0, 1, 0), forward = vector.create(0, 0, 1),
+	velocity = vector.zero, angularVelocity = vector.zero,
+}
 
 -- Physics, at a fixed rate. Input is read once per frame below, not here.
 local function step(dt: number)
@@ -123,8 +159,20 @@ local function step(dt: number)
 	if crash then
 		crash:step(dt)
 	end
+	local state = vehicle.body:read()
+	local view = visuals.cargo
+	if view then
+		-- What lies in the bed moves first, and the springs feel it in the same step.
+		local cargo, com = view.cargo, vehicle.settings.centerOfMass
+		if menu and menu:isOpen() then
+			cargo:simulate(LEVEL, com, vehicle.body.gravity, visuals.opened.Boot or 0, dt)
+		else
+			cargo:simulate(state, com, vehicle.body.gravity, panels.list.Boot.angle, dt)
+			vehicle.loadForce, vehicle.loadTorque = cargo:pushOn(state)
+		end
+	end
 	vehicle:simulate(dt)
-	panels:simulate(vehicle.body:read(), vehicle.body.gravity, dt)
+	panels:simulate(state, vehicle.body.gravity, dt)
 end
 
 -- The fixed step needs Workspace.UseFixedSimulation. Without it, step with the frame instead.
@@ -153,12 +201,13 @@ local function reset()
 	end
 	chassis.AssemblyLinearVelocity = Vector3.zero
 	chassis.AssemblyAngularVelocity = Vector3.zero
-	car:PivotTo(spawnPoint * CFrame.new(0, settings.centerOfMass.y / 0.28 + 0.2, 0))
+	car:PivotTo(spawnPoint * CFrame.new(0, vehicle.settings.centerOfMass.y / 0.28 + 0.2, 0))
 	vehicle:reset()
 	panels:reset()
 	nitro:refill()
 	draft:clear()
 	crash:repair()
+	visuals:reload()
 	ears:start()
 end
 
@@ -259,7 +308,7 @@ hud = Hud.new(Controls.touch, {
 	{ text = "Garage", run = actions[Enum.KeyCode.M] },
 })
 
-crash = Crash.new({ vehicle = vehicle, chassis = chassis, visuals = visuals, camera = camera, panels = panels, hud = hud })
+crash = Crash.new({ car = rig.spec, vehicle = vehicle, chassis = chassis, visuals = visuals, camera = camera, panels = panels, hud = hud })
 runs = Runs.new({ hud = hud, camera = camera, restart = reset, garage = function()
 	menu:open("Main")
 	hud:hide(true)
@@ -309,12 +358,49 @@ local function applySettings()
 		traffic:setDensity(busy)
 	end
 end
+-- Shows one of the cars, on the road or on the stage. Yields while it is built.
+local wantedCar = rig.spec.id
+local function showCar(id: string)
+	wantedCar = id
+	local new = rigOf(id)
+	if wantedCar ~= id or new == rig then
+		return
+	end
+	rig.visuals:hide(true)
+	new.visuals.stage, new.visuals.headlights = rig.visuals.stage, rig.visuals.headlights
+	new.visuals:hide(false)
+	rig = new
+	vehicle, panels, visuals = new.vehicle, new.panels, new.visuals
+	vehicle.body = vehicle.body or RobloxBody.new(chassis, car, vehicle.settings, ground)
+	menu.visuals = visuals
+	-- Where it stands depends on how long it is.
+	menu:place()
+	dressCar()
+	ears.vehicle, ears.panels = vehicle, panels
+	camera:take(rig.spec, visuals.driverX)
+end
+
+-- Puts the car that is shown on the road in earnest: its size, weight, springs and everything that was changed on it.
+local function wire()
+	CarShape.apply(car, rig.spec)
+	local settings = rig.spec.settings(stock.garage.parts)
+	vehicle = Vehicle.new(RobloxBody.new(chassis, car, settings, ground), settings, vehicle.assists)
+	rig.vehicle = vehicle
+	visuals:rig(vehicle)
+	ears.vehicle = vehicle
+	crash:take(rig.spec, vehicle, visuals, panels)
+	me.half, me.width = rig.spec.shell.z, rig.spec.wide * 2 + 0.04
+	if traffic then
+		traffic.massPerKg = chassis.AssemblyMass / Settings.sprungMass(settings)
+	end
+end
+
 -- What is bolted to the engine, from the garage's shelf to the road.
 local function fitNitro()
 	nitro:fit(if admin and admin.on.nitro then 6 else Catalog.tanks[stock.garage.parts.nitro] or 0, if stock.garage.passes.vip then 1.25 else 1)
 end
 -- What shows on the outside: the light under the car and the plates.
-local function dressCar()
+function dressCar()
 	visuals.plate = {
 		text = if stock.garage.passes.plate and stock.plate ~= "" then stock.plate else Offers.plateFor(Players.LocalPlayer.UserId),
 		isGold = stock.garage.passes.vip == true,
@@ -330,7 +416,9 @@ local function fitEngine()
 	fitNitro()
 	dressCar()
 end
-menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, play = function()
+menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, showCar = showCar, play = function()
+	showCar(stock.car)
+	wire()
 	fitEngine()
 	applySettings()
 	reset()
@@ -435,6 +523,19 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	visuals.isInside = camera.isInside
 	visuals:update(dt)
 	crash:update(dt)
+	if visuals.cargo then
+		local view = visuals.cargo
+		if view.cargo.knock > 1.2 then
+			-- Something in the back has shifted.
+			Sounds.play("drop", "World", math.clamp(view.cargo.knock * 0.16, 0.15, 0.8), if view.cargo.knockFrom == "Barrel" then 0.7 else 0.95)
+		end
+		if view:shed(chassis.CFrame * visuals.origin, chassis.AssemblyLinearVelocity, crash.effects) > 0 then
+			hud:say("You are losing your load")
+		end
+	end
+	if forces then
+		forces:update(vehicle)
+	end
 	camera:update(dt)
 	local view = workspace.CurrentCamera
 	if world and traffic and view then
@@ -478,19 +579,29 @@ local stockChanged = ReplicatedStorage:WaitForChild("StockChanged") :: RemoteEve
 stockChanged.OnClientEvent:Connect(function()
 	local before = stock.garage
 	stock:ask("look")
+	if stock.garage.car ~= before.car then
+		showCar(stock.car)
+		if menu:isOpen() then
+			menu:go("Main")
+		else
+			wire()
+			reset()
+		end
+	end
 	dressCar()
 	if menu.trying then
 		-- Something that belongs to a pass may have gone.
 		if before.passes.vip and not stock.garage.passes.vip then
-			visuals.body:fit(stock.garage.parts)
+			visuals:fit(stock.garage.parts)
 			visuals.body:respray(stock.garage.paint)
 		end
 		menu:putBack()
 	else
-		visuals.body:fit(stock.garage.parts)
+		visuals:fit(stock.garage.parts)
 		visuals.body:respray(stock.garage.paint)
 	end
 	if not menu:isOpen() then
+		wire()
 		fitEngine()
 	end
 end)
@@ -521,6 +632,7 @@ if Players.LocalPlayer:GetAttribute("IsAdmin") == true then
 			end
 		end }
 	end
+	forces = ForceLines.new(chassis)
 	admin = AdminMenu.new({
 		actions = {
 			{ text = "Repair", run = onRoad(function()
@@ -549,6 +661,8 @@ if Players.LocalPlayer:GetAttribute("IsAdmin") == true then
 				hud.telemetry.Visible = isOn
 			elseif id == "nitro" then
 				fitNitro()
+			elseif id == "forces" then
+				forces:show(isOn)
 			end
 		end,
 		facts = function(): string
@@ -570,6 +684,7 @@ end
 
 applySettings()
 dressCar()
+wire()
 
 -- The sounds, so that the engine is not silent for the first run. Whatever takes too long arrives later.
 Progress.step("Tuning the engine", 0.82, 0.92)

@@ -6,19 +6,26 @@ local ChaseCamera = {}
 ChaseCamera.__index = ChaseCamera
 
 type View = { distance: number, height: number, look: number, eye: CFrame?, isInside: boolean? }
-local VIEWS: { View } = {
-	{ distance = 21, height = 7, look = 3.5 },
-	{ distance = 30, height = 11, look = 3.5 },
-	{ distance = 0, height = 0, look = 0, eye = CFrame.new(0, 2.5, -2.4) }, -- bonnet
-	{ distance = 0, height = 0, look = 0, eye = CFrame.new(0, 2.27, 1.75), isInside = true },
-}
+local M = 0.28
 
--- driverX: studs from the centre line to the driver, positive to the right.
-function ChaseCamera.new(chassis: BasePart, driverX: number)
+-- From further off, from close by, from the hood and from the driver's seat.
+local function viewsOf(car: any): { View }
+	local far, eye, bonnet = car.far, car.eyeAt, car.bonnetAt
+	return {
+		{ distance = 21 * far, height = 7 * far, look = 3.5 * far },
+		{ distance = 30 * far, height = 11 * far, look = 3.5 * far },
+		{ distance = 0, height = 0, look = 0, eye = CFrame.new(0, bonnet.y / M, bonnet.z / M) },
+		{ distance = 0, height = 0, look = 0, eye = CFrame.new(0, eye.y / M, eye.z / M), isInside = true },
+	}
+end
+
+-- car: from Shared/Garage/Cars. driverX: studs from the centre line to the driver, positive to the right.
+function ChaseCamera.new(chassis: BasePart, car: any, driverX: number)
 	local look = chassis.CFrame.LookVector
 	return setmetatable({
 		chassis = chassis,
 		driverX = driverX,
+		views = viewsOf(car),
 		view = 1,
 		isInside = false,
 		held = nil :: CFrame?, -- a place to stand in the garage
@@ -44,9 +51,14 @@ function ChaseCamera.new(chassis: BasePart, driverX: number)
 	}, ChaseCamera)
 end
 
+-- Another car, with another seat.
+function ChaseCamera.take(self: any, car: any, driverX: number)
+	self.views, self.driverX = viewsOf(car), driverX
+end
+
 function ChaseCamera.next(self: any)
-	self.view = self.view % #VIEWS + 1
-	self.isInside = VIEWS[self.view].isInside == true
+	self.view = self.view % #self.views + 1
+	self.isInside = self.views[self.view].isInside == true
 end
 
 -- Circles the car, for a look at the wreck, or goes back to following it.
@@ -144,7 +156,7 @@ function ChaseCamera.update(self: any, dt: number)
 		camera.FieldOfView += (55 - camera.FieldOfView) * (1 - math.exp(-3 * dt))
 		return
 	end
-	local view = VIEWS[self.view]
+	local view = self.views[self.view]
 	self.lean = (self.lean or 0) + (self.rush - (self.lean or 0)) * (1 - math.exp(-5 * dt))
 	camera.FieldOfView = 67 + self.wide + 21 * math.clamp(speed / 240, 0, 1) ^ 1.25 + 9 * self.lean + 2.5 * self.pull * self.shaking
 

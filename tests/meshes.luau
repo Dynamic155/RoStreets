@@ -6,9 +6,11 @@ local decode = require("./base64")
 local total, worst, low, high = 0, 1, vector.one * math.huge, -vector.one * math.huge
 local count = 0
 local meshes = {}
-for _, file in fs.readDir("src/shared/CarMesh") do
-	if file ~= "Manifest.luau" then
-		table.insert(meshes, { file, (fs.readFile("src/shared/CarMesh/" .. file):match('"(.-)"')) })
+for _, folder in { "CarMesh", "TruckMesh", "CargoMesh" } do
+	for _, file in fs.readDir("src/shared/" .. folder) do
+		if file ~= "Manifest.luau" then
+			table.insert(meshes, { file, (fs.readFile(`src/shared/{folder}/{file}`):match('"(.-)"')) })
+		end
 	end
 end
 local coupe = #meshes

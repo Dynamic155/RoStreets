@@ -52,7 +52,7 @@ def encode(triangles):
     return data, len(corners), len(tris)
 
 
-def run(merged, pivots, preview):
+def run(merged, pivots, preview, script="car_model.py"):
     os.makedirs(OUT, exist_ok=True)
     for f in os.listdir(OUT):
         os.remove(os.path.join(OUT, f))
@@ -74,7 +74,7 @@ def run(merged, pivots, preview):
             manifest.append((name, group_, material, fitted))
             print(f"{name:26} {corners:6} corners {count:6} triangles")
     with open(f"{OUT}/Manifest.luau", "w") as f:
-        f.write("--!strict\n-- Written by tools/car_model.py. Pivots are in the car frame, in metres.\nreturn {\n\tmeshes = {\n")
+        f.write(f"--!strict\n-- Written by tools/{script}. Pivots are in the car frame, in metres.\nreturn {{\n\tmeshes = {{\n")
         for name, group, material, fitted in manifest:
             f.write(f'\t\t{{ name = "{name}", group = "{group}", material = "{material}"{f', option = "{fitted}"' if fitted else ''} }},\n')
         f.write("\t},\n\tpivots = {\n")

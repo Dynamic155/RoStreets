@@ -117,6 +117,9 @@ function Vehicle.new(body: Types.Body, settings: Settings.Vehicle, assists: Sett
 		handbrakeHeld = 0,
 		handbrakeSpeed = 0,
 		burnoutToRear = 0,
+		-- What a load pushes the body with: world axes, about the centre of mass. See Cargo.
+		loadForce = vector.zero,
+		loadTorque = vector.zero,
 	}, Vehicle)
 end
 
@@ -129,6 +132,7 @@ function Vehicle.reset(self: Vehicle)
 	self.nitro, self.wake, self.sling = 0, 0, 0
 	self.slideAngle, self.driftIntent, self.driftControl, self.driftHold = 0, 0, 0, 0
 	self.rearCounterSteered, self.handbrakeHeld = 0, 0
+	self.loadForce, self.loadTorque = vector.zero, vector.zero
 	for _, wheel in self.wheels do
 		wheel:reset()
 	end
@@ -464,7 +468,7 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 
 	for _ = 1, SMALL_STEPS do
 		local origin = center - right * com.x - up * com.y - forward * com.z
-		local force, torque = vector.zero, up * driftTurn
+		local force, torque = self.loadForce, up * driftTurn + self.loadTorque
 
 		-- The air: drag against the car's travel, and downforce over each axle.
 		local speedNow = vector.magnitude(bodyVelocity)

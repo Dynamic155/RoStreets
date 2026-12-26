@@ -44,12 +44,13 @@ function Rig.body(settings, ground, grip)
 end
 
 function Rig.car(hz, options)
-	local settings = Settings.coupe()
+	local settings = options.settings or Settings.coupe()
 	local ground = options.ground or function() return 0 end
 	local body = Rig.body(settings, ground, options.grip or 1)
 	local vehicle = Vehicle.new(body, settings, options.assists or Settings.fullAssists())
 	local self = { v = vehicle, b = body, t = 0, dt = 1 / hz }
 	function self.step()
+		if options.before then options.before(self) end
 		vehicle:simulate(self.dt)
 		body.step(self.dt)
 		self.t += self.dt

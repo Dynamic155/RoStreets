@@ -11,12 +11,16 @@ local Tune = {}
 local CHARGERS: { [string]: Charger } = {
 	["turbo.street"] = { gain = 0.24, from = 1800, to = 3400, lag = 0.22, kind = "turbo" },
 	["turbo.big"] = { gain = 0.48, from = 2900, to = 5000, lag = 0.55, kind = "turbo" },
+	["turbo.twins"] = { gain = 0.34, from = 1500, to = 2900, lag = 0.25, kind = "turbo" },
+	["turbo.diesel"] = { gain = 0.62, from = 2100, to = 3700, lag = 0.7, kind = "turbo" },
 	["blower.roots"] = { gain = 0.36, from = -4000, to = 2600, lag = 0.04, kind = "blower" },
 }
 -- Extra torque, extra revs, and how much more the pipe crackles.
 local EXTRAS: { [string]: { power: number, revs: number?, pops: number? } } = {
 	["intake.cone"] = { power = 0.03 }, ["intake.trumpets"] = { power = 0.09 },
 	["exhaust.cannon"] = { power = 0.04, pops = 1 }, ["exhaust.titan"] = { power = 0.07, pops = 2 },
+	["air.cold"] = { power = 0.03 }, ["air.snorkel"] = { power = 0.05 },
+	["pipes.twin"] = { power = 0.04, pops = 1 }, ["pipes.side"] = { power = 0.07, pops = 2 }, ["pipes.stacks"] = { power = 0.06, pops = 2 },
 	["cooling.race"] = { power = 0.03 },
 	["tune.street"] = { power = 0.05, revs = 200 }, ["tune.race"] = { power = 0.10, revs = 600 },
 }

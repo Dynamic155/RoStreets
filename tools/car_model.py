@@ -248,6 +248,8 @@ with option("bumper.front"):
     chin = [(x, on_body(x, 0.215, 1)) for x in np.linspace(-0.74, 0.74, 31)]
     under = Polygon([(x * 1.004, z + 0.007) for x, z in chin] + [(0.80, 1.90), (-0.80, 1.90)]).buffer(0)
     keep(apply(prism(under, "y", 0.172, 0.206, "Chin"), "BEVEL", width=0.006, segments=2, limit_method="ANGLE"), "Body", "Plastic")
+# No floor pan: the shafts and bars are there to be seen. A strip stays at either end for the light tubes.
+cut(shell, box("pan", (1.10, 0.20, 3.10), (0, 0.13, 0.06)))
 keep(shell, "Body", "Paint", "Shell")
 
 # --- Body kit ---------------------------------------------------------------------
@@ -894,7 +896,7 @@ keep(flat(Polygon(blossom(0.017, 0.2).exterior), 0.0165, 0.0195, "HornBlossom"),
 # --- Engine bay and boot ----------------------------------------------------------------
 
 towers = [cylinder("t", 0.10, 0, 0.10, "y", (x, 0.63, FRONT_AXLE), 24, 0.012) for x in (-0.56, 0.56)]
-keep(join("BayTrim", box("tray", (1.10, 0.03, 1.20), (0, 0.25, 1.40)), *towers, box("battery", (0.17, 0.17, 0.24), (0.50, 0.60, 0.98), 0.01, 1)), "Body", "Trim")
+keep(join("BayTrim", box("tray", (0.56, 0.03, 1.20), (0, 0.25, 1.40)), *towers, box("battery", (0.17, 0.17, 0.24), (0.50, 0.60, 0.98), 0.01, 1)), "Body", "Trim")
 keep(tube("Brace", [(-0.56, 0.738, FRONT_AXLE - 0.02), (-0.40, 0.752, FRONT_AXLE - 0.06), (0.40, 0.752, FRONT_AXLE - 0.06), (0.56, 0.738, FRONT_AXLE - 0.02)], 0.014, 10), "Body", "Accent")
 keep(box("Engine", (0.34, 0.30, 0.62), (0, 0.46, 1.28), 0.02), "Body", "Metal")
 keep(join("Pulleys", *[cylinder("p", r, 0, 0.03, "z", (x, y, 1.59), 24, 0.004) for r, x, y in ((0.085, 0, 0.40), (0.05, 0.14, 0.52), (0.055, -0.10, 0.55))]), "Body", "Plastic")

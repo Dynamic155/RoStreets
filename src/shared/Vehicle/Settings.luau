@@ -16,6 +16,7 @@ export type Axle = {
 	-- The strut, measured from its mount down to the wheel's centre.
 	shortest: number, -- fully compressed
 	longest: number, -- fully drooped
+	rest: number, -- about where the car's own weight leaves it
 	bumpStop: number, -- where the rubber stop starts, m before the shortest
 	springRate: number,
 	-- Dampers: firm for slow body movement, soft for sharp hits.
@@ -100,6 +101,7 @@ local function coupeAxle(name: string, position: number, isRear: boolean): Axle
 		unsprungMass = 36,
 		shortest = 0.17,
 		longest = 0.39,
+		rest = 0.29,
 		bumpStop = 0.05,
 		springRate = if isRear then 32000 else 34000,
 		bump = 2700,
@@ -151,6 +153,106 @@ function Settings.coupe(): Vehicle
 			finalDrive = 3.15 * 0.35 / 0.31,
 			shiftUpRpm = 6500,
 			shiftDownRpm = 3000,
+		},
+	}
+end
+
+-- A tire for work: more rubber and air, less grip, and it can carry a load.
+local function truckTire(): Tire.Settings
+	return {
+		gripAlong = 0.98,
+		gripAcross = 0.98,
+		peakSlip = 0.13,
+		peakAngle = 7.5,
+		slideGrip = 0.8,
+		ratedLoad = 5600,
+		loadLoss = 0.08,
+		pressure = 2.6,
+		bestPressure = 2.9,
+		stiffness = 290000,
+		relaxAlong = 0.15,
+		relaxAcross = 0.26,
+		rollingResistance = 0.015,
+	}
+end
+
+-- What some parts do to how a pickup stands and drives.
+local RIDES: { [string]: { height: number, stiff: number } } = {
+	["ride.low"] = { height = -0.060, stiff = 1.35 },
+	["ride.lift"] = { height = 0.085, stiff = 1.12 },
+}
+
+-- parts: what is fitted, as in Garage/Catalog.
+function Settings.truck(parts: { [string]: string }?): Vehicle
+	local fitted: { [string]: string } = parts or {}
+	local ride = RIDES[fitted.ride or ""] or { height = 0, stiff = 1 }
+	local isAllDriven = fitted.drive == "drive.all"
+	local function axle(name: string, position: number, isRear: boolean): Axle
+		local rate = (if isRear then 36000 else 43000) * ride.stiff
+		-- Stiffer springs give less, so they are made shorter to stand at the same height.
+		local rest = 0.365 + ride.height
+		local give = (if isRear then 0.116 else 0.134) / ride.stiff
+		return {
+			name = name,
+			position = position,
+			trackWidth = 1.62,
+			mountHeight = 0.80,
+			wheelRadius = 0.405,
+			wheelMass = 32,
+			unsprungMass = if isRear then 68 else 56,
+			shortest = rest - 0.125,
+			longest = rest + give,
+			rest = rest,
+			bumpStop = 0.045,
+			springRate = rate,
+			bump = (if isRear then 3400 else 3900) * ride.stiff,
+			rebound = (if isRear then 5600 else 6300) * ride.stiff,
+			bumpFast = 1100,
+			reboundFast = 4800,
+			knee = 0.12,
+			antiRollRate = if isRear then 12000 else 26000,
+			driveShare = if isAllDriven then (if isRear then 0.6 else 0.4) elseif isRear then 1 else 0,
+			limitedSlip = if isRear then 0.6 elseif isAllDriven then 0.3 else 0,
+			brakeShare = if isRear then 0.5 else 1,
+			handbrakeShare = if isRear then 1 else 0,
+			camber = -0.4,
+			tire = truckTire(),
+		}
+	end
+	return {
+		mass = if isAllDriven then 2330 else 2240,
+		inertiaBox = vector.create(1.8, 1.15, 5.1),
+		centerOfMass = vector.create(0, 0.66, 0.26),
+		turningCircle = 12.6,
+		turnCenter = -1.79,
+		maxBrakeTorque = 6800,
+		maxHandbrakeTorque = 12000,
+		speedLimit = 0,
+		dragArea = 1.02,
+		frontDownforce = 0.22,
+		rearDownforce = 0.22,
+		axles = { axle("Front", 1.80, false), axle("Rear", -1.79, true) },
+		-- A big lazy V8: it pulls from nothing and runs out of breath early.
+		engine = {
+			maxTorque = 520,
+			torqueCurve = Curve.new({
+				key(0, 0.72, 1.2),
+				key(0.38, 1),
+				key(0.78, 0.86, -0.5),
+				key(0.96, 0.72, -0.8),
+				key(1, 0, -30),
+			}),
+			idleRpm = 750,
+			maxRpm = 5600,
+			engineBrakeTorque = 85,
+			inertia = 0.2,
+		},
+		gearbox = {
+			ratios = { 3.60, 2.15, 1.45, 1.06, 0.82 },
+			reverseRatio = 3.4,
+			finalDrive = 3.9,
+			shiftUpRpm = 5100,
+			shiftDownRpm = 2300,
 		},
 	}
 end

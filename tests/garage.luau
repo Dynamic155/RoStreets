@@ -57,40 +57,49 @@ local Offers = load("src/shared/Garage/Offers")
 for _, key in Offers.order do assert(Offers.find(key).id > 0, key .. " has no number") Offers.find(key).id = 0 end
 
 -- ---------------------------------------------------------------- The rules
-local ids = {}
-for name, slot in Catalog.slots do
-	for _, thing in slot.items do
-		if thing.id ~= "" then
-			assert(not ids[thing.id], thing.id .. " is sold twice")
-			ids[thing.id] = name
+local Book = Catalog.book("coupe")
+local Cars, Cargo = load("src/shared/Garage/Cars"), load("src/shared/Vehicle/Cargo")
+for _, car in Cars.list do
+	local book, ids, shelved = Catalog.book(car.id), {}, {}
+	for name, slot in book.slots do
+		for _, thing in slot.items do
+			if thing.id ~= "" then
+				assert(not ids[thing.id], thing.id .. " is sold twice")
+				ids[thing.id] = name
+			end
 		end
+		assert(slot.needed == nil or slot.items[1].id == slot.needed)
+		assert(slot.id == name and #slot.items <= 10, name)
 	end
-	assert(slot.needed == nil or slot.items[1].id == slot.needed)
+	local modelled, count = {}, 0
+	for option in fs.readFile(`src/shared/{car.meshes}/Manifest.luau`):gmatch('option = "([%w%.]+)"') do modelled[option] = true end
+	for id in ids do assert(modelled[id] or book.unseen[id], id .. " has no model") count += 1 end
+	for option in modelled do assert(ids[option] or book.derived[option], option .. " is modelled but not sold") end
+	for _, wrap in book.wraps do assert(wrap.id == "" or (fs.isFile(`src/shared/Wraps/{wrap.id:gsub("^wrap%.", "")}.luau`) and Catalog.inks[wrap.id]), wrap.id) end
+	for _, page in book.pages do for _, slot in page.slots do assert(book.slots[slot] and not shelved[slot], slot) shelved[slot] = true end end
+	for name in book.slots do assert(shelved[name], name .. " is on no page") end
+	assert(#book.pages <= 9 and #book.wraps <= 10 and book.items[book.show.wrap] and book.items[book.show.wheels])
+	check(`every part of {car.name} is modelled, sold and on a page`, true, count)
 end
-local modelled = {}
-for option in fs.readFile("src/shared/CarMesh/Manifest.luau"):gmatch('option = "([%w%.]+)"') do modelled[option] = true end
-for id in ids do check(`{id} exists as a model`, modelled[id]) end
-for option in modelled do assert(ids[option] or Catalog.derived[option], option .. " is modelled but not sold") end
-for _, wrap in Catalog.wraps do assert(wrap.id == "" or (fs.isFile(`src/shared/Wraps/{wrap.id:gsub("^wrap%.", "")}.luau`) and Catalog.inks[wrap.id])) end
-for _, page in Catalog.pages do for _, slot in page.slots do ids[Catalog.slots[slot].name] = true assert(Catalog.slots[slot]) end end
+for load_ in Cargo.loads do assert(Catalog.book("truck").items[load_], load_ .. " is not sold") end
 
 local plain = Catalog.new()
 local onIt = 0
-for name, id in plain.parts do if id ~= (Catalog.slots[name].needed or "") then onIt += 1 end end
+for name, id in plain.parts do if id ~= (Book.slots[name].needed or "") then onIt += 1 end end
 check("a new car is plain", onIt == 0 and plain.paint.wrap == "" and plain.paint.finish == "finish.gloss" and next(plain.owned) == nil)
 check("nothing is fitted that is not owned", not Catalog.fit(plain, "spoiler", "spoiler.gt"))
 check("nor in the wrong place", not Catalog.fit(plain, "bar", "wheels.stock") and not Catalog.fit(plain, "wheels", ""))
 local barred = Catalog.new()
 barred.owned["bar.v"], barred.owned["splitter.lip"] = true, true
 assert(Catalog.fit(barred, "splitter", "splitter.lip") and Catalog.fit(barred, "bar", "bar.v"))
-check("a push bar takes the bumper and the lip off", barred.parts.splitter == "" and Catalog.mounted(barred.parts)["bumper.none"] and not Catalog.mounted(barred.parts)["bumper.front"])
+check("a push bar takes the bumper and the lip off", barred.parts.splitter == "" and Catalog.mounted("coupe", barred.parts)["bumper.none"] and not Catalog.mounted("coupe", barred.parts)["bumper.front"])
 assert(Catalog.fit(barred, "splitter", "splitter.lip"))
-check("and a lip brings the bumper back", barred.parts.bar == "" and Catalog.mounted(barred.parts)["bumper.front"])
+check("and a lip brings the bumper back", barred.parts.bar == "" and Catalog.mounted("coupe", barred.parts)["bumper.front"])
 local blown = Catalog.new()
 for _, id in { "turbo.big", "blower.roots", "intake.trumpets", "hood.scoop" } do blown.owned[id] = true end
-assert(Catalog.fit(blown, "hood", "hood.scoop") and Catalog.fit(blown, "intake", "intake.trumpets") and Catalog.mounted(blown.parts)["panel.whole"])
+assert(Catalog.fit(blown, "hood", "hood.scoop") and Catalog.fit(blown, "intake", "intake.trumpets") and Catalog.mounted("coupe", blown.parts)["panel.whole"])
 assert(Catalog.fit(blown, "charger", "blower.roots"))
-check("a supercharger comes through the hood", Catalog.mounted(blown.parts)["panel.cut"] and not Catalog.mounted(blown.parts)["panel.whole"] and blown.parts.hood == "")
+check("a supercharger comes through the hood", Catalog.mounted("coupe", blown.parts)["panel.cut"] and not Catalog.mounted("coupe", blown.parts)["panel.whole"] and blown.parts.hood == "")
 check("and has no use for open trumpets", blown.parts.intake == "intake.stock")
 assert(Catalog.fit(blown, "intake", "intake.trumpets"))
 check("nor they for it", blown.parts.charger == "" and not Catalog.fit(blown, "intake", ""))
@@ -133,7 +142,7 @@ load("src/client/CarDamage").dress = function(_, piece) piece.isDressed = true e
 local stock = load("src/client/Stock").new()
 local car = Instance.new("Model")
 local begun = os.clock()
-local body = CarBody.new(car, { "A", "B", "C", "D" }, stock.garage)
+local body = CarBody.new(car, { "A", "B", "C", "D" }, stock.garage, Cars.find("coupe"))
 local function count(group, pattern)
 	local n = 0
 	for _, piece in body.groups[group] or {} do if piece.part.Name:find(pattern) then n += 1 assert(piece.part.Parent ~= nil) end end
@@ -158,7 +167,7 @@ body:fit(stock.garage.parts)
 load("src/client/Swipe").run = function(change) change() end
 local driven, applied, held = 0, 0, 0
 local lit, written = nil, nil
-local visuals = { opened = {}, body = body, stage = nil, light = function(_, color) lit = color end, letter = function(_, text, isGold) written = text body:letter(text or "SST 001", isGold == true) end }
+local visuals = { spec = Cars.find("coupe"), fit = function(_, parts) body:fit(parts) end, opened = {}, body = body, stage = nil, light = function(_, color) lit = color end, letter = function(_, text, isGold) written = text body:letter(text or "SST 001", isGold == true) end }
 local menu = load("src/client/Menu").new({ stock = stock, visuals = visuals, camera = { hold = function(_, frame) held += 1 end }, settle = function() applied += 1 end, play = function() driven += 1 end })
 menu:open("Main")
 check("the menu opens in the workshop with the car", menu:isOpen() and visuals.stage ~= nil and fake.services.Lighting.ClockTime == 0)
@@ -166,7 +175,7 @@ menu:key(Key.Return)
 check("Play leads to the doors", menu.room == "Play")
 menu:key(Key.Down) menu:key(Key.Return)
 check("multiplayer stays shut", menu.room == "Play" and driven == 0)
-menu:key(Key.Backspace) menu:key(Key.Down) menu:key(Key.Return)
+menu:key(Key.Backspace) menu:key(Key.Down) menu:key(Key.Down) menu:key(Key.Return)
 check("Customize leads to the booth", menu.room == "Customize")
 local function frames(n) for _ = 1, n do menu:update(1 / 60) body.damage:update() task.wait() end end
 menu:key(Key.Right) menu:key(Key.Right) menu:key(Key.Right) menu:key(Key.Right)
@@ -200,7 +209,7 @@ menu:key(Key.Return) frames(6)
 check("bought, its colours can be changed", stock.garage.paint.wrap == "wrap.Stripes" and stock.cash == 350)
 menu:turnTab(2) menu:choose(12) frames(6)
 check("in any plain colour", menu.tab == 2 and stock.garage.paint.ink1[1] == 104)
-for page = 1, #Catalog.pages do
+for page = 1, #Book.pages do
 	menu:turnPage(page)
 	for tab = 1, 5 do menu:turnTab(tab) for pick = 1, 17 do menu:choose(pick) end end
 end

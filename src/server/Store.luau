@@ -7,7 +7,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Catalog = require(Shared.Garage.Catalog)
 local Offers = require(Shared.Garage.Offers)
 local Save = require("./Save")
 
@@ -54,7 +53,7 @@ end
 function Store.refresh(player: Player)
 	local has = passesOf(player)
 	Save.change(player, function(record)
-		record.garage = Catalog.read(record.garage, has)
+		Save.setPasses(record, has)
 	end)
 	tell(player)
 end

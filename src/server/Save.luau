@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Cars = require(Shared.Garage.Cars)
 local Catalog = require(Shared.Garage.Catalog)
 local Options = require(Shared.Garage.Options)
 
@@ -26,7 +27,9 @@ export type Record = {
 	slings: number,
 	sideways: number, -- s
 	against: number, -- s on the wrong side
-	garage: Catalog.Garage,
+	car: string, -- the one being driven
+	garages: { [string]: Catalog.Garage }, -- one for every car that is owned
+	garage: Catalog.Garage, -- of the car being driven, the very same table
 	settings: { [string]: number },
 	plate: string, -- own words on the number plate, or ""
 	chances: number, -- second chances not used yet
@@ -58,7 +61,8 @@ local opened, store: any = pcall(function()
 end)
 
 local function blank(): Record
-	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, earned = 0, seconds = 0, wrecks = 0, top = 0, misses = 0, slings = 0, sideways = 0, against = 0, garage = Catalog.new(), settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
+	local garage = Catalog.new()
+	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, earned = 0, seconds = 0, wrecks = 0, top = 0, misses = 0, slings = 0, sideways = 0, against = 0, car = garage.car, garages = { [garage.car] = garage }, garage = garage, settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
 end
 
 local function try(action: () -> any): (boolean, any)
@@ -81,6 +85,38 @@ local function show(player: Player, record: Record)
 	end
 end
 
+-- Takes another car. Returns whether there is one like that.
+function Save.drive(record: Record, id: string): boolean
+	local garage = record.garages[id]
+	if garage then
+		record.car, record.garage = id, garage
+	end
+	return garage ~= nil
+end
+
+-- One more car, with what counts for every car already in its garage.
+function Save.give(record: Record, id: string)
+	if record.garages[id] or not Cars.exists(id) then
+		return
+	end
+	local garage = Catalog.new(id)
+	garage.passes = record.garage.passes
+	for thing in record.garage.owned do
+		if Catalog.isShared(thing) then
+			garage.owned[thing] = true
+		end
+	end
+	record.garages[id] = garage
+end
+
+-- What the player owns on Roblox has changed. Whatever needs something else comes off, on every car.
+function Save.setPasses(record: Record, passes: { [string]: boolean })
+	for id, garage in record.garages do
+		record.garages[id] = Catalog.read(garage, passes, id)
+	end
+	Save.drive(record, record.car)
+end
+
 -- Yields.
 function Save.load(player: Player)
 	local record = blank()
@@ -98,7 +134,16 @@ function Save.load(player: Player)
 					(record :: any)[name] = found[name]
 				end
 			end
-			record.garage = Catalog.read(found.garage, passes)
+			-- Before there was a second car, there was only the garage of the first.
+			local garages = if type(found.garages) == "table" then found.garages else { coupe = found.garage }
+			for _, car in Cars.list do
+				if garages[car.id] ~= nil or car.price == 0 then
+					record.garages[car.id] = Catalog.read(garages[car.id], passes, car.id)
+				end
+			end
+			if type(found.car) ~= "string" or not Save.drive(record, found.car) then
+				Save.drive(record, record.car)
+			end
 			record.settings = Options.read(found.settings)
 			if type(found.receipts) == "table" then
 				for _, id in found.receipts do
@@ -149,8 +194,13 @@ local function write(player: Player): boolean
 				new[name] = value
 			end
 			-- Passes belong to Roblox. They are asked for again next time.
-			new.garage = table.clone(record.garage) :: any
-			new.garage.passes = nil
+			new.garages = {}
+			for id, garage in record.garages do
+				local kept = table.clone(garage) :: any
+				kept.passes = nil
+				new.garages[id] = kept
+			end
+			new.garage = new.garages.coupe
 			return new, { player.UserId }
 		end)
 	end)

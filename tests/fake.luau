@@ -4,6 +4,7 @@ local Instance, CFrame, Vector3 = roblox.Instance, roblox.CFrame, roblox.Vector3
 
 local workspace = Instance.new("Folder")
 local world_ = { moved = 0 }
+local exports: any = { heard = {} }
 local fakeWorkspace = setmetatable({}, { __index = function(_, k)
 	if k == "BulkMoveTo" then
 		return function(_, parts, frames)
@@ -11,6 +12,7 @@ local fakeWorkspace = setmetatable({}, { __index = function(_, k)
 			world_.moved += #parts
 		end
 	end
+	if exports.world_ then return exports.world_[k] end
 	return nil
 end })
 local Lighting = { ClockTime = 16, OutdoorAmbient = roblox.Color3.new(0.4, 0.4, 0.5) }
@@ -33,7 +35,6 @@ local function node(path: string): any
 	end })
 end
 local made = 0
-local exports: any = { heard = {} }
 local fakeInstance = { new = function(class: string)
 	return (exports.newInstance and exports.newInstance(class)) or Instance.new(class)
 end }
@@ -82,14 +83,14 @@ load = function(path: string): any
 		workspace = fakeWorkspace, Instance = fakeInstance, Vector3 = Vector3, CFrame = CFrame, Enum = roblox.Enum, Color3 = roblox.Color3,
 		UDim2 = roblox.UDim2, UDim = roblox.UDim, Random = fakeRandom, NumberSequenceKeypoint = roblox.NumberSequenceKeypoint, Rect = roblox.Rect, TweenInfo = { new = function() return {} end }, Vector2 = roblox.Vector2, PhysicalProperties = roblox.PhysicalProperties,
 		NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange, ColorSequence = roblox.ColorSequence, ColorSequenceKeypoint = roblox.ColorSequenceKeypoint,
-		Content = { fromObject = function(o) return o end }, OverlapParams = { new = function() return {} end }, Font = roblox.Font, task = task, warn = function(m) if not exports.quiet then error(m) end end,
+		Content = { fromObject = function(o) return o end }, OverlapParams = { new = function() return {} end }, RaycastParams = { new = function() return {} end }, Font = roblox.Font, task = task, warn = function(m) if not exports.quiet then error(m) end end,
 		game = { GetService = function(_, n) return if services[n] then services[n] elseif n == "Lighting" then Lighting elseif n == "AssetService" then fakeAssets elseif n == "Debris" then { AddItem = function() end } elseif n == "UserInputService" then { TouchEnabled = false, KeyboardEnabled = true } else { WaitForChild = function() return node("src/shared") end } end },
 		require = function(x) return if type(x) == "string" then load((path:match("^(.*)/") :: string) .. "/" .. x:gsub("^%./", "")) else load(x.__path) end,
 	}
 	local text = fs.readFile(path .. ".luau")
 	-- Lune knows no screen size.
 	if path:find("Loading.client$") then text = text:gsub("gui%.AbsoluteSize", "Vector2.new(1280, 720)") end
-	if path:find("World$") or path:find("TrafficView$") or path:find("CrashEffects$") or path:find("Garage$") or path:find("TrafficSounds$") then
+	if path:find("World$") or path:find("TrafficView$") or path:find("CrashEffects$") or path:find("Garage$") or path:find("TrafficSounds$") or path:find("ForceLines$") then
 		text = text:gsub("folder%.Parent = workspace", "folder.Parent = __root"):gsub("ground%.Parent = workspace", "ground.Parent = __root"):gsub("set%.folder%.Parent = workspace", "set.folder.Parent = __root")
 		;(env :: any).__root = workspace
 	end
@@ -98,7 +99,7 @@ load = function(path: string): any
 end
 
 for k, v in {
-	heard = exports.heard, services = services, preset = function(path, module) cache[path] = module end, load = load, roblox = roblox, task = task, Lighting = Lighting, root = workspace, workspace = fakeWorkspace,
+	node = node, heard = exports.heard, services = services, preset = function(path, module) cache[path] = module end, load = load, roblox = roblox, task = task, Lighting = Lighting, root = workspace, workspace = fakeWorkspace,
 	shape = fakeShape, workspace_ = fakeWorkspace, bends = bends, decode = decode, made = function() return made end, moved = function() return world_.moved end,
 } :: any do exports[k] = v end
 return exports

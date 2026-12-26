@@ -3,11 +3,15 @@
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Cars = require(Shared.Garage.Cars)
 local Catalog = require(Shared.Garage.Catalog)
 local Options = require(Shared.Garage.Options)
 local Save = require("./Save")
 
 local Shop = {}
+
+-- Filled in by Main: gives the car on the road its new shape.
+Shop.onDrive = function(_player: Player) end
 
 local MOST = 12 -- requests a second
 
@@ -35,7 +39,27 @@ local actions: { [string]: (Save.Record, any, any) -> boolean } = {
 		end
 		local ok, price = Catalog.buy(record.garage, record.cash, id)
 		record.cash -= price
+		if ok and Catalog.isShared(id) then
+			for _, garage in record.garages do
+				garage.owned[id] = true
+			end
+		end
 		return ok
+	end,
+	buyCar = function(record, id)
+		if type(id) ~= "string" or not Cars.exists(id) or record.garages[id] then
+			return false
+		end
+		local price = Cars.find(id).price
+		if record.cash < price then
+			return false
+		end
+		record.cash -= price
+		Save.give(record, id)
+		return Save.drive(record, id)
+	end,
+	drive = function(record, id)
+		return type(id) == "string" and Save.drive(record, id)
 	end,
 	fit = function(record, slot, id)
 		return type(slot) == "string" and type(id) == "string" and Catalog.fit(record.garage, slot, id)
@@ -71,7 +95,10 @@ function Shop.start()
 		if not record then
 			return nil
 		end
-		return { ok = ok, cash = record.cash, garage = record.garage, settings = record.settings, plate = record.plate, chances = record.chances }
+		if action == "buyCar" or action == "drive" then
+			Shop.onDrive(player)
+		end
+		return { ok = ok, cash = record.cash, car = record.car, garages = record.garages, settings = record.settings, plate = record.plate, chances = record.chances }
 	end
 	remote.Parent = ReplicatedStorage
 end

@@ -90,8 +90,10 @@ end
 local function area(p, f) return vector.cross(p[f[2]] - p[f[1]], p[f[3]] - p[f[1]]) end
 local flipped, all, deepest, cabin, bad = 0, 0, 0, 0, 0
 local meshes = { read("TrafficMesh", "Sedan", "Paint"), read("TrafficMesh", "Bus", "Paint"), read("TrafficMesh", "Truck", "Cargo") }
-for _, file in fs.readDir("src/shared/CarMesh") do
-	if file:find("Paint") then table.insert(meshes, read("CarMesh", (file:gsub("%.luau", "")))) end
+for _, folder in { "CarMesh", "TruckMesh" } do
+	for _, file in fs.readDir("src/shared/" .. folder) do
+		if file:find("Paint") then table.insert(meshes, read(folder, (file:gsub("%.luau", "")))) end
+	end
 end
 for i, raw in meshes do
 	local shape = Shape.refine(raw, if i <= 3 then 0.17 else 0.12, 15000)
@@ -234,7 +236,7 @@ chassis.AssemblyLinearVelocity = Vector3.new(0, 0, -60)
 local panels = load("src/shared/Vehicle/Panels").new()
 local said
 local crash = Crash.new({
-	vehicle = car.v, chassis = chassis,
+	car = load("src/shared/Garage/Cars").find("coupe"), vehicle = car.v, chassis = chassis,
 	visuals = { body = { damage = damage, copyLetters = function(_, plate) lettered = plate end }, broken = {}, origin = CFrame.new(), left = false, right = false }, panels = panels,
 	camera = { jolt = function() end }, hud = { say = function(_, text) said = text end },
 })

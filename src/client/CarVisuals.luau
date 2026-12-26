@@ -6,6 +6,11 @@ local Units = require(ReplicatedStorage.Shared.Units)
 local MathUtil = require(ReplicatedStorage.Shared.Vehicle.MathUtil)
 local CarBody = require("./CarBody")
 local Suspension = require("./Suspension")
+local Underbody = require("./Underbody")
+local CargoView = require("./CargoView")
+local Cargo = require(ReplicatedStorage.Shared.Vehicle.Cargo)
+local Settings = require(ReplicatedStorage.Shared.Vehicle.Settings)
+local Vehicle = require(ReplicatedStorage.Shared.Vehicle.Vehicle)
 local Underglow = require("./Underglow")
 
 local M = Units.METRES_PER_STUD
@@ -14,8 +19,6 @@ local BLINK_TIME = 0.38
 local POP_ANGLE = math.rad(38) -- as modelled in tools/car_model.py
 local POP_SPEED = 2.2 -- lamps up in just under half a second
 local SHOW_STEER = 22 -- deg
-local SHOW_SPRING = 0.275 -- m
-local DRIVER_X = 0.36 -- m from the centre line
 -- The dials: how far they lean back, and from where to where the needles swing. The marks are part of the model.
 local DIAL_TILT, DIAL_SWEEP = -0.20, math.rad(250)
 local DIAL_RPM, DIAL_SPEED = 8000, 280 -- at the last mark; the speed in km/h
@@ -26,8 +29,8 @@ local THICK = if UserInputService.TouchEnabled and not UserInputService.Keyboard
 local CarVisuals = {}
 CarVisuals.__index = CarVisuals
 
--- Yields until the car is built.
-function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any, onProgress: ((number) -> ())?)
+-- spec: which car, from Shared/Garage/Cars. Yields until it is built.
+function CarVisuals.new(car: Model, spec: any, vehicle: any, panels: any, garage: any, onProgress: ((number) -> ())?)
 	local chassis = car.PrimaryPart :: BasePart
 	local wheels, wheelNames = {}, {}
 	local com = vehicle.settings.centerOfMass
@@ -82,13 +85,8 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any, onPr
 		end
 	end
 
-	local body = CarBody.new(car, wheelNames, garage, onProgress)
+	local body = CarBody.new(car, wheelNames, garage, spec, onProgress)
 	-- Phones do without what is hardly seen on them.
-	if THICK == 1 then
-		for _, w in wheels do
-			w.links = Suspension.new(body.folder, w.wheel.side, w.wheel.axle.driveShare > 0)
-		end
-	end
 	local function lamp(part: Instance, face: Enum.NormalId, color: Color3, range: number, angle: number): SpotLight
 		local l = Instance.new("SpotLight")
 		l.Face = face
@@ -101,7 +99,7 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any, onPr
 	end
 	local beams, glows = {}, {}
 	for _, part in body.byMaterial.Headlight or {} do
-		if not part.Name:find("^Pop") then
+		if not part.Name:find("^Pop") and part.Name ~= "Body_Headlight" then
 			continue
 		end
 		local beam = lamp(part, Enum.NormalId.Front, Color3.fromRGB(255, 240, 212), 120, 62)
@@ -121,15 +119,14 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any, onPr
 	-- On the dash itself, so that it goes wherever the body is shown.
 	for _, piece in body.groups.Body do
 		if piece.part.Name == "Body_Carpet" then
-			cabinPoint.CFrame = piece.offset:Inverse() * CFrame.new(0, 0.62 / M, 0.10 / M)
+			cabinPoint.CFrame = piece.offset:Inverse() * CFrame.new(0, spec.cabinAt.y / M, spec.cabinAt.z / M)
 			cabinPoint.Parent = piece.part
 		end
 	end
-	-- Flames from the two pipes while the nitrous flows.
+	-- Flames from the pipes while the nitrous flows. Where those are depends on the exhaust, see plumb.
 	local flames, flash = {}, Instance.new("PointLight")
-	for _, x in { 0.235, 0.345 } do
+	for _ = 1, 2 do
 		local pipe = Instance.new("Attachment")
-		pipe.CFrame = CFrame.new((x - com.x) / M, (0.232 - com.y) / M, (2.21 + com.z) / M) * CFrame.Angles(math.rad(90), 0, 0)
 		pipe.Parent = chassis
 		local flame = Instance.new("ParticleEmitter")
 		flame.Enabled = false
@@ -150,7 +147,10 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any, onPr
 	flash.Color, flash.Range, flash.Brightness, flash.Enabled = Color3.fromRGB(130, 160, 255), 14, 2.5, false
 	cabin.Parent = cabinPoint
 
-	return setmetatable({
+	local self: any = setmetatable({
+		spec = spec,
+		cargo = nil :: any, -- a CargoView, on a pickup
+		underbody = nil :: any,
 		chassis = chassis,
 		vehicle = vehicle,
 		wheels = wheels,
@@ -169,7 +169,7 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any, onPr
 		pop = 0,
 		dials = { NeedleRpm = 0, NeedleSpeed = 0 } :: { [string]: number }, -- 0 to 1
 		isInside = false, -- the camera sits in the car
-		driverX = DRIVER_X * ((car:GetAttribute("DriverSide") :: number?) or 1) / M,
+		driverX = spec.driver * ((car:GetAttribute("DriverSide") :: number?) or 1) / M,
 		origin = CFrame.new(-com.x / M, -com.y / M, com.z / M),
 		headlights = false,
 		left = false,
@@ -178,6 +178,92 @@ function CarVisuals.new(car: Model, vehicle: any, panels: any, garage: any, onPr
 		bang = 0, -- s left of a flame from the exhaust
 		broken = {} :: { [string]: boolean }, -- lamps that a crash has smashed
 	}, CarVisuals)
+	self:rig(vehicle)
+	self:plumb(garage.parts)
+	self.parts = table.clone(garage.parts)
+	if spec.bed then
+		self.cargo = CargoView.new(body.folder, Cargo.new((spec.bed :: any)(garage.parts)))
+		self:reload()
+	end
+	return self
+end
+
+-- Fills the bed again, with whatever belongs in it. Yields the first time.
+function CarVisuals.reload(self: any)
+	if self.cargo then
+		self.cargo.cargo.bed = self.spec.bed(self.parts)
+		self.cargo:fill(self.parts.load or "")
+	end
+end
+
+-- Puts other parts on, with all that moves or changes along with them. Yields.
+function CarVisuals.fit(self: any, parts: { [string]: string })
+	local old = self.parts
+	self.parts = table.clone(parts)
+	if old.ride ~= parts.ride or old.drive ~= parts.drive then
+		self:rig(Vehicle.new(self.vehicle.body, self.spec.settings(parts), Settings.fullAssists()))
+	end
+	self:plumb(parts)
+	if self.cargo and (old.load ~= parts.load or old.bed ~= parts.bed or old.exhaust ~= parts.exhaust) then
+		task.spawn(self.reload, self)
+	end
+	self.body:fit(parts)
+end
+
+-- Moves the flames to wherever these parts have the ends of the exhaust.
+function CarVisuals.plumb(self: any, parts: { [string]: string })
+	local com = self.vehicle.settings.centerOfMass
+	local pipes = self.spec.pipes(parts)
+	for i, flame in self.flames do
+		local pipe = pipes[i]
+		flame:SetAttribute("Spare", pipe == nil)
+		if pipe then
+			local at, way = pipe.at, pipe.way
+			local place = Vector3.new(at.x - com.x, at.y - com.y, at.z + com.z) / M
+			flame.Parent.CFrame = CFrame.lookAt(place, place + Vector3.new(way.x, way.y, way.z)) * CFrame.Angles(math.rad(-90), 0, 0)
+		end
+	end
+end
+
+-- Hangs the wheels on another set of springs and shafts, after a part has changed how the car stands or drives.
+function CarVisuals.rig(self: any, vehicle: any)
+	self.vehicle = vehicle
+	local com = vehicle.settings.centerOfMass
+	for i, wheel in vehicle.wheels do
+		local w: any, m = self.wheels[i], wheel.localMount
+		w.wheel, w.spring = wheel, wheel.springLength
+		w.mount = CFrame.new((m.x - com.x) / M, (m.y - com.y) / M, -(m.z - com.z) / M)
+		if w.links then
+			w.links:destroy()
+		end
+		-- Phones do without what is hardly seen on them.
+		if THICK == 1 then
+			local isLive = self.spec.under.live and wheel.axle.position < 0
+			w.links = Suspension.new(self.body.folder, wheel.side, wheel.axle.driveShare > 0, isLive, wheel.axle.rest)
+		end
+	end
+	local old: any = self.underbody
+	if old then
+		old:destroy()
+		self.underbody = nil
+	end
+	if THICK == 1 then
+		self.underbody = Underbody.new(self.body.folder, self.spec, vehicle, self.wheels)
+	end
+end
+
+-- Off the road and out of sight, or back. The car stays built.
+function CarVisuals.hide(self: any, isHidden: boolean)
+	self.body.folder.Parent = if isHidden then nil else self.chassis.Parent
+	if isHidden then
+		for _, flame in self.flames do
+			flame.Enabled = false
+		end
+		self.flash.Enabled = false
+		for _, w in self.wheels do
+			w.smoke.Rate, w.mark.Enabled = 0, false
+		end
+	end
 end
 
 local function light(self: any, name: string, color: Color3, on: boolean)
@@ -211,6 +297,7 @@ local function updateLights(self: any, dt: number)
 			end
 		end
 	end
+	light(self, "Marker", if shining then Color3.fromRGB(255, 160, 50) else Color3.fromRGB(168, 96, 18), shining)
 	light(
 		self,
 		"TailLight",
@@ -258,7 +345,9 @@ end
 function CarVisuals.backfire(self: any)
 	self.bang = 0.06
 	for _, flame in self.flames do
-		flame:Emit(math.random(3, 7))
+		if not flame:GetAttribute("Spare") then
+			flame:Emit(math.random(3, 7))
+		end
 	end
 end
 
@@ -277,23 +366,25 @@ function CarVisuals.update(self: any, dt: number)
 		-- On its wheels, as high as its springs hold it.
 		local first = self.wheels[1]
 		chassis = stage * CFrame.new(0, (first.wheel.radius + first.spring) / M - first.mount.Y, 0)
+		self.showing = chassis * self.origin
 	end
 	local body = self.body
 	local steering = 0
 	local push = if stage then 0 else self.vehicle.nitro
 	for _, flame in self.flames do
-		flame.Enabled = push > 0.2
+		flame.Enabled = push > 0.2 and not flame:GetAttribute("Spare")
 	end
 	self.bang = math.max(0, self.bang - dt)
 	self.flash.Enabled = push > 0.2 or self.bang > 0
 	self.flash.Color = if self.bang > 0 then Color3.fromRGB(255, 170, 90) else Color3.fromRGB(130, 160, 255)
-	for _, w in self.wheels do
+	local hubs: { CFrame } = {}
+	for i, w in self.wheels do
 		local wheel = w.wheel
 		-- Roblox pitches forward about -x, so rolling forwards is a negative angle.
 		w.spin = (w.spin - wheel.shownAngularVelocity * dt) % (2 * math.pi)
 		-- Parked for show, the front wheels are turned a little.
 		w.steer = MathUtil.moveTowards(w.steer, if stage then (if wheel.axle.position < 0 then 0 else SHOW_STEER) else wheel.steerAngle, STEER_SPEED * dt)
-		w.spring += ((if stage then SHOW_SPRING else math.max(wheel.springLength, 0)) - w.spring) * (1 - math.exp(-40 * dt))
+		w.spring += ((if stage then wheel.axle.rest - 0.015 else math.max(wheel.springLength, 0)) - w.spring) * (1 - math.exp(-40 * dt))
 		local hub = w.mount * CFrame.new(0, -w.spring / M, 0) * CFrame.Angles(0, -math.rad(w.steer), 0)
 		-- The top of the wheel leans in further the more its strut is pressed.
 		local axle = wheel.axle
@@ -302,6 +393,7 @@ function CarVisuals.update(self: any, dt: number)
 		hub *= CFrame.Angles(0, 0, wheel.side * -camber)
 		body:place("Wheel" .. w.name, chassis * hub * CFrame.Angles(w.spin, 0, 0) * w.turn)
 		body:place("Caliper" .. w.name, chassis * hub * w.turn)
+		hubs[i] = hub
 		if w.links then
 			w.links:place(chassis, w.mount, hub, body.parts, body.frames)
 		end
@@ -323,6 +415,9 @@ function CarVisuals.update(self: any, dt: number)
 		w.outer.CFrame = ground * CFrame.new(0.36, 0, 0)
 		w.mark.Enabled = slide > 0.05 and not isSoft
 	end
+	if self.underbody then
+		self.underbody:place(chassis, hubs, if stage then 0 else dt, body.parts, body.frames)
+	end
 	updateLights(self, dt)
 
 	local origin = chassis * self.origin
@@ -341,7 +436,7 @@ function CarVisuals.update(self: any, dt: number)
 	-- The rim leans away from the driver at the top and turns about 14 times as far as the road wheels.
 	body:place(
 		"SteeringWheel",
-		origin * CFrame.new(self.driverX, 0.68 / M, -0.30 / M) * CFrame.Angles(-0.38, 0, 0) * CFrame.Angles(0, 0, -math.rad(steering * 14))
+		origin * CFrame.new(self.driverX, self.spec.wheelAt.y / M, self.spec.wheelAt.z / M) * CFrame.Angles(-0.38, 0, 0) * CFrame.Angles(0, 0, -math.rad(steering * 14))
 	)
 	local vehicle = self.vehicle
 	local shown: { [string]: number } = { NeedleRpm = vehicle.drive.rpm / DIAL_RPM, NeedleSpeed = math.abs(vehicle.speedForward) * 3.6 / DIAL_SPEED }
@@ -350,6 +445,9 @@ function CarVisuals.update(self: any, dt: number)
 		dial += (math.clamp(value, 0, 1.02) - dial) * (1 - math.exp(-18 * dt))
 		self.dials[name] = dial
 		body:place(name, origin * CFrame.new(self.driverX, 0, 0) * body.pivots[name] * CFrame.Angles(DIAL_TILT, 0, 0) * CFrame.Angles(0, 0, (0.5 - dial) * DIAL_SWEEP))
+	end
+	if self.cargo then
+		self.cargo:place(origin, body.parts, body.frames)
 	end
 	body:flush()
 end

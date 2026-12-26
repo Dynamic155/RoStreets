@@ -20,8 +20,6 @@ type Contact = { point: vector, push: vector, speed: number, velocity: vector }
 
 -- parts: vehicle, chassis, visuals, camera, panels, hud.
 function Crash.new(parts: any)
-	local settings: Settings.Vehicle = parts.vehicle.settings
-	local com = settings.centerOfMass
 	local self = setmetatable({
 		vehicle = parts.vehicle,
 		chassis = parts.chassis,
@@ -29,13 +27,14 @@ function Crash.new(parts: any)
 		camera = parts.camera,
 		panels = parts.panels,
 		hud = parts.hud,
-		impact = Impact.new(settings.inertiaBox, com, vector.create(0.88, 0.5, 2.24), vector.create(0, 0.66, 0.1), 0.09),
-		mass = Settings.sprungMass(settings),
-		box = settings.inertiaBox,
+		car = nil :: any,
+		impact = nil :: any,
+		mass = 0,
+		box = vector.zero,
 		hits = {} :: { Contact },
 		scrapes = {} :: { Contact },
 		effects = CrashEffects.new(),
-		smoke = CrashEffects.engineSmoke(parts.chassis, Vector3.new(0, 0.4 / M, -1.5 / M)),
+		smoke = CrashEffects.engineSmoke(parts.chassis, Vector3.zero),
 		isSafe = false, -- nothing leaves a mark, for testing
 		harm = 0, -- 0 fine, 1 wrecked
 		isWrecked = false,
@@ -55,6 +54,7 @@ function Crash.new(parts: any)
 		lastStep = 1 / 60,
 	}, Crash)
 	self.smoke.Rate = 0
+	self:take(parts.car, parts.vehicle, parts.visuals, parts.panels)
 	CarDamage.throw = function(meshes, frames, owner, out)
 		self.effects:drop(meshes, frames, owner.velocity, out)
 		if owner == self.visuals.body.damage then
@@ -66,6 +66,17 @@ function Crash.new(parts: any)
 		end
 	end
 	return self
+end
+
+-- Another car. car: from Shared/Garage/Cars.
+function Crash.take(self: any, car: any, vehicle: any, visuals: any, panels: any)
+	local settings: Settings.Vehicle = vehicle.settings
+	self.car, self.vehicle, self.visuals, self.panels = car, vehicle, visuals, panels
+	-- A heavier one takes its knocks a little better.
+	self.toughness = TOUGHNESS * math.sqrt(settings.mass / 1420)
+	self.impact = Impact.new(settings.inertiaBox, settings.centerOfMass, car.shell, car.middle, 0.09)
+	self.mass, self.box = Settings.sprungMass(settings), settings.inertiaBox;
+	(self.smoke.Parent :: Attachment).Position = Vector3.new(car.smokeAt.x, car.smokeAt.y, car.smokeAt.z) / M
 end
 
 -- Before every physics step: feels what the last one did to the car.
@@ -156,7 +167,8 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 	end
 	local vehicle = self.vehicle
 	local front, rear = vehicle.axles[1], vehicle.axles[2]
-	if hit.point.z > 1.3 then
+	local nose, tail = front.settings.position - 0.21, rear.settings.position - 0.24
+	if hit.point.z > nose then
 		spring("Hood", 4.5, 7)
 		if hit.speed > 5 then
 			if hit.point.x < 0.3 then
@@ -166,7 +178,7 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 				self.visuals.broken.PopRight = true
 			end
 		end
-	elseif hit.point.z < -1.5 then
+	elseif hit.point.z < tail then
 		spring("Boot", 4, 6.5)
 	elseif math.abs(hit.push.x) > 0.6 then
 		spring(if hit.point.x < 0 then "DoorLeft" else "DoorRight", 4, 6)
@@ -180,14 +192,14 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 		end
 	end
 	-- A knock near a wheel leaves it pointing slightly the wrong way.
-	if hit.speed > 5 and math.abs(math.abs(hit.point.z) - 1.2) < 0.9 then
+	if hit.speed > 5 and math.abs(math.abs(hit.point.z) - (front.settings.position - 0.3)) < 0.9 then
 		local axle = if hit.point.z > 0 then front else rear
 		local wheel = if hit.point.x < 0 then axle.left else axle.right
 		local most = if hit.point.z > 0 then 2.5 else 1
 		wheel.bent = math.clamp(wheel.bent + (if math.abs(hit.push.x) > 0.15 then math.sign(hit.push.x) else math.sign(hit.point.x)) * (hit.speed - 5) * 0.18, -most, most)
 	end
 
-	self.harm = math.min(1, self.harm + math.max(0, hit.speed - 2) / TOUGHNESS)
+	self.harm = math.min(1, self.harm + math.max(0, hit.speed - 2) / self.toughness)
 	if hit.speed > WRECK then
 		self.harm = 1
 	end

@@ -41,7 +41,7 @@ function Wheel.new(axle: Settings.Axle, side: number)
 		arc = arc,
 
 		-- The strut.
-		springLength = 0.29,
+		springLength = axle.rest,
 		hubSpeed = 0, -- of the wheel along the car's up axis, m/s
 		suspensionForce = 0, -- what the strut pushes the body up with
 		steerAngle = 0, -- degrees
@@ -86,7 +86,7 @@ end
 export type Wheel = typeof(Wheel.new(nil :: any, 1))
 
 function Wheel.reset(self: Wheel)
-	self.springLength, self.hubSpeed = 0.29, 0
+	self.springLength, self.hubSpeed = self.axle.rest, 0
 	self.angularVelocity, self.shownAngularVelocity = 0, 0
 	self.leanAlong, self.leanAcross, self.squash = 0, 0, 0
 	self.forceAlong, self.forceAcross = 0, 0

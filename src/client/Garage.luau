@@ -367,12 +367,19 @@ Garage.shots = {
 	Credits = { eye = Vector3.new(-0.7, 1.6, 3.2), look = Vector3.new(-0.45, 1.6, -1.8), fov = 48 },
 	Records = { eye = Vector3.new(0.4, 1.6, 2.4), look = Vector3.new(0.75, 1.55, -1.8), fov = 46 },
 	Shop = { eye = Vector3.new(4.2, 1.7, 4.6), look = Vector3.new(0, 0.6, 0), fov = 45 },
+	Cars = { eye = Vector3.new(4.2, 1.7, 4.6), look = Vector3.new(0, 0.6, 0), fov = 45 },
 } :: { [string]: Shot }
 local STAGES: { [string]: { x: number, z: number, turn: number } } = {
 	Main = { x = 1.15, z = -0.75, turn = 201 },
 	Play = { x = 0.7, z = 0.4, turn = 6 },
 	Customize = { x = 0, z = 0, turn = 180 },
 	Shop = { x = 0, z = 0, turn = 180 },
+	Cars = { x = 0, z = 0, turn = 180 },
+}
+
+local BIG: { [string]: { x: number, z: number, turn: number } } = {
+	Main = { x = 1.75, z = -0.95, turn = 206 },
+	Play = { x = 1.0, z = 0.1, turn = 6 },
 }
 
 local sets: { [string]: Set } = {}
@@ -593,7 +600,7 @@ local builders: { [string]: (Set) -> () } = {
 -- Builds a set the first time it is needed.
 function Garage.open(name: string)
 	-- Some rooms are another look at one that is there already.
-	local same = ({ Shop = "Customize", Records = "Credits" } :: { [string]: string })[name]
+	local same = ({ Shop = "Customize", Cars = "Customize", Records = "Credits" } :: { [string]: string })[name]
 	if same then
 		Garage.open(same)
 		sets[name] = sets[same]
@@ -615,9 +622,9 @@ function Garage.shot(name: string, eye: Vector3?, look: Vector3?): CFrame
 	return CFrame.lookAt(set:at(from.X, from.Y, from.Z).Position, set:at(to.X, to.Y, to.Z).Position)
 end
 
--- Where the car stands in a set, on the floor. Nil if there is none in it.
-function Garage.stage(name: string): CFrame?
-	local at = STAGES[name]
+-- Where the car stands in a set, on the floor. Nil if there is none in it. isBig: a pickup needs to stand further back.
+function Garage.stage(name: string, isBig: boolean?): CFrame?
+	local at = if isBig and BIG[name] then BIG[name] else STAGES[name]
 	return if at then sets[name]:at(at.x, 0, at.z) * CFrame.Angles(0, math.rad(at.turn), 0) else nil
 end
 
