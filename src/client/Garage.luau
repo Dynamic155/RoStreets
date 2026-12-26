@@ -382,6 +382,7 @@ local STAGES: { [string]: { x: number, z: number, turn: number } } = {
 	Cars = { x = 0, z = 0, turn = 180 },
 }
 
+local LONG, HUGE = 1.1, 1.5
 local BIG: { [string]: { x: number, z: number, turn: number } } = {
 	Main = { x = 1.15, z = -0.15, turn = 194 },
 	Play = { x = 1.0, z = 0.1, turn = 6 },
@@ -392,6 +393,52 @@ for _, name in BY_THE_DOORS do
 end
 
 local sets: { [string]: Set } = {}
+
+-- The spray booth, as wide, deep and high as what is painted in it needs.
+local function booth(s: any, w: number, d: number, h: number)
+	-- The spray booth: pale panels, filters, and light from all sides so that a colour can be judged.
+	s:shell(w, d, h, rgb(126, 124, 120), rgb(196, 196, 190), Mat.Metal)
+	local side, back = w / 2, d / 2
+	for i = -4, 4 do
+		for _, z in { 0.02 - back, back - 0.02 } do
+			s:box(0.03, h, 0.03, i * w / 9, h / 2, z, rgb(150, 150, 146), Mat.Metal)
+		end
+		for _, x in { 0.02 - side, side - 0.02 } do
+			s:box(0.03, h, 0.03, x, h / 2, i * d * 0.11, rgb(150, 150, 146), Mat.Metal)
+		end
+	end
+	-- Test cards, sprayed and taped up to dry.
+	for i, color in { rgb(208, 206, 200), RED, rgb(226, 102, 22), rgb(214, 170, 60), rgb(24, 74, 50), rgb(28, 72, 160), rgb(92, 48, 130), rgb(228, 118, 166), rgb(62, 63, 66) } do
+		local z, y, roll = -3.1 + (i - 1) * 0.36, 1.75 + s.rng:NextNumber(-0.05, 0.05), s.rng:NextNumber(-5, 5)
+		s:box(0.006, 0.40, 0.27, 0.015 - side, y, z, rgb(206, 178, 132), Mat.Cardboard, 0, roll)
+		s:box(0.006, 0.27, 0.23, 0.018 - side, y + 0.03, z, color, Mat.SmoothPlastic, 0, roll)
+		s:box(0.007, 0.03, 0.08, 0.019 - side, y + 0.20, z, rgb(212, 190, 128), Mat.SmoothPlastic, 0, roll + 6)
+	end
+	-- The grating the air is drawn down through.
+	for i = -13, 13 do
+		s:box(2.5, 0.012, 0.03, 0, 0.006, i * 0.20, rgb(70, 70, 70), Mat.DiamondPlate)
+	end
+	for _, x in { -1.27, 1.27 } do
+		s:box(0.06, 0.016, 5.4, x, 0.008, 0, rgb(96, 96, 94), Mat.Metal)
+	end
+	s:shelves(0.6 - side, 0.45 - back, 1.1, 2.1)
+	s:bench(2.4 - side, 0.55 - back, 1.8)
+	s:drum(side - 0.45, 0.55 - back, rgb(190, 188, 180))
+	s:rod(0.02, 1.5, side - 1.1, 0.75, 0.4 - back, "y", STEEL, Mat.Metal)
+	s:box(0.55, 0.75, 0.05, side - 1.1, 1.35, 0.4 - back, rgb(206, 200, 184), Mat.Fabric, 0, 0, 4)
+	s:paper(0.42, 0.30, -0.65, 1.7, 0.04 - back, "MASK UP.\nyes you.", 60, -2)
+	for _, x in { -0.644 * side, 0.644 * side } do
+		s:tube(x, h - 0.45, 0, d * 0.44, COLD, 0.95, "z")
+	end
+	for _, k in { -1, 1 } do
+		-- Upright lamps in the corners.
+		for _, z in { -0.72 * back, 0.72 * back } do
+			local strip = s:box(0.06, h * 0.54, 0.10, k * (side - 0.08), h * 0.443, z, COLD, Mat.Neon)
+			strip.CastShadow = false
+			s:glow(strip, COLD, 7, 0.28)
+		end
+	end
+end
 
 local builders: { [string]: (Set) -> () } = {
 	Main = function(s)
@@ -477,47 +524,11 @@ local builders: { [string]: (Set) -> () } = {
 		s:tube(-3.0, 3.1, -2.6, 1.8, WARM, 0.8)
 	end,
 	Customize = function(s)
-		-- The spray booth: pale panels, filters, and light from all sides so that a colour can be judged.
-		s:shell(9, 10, 3.5, rgb(126, 124, 120), rgb(196, 196, 190), Mat.Metal)
-		for i = -4, 4 do
-			for _, z in { -4.98, 4.98 } do
-				s:box(0.03, 3.5, 0.03, i * 1.0, 1.75, z, rgb(150, 150, 146), Mat.Metal)
-			end
-			for _, x in { -4.48, 4.48 } do
-				s:box(0.03, 3.5, 0.03, x, 1.75, i * 1.1, rgb(150, 150, 146), Mat.Metal)
-			end
-		end
-		-- Test cards, sprayed and taped up to dry.
-		for i, color in { rgb(208, 206, 200), RED, rgb(226, 102, 22), rgb(214, 170, 60), rgb(24, 74, 50), rgb(28, 72, 160), rgb(92, 48, 130), rgb(228, 118, 166), rgb(62, 63, 66) } do
-			local z, y, roll = -3.1 + (i - 1) * 0.36, 1.75 + s.rng:NextNumber(-0.05, 0.05), s.rng:NextNumber(-5, 5)
-			s:box(0.006, 0.40, 0.27, -4.485, y, z, rgb(206, 178, 132), Mat.Cardboard, 0, roll)
-			s:box(0.006, 0.27, 0.23, -4.482, y + 0.03, z, color, Mat.SmoothPlastic, 0, roll)
-			s:box(0.007, 0.03, 0.08, -4.481, y + 0.20, z, rgb(212, 190, 128), Mat.SmoothPlastic, 0, roll + 6)
-		end
-		-- The grating the air is drawn down through.
-		for i = -13, 13 do
-			s:box(2.5, 0.012, 0.03, 0, 0.006, i * 0.20, rgb(70, 70, 70), Mat.DiamondPlate)
-		end
-		for _, x in { -1.27, 1.27 } do
-			s:box(0.06, 0.016, 5.4, x, 0.008, 0, rgb(96, 96, 94), Mat.Metal)
-		end
-		s:shelves(-3.9, -4.55, 1.1, 2.1)
-		s:bench(-2.1, -4.45, 1.8)
-		s:drum(4.05, -4.45, rgb(190, 188, 180))
-		s:rod(0.02, 1.5, 3.4, 0.75, -4.6, "y", STEEL, Mat.Metal)
-		s:box(0.55, 0.75, 0.05, 3.4, 1.35, -4.6, rgb(206, 200, 184), Mat.Fabric, 0, 0, 4)
-		s:paper(0.42, 0.30, -0.65, 1.7, -4.96, "MASK UP.\nyes you.", 60, -2)
-		for _, x in { -2.9, 2.9 } do
-			s:tube(x, 3.05, 0, 4.4, COLD, 0.95, "z")
-		end
-		for _, side in { -1, 1 } do
-			-- Upright lamps in the corners.
-			for _, z in { -3.6, 3.6 } do
-				local strip = s:box(0.06, 1.9, 0.10, side * 4.42, 1.55, z, COLD, Mat.Neon)
-				strip.CastShadow = false
-				s:glow(strip, COLD, 7, 0.28)
-			end
-		end
+		booth(s, 9, 10, 3.5)
+	end,
+	-- The same for lorries.
+	Hall = function(s)
+		booth(s, 18, 15, 5.6)
 	end,
 	Settings = function(s)
 		-- The office: where the bills are, and the fuse box.
@@ -616,7 +627,7 @@ function Garage.open(name: string)
 		return
 	end
 	if not sets[name] then
-		local index = ({ Main = 0, Play = 1, Customize = 2, Settings = 3, Credits = 4 } :: { [string]: number })[name]
+		local index = ({ Main = 0, Play = 1, Customize = 2, Settings = 3, Credits = 4, Hall = 5 } :: { [string]: number })[name]
 		local set = newSet(index, name)
 		builders[name](set)
 		set.folder.Parent = workspace
@@ -624,20 +635,26 @@ function Garage.open(name: string)
 	end
 end
 
--- What the camera sees in a set: its frame and lens. Offsets are in metres. isBig: from further back, for a pickup.
-function Garage.shot(name: string, eye: Vector3?, look: Vector3?, isBig: boolean?): CFrame
+-- What the camera sees in a set: its frame and lens. Offsets are in metres. far: how much room the car takes, as in
+-- Shared/Garage/Cars; a pickup or a lorry is looked at from further back.
+function Garage.shot(name: string, eye: Vector3?, look: Vector3?, far: number?): CFrame
 	local set, shot = sets[name], Garage.shots[name]
-	if isBig and name == "Main" then
-		eye = Vector3.new(-1.9, 1.5, 6.1)
+	if name == "Main" and (far or 1) > LONG then
+		eye = if (far or 1) > HUGE then Vector3.new(-2.9, 1.8, 7.6) else Vector3.new(-1.9, 1.5, 6.1)
 	end
 	local from, to = eye or shot.eye, look or shot.look
 	return CFrame.lookAt(set:at(from.X, from.Y, from.Z).Position, set:at(to.X, to.Y, to.Z).Position)
 end
 
--- Where the car stands in a set, on the floor. Nil if there is none in it. isBig: a pickup needs to stand further back.
-function Garage.stage(name: string, isBig: boolean?): CFrame?
-	local at = if isBig and BIG[name] then BIG[name] else STAGES[name]
-	return if at then sets[name]:at(at.x, 0, at.z) * CFrame.Angles(0, math.rad(at.turn), 0) else nil
+-- Where the car stands in a set, on the floor. Nil if there is none in it. A long one stands elsewhere.
+function Garage.stage(name: string, far: number?): CFrame?
+	local at = if (far or 1) > LONG and BIG[name] then BIG[name] else STAGES[name]
+	local set = sets[name]
+	if (far or 1) > HUGE and set == sets.Customize then
+		Garage.open("Hall")
+		set = sets.Hall
+	end
+	return if at then set:at(at.x, 0, at.z) * CFrame.Angles(0, math.rad(at.turn), 0) else nil
 end
 
 return Garage

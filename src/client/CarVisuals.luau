@@ -252,6 +252,20 @@ function CarVisuals.rig(self: any, vehicle: any)
 	end
 end
 
+-- For good: the body, and everything of it that hangs from the chassis.
+function CarVisuals.destroy(self: any)
+	self:hide(true)
+	for _, w in self.wheels do
+		for _, name in { "smokePoint", "inner", "outer", "mark" } do
+			w[name]:Destroy()
+		end
+	end
+	for _, flame in self.flames do
+		flame.Parent:Destroy()
+	end
+	self.body:destroy()
+end
+
 -- Off the road and out of sight, or back. The car stays built.
 function CarVisuals.hide(self: any, isHidden: boolean)
 	self.body.folder.Parent = if isHidden then nil else self.chassis.Parent

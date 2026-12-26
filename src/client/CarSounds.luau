@@ -124,6 +124,9 @@ local function updateEngine(self: any, dt: number)
 	end
 
 	local load, rpm = self.load, self.rpm
+	if self.vehicle.settings.engine.maxRpm < 3500 then
+		rpm *= 1.5 -- a lorry's six turn slowly, but they are heard as often
+	end
 	if self.dip > 0 then
 		load *= 0.25
 	end

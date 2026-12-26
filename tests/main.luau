@@ -155,4 +155,23 @@ keys.forward, keys.steer = 0, 0
 changed()
 run(1)
 check("back in the coupe", car:GetAttribute("Car") == "coupe" and math.abs(chassis.Size.Z * STUD - 4.0) < 0.01 and truck.body.folder.Parent == nil)
+
+-- The six others, one after another, with the real client.
+for _, spec in Cars.list do
+	if spec.id == "coupe" or spec.id == "truck" then continue end
+	menu:open()
+	stock.garages[spec.id] = Catalog.new(spec.id)
+	stock.car, stock.garage = spec.id, stock.garages[spec.id]
+	menuParts.showCar(spec.id)
+	menu.visuals.stage = nil
+	open = false
+	menuParts.play()
+	run(1.5)
+	local mass = spec.settings().centerOfMass.y
+	check(`{spec.name} stands on its springs`, math.abs(chassis.CFrame.Position.Y * STUD - (mass - 0.03)) < 0.06 and chassis.AssemblyLinearVelocity.Magnitude < 0.5, chassis.CFrame.Position.Y * STUD - mass)
+	keys.forward = 1
+	run(5)
+	check(`{spec.name} drives`, kmh() > 40 and kmh() < 145 and chassis.CFrame.UpVector.Y > 0.98, kmh())
+	keys.forward, keys.backward = 0, 0
+end
 print("all checks passed")

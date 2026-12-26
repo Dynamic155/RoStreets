@@ -4,6 +4,8 @@
 -- Roblox has it; the rest are x right, y up, z ahead, as the physics has it.
 local Cargo = require("../Vehicle/Cargo")
 local Settings = require("../Vehicle/Settings")
+local FleetSettings = require("../Vehicle/FleetSettings")
+local Fleet = require("./Fleet")
 
 type Parts = { [string]: string }
 export type Pipe = { at: vector, way: vector } -- an open end, and where it blows
@@ -97,6 +99,57 @@ Cars.list = {
 		end,
 	},
 } :: { Car }
+
+-- The others, whose sizes come from their models.
+type Rest = { id: string, name: string, price: number, note: string, facts: { string }, seats: number, far: number }
+local REST: { Rest } = {
+	{ id = "van", name = "The minivan", price = 6500, note = "seats seven, fears nothing", facts = { "Front-wheel drive, room for friends", "Tows more than you would think" }, seats = 4, far = 1.14 },
+	{ id = "hatch", name = "The hatch", price = 9000, note = "small, light and up for it", facts = { "Front-wheel drive, revs to 7,600", "Turns in like nothing else" }, seats = 3, far = 0.96 },
+	{ id = "offroad", name = "The off-roader", price = 18000, note = "a box on big wheels", facts = { "Four driven wheels, always", "Rides over what others drive round" }, seats = 3, far = 1.14 },
+	{ id = "muscle", name = "The muscle car", price = 24000, note = "all shoulder and no subtlety", facts = { "Big V8 up front, rear wheels behind it", "Goes sideways if you look at it" }, seats = 2, far = 1.08 },
+	{ id = "lorry", name = "The lorry", price = 42000, note = "eight gears and a bed", facts = { "Pulls the big trailers", "Eight gears, 135 km/h and no hurry" }, seats = 1, far = 1.75 },
+	{ id = "super", name = "The supercar", price = 80000, note = "low, loud and behind you", facts = { "V8 behind the seats, six gears", "0 to 100 in under four seconds" }, seats = 1, far = 1.02 },
+}
+
+for _, one in REST do
+	local id, at = one.id, Fleet[one.id]
+	local com = FleetSettings.build(id).centerOfMass
+	local middle, tall, long = (at.nose + at.tail) / 2, at.roof - at.bottom, at.nose - at.tail
+	local floor, belt = at.bottom + 0.13, at.belt - 0.03
+	local rear, front = at.cabin[1], at.cabin[2]
+	local shorter = (front - rear) * (if at.is_cab then 0.98 else 0.74)
+	local hulls = {
+		{ at.wide * 2 - 0.02, belt - floor, long - 0.06, (belt + floor) / 2, middle },
+		{ at.half_top * 2 + 0.12, at.roof - 0.02 - belt, shorter, (at.roof - 0.02 + belt) / 2, (front + rear) / 2 - (if at.is_cab then 0 else 0.05) },
+	}
+	if at.is_cab then
+		hulls[1] = { 2.36, 0.62, long - 0.06, 0.79, middle }
+		hulls[2] = { 2.36, at.roof - 1.12, front - rear, (at.roof + 1.10) / 2, (front + rear) / 2 }
+	end
+	local pipes = at.pipes
+	table.insert(Cars.list, {
+		id = id, name = one.name, price = one.price, note = one.note, facts = one.facts,
+		meshes = string.upper(string.sub(id, 1, 1)) .. string.sub(id, 2) .. "Mesh",
+		settings = function(parts)
+			return FleetSettings.build(id, parts)
+		end,
+		hulls = hulls,
+		shell = v(at.wide, tall / 2, long / 2), middle = v(0, at.bottom + tall / 2, middle),
+		low = at.low, high = at.high, wide = at.wide,
+		plates = { Body_Plate = { way = 1, width = 0.44, height = 0.115 }, Body_plate_front_Plate = { way = -1, width = if at.is_cab then 0.44 else 0.36, height = if at.is_cab then 0.100 else 0.080 } },
+		seats = one.seats, driver = at.driver, wheelAt = at.wheelAt, cabinAt = at.cabinAt,
+		-- From the centre of mass, z backwards.
+		eyeAt = v(0, at.eye.y - com.y, at.eye.z + com.z), bonnetAt = if at.is_cab then v(0, 1.95 - com.y, com.z - 2.80) else v(0, at.bonnet.y - com.y, at.bonnet.z + com.z), far = one.far,
+		smokeAt = v(0, at.smoke.y - com.y, at.smoke.z + com.z),
+		pipes = function(parts)
+			return pipes[parts.exhaust :: string] or pipes["exhaust.stock"]
+		end,
+		tubes = at.tubes,
+		under = if at.is_cab then { live = true, box = v(0, 0.60, 0.9) }
+			elseif at.mid then { live = false, box = v(0, at.bottom + 0.12, at.axles[2] + 0.55) }
+			else { live = false, box = v(0, at.bottom + 0.02, at.axles[1] - 0.72), middle = v(0, at.bottom + 0.02, -0.55) },
+	} :: any)
+end
 
 function Cars.find(id: any): Car
 	for _, car in Cars.list do

@@ -123,6 +123,8 @@ local pedals = Pedals.new()
 type Rig = { spec: Cars.Car, vehicle: any, panels: any, visuals: any }
 local rigs: { [string]: Rig } = {}
 local building: { [string]: boolean } = {}
+local shownLast: { string } = {}
+local GARAGE = if game:GetService("UserInputService").TouchEnabled then 2 else 4 -- cars kept built at once; each takes a lot of memory
 local function rigOf(id: string, onProgress: ((number) -> ())?): Rig
 	while building[id] do
 		task.wait()
@@ -140,6 +142,11 @@ local function rigOf(id: string, onProgress: ((number) -> ())?): Rig
 		end
 		rigs[id] = { spec = spec, vehicle = new, panels = doors, visuals = looks }
 	end
+	local before = table.find(shownLast, id)
+	if before then
+		table.remove(shownLast, before)
+	end
+	table.insert(shownLast, id)
 	return rigs[id]
 end
 car:SetAttribute("DriverSide", if ownLeft then 1 else -1)
@@ -503,6 +510,24 @@ local function showCar(id: string)
 	dressCar()
 	ears.vehicle, ears.panels = vehicle, panels
 	camera:take(rig.spec, visuals.driverX)
+	-- The one that was looked at longest ago goes, if there are too many.
+	while #shownLast > GARAGE do
+		local old
+		for i, other in shownLast do
+			if other ~= id and other ~= stock.car and not building[other] then
+				old = i
+				break
+			end
+		end
+		if not old then
+			break
+		end
+		local gone = table.remove(shownLast, old) :: string
+		if rigs[gone] then
+			rigs[gone].visuals:destroy()
+			rigs[gone] = nil
+		end
+	end
 end
 
 -- Puts the car that is shown on the road in earnest: its size, weight, springs and everything that was changed on it.

@@ -2,3 +2,4 @@ sourcemap.json
 *.rbxlx.lock
 *.bak
 __pycache__/
+tools/.fleet/

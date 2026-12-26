@@ -3,6 +3,7 @@
 -- They do not push back on the car: a door is 1 % of its mass.
 local MathUtil = require("./MathUtil")
 local Types = require("./Types")
+local Fleet = require("../Garage/Fleet")
 
 local AIR_DENSITY = 1.225
 local HAND_TIME = 1.2 -- s the push that opens or closes a panel lasts
@@ -128,6 +129,45 @@ SETS.truck = {
 		hand = 95,
 	},
 }
+
+-- The rest, from their measures. A strut holds a little more than the lid weighs at its worst, a hand lifts half as much again.
+for car, at in Fleet :: { [string]: any } do
+	local size = if at.is_cab then 1.35 else 1
+	local set: { [string]: Spec } = {}
+	for _, side in { -1, 1 } do
+		local name = if side < 0 then "DoorLeft" else "DoorRight"
+		local long, tall = at.door[1] - at.door[2], at.door[4] - at.door[3]
+		local mass = 21 * long * size
+		set[name] = {
+			pivot = at.pivots[name], axis = v(0, -side, 0), center = v(side * 0.02, 0, -long * 0.48), normal = v(side, 0, 0),
+			mass = mass, area = long * tall, open = math.rad(64), strut = 0, friction = 9 * size, lift = 0.03, hand = 2.1 * mass * long * 0.8,
+		}
+	end
+	local function lid(pivot: vector, axis: vector, center: vector, normal: vector, mass: number, area: number, open: number, lift: number): Spec
+		local weight = mass * 9.81 * vector.magnitude(center)
+		return { pivot = pivot, axis = axis, center = center, normal = normal, mass = mass, area = area, open = math.rad(open), strut = weight * 1.05, friction = 0.4 + weight * 0.05, lift = lift, hand = 3 + weight * 1.5 }
+	end
+	if at.is_cab then
+		-- A flap that opens upwards below the windscreen, and a locker behind the right door.
+		set.Hood = lid(at.pivots.Hood, v(-1, 0, 0), v(0, -0.19, 0.02), v(0, 0, 1), 9, 0.65, 78, 0)
+		set.Boot = lid(at.pivots.Boot, v(0, 0, 1), v(0.01, -0.22, 0), v(1, 0, 0), 6, 0.23, 82, 0)
+	else
+		local deep = at.hood[4] - at.hood[3]
+		set.Hood = lid(at.pivots.Hood, v(-1, 0, 0), v(0, -0.05, deep * 0.48), v(0, 1, 0), 14 * deep, at.hood[1] * 2 * deep, 54, 0.42)
+		local pivot: vector = at.pivots.Boot
+		if at.side_gate then
+			-- Hinged at the left, with the spare wheel on it.
+			set.Boot = { pivot = pivot, axis = v(0, 1, 0), center = v(-pivot.x, 0, 0), normal = v(0, 0, -1), mass = 48, area = 1.2, open = math.rad(82), strut = 0, friction = 16, lift = 0, hand = 95 }
+		elseif at.is_gate then
+			local drop, out = pivot.y - 0.5, pivot.z - at.tail
+			set.Boot = lid(pivot, v(1, 0, 0), v(0, -drop * 0.5, -out * 0.72), vector.normalize(v(0, out, -drop)), 22, 1.1, 84, 0.05)
+		else
+			local long = at.lid[3] - at.lid[4]
+			set.Boot = lid(pivot, v(1, 0, 0), v(0, -0.03, -long * 0.48), v(0, 1, 0), 16 * long, at.lid[1] * 2 * long, 62, 0.1)
+		end
+	end
+	SETS[car] = set
+end
 
 local Panels = {}
 Panels.__index = Panels

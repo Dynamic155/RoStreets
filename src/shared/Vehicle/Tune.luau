@@ -21,6 +21,9 @@ local EXTRAS: { [string]: { power: number, revs: number?, pops: number? } } = {
 	["exhaust.cannon"] = { power = 0.04, pops = 1 }, ["exhaust.titan"] = { power = 0.07, pops = 2 },
 	["air.cold"] = { power = 0.03 }, ["air.snorkel"] = { power = 0.05 },
 	["pipes.twin"] = { power = 0.04, pops = 1 }, ["pipes.side"] = { power = 0.07, pops = 2 }, ["pipes.stacks"] = { power = 0.06, pops = 2 },
+	["exhaust.sport"] = { power = 0.03, pops = 1 }, ["exhaust.big"] = { power = 0.05, pops = 2 }, ["exhaust.dual"] = { power = 0.04, pops = 1 }, ["exhaust.side"] = { power = 0.07, pops = 2 },
+	["exhaust.center"] = { power = 0.05, pops = 1 }, ["exhaust.high"] = { power = 0.07, pops = 2 }, ["exhaust.stack"] = { power = 0.03 }, ["exhaust.stacks"] = { power = 0.06, pops = 1 },
+	["roof.scoop"] = { power = 0.02 },
 	["cooling.race"] = { power = 0.03 },
 	["tune.street"] = { power = 0.05, revs = 200 }, ["tune.race"] = { power = 0.10, revs = 600 },
 }

@@ -135,7 +135,7 @@ function CarsRoom.build(menu: any, tools: any): any
 			try()
 		end
 	end
-	on.list = tools.column(side, entries, 140, 42, 62, choose, function(i)
+	on.list = tools.column(side, entries, 128, 36, 54, choose, function(i)
 		if i > #Cars.list then
 			menu:go("Main", true)
 		end

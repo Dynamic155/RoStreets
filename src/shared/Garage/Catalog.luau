@@ -1,5 +1,7 @@
 --!strict
 -- Everything the garage sells, and what is true of one player's car. No Roblox calls: colours are { r, g, b }.
+local FleetBooks = require("./FleetBooks")
+
 export type Item = { id: string, name: string, price: number, note: string?, pass: string? } -- pass: comes with one, instead of a price
 export type Slot = { id: string, name: string, needed: string?, items: { Item } } -- needed: what is on the car if nothing else is
 export type Page = { id: string, name: string, slots: { string } }
@@ -186,7 +188,7 @@ truck.slots = {
 	bed = { id = "bed", name = "Bed", items = {
 		none("Open bed"), item("bed.cover", "Hard cover", 700, "Shuts the bed, so nothing goes in"), item("bed.box", "Tool box", 650, "Takes the front of the bed"), item("bed.bar", "Sport bar", 1200, "With four lamps on it"), item("bed.wing", "Bed wing", 2400, "Nobody needs one on a pickup"),
 	} },
-	tow = { id = "tow", name = "Tow bar", items = { none("No tow bar"), item("tow.ball", "Tow ball", 350, "For the trailers to come"), item("tow.pintle", "Drop hitch", 800, "Five heights, for serious trailers") } },
+	tow = { id = "tow", name = "Tow bar", items = { none("No tow bar"), item("tow.ball", "Tow ball", 350, "Hitch up a trailer at the workshop"), item("tow.pintle", "Drop hitch", 800, "Five heights, for serious trailers") } },
 	seats = { id = "seats", name = "Seats", needed = "seats.bench", items = { item("seats.bench", "Soft seats", 0), item("seats.bucket", "Racing buckets", 1200, "One piece, no comfort") } },
 	harness = { id = "harness", name = "Belts", items = { none("Stock belts"), item("belts.race", "Race harness", 350, "Needs the buckets") } },
 	cage = { id = "cage", name = "Roll cage", items = { none("No cage"), item("cage.cab", "Cab cage", 950) } },
@@ -254,6 +256,12 @@ function truck.settle(parts, slot)
 end
 
 Catalog.books = { coupe = coupe, truck = truck } :: { [string]: Book }
+for id, book in FleetBooks.build(coupe, truck) do
+	Catalog.books[id] = book :: any
+end
+for id, inks in FleetBooks.inks do
+	Catalog.inks[id] = inks
+end
 for _, book in Catalog.books do
 	book.items, book.slotOf = { [Catalog.mixer.id] = Catalog.mixer }, {}
 	for name, slot in book.slots do

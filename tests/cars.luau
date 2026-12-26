@@ -267,6 +267,60 @@ do
 	truck.opened = {}
 end
 
+-- ---------------------------------------------------------------- The six that came later
+do
+	local Loose = load("src/shared/Damage/Loose")
+	local mine = stock.garage
+	for _, spec in Cars.list do
+		if spec.id == "coupe" or spec.id == "truck" then continue end
+		showCar(spec.id)
+		stock.car, stock.garage = spec.id, Catalog.new(spec.id)
+		menu:go("Customize")
+		local it = rigs[spec.id]
+		-- Every part of every shelf, on the car.
+		local n = 0
+		for name, slot in Catalog.book(spec.id).slots do
+			for _, thing in slot.items do
+				local parts = table.clone(it.parts)
+				parts[name] = thing.id
+				Catalog.settle(spec.id, parts, name)
+				it:fit(parts)
+				n += 1
+			end
+		end
+		it:fit(Catalog.new(spec.id).parts)
+		it.stage = CFrame.new()
+		for _ = 1, 40 do it:update(1 / 60) end
+		local lowest, widest, plates = math.huge, 0, 0
+		for _, one in it.body.folder:GetChildren() do
+			local p, h = one.CFrame, one.Size / 2
+			local function reach(axis) return math.abs(p.RightVector[axis]) * h.X + math.abs(p.UpVector[axis]) * h.Y + math.abs(p.LookVector[axis]) * h.Z end
+			if one.Name == "Link" then lowest = math.min(lowest, (p.Position.Y - reach("Y")) * 0.28) widest = math.max(widest, (math.abs(p.Position.X) + reach("X")) * 0.28) end
+			if one.Name:find("Plate$") then plates += 1 end
+		end
+		check(`{spec.name}: {n} parts go on and off`, plates == 2 and #it.body.signs == 2, plates)
+		check(`{spec.name}: nothing underneath drags or sticks out`, lowest > 0.09 and widest < spec.wide + 0.03, `{lowest} {widest}`)
+		local by, sources = {}, {}
+		for i, piece in it.body.damage.pieces do sources[i] = { material = piece.material, group = piece.group, shape = fake.shape(piece.text) } end
+		for _, one in Loose.find(sources, spec.wide) do by[one.name] = true end
+		for _, name in { "Mirror Left", "Mirror Right", "Plate Front", "Plate Back" } do assert(by[name], `{spec.id} has no {name}`) end
+		local panels = Panels.new(spec.id)
+		local still = { position = vector.zero, right = vector.create(1, 0, 0), up = vector.create(0, 1, 0), forward = vector.create(0, 0, 1), velocity = vector.zero, angularVelocity = vector.zero }
+		local function wait(seconds) for _ = 1, seconds * 60 do panels:simulate(still, 9.81, 1 / 60) end end
+		for name in panels.list do panels:toggle(name) end
+		wait(5)
+		for name, panel in panels.list do assert(panel.angle > panel.spec.open * 0.85, `{spec.id}: {name} opens only {math.deg(panel.angle)}`) end
+		for name in panels.list do panels:toggle(name) end
+		wait(5)
+		for name, panel in panels.list do assert(panel.isLatched, `{spec.id}: {name} does not shut, {math.deg(panel.angle)}`) end
+		check(`{spec.name}: doors and lids open and shut`, true)
+		for page = 1, #Catalog.book(spec.id).pages do menu:turnPage(page) for tab = 1, 5 do menu:turnTab(tab) menu:choose(2) end end
+		menu:go("Main")
+	end
+	stock.car, stock.garage = "truck", mine
+	showCar("truck")
+end
+
 -- ---------------------------------------------------------------- Losing a load
 local spilled = 0
 truck.parts.load = "load.barrels"

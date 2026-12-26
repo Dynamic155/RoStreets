@@ -18,6 +18,7 @@ local LobbyRoom = require("./LobbyRoom")
 local RecordsRoom = require("./RecordsRoom")
 local ShopRoom = require("./ShopRoom")
 local Style = require("./Style")
+local Views = require("./Views")
 local Sky = require("./Sky")
 local Sounds = require("./Sounds")
 local Swipe = require("./Swipe")
@@ -968,11 +969,11 @@ end
 function Menu.look(self: any, isAtOnce: boolean?)
 	local name = self.room
 	if name ~= "Customize" and name ~= "Shop" and name ~= "Cars" then
-		self.camera:hold(Garage.shot(name, nil, nil, self.visuals.spec.far > 1), Garage.shots[name].fov, isAtOnce)
+		self.camera:hold(Garage.shot(name, nil, nil, self.visuals.spec.far), Garage.shots[name].fov, isAtOnce)
 		return
 	end
 	local what, page = "", bookOf(self).pages[self.page]
-	local views = VIEWS[self.visuals.spec.id]
+	local views = VIEWS[self.visuals.spec.id] or Views.of(self.visuals.spec.id)
 	local view = views.shop
 	if name == "Shop" then
 		local key = Offers.order[self.screens.Shop.list.at]
@@ -990,7 +991,7 @@ function Menu.look(self: any, isAtOnce: boolean?)
 	end
 	self.visuals.opened = view.open or {}
 	self.view = view
-	local stage = Garage.stage(name, false) :: CFrame
+	local stage = Garage.stage(name, self.visuals.spec.far) :: CFrame
 	local turn = CFrame.Angles(0, self.spin, 0) * CFrame.new(view.eye / 0.28)
 	local eye = turn.Position + Vector3.new(0, self.tilt / 0.28, 0)
 	local frame = CFrame.lookAt((stage * CFrame.new(eye)).Position, (stage * CFrame.new(view.look / 0.28)).Position)
@@ -1017,7 +1018,7 @@ local function enter(self: any, name: string)
 	if not self.screens[name] then
 		build(self, name)
 	end
-	self.visuals.stage = Garage.stage(name, self.visuals.spec.far > 1) or self.visuals.stage
+	self.visuals.stage = Garage.stage(name, self.visuals.spec.far) or self.visuals.stage
 	local on: any = self.screens[name]
 	local begin: (() -> ())? = on.open
 	if begin then
@@ -1030,7 +1031,7 @@ end
 -- Puts the car that is shown where it belongs in this room.
 function Menu.place(self: any)
 	if self.room then
-		self.visuals.stage = Garage.stage(self.room, self.visuals.spec.far > 1) or self.visuals.stage
+		self.visuals.stage = Garage.stage(self.room, self.visuals.spec.far) or self.visuals.stage
 		self:look(true)
 	end
 end

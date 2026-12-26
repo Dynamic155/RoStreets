@@ -145,7 +145,8 @@ function CarBody.new(car: Model, wheelNames: { string }, garage: any, spec: any,
 		manifest = manifest,
 		damage = Damage.new({
 			low = spec.low, high = spec.high, wide = spec.wide, axles = axles,
-			picture = if garage.isFriend then 512 else 1024, color = color, rank = if garage.isFriend then 2 else 1, seed = 1, livery = livery, finish = finish,
+			-- Wraps are drawn for the big picture.
+			picture = if garage.isFriend and garage.paint.wrap == "" then 512 else 1024, color = color, rank = if garage.isFriend then 2 else 1, seed = 1, livery = livery, finish = finish,
 		}),
 		groups = {} :: { [string]: { Piece } },
 		byMaterial = {} :: { [string]: { MeshPart } },
@@ -204,15 +205,32 @@ local function dye(self: any, part: BasePart, material: string)
 end
 
 local function build(self: any, entry: any)
-	local text = (require :: any)(self.source:WaitForChild(entry.name))
+	-- Some meshes are another car's: grown or shrunk, perhaps turned round, and put where they belong in this one.
+	local home = if entry.from then ReplicatedStorage.Shared:WaitForChild(entry.from) else self.source
+	local text = (require :: any)(home:WaitForChild(entry.mesh or entry.name))
 	local part, center = meshOf(text)
+	local at = CFrame.new(center)
+	if entry.from then
+		local size, move = entry.size, entry.move
+		if size then
+			part.Size *= Vector3.new(size.x, size.y, size.z)
+			center *= Vector3.new(size.x, size.y, size.z)
+		end
+		if entry.turned then
+			center = Vector3.new(-center.X, center.Y, -center.Z)
+		end
+		if move then
+			center += Vector3.new(move.x, move.y, -move.z) / M
+		end
+		at = CFrame.new(center) * (if entry.turned then CFrame.Angles(0, math.pi, 0) else CFrame.identity)
+	end
 	local look = LOOKS[entry.material]
 	part.Name = entry.name
 	part.Transparency = look.transparency or 0
 	part.CastShadow = entry.material ~= "Glass"
 	dye(self, part, entry.material)
 	local known: any = nil
-	if SOFT[entry.group] and not FIRM[entry.material] then
+	if SOFT[entry.group] and not FIRM[entry.material] and not entry.from then
 		known = self.damage:add(part, entry.material, text, entry.group)
 	end
 	self.byMaterial[entry.material] = self.byMaterial[entry.material] or {}
@@ -220,10 +238,10 @@ local function build(self: any, entry: any)
 	if entry.group == "Wheel" or entry.group == "Caliper" then
 		for i, wheel in self.wheelNames do
 			local copy = if i == 1 then part else part:Clone()
-			table.insert(all, { group = entry.group .. wheel, piece = { part = copy, offset = CFrame.new(center) } })
+			table.insert(all, { group = entry.group .. wheel, piece = { part = copy, offset = at } })
 		end
 	else
-		table.insert(all, { group = entry.group, piece = { part = part, offset = CFrame.new(center) } })
+		table.insert(all, { group = entry.group, piece = { part = part, offset = at } })
 	end
 	for _, one in all do
 		put(self, one.group, one.piece)
