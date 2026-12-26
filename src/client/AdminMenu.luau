@@ -11,7 +11,7 @@ local Style = require("./Style")
 local AdminMenu = {}
 AdminMenu.__index = AdminMenu
 
-local WIDE, TALL, PAD = 420, 640, 24
+local WIDE, TALL, PAD = 420, 656, 24
 local INNER = WIDE - PAD * 2
 local CENTER = Enum.TextXAlignment.Center
 local ZONES = 10 -- wakes drawn at once
@@ -140,7 +140,7 @@ function AdminMenu.new(parts: any)
 	end
 	row(222, { { text = "Unlock all", run = function()
 		self:ask("unlock")
-	end }, twice("strip", "Reset car"), twice("records", "Reset records") })
+	end }, twice("strip", "Reset cars"), twice("records", "Reset records") })
 
 	heading("Testing, on this device", 264)
 	self.switches = {}
@@ -152,12 +152,12 @@ function AdminMenu.new(parts: any)
 		end) }
 	end
 
-	heading("Car", 408)
-	row(436, parts.actions)
-	heading("Time and traffic", 480)
-	row(508, parts.times)
-	row(544, parts.densities)
-	self.note = Style.words(card, "", 18, Style.marker, Style.blue, PAD, 594, INNER)
+	heading("Car", 440)
+	row(468, parts.actions)
+	heading("Time and traffic", 510)
+	row(538, parts.times)
+	row(574, parts.densities)
+	self.note = Style.words(card, "", 18, Style.marker, Style.blue, PAD, 614, INNER)
 
 	-- The numbers, over the key list.
 	self.info = Style.make("TextLabel", gui, {

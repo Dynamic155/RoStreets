@@ -90,7 +90,7 @@ press("Unlock all")
 local Catalog = load("src/shared/Garage/Catalog")
 local function hasAll(garage) for _, slot in Catalog.book(garage.car).slots do for _, thing in slot.items do if not thing.pass and not Catalog.owns(garage, thing.id) then return false end end end return garage.owned.mixer == true end
 check("every part is unlocked", hasAll(Save.get(guest).garage))
-press("Reset car")
+press("Reset cars")
 check("a reset asks first", hasAll(Save.get(guest).garage))
 press("Sure?")
 check("and then does it", next(Save.get(guest).garage.owned) == nil)

@@ -237,6 +237,36 @@ for _, tube in Cars.find("truck").tubes do
 end
 check("the tubes touch its underside", off < 0.004, off)
 
+-- What a crash can knock off it.
+do
+	local Loose, sources = load("src/shared/Damage/Loose"), {}
+	for i, piece in truck.body.damage.pieces do sources[i] = { material = piece.material, group = piece.group, shape = fake.shape(piece.text) } end
+	local by, names = {}, {}
+	for _, one in Loose.find(sources, Cars.find("truck").wide) do by[one.name] = true table.insert(names, one.name) end
+	for _, name in { "Mirror Left", "Mirror Right", "Plate Front", "Plate Back", "TailLight Left Back", "TailLight Right Back", "Headlight Left Front", "Headlight Right Front" } do assert(by[name], "the pickup has no " .. name) end
+	check("mirrors, plates and lamps can fall off", #names <= 18, table.concat(names, ", "))
+end
+-- Its doors and lids.
+do
+	local panels = Panels.new("truck")
+	local still = { position = vector.zero, right = vector.create(1, 0, 0), up = vector.create(0, 1, 0), forward = vector.create(0, 0, 1), velocity = vector.zero, angularVelocity = vector.zero }
+	local function wait(seconds) for _ = 1, seconds * 60 do panels:simulate(still, 9.81, 1 / 60) end end
+	for name in panels.list do panels:toggle(name) end
+	wait(5)
+	for name, panel in panels.list do check(`{name} opens and stays open`, panel.angle > panel.spec.open * 0.85, math.deg(panel.angle)) end
+	for name in panels.list do panels:toggle(name) end
+	wait(5)
+	for name, panel in panels.list do check(`{name} shuts`, panel.isLatched, math.deg(panel.angle)) end
+	-- The way it turns on screen is the way it turns in the physics: the gate falls back, away from the bed.
+	truck.stage = CFrame.new()
+	truck.opened = { Boot = math.rad(90) }
+	truck.body.groups.Boot[1].offset = CFrame.new(Vector3.new(0, 1.1, 2.76) / 0.28)
+	truck:update(1 / 60)
+	local at = truck.showing:PointToObjectSpace(truck.body.groups.Boot[1].part.CFrame.Position) * 0.28
+	check("the tailgate folds down behind the bed", at.Z > 3.1 and math.abs(at.Y - 0.712) < 0.03, at)
+	truck.opened = {}
+end
+
 -- ---------------------------------------------------------------- Losing a load
 local spilled = 0
 truck.parts.load = "load.barrels"

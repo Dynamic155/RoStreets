@@ -939,7 +939,7 @@ end
 function Menu.look(self: any, isAtOnce: boolean?)
 	local name = self.room
 	if name ~= "Customize" and name ~= "Shop" and name ~= "Cars" then
-		self.camera:hold(Garage.shot(name), Garage.shots[name].fov, isAtOnce)
+		self.camera:hold(Garage.shot(name, nil, nil, self.visuals.spec.far > 1), Garage.shots[name].fov, isAtOnce)
 		return
 	end
 	local what, page = "", bookOf(self).pages[self.page]
@@ -1002,6 +1002,7 @@ end
 function Menu.place(self: any)
 	if self.room then
 		self.visuals.stage = Garage.stage(self.room, self.visuals.spec.far > 1) or self.visuals.stage
+		self:look(true)
 	end
 end
 

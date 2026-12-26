@@ -378,7 +378,7 @@ local STAGES: { [string]: { x: number, z: number, turn: number } } = {
 }
 
 local BIG: { [string]: { x: number, z: number, turn: number } } = {
-	Main = { x = 1.75, z = -0.95, turn = 206 },
+	Main = { x = 1.15, z = -0.15, turn = 194 },
 	Play = { x = 1.0, z = 0.1, turn = 6 },
 }
 
@@ -615,9 +615,12 @@ function Garage.open(name: string)
 	end
 end
 
--- What the camera sees in a set: its frame and lens. Offsets are in metres.
-function Garage.shot(name: string, eye: Vector3?, look: Vector3?): CFrame
+-- What the camera sees in a set: its frame and lens. Offsets are in metres. isBig: from further back, for a pickup.
+function Garage.shot(name: string, eye: Vector3?, look: Vector3?, isBig: boolean?): CFrame
 	local set, shot = sets[name], Garage.shots[name]
+	if isBig and name == "Main" then
+		eye = Vector3.new(-1.9, 1.5, 6.1)
+	end
 	local from, to = eye or shot.eye, look or shot.look
 	return CFrame.lookAt(set:at(from.X, from.Y, from.Z).Position, set:at(to.X, to.Y, to.Z).Position)
 end

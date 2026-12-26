@@ -2,7 +2,7 @@
 
 An endless driving game for Roblox: a road that builds itself, live traffic in both directions, and points for distance, speed and near misses.
 
-**Now:** the coupe on an endless road through city, country and highway, with live traffic in both directions, crashes that dent, scratch and wreck, and scored runs that pay cash.
+**Now:** a coupe and a pickup on an endless road through city, country and highway, with live traffic in both directions, crashes that dent, scratch and wreck, and scored runs that pay cash.
 **Next:** multiplayer.
 
 ## Play it
@@ -21,7 +21,7 @@ Open `SlipstreamStreets.rbxlx` in Roblox Studio and press Play.
 | L | Headlights |
 | Q / E / X | Left, right and hazard lights |
 | 1 / 2 | Left and right door |
-| 3 / 4 | Hood / boot |
+| 3 / 4 | Hood / boot, or the tailgate |
 | C | Camera, including the driver's seat |
 | G | Telemetry: load, slip, angle, pressure and heat of every tire |
 | V | Traffic: normal, heavy, off, light |
@@ -45,7 +45,17 @@ When syncing with `rojo serve` instead, copy the settings listed in `build.sh` o
 
 **Before publishing:** turn on Experience Settings > Security > Allow Mesh / Image APIs. The car's meshes are built in code and need it.
 
-The car is modelled by a script. To change its shape, edit `tools/car_model.py` and run `python3 tools/car_model.py`. Add a folder name to get pictures of it, and `SHOTS=cockpit,dash,rear` to pick which. Parts that can be fitted are made inside `with option("spoiler.gt"):`; list them in `FIT=` to see them in the pictures. Wraps are drawn by `tools/livery.py` into `src/shared/Wraps`, the girl on one of them by `tools/anime.py`, and words by `tools/lettering.py` from two free typefaces in `tools/fonts`. Colours of the other materials are in `LOOKS` in `src/client/CarBody.luau`.
+The coupe is modelled by a script. To change its shape, edit `tools/car_model.py` and run `python3 tools/car_model.py`. Add a folder name to get pictures of it, and `SHOTS=cockpit,dash,rear` to pick which. Parts that can be fitted are made inside `with option("spoiler.gt"):`; list them in `FIT=` to see them in the pictures. Wraps are drawn by `tools/livery.py` into `src/shared/Wraps`, the girl on one of them by `tools/anime.py`, and words by `tools/lettering.py` from two free typefaces in `tools/fonts`. Colours of the other materials are in `LOOKS` in `src/client/CarBody.luau`.
+
+## Cars
+
+`Shared/Garage/Cars.luau` lists every car with its sizes, places and price. `Shared/Garage/Catalog.luau` has a book for each with its parts, pages and wraps. A player has one garage for every car owned; the colour mixer and the finishes are bought once for all of them. To add a car: a mesh folder, an entry in each of those two, its springs and engine in `Vehicle/Settings.luau`, its doors and lids in `Vehicle/Panels.luau` and its menu cameras in `client/Menu.luau`.
+
+The pickup is modelled by `tools/truck_model.py` and `tools/truck_parts.py`, which also make what can be loaded. Its wraps come from `tools/truck_livery.py`.
+
+**The load.** `Vehicle/Cargo.luau` moves every barrel, crate, rock and log as a body of its own in the truck's frame, 240 times a second. What they press the bed with goes back into the truck: it sits lower at the back, leans further out, pulls away more slowly, and things slide and fall out. A full load pays up to a fifth more, and less as it falls off.
+
+**Underneath.** `client/Underbody.luau` draws the anti-roll bars, steering rack, differential, shafts and the pickup's solid axle, all from where the wheels are. "Show forces" in the admin menu draws the forces the physics works with.
 
 ## Records
 
