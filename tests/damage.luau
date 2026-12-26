@@ -214,6 +214,8 @@ fake.workspace_.GetPartBoundsInRadius = function() return {} end
 -- Lune's parts have no texture; keep it on the side.
 CarDamage.dress = function(_, piece) piece.isDressed = true end
 damage:prime()
+-- In the game this happens while the player is still in the garage.
+while not damage:isReady() do task.wait() end
 do
 	local sources = {}
 	for i, piece in damage.pieces do sources[i] = { material = piece.material, group = piece.group, shape = fake.shape(piece.text) } end
