@@ -200,7 +200,7 @@ check("every vehicle has its lamps, plates and mirrors to lose", true)
 local CarDamage, Crash = load("src/client/CarDamage"), load("src/client/Crash")
 local Color3, CFrame, Vector3 = roblox.Color3, roblox.CFrame, roblox.Vector3
 local damage = CarDamage.new({ low = v(-1.04, 0.10, -2.40), high = v(1.04, 1.30, 2.21), wide = 0.87, axles = { -1.51, 1.26 }, picture = 1024, color = Color3.fromRGB(226, 222, 230), rank = 1, seed = 1, livery = livery })
-local FITTED = { ["wheels.stock"] = true, ["diffuser.race"] = true, ["bar.lamps"] = true, ["spoiler.gt"] = true, ["skirts.street"] = true }
+local FITTED = { ["wheels.stock"] = true, ["diffuser.race"] = true, ["bumper.front"] = true, ["spoiler.gt"] = true, ["skirts.street"] = true }
 for name, material, rest in fs.readFile("src/shared/CarMesh/Manifest.luau"):gmatch('name = "([%w_]+)", group = "%w+", material = "(%w+)"([^\n]*)') do
 	local option = rest:match('option = "([%w%.]+)"')
 	if option and not FITTED[option] then continue end
@@ -271,6 +271,7 @@ while not damage:isReady() do task.wait() end
 check("meshes left open stay within the limit", fake.bends.open <= 16, fake.bends.open)
 crash:repair()
 for _ = 1, 200 do crash:update(1 / 60) task.wait() end
+while not damage:isReady() do task.wait() end
 bent = 0
 for _, piece in damage.pieces do if piece.isBent or piece.isStale then bent += 1 end end
 check("and has everything back", next(damage.fallen) == nil)

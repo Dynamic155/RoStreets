@@ -141,7 +141,7 @@ def render(merged, pivots, folder):
         scene.collection.objects.link(obj)
         groups.setdefault(group, []).append((obj, place))
 
-    fittings = os.environ.get("FIT", "wheels.stock,diffuser.stock").split(",")
+    fittings = os.environ.get("FIT", "wheels.stock,diffuser.stock,bumper.front").split(",")
     for (group, material), triangles in merged.items():
         group, _, fitted = group.partition("#")
         if fitted and fitted not in fittings:

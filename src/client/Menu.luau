@@ -721,6 +721,7 @@ function Menu.choose(self: any, i: number)
 			end
 		else
 			trying.parts[what] = id
+			Catalog.settle(trying.parts, what)
 			wear(self, false)
 			if Catalog.owns(stock.garage, id) then
 				stock:fit(what, id)

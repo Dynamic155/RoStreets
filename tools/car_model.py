@@ -5,6 +5,7 @@ Needs: pip install bpy numpy shapely scipy
 
 Everything is in the car's own frame, in metres: x right, y up from the ground, z forward.
 """
+import contextlib
 import math
 import sys
 
@@ -187,37 +188,66 @@ tail_panel = rounded([(-0.815, 0.655), (0.815, 0.655), (0.800, 0.792), (-0.800, 
 keep(split(shell, tail_panel, "z", -2.4, -1.80, "Garnish", 0.002), "Body", "PlasticGloss")
 
 # The front bumper: slim lamps, a wide mouth, a duct on each side and small markers on the corners.
-lamps(rounded([(0.375, 0.478), (0.665, 0.478), (0.655, 0.532), (0.375, 0.532)], 0.014), "z", 1.90, 2.5, "IndicatorFront", True)
-lamps(rounded([(1.93, 0.505), (2.055, 0.500), (2.055, 0.540), (1.93, 0.545)], 0.010), "x", 0.50, 1.2, "Marker", True)
-mouth = rounded([(-0.345, 0.235), (0.345, 0.235), (0.315, 0.405), (-0.315, 0.405)], 0.022)
-duct = rounded([(0.425, 0.245), (0.655, 0.255), (0.665, 0.385), (0.415, 0.405)], 0.020)
-for poly, low in ((mouth, 1.9), (duct, 1.7), (flipped(duct), 1.7)):
-    # A lip that leads the air in, then the hole.
-    lip_ring = split(shell, poly.buffer(0.012), "z", low, 2.6, "Lip", 0.0)
-    cut(lip_ring, prism(poly, "z", low, 2.6))
-    for v in lip_ring.data.vertices:
-        v.co.z -= 0.006
-    keep(lip_ring, "Body", "Paint")
-    x0, _, x1, _ = poly.bounds
-    middle = (x0 + x1) / 2
-    depth = on_body(middle, 0.33, 1)
-    tunnel = prism(poly.buffer(0.010), "z", depth - 0.17, depth - 0.02 - 0.05 * (abs(middle) > 0.1), "tunnel")
-    cut(tunnel, prism(poly.buffer(0.001), "z", depth - 0.155, depth + 0.3))
-    keep(tunnel, "Body", "Trim")
-    # The mesh inside: thin slanted bars.
-    bars = []
-    for k in range(-14, 15):
-        line = LineString([(middle + k * 0.045 - 0.10, 0.20), (middle + k * 0.045 + 0.10, 0.44)]).buffer(0.0035, cap_style=2).intersection(poly.buffer(0.004))
-        other = LineString([(middle + k * 0.045 + 0.10, 0.20), (middle + k * 0.045 - 0.10, 0.44)]).buffer(0.0035, cap_style=2).intersection(poly.buffer(0.004))
-        for piece in (line, other):
-            if piece.geom_type == "Polygon" and piece.area > 1e-5:
-                bars.append(prism(piece, "z", depth - 0.125, depth - 0.118, "bar"))
-    keep(join("Grille", *bars), "Body", "Plastic")
+# All of it is one cover that comes off for a push bar.
+with option("bumper.front"):
+    lamps(rounded([(0.375, 0.478), (0.665, 0.478), (0.655, 0.532), (0.375, 0.532)], 0.014), "z", 1.90, 2.5, "IndicatorFront", True)
+    lamps(rounded([(1.93, 0.505), (2.055, 0.500), (2.055, 0.540), (1.93, 0.545)], 0.010), "x", 0.50, 1.2, "Marker", True)
+    mouth = rounded([(-0.345, 0.235), (0.345, 0.235), (0.315, 0.405), (-0.315, 0.405)], 0.022)
+    duct = rounded([(0.425, 0.245), (0.655, 0.255), (0.665, 0.385), (0.415, 0.405)], 0.020)
+    for poly, low in ((mouth, 1.9), (duct, 1.7), (flipped(duct), 1.7)):
+        # A lip that leads the air in, then the hole.
+        lip_ring = split(shell, poly.buffer(0.012), "z", low, 2.6, "Lip", 0.0)
+        cut(lip_ring, prism(poly, "z", low, 2.6))
+        for v in lip_ring.data.vertices:
+            v.co.z -= 0.006
+        keep(lip_ring, "Body", "Paint")
+        x0, _, x1, _ = poly.bounds
+        middle = (x0 + x1) / 2
+        depth = on_body(middle, 0.33, 1)
+        tunnel = prism(poly.buffer(0.010), "z", depth - 0.17, depth - 0.02 - 0.05 * (abs(middle) > 0.1), "tunnel")
+        cut(tunnel, prism(poly.buffer(0.001), "z", depth - 0.155, depth + 0.3))
+        keep(tunnel, "Body", "Trim")
+        # The mesh inside: thin slanted bars.
+        bars = []
+        for k in range(-14, 15):
+            line = LineString([(middle + k * 0.045 - 0.10, 0.20), (middle + k * 0.045 + 0.10, 0.44)]).buffer(0.0035, cap_style=2).intersection(poly.buffer(0.004))
+            other = LineString([(middle + k * 0.045 + 0.10, 0.20), (middle + k * 0.045 - 0.10, 0.44)]).buffer(0.0035, cap_style=2).intersection(poly.buffer(0.004))
+            for piece in (line, other):
+                if piece.geom_type == "Polygon" and piece.area > 1e-5:
+                    bars.append(prism(piece, "z", depth - 0.125, depth - 0.118, "bar"))
+        keep(join("Grille", *bars), "Body", "Plastic")
 # A recess for the rear plate, and the cut below the bumper for the diffuser.
 plate_z = on_body(0, 0.50, -1)
 cut(shell, prism(rounded([(-0.255, 0.425), (0.255, 0.425), (0.240, 0.575), (-0.240, 0.575)], 0.02), "z", -2.6, plate_z + 0.012))
 cut(shell, prism(rounded([(-0.50, 0.10), (0.50, 0.10), (0.42, 0.335), (-0.42, 0.335)], 0.02), "z", -2.6, -1.95))
 keep(box("PlateBack", (0.52, 0.16, 0.01), (0, 0.50, plate_z + 0.024)), "Body", "Trim")
+# The cover ends at the wheel arches and below the nose panel.
+SEAM = 0.585
+with option("bumper.front"):
+    # Sliced along the seam and sorted by hand, because the solver loses this one.
+    import bmesh
+
+    def sliced(obj, is_cover):
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        level = SEAM - (0.0022 if is_cover else 0.0)
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, 1.80), plane_no=(0, 0, 1))
+        ahead = [f for f in bm.faces if f.calc_center_median().z > 1.80]
+        around = {e for f in ahead for e in f.edges} | {v for f in ahead for v in f.verts}
+        bmesh.ops.bisect_plane(bm, geom=ahead + list(around), plane_co=(0, level, 0), plane_no=(0, 1, 0))
+        middle = [(f, f.calc_center_median()) for f in bm.faces]
+        bmesh.ops.delete(bm, geom=[f for f, c in middle if (c.z > 1.80 and c.y < level) != is_cover], context="FACES")
+        bm.to_mesh(obj.data)
+        bm.free()
+        return obj
+
+    cover = sliced(copy(shell, "Cover"), True)
+    sliced(shell, False)
+    keep(cover, "Body", "Paint")
+    # A dark chin under it, so that it does not end in a plain white edge.
+    chin = [(x, on_body(x, 0.215, 1)) for x in np.linspace(-0.74, 0.74, 31)]
+    under = Polygon([(x * 1.004, z + 0.007) for x, z in chin] + [(0.80, 1.90), (-0.80, 1.90)]).buffer(0)
+    keep(apply(prism(under, "y", 0.172, 0.206, "Chin"), "BEVEL", width=0.006, segments=2, limit_method="ANGLE"), "Body", "Plastic")
 keep(shell, "Body", "Paint", "Shell")
 
 # --- Body kit ---------------------------------------------------------------------
@@ -235,13 +265,17 @@ for z in (FRONT_AXLE, REAR_AXLE):
                 y1, z1 = WHEEL_Y + 0.005 + probe * s_, z + probe * c
                 verts.append((side * (beside(max(y1, 0.21), z1) + out), WHEEL_Y + 0.005 + r * s_, z + r * c))
         n = len(rows)
-        for k in range(steps):
-            for i in range(n - 1):
-                faces.append((k * n + i, k * n + i + 1, (k + 1) * n + i + 1, (k + 1) * n + i))
-        lip = add_mesh("ArchLip", verts, faces)
-        if sum(p.normal.x * side for p in lip.data.polygons) < 0:
-            lip.data.flip_normals()
-        keep(lip, "Body", "Paint")
+        # In front of the front wheels it belongs to the bumper.
+        first = 11 if z == FRONT_AXLE else 0
+        for low, high, fitting in ((first, steps, None), (0, first, "bumper.front")):
+            faces = [(k * n + i, k * n + i + 1, (k + 1) * n + i + 1, (k + 1) * n + i) for k in range(low, high) for i in range(n - 1)]
+            if not faces:
+                continue
+            lip = add_mesh("ArchLip", verts, faces)
+            if sum(p.normal.x * side for p in lip.data.polygons) < 0:
+                lip.data.flip_normals()
+            with option(fitting) if fitting else contextlib.nullcontext():
+                keep(lip, "Body", "Paint")
 
 # The splitter: a flat blade that follows the nose, with little fences at its ends.
 with option("splitter.race"):
@@ -406,9 +440,9 @@ for side, door, group in ((1, door_right, "DoorRight"), (-1, door_left, "DoorLef
     put(box("Handle", (0.016, 0.020, 0.128), (out + 0.007, 0.756, -0.44), 0.006, 2), "Chrome")
     # Mirror: a rounded pod on an arm from the black corner of the window.
     put(cage("Mirror", 5, [0, 0.5, 1], [-1, -0.4, 0.3, 1], lambda a, b, c: (
-        0.925 + a * 0.095 * (1 - 0.20 * max(0, c)), 0.968 + (b - 0.5) * 0.118 * (1 - 0.35 * max(0, c)) + 0.006 * a, 0.49 + c * 0.070 - 0.035 * a), 2), "PlasticGloss")
+        0.925 + a * 0.095 * (1 - 0.20 * max(0, c)), 0.966 + (b - 0.5) * 0.106 * (1 - 0.35 * max(0, c)) + 0.006 * a, 0.49 + c * 0.070 - 0.035 * a), 2), "Paint")
     put(box("Arm", (0.150, 0.030, 0.050), (0.775, 0.920, 0.485), 0.012), "Plastic")
-    put(box("MirrorGlass", (0.142, 0.082, 0.004), (0.925, 0.968, 0.4185), 0.001, 1), "Chrome")
+    put(box("MirrorGlass", (0.142, 0.074, 0.004), (0.925, 0.966, 0.4185), 0.001, 1), "Chrome")
     for obj, material in made:
         keep(obj if side > 0 else mirror(obj, obj.name), group, material)
 
@@ -463,7 +497,8 @@ for side, lid, group in ((1, lid_right, "PopRight"), (-1, lid_left, "PopLeft")):
 
 keep(box("PlateRear", (0.44, 0.115, 0.010), (0, 0.50, plate_z + 0.012), 0.004, 1), "Body", "Plate")
 front_z = on_body(0, 0.455, 1)
-keep(box("PlateFront", (0.36, 0.080, 0.010), (0, 0.462, front_z + 0.010), 0.004, 1), "Body", "Plate")
+with option("bumper.front"):
+    keep(box("PlateFront", (0.36, 0.080, 0.010), (0, 0.462, front_z + 0.010), 0.004, 1), "Body", "Plate")
 for x in (0.50, 0.02):  # wipers: an arm and a blade each, lying on the glass
     pts = [(x, 0.920, 0.865), (x - 0.18, 0.948, 0.845), (x - 0.36, 0.972, 0.800)]
     keep(tube("Arm", pts, 0.0055, 6), "Body", "Plastic")
@@ -849,17 +884,74 @@ def mounts(half, y, far, near):
     return [bar("mount", [(side * half, y, near), (side * half, y, far)], 0.019) for side in (-1, 1)]
 
 
+# What the cover hides. It shows with any push bar on.
+with option("bumper.none"):
+    def rows_(count, w, y0, y1, z, thick, deep):
+        step = (y1 - y0) / count
+        return [box("fin", (w, thick, deep), (0, y0 + step * (k + 0.5), z)) for k in range(count)]
+
+    # The beam that takes the knock, on two rails, with a folded lip along its edges.
+    beam = Polygon([(x, 2.135 - 0.10 * abs(x / 0.62) ** 2.4) for x in np.linspace(-0.62, 0.62, 25)] + [(x, 2.075 - 0.10 * abs(x / 0.62) ** 2.4) for x in np.linspace(0.62, -0.62, 25)])
+    steel = [soft(prism(beam, "y", 0.468, 0.552, "Beam"), 0.006, 2)]
+    steel += [prism(beam.buffer(0.008), "y", y, y + 0.006, "BeamLip") for y in (0.468, 0.546)]
+    for side in (-1, 1):
+        steel += [box("Rail", (0.075, 0.105, 0.42), (side * 0.365, 0.495, 1.86), 0.006, 1), box("Flange", (0.130, 0.150, 0.010), (side * 0.365, 0.495, 2.052), 0.003, 1)]
+    keep(join("Structure", *steel), "Body", "Metal")
+    keep(join("FlangeBolts", *[cylinder("b", 0.009, 2.056, 2.070, "z", (side * 0.365 + dx, 0.495 + dy, 0), 6) for side in (-1, 1) for dx in (-0.050, 0.050) for dy in (-0.058, 0.058)]), "Body", "Chrome")
+    # The frame that holds the coolers.
+    support = [box("Post", (0.045, 0.40, 0.05), (side * 0.455, 0.385, 1.985), 0.006, 1) for side in (-1, 1)]
+    support += [box("Low", (1.02, 0.045, 0.07), (0, 0.205, 1.985), 0.008, 1), box("High", (1.16, 0.040, 0.06), (0, 0.585, 1.975), 0.008, 1)]
+    for side in (-1, 1):  # splash shields on the way to the wheels
+        shield = Polygon([(side * 0.480, 0.215), (side * 0.640, 0.265), (side * 0.700, 0.40), (side * 0.700, 0.575), (side * 0.480, 0.575)])
+        support.append(prism(shield if shield.exterior.is_ccw else Polygon(list(shield.exterior.coords)[::-1]), "z", 1.915, 1.925, "Shield"))
+    keep(join("Support", *support), "Body", "Plastic")
+    # The radiator behind, the intercooler in front of it: fins, end tanks and pipes.
+    keep(join("RadiatorFins", *rows_(30, 0.70, 0.27, 0.60, 2.010, 0.0035, 0.012), *[box("tank", (0.050, 0.36, 0.06), (side * 0.375, 0.435, 1.995), 0.012, 2) for side in (-1, 1)]), "Body", "PlasticGloss")
+    core = rows_(9, 0.56, 0.245, 0.455, 2.085, 0.0125, 0.062)
+    core.append(box("web", (0.555, 0.200, 0.030), (0, 0.350, 2.080)))
+    ends = [soft(prism(rounded([(side * 0.280, 0.238), (side * 0.345, 0.262), (side * 0.352, 0.438), (side * 0.280, 0.462)], 0.018), "z", 2.050, 2.120, "End"), 0.010, 2) for side in (-1, 1)]
+    keep(join("Intercooler", *core, *ends), "Body", "Chrome")
+    zigzag = []
+    for k in range(8):
+        y = 0.245 + 0.210 / 9 * (k + 1)
+        pts = [(x, y + (0.0045 if n % 2 else -0.0045)) for n, x in enumerate(np.linspace(-0.275, 0.275, 25))]
+        zigzag.append(prism(LineString(pts).buffer(0.0012, cap_style=2, join_style=2), "z", 2.098, 2.112, "Fin"))
+    keep(join("Fins", *zigzag), "Body", "Metal")
+    keep(join("Pipes", *[tube("Pipe", [(side * 0.335, 0.300, 2.085), (side * 0.430, 0.292, 2.080), (side * 0.500, 0.330, 2.030), (side * 0.520, 0.420, 1.900), (side * 0.500, 0.480, 1.780)], 0.030, 14) for side in (-1, 1)]), "Body", "Metal")
+    keep(join("Hoses", *[lathe("Clamp", [(0.034, -0.012), (0.036, -0.012), (0.036, 0.012), (0.034, 0.012)], "x", (side * 0.392, 0.296, 2.084), 16, closed=True) for side in (-1, 1)],
+              lathe("HornDisc", [(0.0005, 0.030), (0.030, 0.028), (0.044, 0.016), (0.046, 0.0), (0.030, -0.010), (0.0005, -0.012)], "z", (0.300, 0.405, 2.150), 18),
+              tube("Loom", [(-0.60, 0.565, 2.03), (-0.44, 0.560, 2.055), (-0.20, 0.572, 2.045), (0.10, 0.563, 2.05), (0.42, 0.570, 2.045), (0.60, 0.560, 2.03)], 0.009, 8)), "Body", "Rubber")
+    # The turn signals hang on brackets now.
+    for side, word in ((-1, "Left"), (1, "Right")):
+        keep(box("SignalBack", (0.150, 0.060, 0.030), (side * 0.605, 0.512, 2.045), 0.010, 2), "Body", "Plastic")
+        keep(box("Signal", (0.136, 0.046, 0.014), (side * 0.605, 0.512, 2.064), 0.006, 2), "Body", "Indicator" + word)
+    # Somewhere to hook the rope.
+    hook = LineString([(0, 0), (0.0, 0.055), (0.030, 0.085), (0.0, 0.115), (-0.030, 0.085), (0.0, 0.055)]).buffer(0.0085)
+    keep(moved(flat(max(getattr(hook, "geoms", [hook]), key=lambda g: g.area), -0.005, 0.005, "Hook"), Matrix.Translation((-0.235, 0.250, 2.075)) @ Matrix.Rotation(math.radians(90), 4, "X")), "Body", "Accent")
+
+
 FRONT = max(on_body(0, y, 1) for y in (0.25, 0.35, 0.45, 0.55)) + 0.075
 REAR = min(on_body(0, y, -1) for y in (0.35, 0.45, 0.55)) - 0.075
+with option("bar.v"):
+    # One long straight tube past both corners, two plates, and a V that meets in the middle below.
+    y0, z0 = 0.462, 2.262
+    pipes_ = [tube("Main", [(-0.885, y0, z0), (0.885, y0, z0)], 0.031, 18), tube("Post", [(0, y0, z0), (0, 0.178, z0 + 0.004)], 0.022, 14)]
+    for side in (-1, 1):
+        pipes_ += [tube("Vee", [(side * 0.520, y0 - 0.012, z0), (side * 0.012, 0.196, z0 + 0.004)], 0.021, 14),
+                   box("Mount", (0.105, 0.150, 0.010), (side * 0.365, 0.495, 2.150), 0.003, 1),
+                   *[soft(prism(Polygon([(2.150, 0.555), (2.150, 0.435), (z0, 0.440), (z0, 0.486)]), "x", side * 0.365 + dx - 0.004, side * 0.365 + dx + 0.004, "Gusset"), 0.001, 1) for dx in (-0.036, 0.036)]]
+    keep(join("VBar", *pipes_), "Body", "Accent")
+    keep(join("Caps", *[cylinder("Cap", 0.033, *sorted((side * 0.880, side * 0.902)), "x", (0, y0, z0), 18, 0.004) for side in (-1, 1)]), "Body", "Rubber")
+    keep(join("MountBolts", *[cylinder("b", 0.009, 2.154, 2.168, "z", (side * 0.365 + dx, 0.495 + dy, 0), 6) for side in (-1, 1) for dx in (-0.030, 0.030) for dy in (-0.056, 0.056) if dy > 0 or True]), "Body", "Chrome")
 with option("bar.hoop"):
-    keep(join("HoopBar", bar("loop", bow(0.36, 0.25, 0.60, FRONT, -0.015)), bar("low", [(-0.33, 0.265, FRONT), (0.33, 0.265, FRONT)]), *mounts(0.25, 0.265, FRONT, FRONT - 0.30),
+    keep(join("HoopBar", bar("loop", bow(0.36, 0.25, 0.60, FRONT, -0.015)), bar("low", [(-0.33, 0.265, FRONT), (0.33, 0.265, FRONT)]), *mounts(0.25, 0.265, FRONT, 2.02),
               *[bar("post", [(x, 0.265, FRONT), (x, 0.60, FRONT - 0.015)], 0.014) for x in (-0.13, 0.13)]), "Body", "Accent")
 with option("bar.bash"):
     keep(join("BashBar", *[bar("rail", [(-0.66, y, FRONT - 0.17), (-0.56, y, FRONT - 0.045), (-0.45, y, FRONT), (0.45, y, FRONT), (0.56, y, FRONT - 0.045), (0.66, y, FRONT - 0.17)], 0.024) for y in (0.275, 0.455)],
               *[bar("post", [(x, 0.275, FRONT - (0.028 if abs(x) > 0.5 else 0)), (x, 0.455, FRONT - (0.028 if abs(x) > 0.5 else 0))], 0.017) for x in (-0.52, -0.22, 0.22, 0.52)],
-              *mounts(0.30, 0.275, FRONT, FRONT - 0.30)), "Body", "Accent")
+              *mounts(0.30, 0.275, FRONT, 2.02)), "Body", "Accent")
 with option("bar.lamps"):
-    keep(join("LampBar", bar("loop", bow(0.44, 0.25, 0.56, FRONT, -0.01)), bar("low", [(-0.41, 0.265, FRONT), (0.41, 0.265, FRONT)]), bar("mid", [(-0.44, 0.40, FRONT), (0.44, 0.40, FRONT)], 0.015), *mounts(0.28, 0.265, FRONT, FRONT - 0.30)), "Body", "Accent")
+    keep(join("LampBar", bar("loop", bow(0.44, 0.25, 0.56, FRONT, -0.01)), bar("low", [(-0.41, 0.265, FRONT), (0.41, 0.265, FRONT)]), bar("mid", [(-0.44, 0.40, FRONT), (0.44, 0.40, FRONT)], 0.015), *mounts(0.28, 0.265, FRONT, 2.02)), "Body", "Accent")
     for x in (-0.235, 0.235):
         keep(lathe("Spot", [(0.0005, -0.055), (0.050, -0.045), (0.082, -0.010), (0.086, 0.020), (0.080, 0.024), (0.078, 0.016)], "z", (x, 0.475, FRONT + 0.055), 28), "Body", "PlasticGloss")
         keep(cylinder("SpotLens", 0.077, 0.012, 0.020, "z", (x, 0.475, FRONT + 0.055), 28, 0.004), "Body", "Headlight")

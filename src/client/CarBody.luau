@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EncodingService = game:GetService("EncodingService")
 
 local Damage = require("./CarDamage")
+local Catalog = require(ReplicatedStorage:WaitForChild("Shared").Garage.Catalog)
 local CarMesh = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CarMesh")
 local Wraps = ReplicatedStorage.Shared:WaitForChild("Wraps")
 local MeshFactory = require("./MeshFactory")
@@ -231,10 +232,7 @@ end
 
 -- Takes parts off and puts others on. parts: the option for each slot. The car has to be whole. Yields.
 function CarBody.fit(self: any, parts: { [string]: string })
-	local wanted: { [string]: boolean } = {}
-	for _, id in parts do
-		wanted[id] = true
-	end
+	local wanted = Catalog.mounted(parts)
 	self.wanted = wanted
 	-- The new ones first, so that nothing is missing for a moment.
 	self:make(function(entry)

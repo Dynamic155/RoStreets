@@ -25,10 +25,10 @@ end
 
 Catalog.slots = {
 	bar = { id = "bar", name = "Push bar", items = {
-		none("No bar"), item("bar.hoop", "Hoop bar", 450, "One loop of tube, as on any drift missile"), item("bar.bash", "Bash bar", 650, "Two rails, corner to corner"), item("bar.lamps", "Lamp bar", 1100, "Wide loop with two spot lamps"),
+		none("Bumper on"), item("bar.v", "Straight bar", 400, "Bumper off, one long tube and a V"), item("bar.hoop", "Hoop bar", 450, "Bumper off, one loop of tube"), item("bar.bash", "Bash bar", 650, "Bumper off, two rails across"), item("bar.lamps", "Lamp bar", 1100, "Bumper off, a wide loop with two spots"),
 	} },
 	splitter = { id = "splitter", name = "Splitter", items = {
-		none("No splitter"), item("splitter.lip", "Chin lip", 300), item("splitter.race", "Race splitter", 900, "A flat blade with fences"),
+		none("No splitter"), item("splitter.lip", "Chin lip", 300, "Needs the bumper"), item("splitter.race", "Race splitter", 900, "A flat blade, needs the bumper"),
 	} },
 	hood = { id = "hood", name = "Hood", items = {
 		none("Flat hood"), item("hood.vents", "Vents", 350), item("hood.scoop", "Scoop", 800),
@@ -227,6 +227,26 @@ function Catalog.read(saved: any): Garage
 	return garage
 end
 
+-- Everything that is on the car with these parts: a push bar takes the place of the bumper, and shows what was behind it.
+Catalog.derived = { ["bumper.front"] = true, ["bumper.none"] = true }
+function Catalog.mounted(parts: { [string]: string }): { [string]: boolean }
+	local on = {}
+	for _, id in parts do
+		on[id] = true
+	end
+	on[if (parts.bar or "") == "" then "bumper.front" else "bumper.none"] = true
+	return on
+end
+
+-- A splitter hangs from the bumper, so it cannot go with a push bar. slot: what was put on last.
+function Catalog.settle(parts: { [string]: string }, slot: string)
+	if slot == "bar" and parts.bar ~= "" then
+		parts.splitter = ""
+	elseif slot == "splitter" and parts.splitter ~= "" then
+		parts.bar = ""
+	end
+end
+
 -- Puts a part on, if it is owned and belongs there.
 function Catalog.fit(garage: Garage, slot: string, id: string): boolean
 	local place = Catalog.slots[slot]
@@ -234,6 +254,7 @@ function Catalog.fit(garage: Garage, slot: string, id: string): boolean
 		return false
 	end
 	garage.parts[slot] = id
+	Catalog.settle(garage.parts, slot)
 	return true
 end
 

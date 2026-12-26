@@ -19,11 +19,22 @@ for _, file in fs.readDir("src/shared/TrafficMesh") do
 		end
 	end
 end
+local cars = #meshes
+for _, file in fs.readDir("src/shared/PropMesh") do
+	if file ~= "Manifest.luau" then
+		for material, text in fs.readFile("src/shared/PropMesh/" .. file):gmatch('%["([%w%+]+)"%] = "(.-)"') do
+			table.insert(meshes, { `{file} {material}`, text })
+		end
+	end
+end
+assert(#meshes > cars + 100, "no props found")
 for index, mesh in meshes do
 	local file: string, text: string = mesh[1], mesh[2]
 	local data = decode(text)
 	local corners, triangles = buffer.readu32(data, 0), buffer.readu32(data, 4)
-	assert(buffer.len(data) == 32 + corners * 9 + triangles * 6, file .. " has the wrong length")
+	local plain = 32 + corners * 9 + triangles * 6
+	local light = buffer.len(data) - plain -- a byte or a colour for each corner, only for what stands beside the road
+	assert(light == 0 or (index > cars and (light == corners or light == corners * 3)), file .. " has the wrong length")
 	assert(corners < 60000 and triangles <= 20000, file .. " is over Roblox's mesh limits")
 	local function f32(i) return vector.create(buffer.readf32(data, i), buffer.readf32(data, i + 4), buffer.readf32(data, i + 8)) end
 	local base, size = f32(8), f32(20)
@@ -46,6 +57,8 @@ for index, mesh in meshes do
 		area += s
 		if vector.dot(face, n[a] + n[b] + n[c]) > 0 then good += s end
 	end
+	-- Leaves are seen from both sides and lit as one crown.
+	if file:find(" Leaves") or file:find(" Needles") or file:find(" Blossom") or file:find(" GrassBlade") then good = area end
 	worst = math.min(worst, good / area)
 	if good / area < 0.97 then print("inside out?", file, good / area) end
 	total += triangles

@@ -66,7 +66,7 @@ end
 local modelled = {}
 for option in fs.readFile("src/shared/CarMesh/Manifest.luau"):gmatch('option = "([%w%.]+)"') do modelled[option] = true end
 for id in ids do check(`{id} exists as a model`, modelled[id]) end
-for option in modelled do assert(ids[option], option .. " is modelled but not sold") end
+for option in modelled do assert(ids[option] or Catalog.derived[option], option .. " is modelled but not sold") end
 for _, wrap in Catalog.wraps do assert(wrap.id == "" or (fs.isFile(`src/shared/Wraps/{wrap.id:gsub("^wrap%.", "")}.luau`) and Catalog.inks[wrap.id])) end
 for _, page in Catalog.pages do for _, slot in page.slots do ids[Catalog.slots[slot].name] = true assert(Catalog.slots[slot]) end end
 
@@ -76,6 +76,12 @@ for name, id in plain.parts do if id ~= (Catalog.slots[name].needed or "") then 
 check("a new car is plain", onIt == 0 and plain.paint.wrap == "" and plain.paint.finish == "finish.gloss" and next(plain.owned) == nil)
 check("nothing is fitted that is not owned", not Catalog.fit(plain, "spoiler", "spoiler.gt"))
 check("nor in the wrong place", not Catalog.fit(plain, "bar", "wheels.stock") and not Catalog.fit(plain, "wheels", ""))
+local barred = Catalog.new()
+barred.owned["bar.v"], barred.owned["splitter.lip"] = true, true
+assert(Catalog.fit(barred, "splitter", "splitter.lip") and Catalog.fit(barred, "bar", "bar.v"))
+check("a push bar takes the bumper and the lip off", barred.parts.splitter == "" and Catalog.mounted(barred.parts)["bumper.none"] and not Catalog.mounted(barred.parts)["bumper.front"])
+assert(Catalog.fit(barred, "splitter", "splitter.lip"))
+check("and a lip brings the bumper back", barred.parts.bar == "" and Catalog.mounted(barred.parts)["bumper.front"])
 local paint = Catalog.paint(plain, { body = { 1, 2, 3 }, rims = { 178, 26, 26 }, finish = "finish.chrome", wrap = "wrap.Camo", glow = "red", details = { 0 / 0, 1, 1 } })
 check("a mixed colour needs the mixer, a plain one does not", paint.body[1] == 208 and paint.rims[1] == 178)
 check("finishes and wraps need paying for", paint.finish == "finish.gloss" and paint.wrap == "")
@@ -163,13 +169,16 @@ menu:key(Key.Return)
 check("chrome is too dear", stock.cash == 1500 and stock.garage.paint.finish == "finish.matte")
 menu:turnTab(1) frames(10)
 check("and comes off again", body.paint.finish == "finish.matte")
-menu:turnPage(4) menu:choose(2) task.wait(0.2)
+menu:turnPage(4)
+check("the bumper is on", count("Body", "bumper_front") > 5 and count("Body", "bumper_none") == 0)
+menu:choose(3) task.wait(0.3)
+check("a push bar takes it off", count("Body", "bumper_front") == 0 and count("Body", "bumper_none") > 5)
 check("a push bar is held up against the car", count("Body", "bar_hoop") == 1 and stock.garage.parts.bar == "")
 slow = 5
 menu:key(Key.Return)
 slow = 0
 check("and stays when bought", stock.cash == 1050 and stock.garage.parts.bar == "bar.hoop")
-menu:choose(3) task.wait(0.2) menu:turnPage(5) task.wait(0.2)
+menu:choose(4) task.wait(0.2) menu:turnPage(5) task.wait(0.2)
 check("one that was not bought is taken off", count("Body", "bar_bash") == 0 and count("Body", "bar_hoop") == 1)
 menu:turnPage(2) menu:choose(2) frames(6)
 check("a wrap can be looked at", body.damage.options.livery ~= nil and stock.garage.paint.wrap == "")
