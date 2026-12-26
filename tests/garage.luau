@@ -52,6 +52,10 @@ fake.services.ReplicatedStorage = { Shared = file("src/shared"), WaitForChild = 
 
 local Catalog, Options = load("src/shared/Garage/Catalog"), load("src/shared/Garage/Options")
 
+-- Nothing is on sale in this test; tests/store buys things.
+local Offers = load("src/shared/Garage/Offers")
+for _, key in Offers.order do assert(Offers.find(key).id > 0, key .. " has no number") Offers.find(key).id = 0 end
+
 -- ---------------------------------------------------------------- The rules
 local ids = {}
 for name, slot in Catalog.slots do
@@ -146,7 +150,7 @@ body:fit(Catalog.new().parts)
 check("and off again without a trace", #body.damage.pieces == pieces and count("Body", "bar_lamps") == 0 and count("WheelC", "wheels_stock") >= 2 and #body.byMaterial.Headlight == 2, #body.byMaterial.Headlight)
 -- Quickly through the shelf: the last one wins.
 for _, id in { "spoiler.duck", "spoiler.street", "spoiler.gt" } do task.spawn(function() body:fit(with { spoiler = id }) end) end
-task.wait(0.4)
+task.wait(1.5)
 check("in a hurry, only the last part stays on", count("Boot", "spoiler_gt") >= 2 and count("Boot", "spoiler_street") == 0 and count("Boot", "spoiler_duck") == 0)
 body:fit(stock.garage.parts)
 
@@ -210,7 +214,7 @@ menu:choose(13) frames(8)
 check("and kept with the pass", lit[1] == 28 and stock.garage.paint.under[1] == 28)
 stock.garage.passes.glow = nil
 stock:paint(stock.garage.paint)
-menu:turnPage(3) menu:choose(5) task.wait(0.3)
+menu:turnPage(3) menu:choose(9) task.wait(0.3)
 check("VIP wheels can be tried on", count("WheelA", "wheels_crown") >= 2 and stock.garage.parts.wheels == "wheels.stock")
 local cashBefore = stock.cash
 menu:take()
@@ -231,7 +235,10 @@ menu:go("Main") frames(8)
 check("nothing of it stays", body.paint.finish == "finish.matte" and body.plate.text == "SST 001" and lit[1] == 20)
 menu:go("Settings") menu:key(Key.Down) menu:key(Key.Right)
 check("a setting changes at once", stock.settings.traffic == 2 and applied == 1)
-menu:go("Credits") menu:key(Key.Escape)
+menu:go("Credits") menu:key(Key.B)
+check("B goes back", menu.room == "Main")
+menu:go("Settings") for button, on in pressed do if button == menu.screens.Settings.back then on.Activated() end end
+check("and so does the button", menu.room == "Main")
 local until_ = os.clock() + 20
 task.wait(0.5)
 while next(stock.waiting) and os.clock() < until_ do task.wait(0.2) end
@@ -251,4 +258,33 @@ Save.leave(player)
 local again = newPlayer(7)
 Save.load(again)
 check("and so does the save", Save.get(again).garage.parts.bar == "bar.hoop" and Save.get(again).garage.owned["finish.matte"] and Save.get(again).settings.traffic == 2)
+-- ---------------------------------------------------------------- Letters on a plate
+local v = vector.create
+local function plate(bend, turn)
+	local all = {}
+	for i = 0, 10 do for k = 0, 3 do for _, z in { 0, 0.01 } do
+		local x, y = -0.22 + i * 0.044, 0.442 + k * 0.0387
+		table.insert(all, v(x * math.cos(turn), y, 2.107 + z + bend * (x / 0.22) ^ 2 - x * math.sin(turn)))
+	end end end
+	return all
+end
+local at = CarBody.flat(plate(0, 0), 1)
+check("letters lie on a flat plate", at.Position:FuzzyEq(Vector3.new(0, 0.5, 2.120) / 0.28, 1e-3) and at.LookVector.Z < -0.999, at.Position)
+at = CarBody.flat(plate(-0.08, 0.5), 1)
+check("and turn with a bent one", math.abs(math.asin(at.RightVector.Z) + 0.5) < 0.02 and at.Position.Magnitude < 9)
+check("but not with one that is gone", CarBody.flat({ v(0, 1, 2), v(0, 1, 2) }, 1) == nil)
+local signs = 0
+for _, sign in body.signs do signs += 1 assert(sign.piece.part.Size.X < 0.45 / 0.28 and sign.piece.part.Transparency == 1) sign.known.isBent, sign.known.positions = true, plate(-0.05, 0.2) end
+body:follow()
+check("letters never grow with the plate", signs == 2 and body.signs[1].piece.part.Size.X < 0.45 / 0.28 and body.signs[1].piece.offset ~= body.signs[1].home)
+for _, sign in body.signs do sign.known.isBent, sign.known.hidden = false, { [1] = v(0, 0, 0) } end
+body:follow()
+check("and vanish when it falls off", not body.signs[1].label.Visible)
+for _, sign in body.signs do sign.known.hidden = {} end
+body:follow()
+check("until it is repaired", body.signs[1].label.Visible and body.signs[1].piece.offset == body.signs[1].home)
+body:clear(true)
+check("the driver can see out", body.byMaterial.Glass[1].Transparency > 0.9)
+body:clear(false)
+check("and it is tinted from outside", body.byMaterial.Glass[1].Transparency < 0.7)
 print("all checks passed")

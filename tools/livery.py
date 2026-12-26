@@ -23,6 +23,7 @@ SIZE = 1024
 LOW, HIGH = (-1.04, 0.10, -2.21), (1.04, 1.30, 2.40)
 DARK, PINK, LIGHT = (255, 0, 0), (0, 255, 0), (0, 0, 255)  # the first ink, the second, and a lighter second
 A, B, C = DARK, PINK, LIGHT
+SKIN = (0, 0, 0)  # what is none of the inks; only wraps that name a colour for it use it
 SMOOTH = 4
 
 
@@ -272,13 +273,67 @@ def royal():
     return side, top, [], back
 
 
+def kaze():
+    """An itasha: a girl in goggles on the doors and the hood, her hair blowing along the car. The words on the right
+    side of the car are turned round, because the picture is."""
+    import anime
+    from lettering import whole, words
+    rng = random.Random(21)
+
+    def spark(z, y, r):
+        return Polygon([(z + r * f * math.cos(k * math.pi / 4), y + r * f * 1.25 * math.sin(k * math.pi / 4)) for k in range(8) for f in [1 if k % 2 == 0 else 0.24]])
+
+    def side(way):
+        art = []
+        # Air: broad sweeps under her, thin lines ahead of her.
+        art.append((C, blade(1.16, 0.25, -2.14, 0.47, 0.34, -0.02)))
+        art.append((B, blade(1.12, 0.215, -2.10, 0.36, 0.16, -0.02)))
+        for z0, z1, y, thick in ((0.75, 2.25, 0.640, 0.020), (0.62, 1.95, 0.740, 0.014), (0.80, 2.32, 0.560, 0.010), (0.70, 1.50, 0.800, 0.009)):
+            art.append((B, blade(z0, y + 0.02, z1, y - 0.05, thick)))
+        s = 0.375
+        frame = Polygon([(-2.3, 0.245), (0.70, 0.245), (0.70, 0.900), (-2.3, 0.900)])
+        for ink, g in anime.heroine(1.42):
+            art.append((ink, Polygon()) if g.is_empty else (ink, translate(scale(g, -s, s, origin=(0, 0)), 0.20, 0.405).intersection(frame)))
+        # Her name, low behind the door.
+        for ink, grow in ((A, 0.012), (SKIN, 0.0)):
+            for letter in words("KAZE", 0.088, "dela", 1.15, 0.03, 0.22):
+                for p in whole(letter.buffer(grow, join_style=2) if grow else letter):
+                    art.append((ink, translate(scale(p, -way, 1, origin=(0, 0)), -0.545, 0.305)))
+        for z, y, r in ((0.80, 0.86, 0.045), (1.04, 0.69, 0.030), (0.62, 0.62, 0.026), (-1.98, 0.62, 0.050), (-2.08, 0.74, 0.026), (1.98, 0.50, 0.032), (-0.70, 0.44, 0.022)):
+            art += [(A, spark(z, y, r * 1.45)), (SKIN, spark(z, y, r))]
+        return art
+
+    top = []
+    s, hood = 0.76, Polygon([(0.84, -0.80), (2.12, -0.80), (2.12, 0.80), (0.84, 0.80)])
+    for z0, x0, z1, x1, t in ((0.86, 0.70, 2.10, 0.30, 0.10), (0.86, -0.70, 2.10, -0.36, 0.10), (0.86, 0.50, 1.7, 0.40, 0.04)):
+        top.append((B, blade(z0, x0, z1, x1, t)))
+    for ink, g in anime.heroine(1.0):
+        if not g.is_empty:
+            # Seen by whoever stands in front of the car.
+            points = lambda p: Polygon([(1.995 - y * s, -(x - 0.05) * s) for x, y in p.exterior.coords]).buffer(0)
+            top.append((ink, unary_union([points(p) for p in getattr(g, "geoms", [g])]).intersection(hood)))
+    for z, x, r in ((-1.72, 0.42, 0.075), (-1.86, 0.28, 0.040), (-1.60, 0.24, 0.028), (0.98, 0.62, 0.05)):
+        top += [(A, spark(z, x, r * 1.35)), (B, spark(z, x, r))]
+    for ink, grow in ((A, 0.010), (B, 0.0)):
+        for letter in words("カゼ", 0.20, "dela", 1.0, 0.03, 0.12):
+            for p in whole(letter.buffer(grow, join_style=2) if grow else letter):
+                # On the boot, for whoever follows.
+                top.append((ink, Polygon([(-1.70 + y, x - 0.20) for x, y in p.exterior.coords])))
+    front = [(B, spark(-0.62, 0.40, 0.05)), (B, spark(0.68, 0.46, 0.035))]
+    back = [(B, spark(0.70, 0.40, 0.045)), (B, spark(-0.60, 0.34, 0.03))]
+    return side(1), top, front, back, side(-1)
+
+
 WRAPS = {
+    "Kaze": kaze,
     "Royal": royal,
     "Stripes": twin_stripes, "TwoTone": two_tone, "Slash": street_slash, "Checkers": checkers, "Camo": camo, "Project": project_car,
     "Sakura": lambda: (side_art(), top_art(), end_art(True), end_art(False)),
 }
 # What each is printed in to begin with. The same as in src/shared/Garage/Catalog.luau.
+SKINS = {"Kaze": (255, 226, 208)}
 INKS = {
+    "Kaze": ((28, 26, 32), (226, 74, 128)),
     "Royal": ((28, 28, 30), (204, 160, 72)),
     "Stripes": ((28, 28, 30), (196, 44, 36)), "TwoTone": ((28, 28, 30), (214, 206, 188)), "Slash": ((28, 28, 30), (214, 62, 40)), "Checkers": ((28, 28, 30), (214, 62, 40)),
     "Camo": ((58, 62, 48), (104, 98, 72)), "Project": ((52, 88, 120), (128, 126, 122)), "Sakura": ((30, 28, 34), (226, 132, 176)),
@@ -298,7 +353,7 @@ def draw(name):
         lambda x, y: ((x - LOW[0]) * s, (HIGH[1] - y) * s),
         lambda x, y: ((x - LOW[0]) * s, (HIGH[1] - y) * s),
     ]
-    for (u, v, w, h), place, art in zip(views, to_pixel, (lambda q: (q[0], q[0], q[1], q[2], q[3]))(WRAPS[name]())):
+    for (u, v, w, h), place, art in zip(views, to_pixel, (lambda q: (q[0], q[4] if len(q) > 4 else q[0], q[1], q[2], q[3]))(WRAPS[name]())):
         color = np.zeros((h, w, 3), np.float32)
         cover = np.zeros((h, w), np.float32)
         for rgb, shape in art:
@@ -350,7 +405,8 @@ def write(name, art):
     assert len(chunks) == 1, len(text)
     with open(f"src/shared/Wraps/{name}.luau", "w") as f:
         f.write("--!strict\n-- Written by tools/livery.py. palette: opacity and how much of each\n-- of the three inks, for each shade. data: runs of a shade and a\n-- 16-bit length, in base64.\nreturn {\n")
-        f.write(f"\tsize = {SIZE},\n\tpalette = {{ {', '.join(map(str, palette))} }},\n\tdata = \"{text}\",\n}}\n")
+        skin = f"\tskin = {{ {', '.join(map(str, SKINS[name]))} }}, -- for what is none of the inks\n" if name in SKINS else ""
+        f.write(f"\tsize = {SIZE},\n{skin}\tpalette = {{ {', '.join(map(str, palette))} }},\n\tdata = \"{text}\",\n}}\n")
     print(name, len(keepers), "shades", len(text) // 1024, "KB")
     return flat, np.array(palette).reshape(-1, 4)
 
@@ -361,8 +417,10 @@ def picture(name=None, base=(206, 204, 198)):
     art = draw(name)
     first, second = (np.array(c, np.float32) for c in INKS[name])
     third = second + (255 - second) * 0.5
-    share = art[..., :3] / np.maximum(art[..., :3].sum(-1, keepdims=True), 1e-3)
+    share = art[..., :3] / np.maximum(art[..., :3].sum(-1, keepdims=True), 255 if name in SKINS else 1e-3)
     color = share[..., :1] * first + share[..., 1:2] * second + share[..., 2:] * third
+    if name in SKINS:
+        color += np.clip(1 - share.sum(-1, keepdims=True), 0, 1) * np.array(SKINS[name], np.float32)
     a = art[..., 3:4]
     return (color * a + np.array(base, np.float32) * (1 - a)).astype(np.uint8)
 

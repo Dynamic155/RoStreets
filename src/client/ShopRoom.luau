@@ -194,7 +194,7 @@ function ShopRoom.build(menu: any, tools: any)
 		end
 	end)
 	if not menu.isTouch then
-		tools.hint(tools.corner(menu, on, 0, 1, 900, 42), "Up, down: choose     Enter: buy     Backspace: back")
+		tools.hint(tools.corner(menu, on, 0, 1, 900, 42), "Up, down: choose     Enter: buy     B: back")
 	end
 
 	function on.open()

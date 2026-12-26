@@ -378,27 +378,51 @@ for v in seam.data.vertices:
     v.co += v.normal * 0.0058
 keep(seam, "Body", "Trim")
 
-# The banner across the top of the windscreen: a dark strip, two blossoms and the word "drift".
+# Banners across the top of the windscreen: a dark strip with film on it.
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from livery import blossom, katakana
+from lettering import whole, words
+from livery import blossom
 
-with option("banner.drift"):
-    strip = Polygon([(-0.60, 1.108), (0.60, 1.108), (0.60, 1.3), (-0.60, 1.3)]).intersection(windscreen.buffer(-0.028))
-    keep(common(sticker, prism(strip, "z", 0.10, 1.5), "Banner"), "Body", "Banner")
-    writing = [*katakana(0.075, 0.135), blossom(0.030, 0.2), blossom(0.030, 0.9)]
-    word = unary_union(writing[:4])
-    x0, y0, x1, y1 = word.bounds
-    word = [translate(p, -(x0 + x1) / 2, 1.146 - (y0 + y1) / 2) for p in writing[:4]]
-    word += [translate(writing[4], -0.315, 1.146), translate(writing[5], 0.315, 1.146)]
-    print_layer = copy(sticker, "print")
-    for v in print_layer.data.vertices:
-        v.co += v.normal * 0.0012
-    letters = []
-    for shape_ in word:
-        for poly in (shape_.geoms if hasattr(shape_, "geoms") else [shape_]):
-            # Seen from the front, so x runs the other way.
-            letters.append(common(print_layer, prism(flipped(Polygon(poly.exterior)), "z", 0.10, 1.5), "Letter"))
-    keep(join("Letters", *letters), "Body", "Film")
+BANNER_LOW, BANNER_HIGH = 1.092, 1.177  # as seen from the front, up to the rubber round the glass
+BANNER_Y = 1.1335
+RAKE = 1.75  # the glass leans back, so letters are drawn this much too wide for their height
+
+
+def banner(name, shapes, solid=True):
+    with option(name):
+        strip = Polygon([(-0.60, BANNER_LOW), (0.60, BANNER_LOW), (0.60, 1.3), (-0.60, 1.3)]).intersection(windscreen.buffer(-0.028))
+        if solid:
+            keep(common(copy(sticker, "Banner"), prism(strip, "z", 0.10, 1.5), "Banner"), "Body", "Banner")
+        layer = copy(sticker, "print")
+        for v in layer.data.vertices:
+            v.co += v.normal * 0.0012
+        inside, letters = strip.buffer(-0.006), []
+        for shape_ in shapes:
+            for poly in whole(shape_):
+                assert inside.contains(poly), f"{name}: something is printed past the edge of the strip"
+                # Seen from the front, so x runs the other way.
+                letters.append(common(copy(layer, "ink"), prism(flipped(poly), "z", 0.10, 1.5), "Letter"))
+        if letters:
+            keep(join("Letters", *letters), "Body", "Film")
+
+
+def printed(text, height=0.052, face="dela", wide=1.0, lean=0.12, x=0.0):
+    return [translate(p, x, BANNER_Y) for p in words(text, height, face, RAKE * wide, 0.03, lean)]
+
+
+def both(shape_, x):
+    return [translate(scale(shape_, RAKE, 1, origin=(0, 0)), side * x, BANNER_Y) for side in (-1, 1)]
+
+
+star = Polygon([(0.0, 0.026), (0.0045, 0.0065), (0.021, 0.0), (0.0045, -0.0065), (0.0, -0.026), (-0.0045, -0.0065), (-0.021, 0.0), (-0.0045, 0.0065)])
+bolt = Polygon([(0.004, 0.026), (-0.016, -0.004), (-0.002, -0.004), (-0.006, -0.026), (0.016, 0.006), (0.002, 0.006)])
+banner("banner.drift", printed("ドリフト", 0.054) + both(blossom(0.021, 0.2), 0.335))
+banner("banner.slip", printed("SLIPSTREAM", 0.044, "marker", 1.05, 0.0))
+banner("banner.touge", printed("峠", 0.058, lean=0.0, x=-0.360) + printed("TOUGE", 0.040, wide=0.9) + printed("峠", 0.058, lean=0.0, x=0.360))
+banner("banner.night", printed("NIGHT RUN", 0.038, wide=0.95) + both(star, 0.415))
+banner("banner.send", printed("FULL SEND", 0.044, "marker", 1.05, 0.0) + both(bolt, 0.390))
+banner("banner.checker", [Polygon([(x, y), (x + 0.050, y), (x + 0.050, y + 0.0235), (x, y + 0.0235)]) for row, y in enumerate((1.0990, 1.1225, 1.1460)) for x in -0.45 + 0.050 * (row % 2) + 0.100 * np.arange(9)])
+banner("banner.tint", [])
 
 shaping.touching = False
 
@@ -471,21 +495,29 @@ with option("hood.vents"):
 keep(boot, "Boot", "Paint")
 
 
+def deck(x, z):
+    """How high the back of the car is there."""
+    return body_tree.ray_cast(Vector((x, 2, z)), Vector((0, -1, 0)))[0].y
+
+
 with option("spoiler.street"):
+    # The feet stand on the flat of the boot lid, well before it rolls over the edge.
     def wing(a, b, c):
         s = abs(a)
-        chord = 0.085 * (1 - 0.25 * s ** 4)
-        z = -2.045 + c * chord + 0.055 * s ** 3
-        camber = 0.030 * max(0, -c) ** 1.4
-        return a * 0.69, 1.028 + b * 0.020 * (1 - 0.6 * abs(c)) + camber - 0.030 * s ** 6, z
-
+        chord = 0.088 * (1 - 0.18 * s ** 6)
+        z = -1.925 + c * chord + 0.020 * s ** 4
+        camber = 0.026 * max(0, -c) ** 1.4
+        return a * 0.640, 1.052 + b * 0.020 * (1 - 0.6 * abs(c)) + camber - 0.010 * s ** 8, z
 
     keep(cage("Wing", 13, [0, 1], [-1, -0.5, 0, 0.6, 1], wing, 2), "Boot", "PlasticGloss")
     for side in (-1, 1):
-        x0 = side * 0.49
-        leg = rounded([(-1.985, 0.905), (-2.080, 0.900), (-2.100, 1.035), (-2.020, 1.035)], 0.010)
-        keep(soft(prism(leg, "x", x0 - 0.012, x0 + 0.012, "Leg"), 0.004, 1), "Boot", "PlasticGloss")
-    keep(box("StopLamp", (0.24, 0.010, 0.010), (0, 1.047, -2.128), 0.003, 1), "Boot", "TailLight")
+        x0 = side * 0.44
+        front, rear = deck(x0, -1.845), deck(x0, -1.945)
+        leg = rounded([(-1.845, front - 0.010), (-1.945, rear - 0.010), (-1.985, 1.060), (-1.895, 1.060)], 0.008)
+        keep(soft(prism(leg, "x", x0 - 0.011, x0 + 0.011, "Leg"), 0.004, 1), "Boot", "PlasticGloss")
+        foot = [(x, deck(x, z) + up, z) for up in (-0.004, 0.006) for x, z in ((x0 - 0.030, -1.830), (x0 + 0.030, -1.830), (x0 + 0.030, -1.960), (x0 - 0.030, -1.960))]
+        keep(fix_normals(add_mesh("Foot", foot, [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])), "Boot", "PlasticGloss")
+    keep(box("StopLamp", (0.24, 0.009, 0.008), (0, 1.0745, -2.012), 0.003, 1), "Boot", "TailLight")
 
 POP_ANGLE = 38
 POP_PIVOT = (0.755, 1.715)  # y, z
@@ -1364,6 +1396,39 @@ with option("wheels.mesh"):  # crossed thin spokes, as on touring cars of the ei
         thin = Polygon([(-0.0060, 0.050), (0.0060, 0.050), (0.0060 + lean * 0.052, 0.206), (-0.0060 + lean * 0.052, 0.206)])
         pieces += spokes(12, thin, face - 0.003 * (lean > 0), 0.018, None, 0.014)
     keep(join("Rim", barrel, *pieces, center(face), ledge(face)), "Wheel", "Rim")
+def around(name, shape_, count, face, thick, dish=0.0, material="Rim", turn=0.0):
+    """The same flat piece again and again round the hub, set back towards the middle."""
+    out = []
+    for k in range(count):
+        piece = soft(prism(shape_, "x", face - thick, face + 0.004, name), 0.004, 1)
+        for v in piece.data.vertices:
+            v.co.x -= dish * (1 - min(1, math.hypot(v.co.y, v.co.z) / 0.205)) ** 1.4
+        out.append(moved(piece, Matrix.Rotation(turn + 2 * math.pi * k / count, 4, "X")))
+    return out
+
+
+with option("wheels.split"):  # five pairs
+    face, barrel = lip_and_barrel(0.052, "Rim")
+    pair = Polygon([(-0.027, 0.045), (0.027, 0.045), (0.037, 0.120), (0.052, 0.207), (0.029, 0.207), (0.0145, 0.112), (-0.0145, 0.112), (-0.029, 0.207), (-0.052, 0.207), (-0.037, 0.120)]).buffer(-0.002).buffer(0.002)
+    keep(join("Rim", barrel, *around("s", pair, 5, face, 0.024, 0.022), center(face), ledge(face)), "Wheel", "Rim")
+with option("wheels.tri"):  # three fat ones, straight out of the nineties
+    face, barrel = lip_and_barrel(0.030, "Rim")
+    fat = Polygon([(-0.056, 0.030), (0.056, 0.030), (0.052, 0.095), (0.066, 0.150), (0.104, 0.180), (0.060, 0.2005), (0.0, 0.208), (-0.060, 0.2005), (-0.104, 0.180), (-0.066, 0.150), (-0.052, 0.095)]).buffer(-0.006).buffer(0.006)
+    keep(join("Rim", barrel, *around("s", fat, 3, face, 0.034, 0.010), center(face), ledge(face)), "Wheel", "Rim")
+    keep(join("Inlay", *[moved(prism(Polygon([(-0.018, 0.088), (0.018, 0.088), (0.026, 0.158), (-0.026, 0.158)]).buffer(0.006), "x", face + 0.001, face + 0.0065, "i"), Matrix.Rotation(2 * math.pi * k / 3, 4, "X")) for k in range(3)]), "Wheel", "Accent")
+with option("wheels.turbine"):  # blades that pull air through the brakes
+    face, barrel = lip_and_barrel(0.044, "Chrome")
+    edge_ = [(0.018 * math.sin(3.0 * t) + 0.080 * t ** 1.5, 0.045 + 0.162 * t) for t in np.linspace(0, 1, 9)]
+    blade_ = Polygon([(x - 0.0105 - 0.004 * i / 8, y) for i, (x, y) in enumerate(edge_)] + [(x + 0.0105 + 0.004 * i / 8, y) for i, (x, y) in reversed(list(enumerate(edge_)))]).buffer(0)
+    keep(join("Rim", barrel, *around("s", blade_, 13, face, 0.026, 0.024), center(face), ledge(face)), "Wheel", "Rim")
+with option("wheels.aero"):  # a cover with slots, for people who read about drag
+    face, barrel = lip_and_barrel(0.026, "Rim")
+    cover_ = lathe("cover", [(0.024, face + 0.010), (0.090, face + 0.014), (0.150, face + 0.012), (0.207, face - 0.001), (0.207, face - 0.008), (0.150, face + 0.004), (0.090, face + 0.006), (0.024, face + 0.002)], "x", (0, 0, 0), 60, closed=True)
+    slot_ = Polygon([(-0.0075, 0.125), (0.0075, 0.125), (0.0105, 0.188), (-0.0105, 0.188)]).buffer(0.004)
+    cut(cover_, *[moved(prism(slot_, "x", face - 0.05, face + 0.05, "hole"), Matrix.Rotation(2 * math.pi * k / 16, 4, "X")) for k in range(16)])
+    keep(join("Rim", barrel, cover_, center(face, False), ledge(face)), "Wheel", "Rim")
+    keep(lathe("Ring", [(0.108, face + 0.0135), (0.114, face + 0.0165), (0.120, face + 0.0135)], "x", (0, 0, 0), 48), "Wheel", "Accent")
+    keep(lathe("Dome", [(0.001, face + 0.022), (0.018, face + 0.020), (0.026, face + 0.010), (0.026, face - 0.004)], "x", (0, 0, 0), 24), "Wheel", "Chrome")
 with option("wheels.crown"):  # seven forged forks behind a ring of bolts
     face, barrel = lip_and_barrel(0.060, "Chrome")
     fork = Polygon([(-0.014, 0.040), (0.014, 0.040), (0.0135, 0.108), (0.052, 0.207), (0.034, 0.207), (0, 0.132), (-0.034, 0.207), (-0.052, 0.207), (-0.0135, 0.108)]).buffer(-0.002).buffer(0.002)

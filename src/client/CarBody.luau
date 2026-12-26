@@ -18,7 +18,7 @@ local Plastic, Metal = Enum.Material.SmoothPlastic, Enum.Material.Metal
 
 local LOOKS: { [string]: Look } = {
 	Paint = { color = rgb(226, 222, 230), material = Plastic, reflectance = 0.1 },
-	Glass = { color = rgb(20, 26, 30), material = Enum.Material.Glass, reflectance = 0.1, transparency = 0.5 },
+	Glass = { color = rgb(20, 26, 30), material = Enum.Material.Glass, reflectance = 0.1, transparency = 0.62 },
 	Trim = { color = rgb(15, 15, 16), material = Enum.Material.Fabric },
 	Plastic = { color = rgb(28, 28, 30), material = Plastic },
 	Chrome = { color = rgb(200, 202, 206), material = Metal, reflectance = 0.35 },
@@ -62,19 +62,19 @@ local FINISHES: { [string]: Finish } = {
 	["finish.chrome"] = { material = Metal, reflectance = 0.6 },
 }
 
--- The number plates: which side of the mesh faces out, and its size in pixels.
-local PLATES: { [string]: { face: Enum.NormalId, size: Vector2 } } = {
-	Body_Plate = { face = Enum.NormalId.Back, size = Vector2.new(440, 115) },
-	Body_bumper_front_Plate = { face = Enum.NormalId.Front, size = Vector2.new(360, 80) },
+-- The number plates: which side of the mesh faces out, its size in metres and in pixels.
+local PLATES: { [string]: { way: number, width: number, height: number } } = {
+	Body_Plate = { way = 1, width = 0.44, height = 0.115 },
+	Body_bumper_front_Plate = { way = -1, width = 0.36, height = 0.080 },
 }
 local BLACK, GOLD = rgb(16, 16, 18), rgb(222, 178, 92)
 
 local CarBody = {}
 CarBody.__index = CarBody
 
-type Piece = { part: MeshPart, offset: CFrame }
+type Piece = { part: BasePart, offset: CFrame }
 -- One mesh of a part that can be fitted: where it goes, and what the damage knows it by.
-type Fitted = { pieces: { { group: string, piece: Piece } }, material: string, damage: any }
+type Fitted = { pieces: { { group: string, piece: Piece, isLetters: boolean? } }, material: string, damage: any }
 
 -- What a crash can bend. Seats, wheels and dials keep their shape.
 local SOFT = { Body = true, DoorLeft = true, DoorRight = true, Hood = true, Boot = true, PopLeft = true, PopRight = true }
@@ -95,7 +95,7 @@ local function coat(paint: any): (Color3, any, any)
 		for i = 1, 3 do
 			third[i] = second[i] + (255 - second[i]) * 0.5
 		end
-		livery = { size = wrap.size, palette = wrap.palette, runs = EncodingService:Base64Decode(buffer.fromstring(wrap.data)), inks = { paint.ink1, second, third } }
+		livery = { size = wrap.size, palette = wrap.palette, runs = EncodingService:Base64Decode(buffer.fromstring(wrap.data)), inks = { paint.ink1, second, third, wrap.skin } }
 	end
 	local finish = FINISHES[paint.finish] or FINISHES["finish.gloss"]
 	local sparkle: any = nil
@@ -140,7 +140,7 @@ function CarBody.new(car: Model, wheelNames: { string }, garage: any, onProgress
 		parts = {} :: { BasePart },
 		frames = {} :: { CFrame },
 		plate = { text = "", isGold = false },
-		signs = {} :: { TextLabel },
+		signs = {} :: { any },
 		paint = garage.paint,
 		sprayed = 0, -- counts paint jobs, so that an old one does not overtake a new one
 	}, CarBody)
@@ -170,7 +170,7 @@ local function put(self: any, group: string, piece: Piece)
 	table.insert(self.groups[group], piece)
 end
 
-local function dye(self: any, part: MeshPart, material: string)
+local function dye(self: any, part: BasePart, material: string)
 	local look = LOOKS[material]
 	part.Color = self.colors[material] or look.color
 	part.Material = look.material
@@ -199,9 +199,6 @@ local function build(self: any, entry: any)
 	if SOFT[entry.group] and not FIRM[entry.material] then
 		known = self.damage:add(part, entry.material, text, entry.group)
 	end
-	if PLATES[entry.name] then
-		self:sign(part)
-	end
 	self.byMaterial[entry.material] = self.byMaterial[entry.material] or {}
 	local all = {}
 	if entry.group == "Wheel" or entry.group == "Caliper" then
@@ -216,39 +213,150 @@ local function build(self: any, entry: any)
 		put(self, one.group, one.piece)
 		table.insert(self.byMaterial[entry.material], one.piece.part)
 	end
+	if PLATES[entry.name] then
+		local letters = self:sign(entry, center, known)
+		if entry.option then
+			-- They come off and go on with their plate.
+			table.insert(all, letters)
+		end
+	end
 	if entry.option then
 		self.fitted[entry.name] = { pieces = all, material = entry.material, damage = known }
 		self.isOn[entry.name] = true
 	end
 end
 
--- Room for the letters on a plate.
-function CarBody.sign(self: any, part: MeshPart)
-	local plate = PLATES[part.Name]
+-- Letters on a plate. They have a flat part of their own: the plate itself is bent in a crash, and grows a wide
+-- empty margin while it can be.
+local function write(self: any, plate: any): (BasePart, TextLabel)
+	local part = Instance.new("Part")
+	part.Name = "Letters"
+	part.Size = Vector3.new(plate.width, plate.height, 0.004) / M
+	part.Transparency = 1
+	part.Anchored = true
+	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
 	local gui = Instance.new("SurfaceGui")
-	gui.Name = "Letters"
-	gui.Face = plate.face
-	gui.CanvasSize = plate.size
+	gui.Face = if plate.way > 0 then Enum.NormalId.Back else Enum.NormalId.Front
+	gui.CanvasSize = Vector2.new(plate.width, plate.height) * 1000
 	gui.LightInfluence = 1
-	gui.ZOffset = 0.02
 	local label = Instance.new("TextLabel")
 	label.BackgroundTransparency = 1
 	label.AnchorPoint = Vector2.new(0.5, 0.5)
 	label.Position = UDim2.fromScale(0.5, 0.5)
-	label.Size = UDim2.fromScale(0.92, 0.94)
+	label.Size = UDim2.fromScale(0.90, 0.92)
 	label.TextScaled = true
 	label.FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Heavy)
 	label.Text = self.plate.text
 	label.TextColor3 = if self.plate.isGold then GOLD else BLACK
 	label.Parent = gui
 	gui.Parent = part
-	table.insert(self.signs, label)
+	return part, label
+end
+
+function CarBody.sign(self: any, entry: any, center: Vector3, known: any)
+	local plate = PLATES[entry.name]
+	local part, label = write(self, plate)
+	local home = CFrame.new(center + Vector3.new(0, 0, plate.way * 0.0075 / M))
+	local piece = { part = part, offset = home }
+	put(self, entry.group, piece)
+	table.insert(self.signs, { label = label, piece = piece, plate = plate, home = home, known = known, seen = nil })
+	return { group = entry.group, piece = piece, isLetters = true }
+end
+
+-- Where a bent plate has gone, from the middle of its four halves. positions in metres, in the car's frame.
+function CarBody.flat(positions: { vector }, way: number): CFrame?
+	local all, right, left, top, bottom = vector.zero, vector.zero, vector.zero, vector.zero, vector.zero
+	local n, r, l, t, b = #positions, 0, 0, 0, 0
+	for _, p in positions do
+		all += p
+	end
+	all /= n
+	for _, p in positions do
+		if p.x > all.x then
+			right += p
+			r += 1
+		else
+			left += p
+			l += 1
+		end
+		if p.y > all.y then
+			top += p
+			t += 1
+		else
+			bottom += p
+			b += 1
+		end
+	end
+	if r == 0 or l == 0 or t == 0 or b == 0 then
+		return nil
+	end
+	local x, y = right / r - left / l, top / t - bottom / b
+	if vector.magnitude(x) < 1e-3 or vector.magnitude(y) < 1e-3 then
+		return nil
+	end
+	x = vector.normalize(x)
+	y = vector.normalize(y - x * vector.dot(x, y))
+	local z = vector.cross(x, y)
+	-- Just in front of the point that sticks out furthest.
+	local out = 0
+	for _, p in positions do
+		out = math.max(out, vector.dot(p - all, z) * way)
+	end
+	local at = (all + z * way * (out + 0.003)) / M
+	return CFrame.fromMatrix(Vector3.new(at.x, at.y, at.z), Vector3.new(x.x, x.y, x.z), Vector3.new(y.x, y.y, y.z), Vector3.new(z.x, z.y, z.z))
+end
+
+-- Every now and then: the letters go where the plates have gone.
+function CarBody.follow(self: any)
+	for _, sign in self.signs do
+		local known = sign.known
+		if not known then
+			continue
+		end
+		local isGone = next(known.hidden) ~= nil
+		sign.label.Visible = not isGone
+		if isGone or not known.isBent or not known.positions then
+			sign.piece.offset = sign.home
+		else
+			sign.piece.offset = CarBody.flat(known.positions, sign.plate.way) or sign.home
+		end
+	end
+end
+
+-- The same letters on a plate that has come off. part: the loose plate.
+function CarBody.copyLetters(self: any, part: BasePart): BasePart
+	local plate = if part.Size.X * M > 0.40 then PLATES.Body_Plate else PLATES.Body_bumper_front_Plate
+	local letters = write(self, plate)
+	letters.CFrame = part.CFrame * CFrame.new(0, 0, plate.way * (part.Size.Z / 2 + 0.003 / M))
+	letters.Anchored = false
+	letters.Massless = true
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0, weld.Part1 = part, letters
+	weld.Parent = letters
+	letters.Parent = part
+	return letters
+end
+
+-- From the driver's seat the glass is next to nothing. Real glass would also hide smoke and lights behind it.
+function CarBody.clear(self: any, isClear: boolean)
+	if self.isClear == isClear then
+		return
+	end
+	self.isClear = isClear
+	local look = LOOKS.Glass
+	for _, part in self.byMaterial.Glass or {} do
+		part.Material = if isClear then Enum.Material.SmoothPlastic else look.material
+		part.Transparency = if isClear then 0.94 else look.transparency
+		part.Reflectance = if isClear then 0 else look.reflectance
+		part.Color = if isClear then rgb(196, 214, 220) else look.color
+	end
 end
 
 -- What is written on the plates. isGold: gold on black, instead of black on white.
 function CarBody.letter(self: any, text: string, isGold: boolean)
 	self.plate = { text = text, isGold = isGold }
-	for _, label in self.signs do
+	for _, sign in self.signs do
+		local label = sign.label
 		label.Text = text
 		label.TextColor3 = if isGold then GOLD else BLACK
 	end
@@ -323,12 +431,16 @@ function CarBody.fit(self: any, parts: { [string]: string })
 		for _, one in mesh.pieces do
 			if on then
 				put(self, one.group, one.piece)
-				table.insert(same, one.piece.part)
-				dye(self, one.piece.part, mesh.material)
+				if not one.isLetters then
+					table.insert(same, one.piece.part)
+					dye(self, one.piece.part, mesh.material)
+				end
 			else
 				local list = self.groups[one.group]
 				table.remove(list, table.find(list, one.piece) :: number)
-				table.remove(same, table.find(same, one.piece.part) :: number)
+				if not one.isLetters then
+					table.remove(same, table.find(same, one.piece.part) :: number)
+				end
 				one.piece.part.Parent = nil
 			end
 		end

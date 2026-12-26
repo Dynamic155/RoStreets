@@ -7,7 +7,7 @@ local Rng = require("../Road/Rng")
 
 type View = { u: number, v: number, w: number, h: number } -- pixels
 -- A pattern on the paint, as tools/livery.py writes it. palette: opacity and the share of each of three inks, for
--- each shade. runs: a shade in one byte and a length in two, over and over. inks: what colours it is printed in.
+-- each shade. A fourth ink, if there is one, fills what the others leave. runs: a shade in one byte and a length in two, over and over. inks: what colours it is printed in.
 export type Livery = { size: number, palette: { number }, runs: buffer, inks: { { number } } }
 -- flake: how much the paint sparkles. pearl: the colour it turns to towards the top.
 export type Finish = { flake: number, pearl: { number }? }
@@ -105,8 +105,15 @@ function Paintwork.paint(self: any, color: { number }, livery: Livery?, finish: 
 		local palette, runs, inks = livery.palette, livery.runs, livery.inks
 		local shades, cover = {} :: { { number } }, {} :: { number }
 		for s = 0, #palette // 4 - 1 do
-			local total = math.max(palette[s * 4 + 2] + palette[s * 4 + 3] + palette[s * 4 + 4], 1)
+			local rest = inks[4]
+			local total = math.max(palette[s * 4 + 2] + palette[s * 4 + 3] + palette[s * 4 + 4], if rest then 255 else 1)
 			local mix = { 0, 0, 0 }
+			if rest then
+				local share = 1 - (palette[s * 4 + 2] + palette[s * 4 + 3] + palette[s * 4 + 4]) / total
+				for c = 1, 3 do
+					mix[c] += rest[c] * share
+				end
+			end
 			for ink = 1, 3 do
 				local share = palette[s * 4 + 1 + ink] / total
 				for c = 1, 3 do

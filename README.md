@@ -45,7 +45,7 @@ When syncing with `rojo serve` instead, copy the settings listed in `build.sh` o
 
 **Before publishing:** turn on Experience Settings > Security > Allow Mesh / Image APIs. The car's meshes are built in code and need it.
 
-The car is modelled by a script. To change its shape, edit `tools/car_model.py` and run `python3 tools/car_model.py`. Add a folder name to get pictures of it, and `SHOTS=cockpit,dash,rear` to pick which. Parts that can be fitted are made inside `with option("spoiler.gt"):`; list them in `FIT=` to see them in the pictures. Wraps are drawn by `tools/livery.py` into `src/shared/Wraps`. Colours of the other materials are in `LOOKS` in `src/client/CarBody.luau`.
+The car is modelled by a script. To change its shape, edit `tools/car_model.py` and run `python3 tools/car_model.py`. Add a folder name to get pictures of it, and `SHOTS=cockpit,dash,rear` to pick which. Parts that can be fitted are made inside `with option("spoiler.gt"):`; list them in `FIT=` to see them in the pictures. Wraps are drawn by `tools/livery.py` into `src/shared/Wraps`, the girl on one of them by `tools/anime.py`, and words by `tools/lettering.py` from two free typefaces in `tools/fonts`. Colours of the other materials are in `LOOKS` in `src/client/CarBody.luau`.
 
 ## What is sold for Robux
 

@@ -57,6 +57,13 @@ function Crash.new(parts: any)
 	self.smoke.Rate = 0
 	CarDamage.throw = function(meshes, frames, owner, out)
 		self.effects:drop(meshes, frames, owner.velocity, out)
+		if owner == self.visuals.body.damage then
+			for _, mesh in meshes do
+				if mesh.Name == "Plate" and mesh.Size.X > 0.3 / M then
+					self.visuals.body:copyLetters(mesh)
+				end
+			end
+		end
 	end
 	return self
 end

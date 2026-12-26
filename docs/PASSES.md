@@ -1,6 +1,6 @@
 # Passes and other things for Robux
 
-Everything is built and waits for its numbers. Until an offer has one, the shop says "Not on sale yet".
+All eight numbers are in `src/shared/Garage/Offers.luau`. An offer whose number is 0 says "Not on sale yet".
 
 ## Put them on sale
 

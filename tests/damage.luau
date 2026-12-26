@@ -200,6 +200,7 @@ check("every vehicle has its lamps, plates and mirrors to lose", true)
 local CarDamage, Crash = load("src/client/CarDamage"), load("src/client/Crash")
 local Color3, CFrame, Vector3 = roblox.Color3, roblox.CFrame, roblox.Vector3
 local damage = CarDamage.new({ low = v(-1.04, 0.10, -2.40), high = v(1.04, 1.30, 2.21), wide = 0.87, axles = { -1.51, 1.26 }, picture = 1024, color = Color3.fromRGB(226, 222, 230), rank = 1, seed = 1, livery = livery })
+local lettered: any = nil
 local FITTED = { ["wheels.stock"] = true, ["panel.whole"] = true, ["diffuser.race"] = true, ["bumper.front"] = true, ["spoiler.gt"] = true, ["skirts.street"] = true }
 for name, material, rest in fs.readFile("src/shared/CarMesh/Manifest.luau"):gmatch('name = "([%w_]+)", group = "%w+", material = "(%w+)"([^\n]*)') do
 	local option = rest:match('option = "([%w%.]+)"')
@@ -234,7 +235,7 @@ local panels = load("src/shared/Vehicle/Panels").new()
 local said
 local crash = Crash.new({
 	vehicle = car.v, chassis = chassis,
-	visuals = { body = { damage = damage }, broken = {}, origin = CFrame.new(), left = false, right = false }, panels = panels,
+	visuals = { body = { damage = damage, copyLetters = function(_, plate) lettered = plate end }, broken = {}, origin = CFrame.new(), left = false, right = false }, panels = panels,
 	camera = { jolt = function() end }, hud = { say = function(_, text) said = text end },
 })
 local wrecks, bumps = 0, 0

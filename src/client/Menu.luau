@@ -103,6 +103,30 @@ local function screen(self: any, name: string): any
 	local root = Style.make("Frame", self.gui, { Name = name, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false })
 	local made = { root = root, corners = {} }
 	self.screens[name] = made
+	if name ~= "Main" then
+		-- The way out, in the same place everywhere: under the cash, in red.
+		local place = Style.corner(self.gui, 1, 0, 300, 190)
+		place.Parent = root
+		local back = Style.make("TextButton", place, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -44, 0, 112), Size = UDim2.fromOffset(200, 54), Rotation = -1, ZIndex = 6 })
+		local strip = Style.strip(back, Style.red, 41, { Size = UDim2.fromScale(1, 1), ZIndex = 6 })
+		Style.words(back, "< Back", 28, Style.black, Style.chalk, 0, 9, if self.isTouch then 200 else 158, { TextXAlignment = CENTER, ZIndex = 7 })
+		if not self.isTouch then
+			-- The key that does the same, on a small cap.
+			local cap = Style.make("Frame", back, { Position = UDim2.fromOffset(148, 12), Size = UDim2.fromOffset(30, 30), BackgroundColor3 = Style.chalk, ZIndex = 7 })
+			Style.words(cap, "B", 21, Style.black, Style.ink, 0, 2, 30, { TextXAlignment = CENTER, ZIndex = 8 })
+		end
+		back.MouseEnter:Connect(function()
+			Style.paint(strip, Style.ink)
+		end)
+		back.MouseLeave:Connect(function()
+			Style.paint(strip, Style.red)
+		end)
+		back.Activated:Connect(function()
+			Sounds.play("back")
+			self:go("Main", true)
+		end)
+		made.back = back
+	end
 	return made
 end
 
@@ -217,7 +241,7 @@ local function buildList(self: any, name: string, title: string, titleSize: numb
 		end
 	end
 	if not self.isTouch then
-		hint(corner(self, on, 0, 1, 900, 60), if name == "Main" then "Arrows to choose     Enter to go" else "Arrows to choose     Enter to go     Backspace to go back")
+		hint(corner(self, on, 0, 1, 900, 60), if name == "Main" then "Arrows to choose     Enter to go" else "Arrows to choose     Enter to go     B to go back")
 	end
 	return on, top
 end
@@ -352,7 +376,7 @@ end
 
 local PAINT_TABS = { { "Body", "body" }, { "Finish", "finish" }, { "Wheels", "rims" }, { "Details", "details" }, { "Cabin glow", "glow" }, { "Underglow", "under" } }
 local WRAP_TABS = { { "Wrap", "wrap" }, { "First colour", "ink1" }, { "Second colour", "ink2" } }
-local TAGS, CHIPS = 9, #Catalog.colors + 1
+local TAGS, CHIPS = 10, #Catalog.colors + 1
 
 local function same(a: { number }, b: { number }): boolean
 	return a[1] == b[1] and a[2] == b[2] and a[3] == b[3]
@@ -423,12 +447,12 @@ function Menu.buildBooth(self: any)
 	Style.edge(on.note)
 
 	for i = 1, TAGS do
-		local x = MARGIN + (i - 1) * 122
-		local tag = Style.make("TextButton", low, { BackgroundTransparency = 0, BackgroundColor3 = Style.paper, Position = UDim2.fromOffset(x, 88), Size = UDim2.fromOffset(115, 92) })
+		local x = MARGIN + (i - 1) * 114
+		local tag = Style.make("TextButton", low, { BackgroundTransparency = 0, BackgroundColor3 = Style.paper, Position = UDim2.fromOffset(x, 88), Size = UDim2.fromOffset(107, 92) })
 		-- A hole for the string.
 		Style.make("Frame", tag, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 7), Size = UDim2.fromOffset(9, 9), BackgroundColor3 = Style.ink, Rotation = 45 })
-		local name = Style.words(tag, "", 18, Style.bold, Style.ink, 9, 20, 100, { TextWrapped = true, Size = UDim2.fromOffset(100, 40), TextYAlignment = Enum.TextYAlignment.Top, LineHeight = 0.85 })
-		local price = Style.words(tag, "", 21, Style.marker, Style.ink, 9, 62, 100)
+		local name = Style.words(tag, "", 18, Style.bold, Style.ink, 8, 20, 95, { TextWrapped = true, Size = UDim2.fromOffset(95, 40), TextYAlignment = Enum.TextYAlignment.Top, LineHeight = 0.85 })
+		local price = Style.words(tag, "", 21, Style.marker, Style.ink, 8, 62, 97)
 		tag.Activated:Connect(function()
 			self:tap(i)
 		end)
@@ -465,14 +489,8 @@ function Menu.buildBooth(self: any)
 		self:take()
 	end)
 	on.button = button
-	local back = corner(self, on, 1, 0, 300, 170)
-	local out = Style.make("TextButton", back, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -44, 0, 112), Size = UDim2.fromOffset(200, 34), Text = if self.isTouch then "Out of the booth" else "Out of the booth   Backspace", TextSize = 18, TextXAlignment = RIGHT })
-	Style.edge(out)
-	out.Activated:Connect(function()
-		self:go("Main", true)
-	end)
 	if not self.isTouch then
-		hint(corner(self, on, 0, 1, 900, 42), "Up, down: part of the car     Q, E: tab     Left, right: choose     Enter: buy     Hold right mouse: look around")
+		hint(corner(self, on, 0, 1, 900, 42), "Up, down: part of the car     Q, E: tab     Left, right: choose     Enter: buy     B: back     Hold right mouse: look around")
 	end
 	self:buildMixer(on)
 
@@ -1005,7 +1023,8 @@ function Menu.key(self: any, key: Enum.KeyCode)
 	local on: any = self.screens[self.room or ""]
 	local press: ((Enum.KeyCode) -> ())? = if on then on.key else nil
 	if press and not Swipe.isBusy and not UserInputService:GetFocusedTextBox() then
-		press(key)
+		-- B is what the button says; Backspace and the pad's B do the same.
+		press(if key == Key.B then Key.Backspace else key)
 	end
 end
 

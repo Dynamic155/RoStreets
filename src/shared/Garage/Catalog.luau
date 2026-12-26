@@ -54,11 +54,11 @@ Catalog.slots = {
 		none("No bar"), item("rearbar.hoop", "Rear hoop", 400),
 	} },
 	wheels = { id = "wheels", name = "Wheels", needed = "wheels.stock", items = {
-		item("wheels.stock", "Factory five", 0), item("wheels.steel", "Steelies", 250, "Cheap, heavy, honest"), item("wheels.mesh", "Cross mesh", 1500), item("wheels.drift", "Deep six", 1900, "Six spokes, a lot of lip"), vip("wheels.crown", "Crown", "Seven forged forks and 28 bolts"),
+		item("wheels.stock", "Factory five", 0), item("wheels.steel", "Steelies", 250, "Cheap, heavy, honest"), item("wheels.aero", "Aero cover", 650, "Slots and a dome, for less drag"), item("wheels.tri", "Fat three", 1100, "Straight out of the nineties"), item("wheels.mesh", "Cross mesh", 1500), item("wheels.split", "Split five", 1700, "Five pairs of thin spokes"), item("wheels.drift", "Deep six", 1900, "Six spokes, a lot of lip"), item("wheels.turbine", "Turbine", 2300, "Thirteen blades that pull air through the brakes"), vip("wheels.crown", "Crown", "Seven forged forks and 28 bolts"),
 	} },
 	cage = { id = "cage", name = "Roll cage", items = { none("No cage"), item("cage.half", "Half cage", 950) } },
 	harness = { id = "harness", name = "Belts", items = { none("Stock belts"), item("harness.race", "Race harness", 350) } },
-	banner = { id = "banner", name = "Window banner", items = { none("No banner"), item("banner.drift", "Drift banner", 200) } },
+	banner = { id = "banner", name = "Window banner", items = { none("No banner"), item("banner.tint", "Sun strip", 100, "Just the dark strip"), item("banner.drift", "Drift", 200, "It says drift"), item("banner.touge", "Touge", 250, "For the mountain pass"), item("banner.slip", "Slipstream", 250), item("banner.night", "Night run", 250), item("banner.send", "Full send", 250), item("banner.checker", "Checkers", 300) } },
 	plush = { id = "plush", name = "Passenger", items = { none("Nobody"), item("plush.cat", "Shelf cat", 150, "Rides on the rear shelf") } },
 	charger = { id = "charger", name = "Boost", items = {
 		none("No boost"), item("turbo.street", "Street turbo", 3500, "A quarter more pull, awake early"), item("turbo.big", "Big single", 8000, "Half as much again, once it wakes up"), item("blower.roots", "Supercharger", 9500, "Pull from the first rev, straight through the hood"),
@@ -100,11 +100,12 @@ Catalog.finishes = {
 } :: { Item }
 
 Catalog.wraps = {
-	none("No wrap"), item("wrap.Stripes", "Twin stripes", 700), item("wrap.TwoTone", "Two-tone", 800), item("wrap.Project", "Project car", 400, "Doors from one donor, a hood from another"), item("wrap.Slash", "Street slash", 1200), item("wrap.Checkers", "Checkers", 1200), item("wrap.Camo", "Camo", 1000), item("wrap.Sakura", "Sakura", 2500), vip("wrap.Royal", "Royal", "Fans in gold leaf"),
+	none("No wrap"), item("wrap.Stripes", "Twin stripes", 700), item("wrap.TwoTone", "Two-tone", 800), item("wrap.Project", "Project car", 400, "Doors from one donor, a hood from another"), item("wrap.Slash", "Street slash", 1200), item("wrap.Checkers", "Checkers", 1200), item("wrap.Camo", "Camo", 1000), item("wrap.Sakura", "Sakura", 2500), item("wrap.Kaze", "Kaze", 3500, "A girl in goggles, and a lot of wind"), vip("wrap.Royal", "Royal", "Fans in gold leaf"),
 } :: { Item }
 
 -- What each wrap comes printed in. The same as INKS in tools/livery.py.
 Catalog.inks = {
+	["wrap.Kaze"] = { { 28, 26, 32 }, { 226, 74, 128 } },
 	["wrap.Royal"] = { { 28, 28, 30 }, { 204, 160, 72 } },
 	["wrap.Stripes"] = { { 28, 28, 30 }, { 196, 44, 36 } }, ["wrap.TwoTone"] = { { 28, 28, 30 }, { 214, 206, 188 } }, ["wrap.Slash"] = { { 28, 28, 30 }, { 214, 62, 40 } },
 	["wrap.Checkers"] = { { 28, 28, 30 }, { 214, 62, 40 } }, ["wrap.Camo"] = { { 58, 62, 48 }, { 104, 98, 72 } }, ["wrap.Project"] = { { 52, 88, 120 }, { 128, 126, 122 } }, ["wrap.Sakura"] = { { 30, 28, 34 }, { 226, 132, 176 } },

@@ -226,6 +226,7 @@ local function updateLights(self: any, dt: number)
 	local isOpen = not doors.DoorLeft.isLatched or not doors.DoorRight.isLatched
 	self.cabin.Color = if isOpen then Color3.fromRGB(255, 226, 180) else Color3.fromRGB(255, 255, 255):Lerp(self.body.colors.Glow, 0.85)
 	self.cabin.Brightness = if isOpen then 0.9 else 0.45
+	self.body:clear(self.isInside)
 	-- The banner on the windscreen is film that can be seen through from behind.
 	for _, name in { "Banner", "Film" } do
 		for _, part in self.body.byMaterial[name] or {} do
@@ -325,6 +326,7 @@ function CarVisuals.update(self: any, dt: number)
 	updateLights(self, dt)
 
 	local origin = chassis * self.origin
+	body:follow()
 	body:place("Body", origin)
 	for name, panel in self.panels.list do
 		-- Axes flip under the mirror between the car's frame and Roblox's.
