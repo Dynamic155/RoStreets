@@ -180,7 +180,8 @@ function party:ask(action, a, b)
 	if action == "join" and a ~= "KDRGF" then return false, "No room has that code" end
 	return true
 end
-local menu = load("src/client/Menu").new({ stock = stock, visuals = visuals, camera = { hold = function(_, frame) held += 1 end }, settle = function() applied += 1 end, party = party, join = function() joined += 1 end, play = function() driven += 1 end })
+local kindOf
+local menu = load("src/client/Menu").new({ stock = stock, visuals = visuals, camera = { hold = function(_, frame) held += 1 end }, settle = function() applied += 1 end, party = party, join = function() joined += 1 end, play = function(kind) driven += 1 kindOf = kind end })
 menu:open("Main")
 check("the menu opens in the workshop with the car", menu:isOpen() and visuals.stage ~= nil and fake.services.Lighting.ClockTime == 0)
 menu:key(Key.Return)
@@ -366,7 +367,9 @@ while next(stock.waiting) and os.clock() < until_ do task.wait(0.2) end
 task.wait(1.6)
 while next(stock.waiting) and os.clock() < until_ do task.wait(0.2) end
 menu:go("Play") menu:key(Key.Return)
-check("and out onto the road", driven == 1 and not menu:isOpen() and visuals.stage == nil and fake.services.Lighting.ClockTime == 15.4)
+check("first one is asked what kind of run", menu.room == "Solo" and driven == 0)
+menu:key(Key.Down) menu:key(Key.Return)
+check("and out onto the road", kindOf == "Clock" and driven == 1 and not menu:isOpen() and visuals.stage == nil and fake.services.Lighting.ClockTime == 15.4)
 local record = Save.get(player)
 local differ = 0
 for slot, id in stock.garage.parts do if record.garage.parts[slot] ~= id then differ += 1 end end
