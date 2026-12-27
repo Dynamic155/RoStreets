@@ -40,4 +40,5 @@ V1 is here. An endless road, live traffic, slipstreaming, crash damage, eight ca
 
 ## Pictures
 
-`art/icon.png` is the icon, `art/thumbnail_1.png` to `thumbnail_3.png` are the thumbnails. All come from the game's own models.
+`art/icon.png` is the icon (512 x 512) and `art/thumbnail_1.jpg` to `thumbnail_5.jpg` are the thumbnails (1920 x 1080), in the order they should go up:
+the name of the game, the police chase, the slipstream, rain, and racing with friends. All of them are drawn over the game's own models.

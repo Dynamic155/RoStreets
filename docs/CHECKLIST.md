@@ -28,7 +28,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [x] **A reason to come back tomorrow.** Three small jobs a day, and a gift that grows for seven days.
 - [x] **Picture quality setting.** Automatic, Best and Fast.
 - [x] **Low-end phone pass.** Automatic takes away traffic, scenery, drops and lamps when it stutters. Try it on a real phone.
-- [ ] **Icon and thumbnails with the new cars and liveries.** The ones we have show the game before the content update.
+- [x] **Icon and thumbnails with the new cars and liveries.** Drawn, with speed and blur: one icon and five thumbnails in `art/`. Upload them on the game page.
 - [ ] **Content questionnaire, age check and server size.** See `LAUNCH.md`, parts 2, 5 and 6.
 
 ## 3. Polish
