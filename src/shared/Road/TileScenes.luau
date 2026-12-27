@@ -106,7 +106,7 @@ end
 
 -- Something solid beside the road, in lengths that follow its bends.
 local function solids(tools: Tools, tile: any, path: Shapes.Path, s0: number, s1: number, d: number, y: number, sx: number, sy: number, isWanted: ((number) -> boolean)?)
-	local count = if path.straight and path.rise == 0 and not isWanted then math.max(1, math.ceil((s1 - s0) / 60)) else math.ceil((s1 - s0) / 9)
+	local count = if path.straight and path.rise == 0 and not isWanted then math.max(1, math.ceil((s1 - s0) / 60)) else math.ceil((s1 - s0) / (if path.straight then 9 else 5))
 	local span = (s1 - s0) / count
 	for i = 1, count do
 		local s = s0 + span * (i - 0.5)
@@ -161,10 +161,11 @@ local function land(tools: Tools, tile: any, piece: Route.Piece, profile: Profil
 
 		-- A car stops at a rock face, and a rail keeps it from the edge.
 		local function isRock(s: number): boolean
-			return (Surface.land(piece, profile, s, side * (outer + 4)) :: number) > 1.6
+			return (Surface.land(piece, profile, s, side * (outer + 4)) :: number) > 1.0
 		end
 		if ROCKS[lay.from] or ROCKS[lay.to] then
-			solids(tools, tile, path, 0, path.length, side * (outer + 3.1), 3, 2, 6, isRock)
+			-- Its foot is where the rock begins to rise, or a car would climb it first.
+			solids(tools, tile, path, 0, path.length, side * (outer + 1.25 + 1), 3, 2, 8, isRock)
 		end
 		local isEdge = isInside or (DROPS[lay.from] and DROPS[lay.to])
 		if profile.median == 0 and isEdge and (piece.frame.y > 2 or path.rise ~= 0) then

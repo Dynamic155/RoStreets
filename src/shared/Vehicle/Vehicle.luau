@@ -4,6 +4,7 @@
 -- The whole car. simulate(dt) runs once per fixed physics step, and works through that step in ten smaller ones:
 -- wheels, tires, springs and body all move together 600 times a second, faster than the wheels can shake.
 -- Roblox's own body then gets the mean force, which takes it to the same place.
+local Banks = require("./Banks")
 local Drive = require("./Drive")
 local MathUtil = require("./MathUtil")
 local Settings = require("./Settings")
@@ -120,6 +121,10 @@ function Vehicle.new(body: Types.Body, settings: Settings.Vehicle, assists: Sett
 		-- What a load pushes the body with: world axes, about the centre of mass. See Cargo.
 		loadForce = vector.zero,
 		loadTorque = vector.zero,
+		-- Where its outside can touch a steep bank, from Banks.corners, and what the bank did in the last step.
+		corners = nil :: { vector }?,
+		wallForce = vector.zero,
+		wallTorque = vector.zero,
 		isTowing = false, -- nobody helps to hold a slide with a trailer on
 	}, Vehicle)
 end
@@ -134,6 +139,7 @@ function Vehicle.reset(self: Vehicle)
 	self.slideAngle, self.driftIntent, self.driftControl, self.driftHold = 0, 0, 0, 0
 	self.rearCounterSteered, self.handbrakeHeld = 0, 0
 	self.loadForce, self.loadTorque = vector.zero, vector.zero
+	self.wallForce, self.wallTorque = vector.zero, vector.zero
 	for _, wheel in self.wheels do
 		wheel:reset()
 	end
@@ -374,6 +380,10 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 	local com = settings.centerOfMass
 	local comWorld = state.position + state.right * com.x + state.up * com.y + state.forward * com.z
 
+	if self.corners then
+		self.wallForce, self.wallTorque = Banks.push(self.corners :: { vector }, body, state, settings, self.sprungMass, self.inertia, dt)
+	end
+
 	local function toLocal(v: vector): vector
 		return vector.create(vector.dot(v, state.right), vector.dot(v, state.up), vector.dot(v, state.forward))
 	end
@@ -579,7 +589,7 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 		up = vector.cross(forward, right)
 	end
 
-	body:apply(forceSum / SMALL_STEPS, torqueSum / SMALL_STEPS)
+	body:apply(forceSum / SMALL_STEPS + self.wallForce, torqueSum / SMALL_STEPS + self.wallTorque)
 	for _, wheel in self.wheels do
 		wheel:finish(dt)
 	end

@@ -11136,7 +11136,7 @@ end
 
 -- Something solid beside the road, in lengths that follow its bends.
 local function solids(tools: Tools, tile: any, path: Shapes.Path, s0: number, s1: number, d: number, y: number, sx: number, sy: number, isWanted: ((number) -> boolean)?)
-	local count = if path.straight and path.rise == 0 and not isWanted then math.max(1, math.ceil((s1 - s0) / 60)) else math.ceil((s1 - s0) / 9)
+	local count = if path.straight and path.rise == 0 and not isWanted then math.max(1, math.ceil((s1 - s0) / 60)) else math.ceil((s1 - s0) / (if path.straight then 9 else 5))
 	local span = (s1 - s0) / count
 	for i = 1, count do
 		local s = s0 + span * (i - 0.5)
@@ -11191,10 +11191,11 @@ local function land(tools: Tools, tile: any, piece: Route.Piece, profile: Profil
 
 		-- A car stops at a rock face, and a rail keeps it from the edge.
 		local function isRock(s: number): boolean
-			return (Surface.land(piece, profile, s, side * (outer + 4)) :: number) > 1.6
+			return (Surface.land(piece, profile, s, side * (outer + 4)) :: number) > 1.0
 		end
 		if ROCKS[lay.from] or ROCKS[lay.to] then
-			solids(tools, tile, path, 0, path.length, side * (outer + 3.1), 3, 2, 6, isRock)
+			-- Its foot is where the rock begins to rise, or a car would climb it first.
+			solids(tools, tile, path, 0, path.length, side * (outer + 1.25 + 1), 3, 2, 8, isRock)
 		end
 		local isEdge = isInside or (DROPS[lay.from] and DROPS[lay.to])
 		if profile.median == 0 and isEdge and (piece.frame.y > 2 or path.rise ~= 0) then
@@ -18954,6 +18955,140 @@ return {
         </Properties>
         <Item class="ModuleScript" referent="1152">
           <Properties>
+            <string name="Name">Banks</string>
+            <string name="Source"><![CDATA[--!strict
+-- Ground too steep to drive up is a wall. The land beside the road has no solid parts of its own, only a height
+-- everywhere, so the car's outside is held against that height here: it stops dead or slides along, and is never
+-- lifted, tipped or let in.
+local Settings = require("./Settings")
+local Types = require("./Types")
+
+local Banks = {}
+
+local HIGH = 0.30 -- m above the wheels' feet where the body meets a bank; over every kerb
+local GENTLE, STEEP = 1.0, 1.4 -- rise per metre that can still be climbed, and that is all wall
+local APART = 0.25 -- m either side for the slope
+local OUT = 3 -- m/s it is moved out with at most
+local DEEP = 0.25 -- m; no tire gives as much, so the car is in the ground
+local FASTEST = 8 -- rad/s, that count
+local LIFT = 4 -- m/s upwards at most
+local RUB = 0.15
+local ROUNDS = 4
+
+type Touch = { arm: vector, normal: vector, out: number, share: number, pushed: number }
+
+-- The places round a car that can touch, seen from its origin. wide: half its width.
+function Banks.corners(wide: number, nose: number, tail: number): { vector }
+	local middle = (nose + tail) / 2
+	local list = {}
+	for _, x in { -wide, 0, wide } do
+		for _, z in { nose, (nose + middle) / 2, middle, (tail + middle) / 2, tail } do
+			if x ~= 0 or z == nose or z == tail then
+				table.insert(list, vector.create(x, HIGH, z))
+			end
+		end
+	end
+	return list
+end
+
+-- What the ground does to the car in the coming step: force, torque about the centre of mass.
+function Banks.push(corners: { vector }, body: Types.Body, state: Types.State, settings: Settings.Vehicle, mass: number, inertia: vector, dt: number): (vector, vector)
+	local com = settings.centerOfMass
+	-- How hard it is to turn round about the vertical the way it lies now; on its side that is much easier.
+	local turning = 1 / (state.right.y ^ 2 / inertia.x + state.up.y ^ 2 / inertia.y + state.forward.y ^ 2 / inertia.z)
+	local touches: { Touch }? = nil
+	for _, c in corners do
+		local arm = state.right * (c.x - com.x) + state.up * (c.y - com.y) + state.forward * (c.z - com.z)
+		local at = state.position + state.right * c.x + state.up * c.y + state.forward * c.z
+		local deep = body:ground(at.x, at.z, at.y + 1) - at.y
+		if deep <= 0 then
+			continue
+		end
+		local gx = (body:ground(at.x + APART, at.z, at.y + 1) - body:ground(at.x - APART, at.z, at.y + 1)) / (2 * APART)
+		local gz = (body:ground(at.x, at.z + APART, at.y + 1) - body:ground(at.x, at.z - APART, at.y + 1)) / (2 * APART)
+		local steep = math.sqrt(gx * gx + gz * gz)
+		local share = math.clamp((steep - GENTLE) / (STEEP - GENTLE), 0, 1)
+		if share > 0 then
+			touches = touches or {}
+			table.insert(touches :: { Touch }, {
+				arm = vector.create(arm.x, 0, arm.z), normal = vector.create(-gx / steep, 0, -gz / steep),
+				out = math.min(deep / steep * 8, OUT), share = share, pushed = 0,
+			})
+		end
+	end
+	local velocity, spin = vector.create(state.velocity.x, 0, state.velocity.z), math.clamp(state.angularVelocity.y, -FASTEST, FASTEST)
+	local force, twist = vector.zero, 0
+	if touches then
+		-- All of them at once, each a little at a time, so that a car flat against a wall is not pushed twice.
+		for _ = 1, ROUNDS do
+			for _, t in touches do
+				local speed = velocity + vector.cross(vector.create(0, spin, 0), t.arm)
+				local lever = vector.cross(t.arm, t.normal).y
+				local give = 1 / (1 / mass + lever * lever / turning)
+				local want = (t.out - vector.dot(speed, t.normal)) * give * t.share
+				local push = math.max(t.pushed + want, 0) - t.pushed
+				t.pushed += push
+				local along = speed - t.normal * vector.dot(speed, t.normal)
+				local fast = vector.magnitude(along)
+				local impulse = t.normal * push
+				if fast > 0.1 then
+					impulse -= along / fast * math.min(RUB * math.max(push, 0), fast * give * 0.2)
+				end
+				velocity += impulse / mass
+				local turn = vector.cross(t.arm, impulse).y
+				spin += turn / turning
+				force += impulse
+				twist += turn
+			end
+		end
+	end
+
+	local over = state.position
+	local function slope(): vector
+		return vector.create(
+			body:ground(over.x + APART, over.z, over.y + 1) - body:ground(over.x - APART, over.z, over.y + 1), 0,
+			body:ground(over.x, over.z + APART, over.y + 1) - body:ground(over.x, over.z - APART, over.y + 1)
+		) / (2 * APART)
+	end
+	local bed = body:ground(over.x, over.z, over.y + 1)
+	if bed > over.y then
+		local rise = slope()
+		local steep = vector.magnitude(rise)
+		if steep > GENTLE then
+			-- Come down on top of one, it slides down it rather than sinking in: no faster than it gets away from it.
+			local slide = -rise / (1 + steep * steep) * body.gravity * dt
+			local down = math.min(vector.dot(velocity + slide, rise), 0)
+			force += (slide + vector.create(0, math.max(down - state.velocity.y + body.gravity * dt, 0), 0)) * mass
+		elseif bed > over.y + DEEP then
+			-- Half in the ground: back up into the air, gently. What is too fast to be turned upwards is lost.
+			local climb = vector.dot(velocity, rise)
+			if climb > LIFT then
+				force -= rise * ((climb - LIFT) / (steep * steep)) * mass
+			end
+			force += vector.create(0, math.max(math.min(climb + (bed - over.y - DEEP) * 5, LIFT) - state.velocity.y + body.gravity * dt, 0) * mass, 0)
+		end
+	end
+	local torque = vector.create(0, twist / dt, 0)
+	-- On anything steep a hidden hand keeps it the right way up: along the ground, and in no hurry to turn over.
+	local near = 1 - math.clamp((over.y - bed - 1) / 10, 0, 1)
+	if near > 0 then
+		local rise = slope()
+		local help = math.clamp((vector.magnitude(rise) - 0.35) / 0.25, 0, 1) * near
+		if help > 0 then
+			local lie = vector.normalize(vector.create(0, 1, 0) - rise * math.min(1, 1 / vector.magnitude(rise)))
+			local want = vector.cross(state.up, lie) * 30 - state.angularVelocity * 9
+			torque += (state.right * (vector.dot(want, state.right) * inertia.x) + state.forward * (vector.dot(want, state.forward) * inertia.z)) * help
+		end
+	end
+	return force / dt, torque
+end
+
+return Banks
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="1153">
+          <Properties>
             <string name="Name">Cargo</string>
             <string name="Source"><![CDATA[--!strict
 --!native
@@ -19363,7 +19498,7 @@ return Cargo
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1153">
+        <Item class="ModuleScript" referent="1154">
           <Properties>
             <string name="Name">Curve</string>
             <string name="Source"><![CDATA[--!strict
@@ -19429,7 +19564,7 @@ return Curve
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1154">
+        <Item class="ModuleScript" referent="1155">
           <Properties>
             <string name="Name">Drive</string>
             <string name="Source"><![CDATA[--!strict
@@ -19609,7 +19744,7 @@ return Drive
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1155">
+        <Item class="ModuleScript" referent="1156">
           <Properties>
             <string name="Name">FleetSettings</string>
             <string name="Source"><![CDATA[--!strict
@@ -19741,7 +19876,7 @@ return Fleet
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1156">
+        <Item class="ModuleScript" referent="1157">
           <Properties>
             <string name="Name">MathUtil</string>
             <string name="Source"><![CDATA[--!strict
@@ -19794,7 +19929,7 @@ return MathUtil
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1157">
+        <Item class="ModuleScript" referent="1158">
           <Properties>
             <string name="Name">Nitro</string>
             <string name="Source"><![CDATA[--!strict
@@ -19855,7 +19990,7 @@ return Nitro
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1158">
+        <Item class="ModuleScript" referent="1159">
           <Properties>
             <string name="Name">Panels</string>
             <string name="Source"><![CDATA[--!strict
@@ -20151,7 +20286,7 @@ return Panels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1159">
+        <Item class="ModuleScript" referent="1160">
           <Properties>
             <string name="Name">Pedals</string>
             <string name="Source"><![CDATA[--!strict
@@ -20288,7 +20423,7 @@ return Pedals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1160">
+        <Item class="ModuleScript" referent="1161">
           <Properties>
             <string name="Name">Settings</string>
             <string name="Source"><![CDATA[--!strict
@@ -20570,7 +20705,7 @@ return Settings
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1161">
+        <Item class="ModuleScript" referent="1162">
           <Properties>
             <string name="Name">SteerLimit</string>
             <string name="Source"><![CDATA[--!strict
@@ -20642,7 +20777,7 @@ return SteerLimit
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1162">
+        <Item class="ModuleScript" referent="1163">
           <Properties>
             <string name="Name">Tire</string>
             <string name="Source"><![CDATA[--!strict
@@ -20731,7 +20866,7 @@ return Tire
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1163">
+        <Item class="ModuleScript" referent="1164">
           <Properties>
             <string name="Name">Towing</string>
             <string name="Source"><![CDATA[--!strict
@@ -20981,7 +21116,7 @@ return Towing
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1164">
+        <Item class="ModuleScript" referent="1165">
           <Properties>
             <string name="Name">Tune</string>
             <string name="Source"><![CDATA[--!strict
@@ -21050,7 +21185,7 @@ return Tune
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1165">
+        <Item class="ModuleScript" referent="1166">
           <Properties>
             <string name="Name">Types</string>
             <string name="Source"><![CDATA[--!strict
@@ -21085,7 +21220,7 @@ return {}
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1166">
+        <Item class="ModuleScript" referent="1167">
           <Properties>
             <string name="Name">Vehicle</string>
             <string name="Source"><![CDATA[--!strict
@@ -21094,6 +21229,7 @@ return {}
 -- The whole car. simulate(dt) runs once per fixed physics step, and works through that step in ten smaller ones:
 -- wheels, tires, springs and body all move together 600 times a second, faster than the wheels can shake.
 -- Roblox's own body then gets the mean force, which takes it to the same place.
+local Banks = require("./Banks")
 local Drive = require("./Drive")
 local MathUtil = require("./MathUtil")
 local Settings = require("./Settings")
@@ -21210,6 +21346,10 @@ function Vehicle.new(body: Types.Body, settings: Settings.Vehicle, assists: Sett
 		-- What a load pushes the body with: world axes, about the centre of mass. See Cargo.
 		loadForce = vector.zero,
 		loadTorque = vector.zero,
+		-- Where its outside can touch a steep bank, from Banks.corners, and what the bank did in the last step.
+		corners = nil :: { vector }?,
+		wallForce = vector.zero,
+		wallTorque = vector.zero,
 		isTowing = false, -- nobody helps to hold a slide with a trailer on
 	}, Vehicle)
 end
@@ -21224,6 +21364,7 @@ function Vehicle.reset(self: Vehicle)
 	self.slideAngle, self.driftIntent, self.driftControl, self.driftHold = 0, 0, 0, 0
 	self.rearCounterSteered, self.handbrakeHeld = 0, 0
 	self.loadForce, self.loadTorque = vector.zero, vector.zero
+	self.wallForce, self.wallTorque = vector.zero, vector.zero
 	for _, wheel in self.wheels do
 		wheel:reset()
 	end
@@ -21464,6 +21605,10 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 	local com = settings.centerOfMass
 	local comWorld = state.position + state.right * com.x + state.up * com.y + state.forward * com.z
 
+	if self.corners then
+		self.wallForce, self.wallTorque = Banks.push(self.corners :: { vector }, body, state, settings, self.sprungMass, self.inertia, dt)
+	end
+
 	local function toLocal(v: vector): vector
 		return vector.create(vector.dot(v, state.right), vector.dot(v, state.up), vector.dot(v, state.forward))
 	end
@@ -21669,7 +21814,7 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 		up = vector.cross(forward, right)
 	end
 
-	body:apply(forceSum / SMALL_STEPS, torqueSum / SMALL_STEPS)
+	body:apply(forceSum / SMALL_STEPS + self.wallForce, torqueSum / SMALL_STEPS + self.wallTorque)
 	for _, wheel in self.wheels do
 		wheel:finish(dt)
 	end
@@ -21680,7 +21825,7 @@ return Vehicle
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1167">
+        <Item class="ModuleScript" referent="1168">
           <Properties>
             <string name="Name">Wheel</string>
             <string name="Source"><![CDATA[--!strict
@@ -21705,7 +21850,8 @@ local TIRE_DAMPING = 900
 local STOP_STIFFNESS = 130000
 local DROOP_STIFFNESS = 60000
 local STOP_DAMPING = 5000
-local MAX_SLOPE = 0.45
+local MAX_SLOPE = 1.1
+local CLIFF = 1.4 -- steeper than this is a wall, which holds the body and not the wheels: see Banks
 local GRAVITY = 9.81
 
 local Wheel = {}
@@ -21807,8 +21953,23 @@ function Wheel.scan(self: Wheel, body: Types.Body, state: Types.State, com: vect
 	self.surfaceGrip, self.surfaceRolling = math.max(grip, 0.05), rolling
 	local left = body:ground(mx - across.x * 0.16, mz - across.z * 0.16, top)
 	local right = body:ground(mx + across.x * 0.16, mz + across.z * 0.16, top)
-	-- The side of a kerb is not a slope to lean on.
-	self.tilt = math.clamp((right - left) / 0.32, -0.12, 0.12)
+	-- The side of a kerb is not a slope to lean on, but a steep bank is.
+	local across_ = (right - left) / 0.32
+	local steep = math.clamp((math.abs(across_) - 0.5) / 0.3, 0, 1)
+	self.tilt = math.clamp(across_, -0.12, 0.12) * (1 - steep) + math.clamp(across_, -MAX_SLOPE, MAX_SLOPE) * steep
+	-- A steep bank is loose earth: it takes the way off a car that is driven up it, before it can leap off the top.
+	local climb = (self.strip[STRIP] - self.strip[1]) / (to - from) * (if along >= 0 then 1 else -1)
+	self.surfaceRolling += math.clamp(climb - 0.35, 0, 0.75) * 5
+	if math.max(math.abs(across_), math.abs(self.strip[STRIP] - self.strip[1]) / (to - from)) > CLIFF then
+		-- At the foot of a wall it stands on what the middle of the car stands over.
+		local axle, middle = state.position + state.forward * m.z, state.position
+		local foot = math.min((body:ground(axle.x, axle.z, top)), (body:ground(middle.x, middle.z, top)))
+		local most = if foot > middle.y + 0.25 then hub.y - self.radius else math.min(foot, hub.y - self.radius + 0.10)
+		for i = 1, STRIP do
+			self.strip[i] = math.min(self.strip[i], most)
+		end
+		self.tilt = 0
+	end
 	self.heat = 0
 end
 
@@ -22019,11 +22180,11 @@ return Wheel
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="1168">
+      <Item class="Folder" referent="1169">
         <Properties>
           <string name="Name">Wraps</string>
         </Properties>
-        <Item class="ModuleScript" referent="1169">
+        <Item class="ModuleScript" referent="1170">
           <Properties>
             <string name="Name">Camo</string>
             <string name="Source"><![CDATA[--!strict
@@ -22038,7 +22199,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1170">
+        <Item class="ModuleScript" referent="1171">
           <Properties>
             <string name="Name">Checkers</string>
             <string name="Source"><![CDATA[--!strict
@@ -22053,7 +22214,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1171">
+        <Item class="ModuleScript" referent="1172">
           <Properties>
             <string name="Name">HatchCheckers</string>
             <string name="Source"><![CDATA[--!strict
@@ -22068,7 +22229,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1172">
+        <Item class="ModuleScript" referent="1173">
           <Properties>
             <string name="Name">HatchGold</string>
             <string name="Source"><![CDATA[--!strict
@@ -22083,7 +22244,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1173">
+        <Item class="ModuleScript" referent="1174">
           <Properties>
             <string name="Name">HatchRally</string>
             <string name="Source"><![CDATA[--!strict
@@ -22098,7 +22259,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1174">
+        <Item class="ModuleScript" referent="1175">
           <Properties>
             <string name="Name">HatchStripes</string>
             <string name="Source"><![CDATA[--!strict
@@ -22113,7 +22274,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1175">
+        <Item class="ModuleScript" referent="1176">
           <Properties>
             <string name="Name">HatchTwoTone</string>
             <string name="Source"><![CDATA[--!strict
@@ -22128,7 +22289,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1176">
+        <Item class="ModuleScript" referent="1177">
           <Properties>
             <string name="Name">Kaze</string>
             <string name="Source"><![CDATA[--!strict
@@ -22144,7 +22305,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1177">
+        <Item class="ModuleScript" referent="1178">
           <Properties>
             <string name="Name">LorryCheckers</string>
             <string name="Source"><![CDATA[--!strict
@@ -22159,7 +22320,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1178">
+        <Item class="ModuleScript" referent="1179">
           <Properties>
             <string name="Name">LorryGold</string>
             <string name="Source"><![CDATA[--!strict
@@ -22174,7 +22335,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1179">
+        <Item class="ModuleScript" referent="1180">
           <Properties>
             <string name="Name">LorryHaul</string>
             <string name="Source"><![CDATA[--!strict
@@ -22189,7 +22350,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1180">
+        <Item class="ModuleScript" referent="1181">
           <Properties>
             <string name="Name">LorryStripes</string>
             <string name="Source"><![CDATA[--!strict
@@ -22204,7 +22365,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1181">
+        <Item class="ModuleScript" referent="1182">
           <Properties>
             <string name="Name">LorryTwoTone</string>
             <string name="Source"><![CDATA[--!strict
@@ -22219,7 +22380,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1182">
+        <Item class="ModuleScript" referent="1183">
           <Properties>
             <string name="Name">MuscleCheckers</string>
             <string name="Source"><![CDATA[--!strict
@@ -22234,7 +22395,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1183">
+        <Item class="ModuleScript" referent="1184">
           <Properties>
             <string name="Name">MuscleGold</string>
             <string name="Source"><![CDATA[--!strict
@@ -22249,7 +22410,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1184">
+        <Item class="ModuleScript" referent="1185">
           <Properties>
             <string name="Name">MuscleHockey</string>
             <string name="Source"><![CDATA[--!strict
@@ -22264,7 +22425,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1185">
+        <Item class="ModuleScript" referent="1186">
           <Properties>
             <string name="Name">MuscleStripes</string>
             <string name="Source"><![CDATA[--!strict
@@ -22279,7 +22440,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1186">
+        <Item class="ModuleScript" referent="1187">
           <Properties>
             <string name="Name">MuscleTwoTone</string>
             <string name="Source"><![CDATA[--!strict
@@ -22294,7 +22455,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1187">
+        <Item class="ModuleScript" referent="1188">
           <Properties>
             <string name="Name">OffroadGold</string>
             <string name="Source"><![CDATA[--!strict
@@ -22309,7 +22470,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1188">
+        <Item class="ModuleScript" referent="1189">
           <Properties>
             <string name="Name">OffroadRally</string>
             <string name="Source"><![CDATA[--!strict
@@ -22324,7 +22485,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1189">
+        <Item class="ModuleScript" referent="1190">
           <Properties>
             <string name="Name">OffroadSafari</string>
             <string name="Source"><![CDATA[--!strict
@@ -22339,7 +22500,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1190">
+        <Item class="ModuleScript" referent="1191">
           <Properties>
             <string name="Name">OffroadStripes</string>
             <string name="Source"><![CDATA[--!strict
@@ -22354,7 +22515,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1191">
+        <Item class="ModuleScript" referent="1192">
           <Properties>
             <string name="Name">OffroadTwoTone</string>
             <string name="Source"><![CDATA[--!strict
@@ -22369,7 +22530,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1192">
+        <Item class="ModuleScript" referent="1193">
           <Properties>
             <string name="Name">Project</string>
             <string name="Source"><![CDATA[--!strict
@@ -22384,7 +22545,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1193">
+        <Item class="ModuleScript" referent="1194">
           <Properties>
             <string name="Name">Royal</string>
             <string name="Source"><![CDATA[--!strict
@@ -22399,7 +22560,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1194">
+        <Item class="ModuleScript" referent="1195">
           <Properties>
             <string name="Name">Sakura</string>
             <string name="Source"><![CDATA[--!strict
@@ -22414,7 +22575,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1195">
+        <Item class="ModuleScript" referent="1196">
           <Properties>
             <string name="Name">Slash</string>
             <string name="Source"><![CDATA[--!strict
@@ -22429,7 +22590,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1196">
+        <Item class="ModuleScript" referent="1197">
           <Properties>
             <string name="Name">Stripes</string>
             <string name="Source"><![CDATA[--!strict
@@ -22444,7 +22605,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1197">
+        <Item class="ModuleScript" referent="1198">
           <Properties>
             <string name="Name">SuperBlades</string>
             <string name="Source"><![CDATA[--!strict
@@ -22459,7 +22620,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1198">
+        <Item class="ModuleScript" referent="1199">
           <Properties>
             <string name="Name">SuperGold</string>
             <string name="Source"><![CDATA[--!strict
@@ -22474,7 +22635,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1199">
+        <Item class="ModuleScript" referent="1200">
           <Properties>
             <string name="Name">SuperRally</string>
             <string name="Source"><![CDATA[--!strict
@@ -22489,7 +22650,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1200">
+        <Item class="ModuleScript" referent="1201">
           <Properties>
             <string name="Name">SuperStripes</string>
             <string name="Source"><![CDATA[--!strict
@@ -22504,7 +22665,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1201">
+        <Item class="ModuleScript" referent="1202">
           <Properties>
             <string name="Name">SuperTwoTone</string>
             <string name="Source"><![CDATA[--!strict
@@ -22519,7 +22680,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1202">
+        <Item class="ModuleScript" referent="1203">
           <Properties>
             <string name="Name">TruckBarn</string>
             <string name="Source"><![CDATA[--!strict
@@ -22534,7 +22695,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1203">
+        <Item class="ModuleScript" referent="1204">
           <Properties>
             <string name="Name">TruckCamo</string>
             <string name="Source"><![CDATA[--!strict
@@ -22549,7 +22710,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1204">
+        <Item class="ModuleScript" referent="1205">
           <Properties>
             <string name="Name">TruckDesert</string>
             <string name="Source"><![CDATA[--!strict
@@ -22564,7 +22725,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1205">
+        <Item class="ModuleScript" referent="1206">
           <Properties>
             <string name="Name">TruckFlames</string>
             <string name="Source"><![CDATA[--!strict
@@ -22579,7 +22740,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1206">
+        <Item class="ModuleScript" referent="1207">
           <Properties>
             <string name="Name">TruckLowrider</string>
             <string name="Source"><![CDATA[--!strict
@@ -22594,7 +22755,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1207">
+        <Item class="ModuleScript" referent="1208">
           <Properties>
             <string name="Name">TruckRetro</string>
             <string name="Source"><![CDATA[--!strict
@@ -22609,7 +22770,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1208">
+        <Item class="ModuleScript" referent="1209">
           <Properties>
             <string name="Name">TruckTwoTone</string>
             <string name="Source"><![CDATA[--!strict
@@ -22624,7 +22785,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1209">
+        <Item class="ModuleScript" referent="1210">
           <Properties>
             <string name="Name">TwoTone</string>
             <string name="Source"><![CDATA[--!strict
@@ -22639,7 +22800,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1210">
+        <Item class="ModuleScript" referent="1211">
           <Properties>
             <string name="Name">VanCheckers</string>
             <string name="Source"><![CDATA[--!strict
@@ -22654,7 +22815,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1211">
+        <Item class="ModuleScript" referent="1212">
           <Properties>
             <string name="Name">VanGold</string>
             <string name="Source"><![CDATA[--!strict
@@ -22669,7 +22830,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1212">
+        <Item class="ModuleScript" referent="1213">
           <Properties>
             <string name="Name">VanPanelled</string>
             <string name="Source"><![CDATA[--!strict
@@ -22684,7 +22845,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1213">
+        <Item class="ModuleScript" referent="1214">
           <Properties>
             <string name="Name">VanStripes</string>
             <string name="Source"><![CDATA[--!strict
@@ -22699,7 +22860,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1214">
+        <Item class="ModuleScript" referent="1215">
           <Properties>
             <string name="Name">VanTwoTone</string>
             <string name="Source"><![CDATA[--!strict
@@ -22717,15 +22878,15 @@ return {
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="1215">
+  <Item class="ServerScriptService" referent="1216">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="1216">
+    <Item class="Folder" referent="1217">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="1217">
+      <Item class="ModuleScript" referent="1218">
         <Properties>
           <string name="Name">Admin</string>
           <string name="Source"><![CDATA[--!strict
@@ -22860,7 +23021,7 @@ return Admin
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="1218">
+      <Item class="ModuleScript" referent="1219">
         <Properties>
           <string name="Name">Boards</string>
           <string name="Source"><![CDATA[--!strict
@@ -23065,7 +23226,7 @@ return Boards
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="1219">
+      <Item class="ModuleScript" referent="1220">
         <Properties>
           <string name="Name">Jobs</string>
           <string name="Source"><![CDATA[--!strict
@@ -23148,7 +23309,7 @@ return Server
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="1220">
+      <Item class="Script" referent="1221">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -23225,7 +23386,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="1221">
+      <Item class="ModuleScript" referent="1222">
         <Properties>
           <string name="Name">Rooms</string>
           <string name="Source"><![CDATA[--!strict
@@ -24118,7 +24279,7 @@ return Rooms
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="1222">
+      <Item class="ModuleScript" referent="1223">
         <Properties>
           <string name="Name">Runs</string>
           <string name="Source"><![CDATA[--!strict
@@ -24203,7 +24364,7 @@ return Runs
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="1223">
+      <Item class="ModuleScript" referent="1224">
         <Properties>
           <string name="Name">Save</string>
           <string name="Source"><![CDATA[--!strict
@@ -24527,7 +24688,7 @@ return Save
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="1224">
+      <Item class="ModuleScript" referent="1225">
         <Properties>
           <string name="Name">Shop</string>
           <string name="Source"><![CDATA[--!strict
@@ -24648,7 +24809,7 @@ return Shop
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="1225">
+      <Item class="ModuleScript" referent="1226">
         <Properties>
           <string name="Name">Sounds</string>
           <string name="Source"><![CDATA[--!strict
@@ -24731,7 +24892,7 @@ return Sounds
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="1226">
+      <Item class="ModuleScript" referent="1227">
         <Properties>
           <string name="Name">Store</string>
           <string name="Source"><![CDATA[--!strict
@@ -24935,7 +25096,7 @@ return Store
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="1227">
+      <Item class="ModuleScript" referent="1228">
         <Properties>
           <string name="Name">TestTrack</string>
           <string name="Source"><![CDATA[--!strict
@@ -25029,19 +25190,19 @@ return TestTrack
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="1228">
+  <Item class="StarterPlayer" referent="1229">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="1229">
+    <Item class="StarterPlayerScripts" referent="1230">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="1230">
+      <Item class="Folder" referent="1231">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="1231">
+        <Item class="ModuleScript" referent="1232">
           <Properties>
             <string name="Name">AdminMenu</string>
             <string name="Source"><![CDATA[--!strict
@@ -25340,7 +25501,7 @@ return AdminMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1232">
+        <Item class="ModuleScript" referent="1233">
           <Properties>
             <string name="Name">CarBody</string>
             <string name="Source"><![CDATA[--!strict
@@ -25921,7 +26082,7 @@ return CarBody
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1233">
+        <Item class="ModuleScript" referent="1234">
           <Properties>
             <string name="Name">CarDamage</string>
             <string name="Source"><![CDATA[--!strict
@@ -26581,7 +26742,7 @@ return CarDamage
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1234">
+        <Item class="ModuleScript" referent="1235">
           <Properties>
             <string name="Name">CarSounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -26842,7 +27003,7 @@ return CarSounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1235">
+        <Item class="ModuleScript" referent="1236">
           <Properties>
             <string name="Name">CarVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -27325,7 +27486,7 @@ return CarVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1236">
+        <Item class="ModuleScript" referent="1237">
           <Properties>
             <string name="Name">CargoView</string>
             <string name="Source"><![CDATA[--!strict
@@ -27456,7 +27617,7 @@ return CargoView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1237">
+        <Item class="ModuleScript" referent="1238">
           <Properties>
             <string name="Name">CarsRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -27638,7 +27799,7 @@ return CarsRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1238">
+        <Item class="ModuleScript" referent="1239">
           <Properties>
             <string name="Name">ChanceCard</string>
             <string name="Source"><![CDATA[--!strict
@@ -27700,7 +27861,7 @@ return ChanceCard
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1239">
+        <Item class="ModuleScript" referent="1240">
           <Properties>
             <string name="Name">ChaseCamera</string>
             <string name="Source"><![CDATA[--!strict
@@ -27913,7 +28074,7 @@ return ChaseCamera
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1240">
+        <Item class="ModuleScript" referent="1241">
           <Properties>
             <string name="Name">Controls</string>
             <string name="Source"><![CDATA[--!strict
@@ -27974,7 +28135,7 @@ return Controls
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1241">
+        <Item class="ModuleScript" referent="1242">
           <Properties>
             <string name="Name">Crash</string>
             <string name="Source"><![CDATA[--!strict
@@ -28067,9 +28228,10 @@ function Crash.step(self: any, dt: number)
 	local state = body:read()
 	local box = self.box
 	local inertia = vector.create(box.y * box.y + box.z * box.z, box.x * box.x + box.z * box.z, box.x * box.x + box.y * box.y) / 12
-	local t = body.torque / self.mass
+	-- A bank it ran into is a blow from outside, even though our own code gave it.
+	local t = (body.torque - self.vehicle.wallTorque) / self.mass
 	local twist = state.right * (vector.dot(t, state.right) / inertia.x) + state.up * (vector.dot(t, state.up) / inertia.y) + state.forward * (vector.dot(t, state.forward) / inertia.z)
-	local push = body.force / self.mass - vector.create(0, body.gravity, 0)
+	local push = (body.force - self.vehicle.wallForce) / self.mass - vector.create(0, body.gravity, 0)
 	local hit, touch = self.impact:step(state, state.velocity, state.angularVelocity, push, twist, self.lastStep)
 	self.lastStep = dt
 	local v = state.velocity
@@ -28284,7 +28446,7 @@ return Crash
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1242">
+        <Item class="ModuleScript" referent="1243">
           <Properties>
             <string name="Name">CrashEffects</string>
             <string name="Source"><![CDATA[--!strict
@@ -28482,7 +28644,7 @@ return CrashEffects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1243">
+        <Item class="ModuleScript" referent="1244">
           <Properties>
             <string name="Name">Deliveries</string>
             <string name="Source"><![CDATA[--!strict
@@ -28660,7 +28822,7 @@ return Deliveries
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1244">
+        <Item class="ModuleScript" referent="1245">
           <Properties>
             <string name="Name">ForceLines</string>
             <string name="Source"><![CDATA[--!strict
@@ -28765,7 +28927,7 @@ return ForceLines
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1245">
+        <Item class="ModuleScript" referent="1246">
           <Properties>
             <string name="Name">Garage</string>
             <string name="Source"><![CDATA[--!strict
@@ -29445,7 +29607,7 @@ return Garage
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1246">
+        <Item class="ModuleScript" referent="1247">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[--!strict
@@ -29687,7 +29849,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1247">
+        <Item class="ModuleScript" referent="1248">
           <Properties>
             <string name="Name">LobbyRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -30013,7 +30175,7 @@ return LobbyRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1248">
+        <Item class="ModuleScript" referent="1249">
           <Properties>
             <string name="Name">Looks</string>
             <string name="Source"><![CDATA[--!strict
@@ -30111,7 +30273,7 @@ return Looks
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="1249">
+        <Item class="LocalScript" referent="1250">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -30131,6 +30293,7 @@ local Draft = require(Shared.Scoring.Draft)
 local Nitro = require(Shared.Vehicle.Nitro)
 local Pedals = require(Shared.Vehicle.Pedals)
 local RobloxBody = require(Shared.RobloxBody)
+local Banks = require(Shared.Vehicle.Banks)
 local Settings = require(Shared.Vehicle.Settings)
 local Vehicle = require(Shared.Vehicle.Vehicle)
 local Units = require(Shared.Units)
@@ -30347,6 +30510,14 @@ local function isLost(): boolean
 	local at = chassis.CFrame.Position
 	local far = math.abs(at.X) + math.abs(at.Y) + math.abs(at.Z)
 	return far ~= far or far > 1e5 or at.Y * 0.28 < -15
+end
+
+-- Inside a hill for a while: nothing gets it out of there but starting again.
+local buried = 0
+local function isBuried(dt: number): boolean
+	local at = Units.toCar(chassis.CFrame.Position)
+	buried = if world and (world:ground(at.x, at.z)) > at.y + 1.2 then buried + dt else 0
+	return buried > 0.8
 end
 
 local function flat(): (number, number, number)
@@ -30683,6 +30854,10 @@ local function wire()
 	local settings = rig.spec.settings(stock.garage.parts)
 	vehicle = Vehicle.new(RobloxBody.new(chassis, car, settings, ground), settings, vehicle.assists)
 	rig.vehicle = vehicle
+	if ground then
+		local shell, middle = rig.spec.shell, rig.spec.middle
+		vehicle.corners = Banks.corners(rig.spec.wide, shell.z + middle.z, middle.z - shell.z)
+	end
 	visuals:rig(vehicle)
 	ears.vehicle = vehicle
 	crash:take(rig.spec, vehicle, visuals, panels)
@@ -31232,7 +31407,8 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		nitro:reward(0.05 * dt)
 	end
 	if world then
-		if isLost() then
+		if isLost() or isBuried(dt) then
+			buried = 0
 			warn(`Slipstream Streets: the car was lost at {chassis.CFrame.Position} and is put back on the road.`)
 			chassis.Anchored = true
 			wire()
@@ -31546,7 +31722,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1250">
+        <Item class="ModuleScript" referent="1251">
           <Properties>
             <string name="Name">Market</string>
             <string name="Source"><![CDATA[--!strict
@@ -31627,7 +31803,7 @@ return Market
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1251">
+        <Item class="ModuleScript" referent="1252">
           <Properties>
             <string name="Name">Menu</string>
             <string name="Source"><![CDATA[--!strict
@@ -32829,7 +33005,7 @@ return Menu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1252">
+        <Item class="ModuleScript" referent="1253">
           <Properties>
             <string name="Name">MeshFactory</string>
             <string name="Source"><![CDATA[--!strict
@@ -33140,7 +33316,7 @@ return MeshFactory
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1253">
+        <Item class="ModuleScript" referent="1254">
           <Properties>
             <string name="Name">Party</string>
             <string name="Source"><![CDATA[--!strict
@@ -33483,7 +33659,7 @@ return Party
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1254">
+        <Item class="ModuleScript" referent="1255">
           <Properties>
             <string name="Name">PartyHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -33725,7 +33901,7 @@ return PartyHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1255">
+        <Item class="ModuleScript" referent="1256">
           <Properties>
             <string name="Name">Progress</string>
             <string name="Source"><![CDATA[--!strict
@@ -33752,7 +33928,7 @@ return Progress
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1256">
+        <Item class="ModuleScript" referent="1257">
           <Properties>
             <string name="Name">RecordsRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -33932,7 +34108,7 @@ return RecordsRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1257">
+        <Item class="ModuleScript" referent="1258">
           <Properties>
             <string name="Name">Remote</string>
             <string name="Source"><![CDATA[--!strict
@@ -34335,7 +34511,7 @@ return Remote
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1258">
+        <Item class="ModuleScript" referent="1259">
           <Properties>
             <string name="Name">Runs</string>
             <string name="Source"><![CDATA[--!strict
@@ -34660,7 +34836,7 @@ return Runs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1259">
+        <Item class="ModuleScript" referent="1260">
           <Properties>
             <string name="Name">ScoreHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -34914,7 +35090,7 @@ return ScoreHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1260">
+        <Item class="ModuleScript" referent="1261">
           <Properties>
             <string name="Name">ShopRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -35154,7 +35330,7 @@ return ShopRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1261">
+        <Item class="ModuleScript" referent="1262">
           <Properties>
             <string name="Name">Sky</string>
             <string name="Source"><![CDATA[--!strict
@@ -35260,7 +35436,7 @@ return Sky
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1262">
+        <Item class="ModuleScript" referent="1263">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -35461,7 +35637,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1263">
+        <Item class="ModuleScript" referent="1264">
           <Properties>
             <string name="Name">SpeedEffects</string>
             <string name="Source"><![CDATA[--!strict
@@ -35604,7 +35780,7 @@ return SpeedEffects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1264">
+        <Item class="ModuleScript" referent="1265">
           <Properties>
             <string name="Name">Stock</string>
             <string name="Source"><![CDATA[--!strict
@@ -35784,7 +35960,7 @@ return Stock
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1265">
+        <Item class="ModuleScript" referent="1266">
           <Properties>
             <string name="Name">Style</string>
             <string name="Source"><![CDATA[--!strict
@@ -35931,7 +36107,7 @@ return Style
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1266">
+        <Item class="ModuleScript" referent="1267">
           <Properties>
             <string name="Name">Suspension</string>
             <string name="Source"><![CDATA[--!strict
@@ -36039,7 +36215,7 @@ return Suspension
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1267">
+        <Item class="ModuleScript" referent="1268">
           <Properties>
             <string name="Name">Swipe</string>
             <string name="Source"><![CDATA[--!strict
@@ -36129,7 +36305,7 @@ return Swipe
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1268">
+        <Item class="ModuleScript" referent="1269">
           <Properties>
             <string name="Name">TrafficSounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -36277,7 +36453,7 @@ return TrafficSounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1269">
+        <Item class="ModuleScript" referent="1270">
           <Properties>
             <string name="Name">TrafficView</string>
             <string name="Source"><![CDATA[--!strict
@@ -36961,7 +37137,7 @@ return TrafficView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1270">
+        <Item class="ModuleScript" referent="1271">
           <Properties>
             <string name="Name">TrailerView</string>
             <string name="Source"><![CDATA[--!strict
@@ -37256,7 +37432,7 @@ return TrailerView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1271">
+        <Item class="ModuleScript" referent="1272">
           <Properties>
             <string name="Name">Tunnel</string>
             <string name="Source"><![CDATA[--!strict
@@ -37294,7 +37470,7 @@ return Tunnel
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1272">
+        <Item class="ModuleScript" referent="1273">
           <Properties>
             <string name="Name">Underbody</string>
             <string name="Source"><![CDATA[--!strict
@@ -37498,7 +37674,7 @@ return Underbody
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1273">
+        <Item class="ModuleScript" referent="1274">
           <Properties>
             <string name="Name">Underglow</string>
             <string name="Source"><![CDATA[--!strict
@@ -37554,7 +37730,7 @@ return Underglow
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1274">
+        <Item class="ModuleScript" referent="1275">
           <Properties>
             <string name="Name">Views</string>
             <string name="Source"><![CDATA[--!strict
@@ -37646,7 +37822,7 @@ return Views
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1275">
+        <Item class="ModuleScript" referent="1276">
           <Properties>
             <string name="Name">World</string>
             <string name="Source"><![CDATA[--!strict
@@ -38476,7 +38652,7 @@ return World
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="1276">
+  <Item class="Workspace" referent="1277">
     <Properties>
       <string name="Name">Workspace</string>
       <token name="UseFixedSimulation">2</token>
@@ -38484,11 +38660,11 @@ return World
       <bool name="NeedsPivotMigration">false</bool>
       <bool name="StreamingEnabled">false</bool>
     </Properties>
-    <Item class="Terrain" referent="1277">
+    <Item class="Terrain" referent="1278">
       <Properties>
         <string name="Name">Terrain</string>
       </Properties>
-      <Item class="Clouds" referent="1278">
+      <Item class="Clouds" referent="1279">
         <Properties>
           <string name="Name">Clouds</string>
           <Color3 name="Color">

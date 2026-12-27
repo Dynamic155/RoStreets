@@ -20,7 +20,8 @@ local TIRE_DAMPING = 900
 local STOP_STIFFNESS = 130000
 local DROOP_STIFFNESS = 60000
 local STOP_DAMPING = 5000
-local MAX_SLOPE = 0.45
+local MAX_SLOPE = 1.1
+local CLIFF = 1.4 -- steeper than this is a wall, which holds the body and not the wheels: see Banks
 local GRAVITY = 9.81
 
 local Wheel = {}
@@ -122,8 +123,23 @@ function Wheel.scan(self: Wheel, body: Types.Body, state: Types.State, com: vect
 	self.surfaceGrip, self.surfaceRolling = math.max(grip, 0.05), rolling
 	local left = body:ground(mx - across.x * 0.16, mz - across.z * 0.16, top)
 	local right = body:ground(mx + across.x * 0.16, mz + across.z * 0.16, top)
-	-- The side of a kerb is not a slope to lean on.
-	self.tilt = math.clamp((right - left) / 0.32, -0.12, 0.12)
+	-- The side of a kerb is not a slope to lean on, but a steep bank is.
+	local across_ = (right - left) / 0.32
+	local steep = math.clamp((math.abs(across_) - 0.5) / 0.3, 0, 1)
+	self.tilt = math.clamp(across_, -0.12, 0.12) * (1 - steep) + math.clamp(across_, -MAX_SLOPE, MAX_SLOPE) * steep
+	-- A steep bank is loose earth: it takes the way off a car that is driven up it, before it can leap off the top.
+	local climb = (self.strip[STRIP] - self.strip[1]) / (to - from) * (if along >= 0 then 1 else -1)
+	self.surfaceRolling += math.clamp(climb - 0.35, 0, 0.75) * 5
+	if math.max(math.abs(across_), math.abs(self.strip[STRIP] - self.strip[1]) / (to - from)) > CLIFF then
+		-- At the foot of a wall it stands on what the middle of the car stands over.
+		local axle, middle = state.position + state.forward * m.z, state.position
+		local foot = math.min((body:ground(axle.x, axle.z, top)), (body:ground(middle.x, middle.z, top)))
+		local most = if foot > middle.y + 0.25 then hub.y - self.radius else math.min(foot, hub.y - self.radius + 0.10)
+		for i = 1, STRIP do
+			self.strip[i] = math.min(self.strip[i], most)
+		end
+		self.tilt = 0
+	end
 	self.heat = 0
 end
 

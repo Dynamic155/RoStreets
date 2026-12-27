@@ -88,9 +88,10 @@ function Crash.step(self: any, dt: number)
 	local state = body:read()
 	local box = self.box
 	local inertia = vector.create(box.y * box.y + box.z * box.z, box.x * box.x + box.z * box.z, box.x * box.x + box.y * box.y) / 12
-	local t = body.torque / self.mass
+	-- A bank it ran into is a blow from outside, even though our own code gave it.
+	local t = (body.torque - self.vehicle.wallTorque) / self.mass
 	local twist = state.right * (vector.dot(t, state.right) / inertia.x) + state.up * (vector.dot(t, state.up) / inertia.y) + state.forward * (vector.dot(t, state.forward) / inertia.z)
-	local push = body.force / self.mass - vector.create(0, body.gravity, 0)
+	local push = (body.force - self.vehicle.wallForce) / self.mass - vector.create(0, body.gravity, 0)
 	local hit, touch = self.impact:step(state, state.velocity, state.angularVelocity, push, twist, self.lastStep)
 	self.lastStep = dt
 	local v = state.velocity

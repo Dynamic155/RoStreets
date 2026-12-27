@@ -15,6 +15,7 @@ local Draft = require(Shared.Scoring.Draft)
 local Nitro = require(Shared.Vehicle.Nitro)
 local Pedals = require(Shared.Vehicle.Pedals)
 local RobloxBody = require(Shared.RobloxBody)
+local Banks = require(Shared.Vehicle.Banks)
 local Settings = require(Shared.Vehicle.Settings)
 local Vehicle = require(Shared.Vehicle.Vehicle)
 local Units = require(Shared.Units)
@@ -231,6 +232,14 @@ local function isLost(): boolean
 	local at = chassis.CFrame.Position
 	local far = math.abs(at.X) + math.abs(at.Y) + math.abs(at.Z)
 	return far ~= far or far > 1e5 or at.Y * 0.28 < -15
+end
+
+-- Inside a hill for a while: nothing gets it out of there but starting again.
+local buried = 0
+local function isBuried(dt: number): boolean
+	local at = Units.toCar(chassis.CFrame.Position)
+	buried = if world and (world:ground(at.x, at.z)) > at.y + 1.2 then buried + dt else 0
+	return buried > 0.8
 end
 
 local function flat(): (number, number, number)
@@ -567,6 +576,10 @@ local function wire()
 	local settings = rig.spec.settings(stock.garage.parts)
 	vehicle = Vehicle.new(RobloxBody.new(chassis, car, settings, ground), settings, vehicle.assists)
 	rig.vehicle = vehicle
+	if ground then
+		local shell, middle = rig.spec.shell, rig.spec.middle
+		vehicle.corners = Banks.corners(rig.spec.wide, shell.z + middle.z, middle.z - shell.z)
+	end
 	visuals:rig(vehicle)
 	ears.vehicle = vehicle
 	crash:take(rig.spec, vehicle, visuals, panels)
@@ -1116,7 +1129,8 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		nitro:reward(0.05 * dt)
 	end
 	if world then
-		if isLost() then
+		if isLost() or isBuried(dt) then
+			buried = 0
 			warn(`Slipstream Streets: the car was lost at {chassis.CFrame.Position} and is put back on the road.`)
 			chassis.Anchored = true
 			wire()
