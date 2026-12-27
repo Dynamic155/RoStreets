@@ -1,4 +1,5 @@
 """Cleans a livery that was painted over a flat template: takes out the template's lines, labels, glass and tires.
+A picture that came out squeezed or shifted is put back on the template first.
 python3 tools/livery_clean.py <car> <picture> <sheet.png> [x0,y0,x1,y1 ...]
 Boxes are on the 2048 template: the dark marks inside them, such as logos, are painted out as well. A box with "words:" in
 front has lettering that a line runs through: there the line gets the plain colour behind it, so that no ink is smeared."""
@@ -18,6 +19,37 @@ def grow(mask, by):
     return cv2.dilate(mask.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (by * 2 + 1, by * 2 + 1))) > 0
 
 
+def blobs(solid):
+    """The five drawings on a sheet, as boxes: left, right, top, front, back."""
+    solid = cv2.morphologyEx(solid.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    solid = cv2.morphologyEx(solid, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    _, _, stats, _ = cv2.connectedComponentsWithStats(solid)
+    five = [tuple(int(v) for v in s[:4]) for s in sorted(stats[1:], key=lambda s: -s[2] * s[3])[:5]]
+    five.sort(key=lambda b: b[1] + b[3] / 2)
+    return five[:3] + sorted(five[3:])
+
+
+def fit(art, guide):
+    """Puts every drawing back at its place and size, for a picture that was squeezed or moved about on the way."""
+    want = blobs(~((guide[..., :3] == (24, 25, 28)).all(-1) & (guide[..., 3] == 255)))
+    light = art.astype(int)
+    label = (light[..., 0] > 150) & (light[..., 1] > 120) & (light[..., 2] < 90)
+    have = blobs((light.max(-1) > 34) & ~grow(label, 3))
+    # Left, right and top are as long as each other, front and back as well. Anything else is a wrong guess.
+    pairs = list(zip(have, want))
+    changes = [(a / w, b / h) for (_, _, w, h), (_, _, a, b) in pairs]
+    if len(pairs) != 5 or max(max(c) for c in changes) > 1.5 or min(min(c) for c in changes) < 0.65:
+        print("The five sides were not found, so the picture is used as it is.")
+        return art
+    if all(abs(k - 1) < 0.02 for c in changes for k in c) and all(abs(h[i] - w[i]) < 9 for h, w in pairs for i in (0, 1)):
+        return art  # it fits as it is
+    out = np.zeros_like(art)
+    for name, (x, y, w, h), (u, v, a, b) in zip(("left", "right", "top", "front", "back"), have, want):
+        print(f"{name}: moved {u - x:+d} {v - y:+d}, {a / w * 100:.0f}% as long, {b / h * 100:.0f}% as tall")
+        out[v:v + b, u:u + a] = cv2.resize(art[y:y + h, x:x + w], (a, b), interpolation=cv2.INTER_AREA if a < w else cv2.INTER_CUBIC)
+    return out
+
+
 def clean(car, picture, boxes, words=()):
     art = np.array(Image.open(picture).convert("RGB").resize((SIZE, SIZE), Image.LANCZOS))
     folder = "/tmp/livery_kit"
@@ -25,6 +57,7 @@ def clean(car, picture, boxes, words=()):
         os.makedirs(f"{folder}/{name}", exist_ok=True)
     kit.template(car, folder, kit.raster())
     guide = np.array(Image.open(f"{folder}/studio/{car}_guide.png").convert("RGBA")).astype(int)
+    art = fit(art, guide)
     dark = guide[..., :3].max(-1) < 90
     solid = dark & (guide[..., 3] > 150)
     # Lines are thin, glass and tires are not.

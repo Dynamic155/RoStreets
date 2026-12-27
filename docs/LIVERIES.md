@@ -27,7 +27,9 @@ Tips:
 
 Hide the car colour, guide and label layers. Export a PNG with a clear background, scaled to 1024 x 1024.
 
-If the template's lines ended up in the picture itself, `python3 tools/livery_clean.py <car> <picture> <sheet.png>` takes them out. Finished sheets are kept in `art/liveries/finished`.
+If the template's lines ended up in the picture itself, `python3 tools/livery_clean.py <car> <picture> <sheet.png>` takes them out. It also puts the five sides back in their place if the picture came out squeezed or shifted. Finished sheets are kept in `art/liveries/finished`.
+
+No art yet? `python3 tools/shard_livery.py <car> <sheet.png> [word]` draws a sharp blue, navy and white base for any car, to put a character of your own on.
 
 ## 3. Put it on Roblox
 
