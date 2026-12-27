@@ -8,7 +8,9 @@ local Rng = require("../Road/Rng")
 type View = { u: number, v: number, w: number, h: number } -- pixels
 -- A pattern on the paint, as tools/livery.py writes it. palette: opacity and the share of each of three inks, for
 -- each shade. A fourth ink, if there is one, fills what the others leave. runs: a shade in one byte and a length in two, over and over. inks: what colours it is printed in.
-export type Livery = { size: number, palette: { number }, runs: buffer, inks: { { number } } }
+export type Livery = { size: number, palette: { number }, runs: buffer, inks: { { number } },
+	pixels: buffer?, -- or a finished picture instead of all that: red, green, blue and opacity for every pixel
+}
 -- flake: how much the paint sparkles. pearl: the colour it turns to towards the top.
 export type Finish = { flake: number, pearl: { number }? }
 export type Rect = { x0: number, y0: number, x1: number, y1: number }
@@ -100,7 +102,33 @@ function Paintwork.paint(self: any, color: { number }, livery: Livery?, finish: 
 			end
 		end
 	end
-	if livery then
+	if livery and livery.pixels then
+		assert(livery.size == size, "the livery is drawn for another size of picture")
+		-- Drawn the way each side is seen from outside. The right side, the top and the front lie the other way round here.
+		local over = livery.pixels :: buffer
+		for view, v: View in self.views do
+			local step = if view == RIGHT or view == FRONT then -4 else 4
+			for y = 0, v.h - 1 do
+				local at = ((v.v + y) * size + v.u) * 4
+				local from = ((v.v + (if view == TOP then v.h - 1 - y else y)) * size + v.u + (if step < 0 then v.w - 1 else 0)) * 4
+				for _ = 1, v.w do
+					local top = buffer.readu32(over, from)
+					local a = bit32.rshift(top, 24)
+					if a >= 254 then
+						buffer.writeu32(base, at, bit32.bor(top, 0xFF000000))
+					elseif a > 1 then
+						local share = a / 255
+						for c = 0, 2 do
+							local under = buffer.readu8(base, at + c)
+							buffer.writeu8(base, at + c, math.floor(under + (buffer.readu8(over, from + c) - under) * share + 0.5))
+						end
+					end
+					at += 4
+					from += step
+				end
+			end
+		end
+	elseif livery then
 		assert(livery.size == size, "the livery is drawn for another size of picture")
 		local palette, runs, inks = livery.palette, livery.runs, livery.inks
 		local shades, cover = {} :: { { number } }, {} :: { number }

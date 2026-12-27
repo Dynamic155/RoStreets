@@ -46,7 +46,7 @@ When syncing with `rojo serve` instead, copy the settings listed in `build.sh` o
 
 **Before publishing:** go through [docs/LAUNCH.md](docs/LAUNCH.md). Above all, turn on Experience Settings > Security > Allow Mesh / Image APIs. The car's meshes are built in code and need it.
 
-The coupe is modelled by a script. To change its shape, edit `tools/car_model.py` and run `python3 tools/car_model.py`. Add a folder name to get pictures of it, and `SHOTS=cockpit,dash,rear` to pick which. Parts that can be fitted are made inside `with option("spoiler.gt"):`; list them in `FIT=` to see them in the pictures. Wraps are drawn by `tools/livery.py` into `src/shared/Wraps`, the girl on one of them by `tools/anime.py`, and words by `tools/lettering.py` from two free typefaces in `tools/fonts`. Colours of the other materials are in `LOOKS` in `src/client/CarBody.luau`.
+The coupe is modelled by a script. To change its shape, edit `tools/car_model.py` and run `python3 tools/car_model.py`. Add a folder name to get pictures of it, and `SHOTS=cockpit,dash,rear` to pick which. Parts that can be fitted are made inside `with option("spoiler.gt"):`; list them in `FIT=` to see them in the pictures. Wraps are drawn by `tools/livery.py` into `src/shared/Wraps`, and words by `tools/lettering.py` from two free typefaces in `tools/fonts`. Colours of the other materials are in `LOOKS` in `src/client/CarBody.luau`.
 
 ## Cars
 
@@ -188,6 +188,8 @@ Every sound is our own, made by `tools/sounds.py`. Until the files in `sounds/` 
 | `src/shared/Sounds` | Where each sound lies, its upload number and its stand-in |
 | `sounds` | Our sound files, ready to upload |
 | `src/shared/Wraps` | Pictures for the paint, written by `tools/livery.py` |
+| `src/shared/Garage/CustomWraps.luau` | Liveries of your own, which are uploaded pictures. How to make them: `docs/LIVERIES.md` |
+| `art/liveries` | Templates to draw them on, written by `tools/livery_kit.py` |
 | `src/shared/Scoring` | The rules of a run. No Roblox calls |
 | `src/shared/Damage` | Hits, dents and paint. No Roblox calls |
 | `src/shared/TrafficMesh` | The vehicles in traffic, written by `tools/traffic.py` |

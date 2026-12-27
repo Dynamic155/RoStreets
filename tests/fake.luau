@@ -60,6 +60,14 @@ local fakeAssets = { CreateEditableImage = function(_, options)
 		bends.written += 1
 	end }
 end }
+-- Pictures that were uploaded: which there are, and how often they were asked for.
+local uploads: { [number]: any } = {}
+fakeAssets.CreateEditableImageAsync = function(_, id)
+	bends.fetched = (bends.fetched or 0) + 1
+	task.wait(0.05)
+	local one = uploads[id] or error("not allowed to use this asset")
+	return { Size = roblox.Vector2.new(one.wide, one.tall), Destroy = function() end, ReadPixelsBuffer = function() return one.pixels end }
+end
 local function fakeEditable()
 	bends.open += 1
 	return { Destroy = function() bends.open -= 1 end }
@@ -87,7 +95,7 @@ load = function(path: string): any
 		workspace = fakeWorkspace, Instance = fakeInstance, Vector3 = Vector3, CFrame = CFrame, Enum = roblox.Enum, Color3 = roblox.Color3,
 		UDim2 = roblox.UDim2, UDim = roblox.UDim, Random = fakeRandom, NumberSequenceKeypoint = roblox.NumberSequenceKeypoint, Rect = roblox.Rect, TweenInfo = { new = function() return {} end }, Vector2 = roblox.Vector2, PhysicalProperties = roblox.PhysicalProperties,
 		NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange, ColorSequence = roblox.ColorSequence, ColorSequenceKeypoint = roblox.ColorSequenceKeypoint,
-		Content = { fromObject = function(o) return o end }, OverlapParams = { new = function() return {} end }, RaycastParams = { new = function() return {} end }, Font = roblox.Font, task = task, warn = function(m) if not exports.quiet then error(m) end end,
+		Content = { fromObject = function(o) return o end, fromAssetId = function(id) return id end }, OverlapParams = { new = function() return {} end }, RaycastParams = { new = function() return {} end }, Font = roblox.Font, task = task, warn = function(m) if not exports.quiet then error(m) end end,
 		game = { BindToClose = function() end, JobId = "here", PrivateServerId = "", PlaceId = 1, GameId = 1, GetService = function(_, n) return if services[n] then services[n] elseif n == "Lighting" then Lighting elseif n == "AssetService" then fakeAssets elseif n == "Debris" then { AddItem = function() end } elseif n == "UserInputService" then { TouchEnabled = false, KeyboardEnabled = true } else { WaitForChild = function() return node("src/shared") end } end },
 		require = function(x) return if type(x) == "string" then load((path:match("^(.*)/") :: string) .. "/" .. x:gsub("^%./", "")) else load(x.__path) end,
 	}
@@ -106,6 +114,6 @@ end
 
 for k, v in {
 	node = node, heard = exports.heard, services = services, preset = function(path, module) cache[path] = module end, load = load, roblox = roblox, task = task, Lighting = Lighting, root = workspace, workspace = fakeWorkspace,
-	shape = fakeShape, workspace_ = fakeWorkspace, bends = bends, decode = decode, made = function() return made end, moved = function() return world_.moved end,
+	uploads = uploads, shape = fakeShape, workspace_ = fakeWorkspace, bends = bends, decode = decode, made = function() return made end, moved = function() return world_.moved end,
 } :: any do exports[k] = v end
 return exports

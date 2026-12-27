@@ -6,6 +6,7 @@ local EncodingService = game:GetService("EncodingService")
 
 local Damage = require("./CarDamage")
 local Catalog = require(ReplicatedStorage:WaitForChild("Shared").Garage.Catalog)
+local Pictures = require("./Pictures")
 local Wraps = ReplicatedStorage.Shared:WaitForChild("Wraps")
 local MeshFactory = require("./MeshFactory")
 local M = 0.28
@@ -91,9 +92,19 @@ local function toColor(c: { number }): Color3
 	return rgb(c[1], c[2], c[3])
 end
 
+-- The number of the uploaded picture a wrap is, if it is one. "image:" and a number is one that is only being tried.
+local function pictureOf(wrap: string): number?
+	return Catalog.pictures[wrap] or tonumber(string.match(wrap, "^image:(%d+)$"))
+end
+
 -- The picture, inks and sparkle of a paint job.
 local function coat(paint: any): (Color3, any, any)
 	local livery: any = nil
+	local number = pictureOf(paint.wrap)
+	local pixels = if number then Pictures.have(number) else nil
+	if pixels then
+		livery = { size = 1024, pixels = pixels, palette = {}, runs = buffer.create(0), inks = {} }
+	end
 	local module = if paint.wrap ~= "" then Wraps:FindFirstChild((paint.wrap:gsub("^wrap%.", ""))) else nil
 	if module then
 		local wrap = (require :: any)(module)
@@ -127,6 +138,10 @@ function CarBody.new(car: Model, wheelNames: { string }, garage: any, spec: any,
 	local manifest = require(source:WaitForChild("Manifest")) :: any
 	local folder = Instance.new("Folder")
 	folder.Name = "Body"
+	local number = pictureOf(garage.paint.wrap)
+	if number then
+		Pictures.get(number)
+	end
 	local color, livery, finish = coat(garage.paint)
 	local pivots: { [string]: CFrame } = {}
 	for group, p in manifest.pivots do
@@ -540,6 +555,16 @@ function CarBody.respray(self: any, paint: any)
 	self.sprayed += 1
 	self:tint(paint)
 	self.damage:respray(coat(paint))
+	local number = pictureOf(paint.wrap)
+	if number and not Pictures.have(number) and not Pictures.isBroken(number) then
+		-- It is still on its way. Whoever has painted over it meanwhile has the last word.
+		local mine = self.sprayed
+		task.spawn(function()
+			if Pictures.get(number) and self.sprayed == mine and self.folder.Parent then
+				self:respray(paint)
+			end
+		end)
+	end
 	-- The clean copies a repair goes back to only lend their shape, so they need no paint.
 end
 

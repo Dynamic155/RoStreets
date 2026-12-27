@@ -33,6 +33,7 @@ function AdminMenu.new(parts: any)
 		remote = ReplicatedStorage:WaitForChild("Admin") :: RemoteFunction,
 		facts = parts.facts,
 		onSwitch = parts.onSwitch or function() end,
+		onLivery = parts.onLivery or function(_: string?) end,
 		-- What is switched on. Read by whoever it concerns.
 		on = { safe = false, nitro = false, info = false, telemetry = false, wakes = false, forces = false, passes = false } :: { [string]: boolean },
 		players = {} :: { any },
@@ -152,6 +153,15 @@ function AdminMenu.new(parts: any)
 		end) }
 	end
 
+	-- The number of an uploaded livery, to see it on the car that is driven or shown.
+	local livery = Style.make("TextBox", card, {
+		Position = UDim2.fromOffset(PAD + (INNER - 6) / 2 + 6, 400), Size = UDim2.fromOffset((INNER - 6) / 2, 30), BackgroundTransparency = 0, BackgroundColor3 = Style.shade, TextColor3 = Style.ink, FontFace = Style.bold, TextSize = 16, PlaceholderText = "Try livery: image ID", ClearTextOnFocus = false,
+	})
+	livery.FocusLost:Connect(function(isEnter: boolean)
+		if isEnter then
+			self.onLivery(string.match(livery.Text, "%d+"))
+		end
+	end)
 	heading("Car", 440)
 	row(468, parts.actions)
 	heading("Time and traffic", 510)

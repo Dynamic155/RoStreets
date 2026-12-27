@@ -68,7 +68,7 @@ local AdminMenu = load("src/client/AdminMenu")
 check("amounts are read as people type them", AdminMenu.read("25,000") == 25000 and AdminMenu.read("1.5m") == 1.5e6 and AdminMenu.read(" $20K ") == 20000 and AdminMenu.read("-50") == -50 and AdminMenu.read("abc") == nil and AdminMenu.read("") == nil and AdminMenu.read("1.2.3") == nil)
 local ran, switched = 0, {}
 local function some(...) local out = {} for _, text in { ... } do table.insert(out, { text = text, run = function() ran += 1 end }) end return out end
-local menu = AdminMenu.new({ actions = some("Repair", "Respawn", "150 km/h", "Wreck"), times = some("Day", "Sunset", "Night", "Morning"), densities = some("Empty", "Light", "Normal", "Heavy"), facts = function() return "facts" end, onSwitch = function(id, on) switched[id] = on end })
+local menu = AdminMenu.new({ actions = some("Repair", "Respawn", "150 km/h", "Wreck"), times = some("Day", "Sunset", "Night", "Morning"), densities = some("Empty", "Light", "Normal", "Heavy"), facts = function() return "facts" end, onSwitch = function(id, on) switched[id] = on end, onLivery = function(number) switched.livery = number or "none" end })
 local function press(text)
 	for button, fn in pressed do if button.Text == text then fn() task.wait(0.05) return end end
 	error("no button " .. text)
@@ -80,6 +80,8 @@ menu.box.Text = "50k"
 press("Set to this")
 check("cash is set", Save.get(boss).cash == 50000 and told[boss] == 1 and boss.attributes.cash == 50000)
 press("+10,000")
+for box, fn in pressed do if box.ClassName == "TextBox" and string.find(box.PlaceholderText, "livery") then box.Text = "rbxassetid://123456" fn(true) assert(switched.livery == "123456") box.Text = "" fn(false) assert(switched.livery == "123456") fn(true) end end
+check("a livery can be tried by its number", switched.livery == "none")
 menu.box.Text = "-60k"
 press("Add this")
 check("and changed, down to nothing", Save.get(boss).cash == 0)

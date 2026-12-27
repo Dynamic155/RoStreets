@@ -1327,6 +1327,13 @@ if Players.LocalPlayer:GetAttribute("IsAdmin") == true then
 				forces:show(isOn)
 			end
 		end,
+		onLivery = function(number: string?)
+			-- Only the look of it, on this device. Anything painted later goes over it.
+			local paint = table.clone(stock.garage.paint)
+			paint.wrap = if number then `image:{number}` else paint.wrap
+			admin:say(if number then "Fetching it..." else "Back to your own paint")
+			visuals.body:respray(paint)
+		end,
 		facts = function(): string
 			local score = runs.score
 			return table.concat({

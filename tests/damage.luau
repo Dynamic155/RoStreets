@@ -170,6 +170,19 @@ local pearl = buffer.tostring(paint.base)
 paint:scrape(v(0.88, 0.6, 0.5), v(1, 0, 0), v(0, 0, 0.8), 0.06, 0.7)
 paint:clean()
 check("pearl with a wrap comes clean as well", buffer.tostring(paint.base) == pearl and pearl ~= new)
+do -- A finished picture is drawn as each side is seen, so three of them have to be turned round.
+	local pixels = buffer.create(1024 * 1024 * 4)
+	for _, view in paint.views do for y = 0, 9 do for x = 0, 19 do buffer.writeu32(pixels, ((view.v + y) * 1024 + view.u + x) * 4, if x < 10 then 0xFF00FF00 else 0x8000FF00) end end end
+	paint:paint({ 100, 100, 100 }, { size = 1024, pixels = pixels, palette = {}, runs = buffer.create(0), inks = {} }, { flake = 0 })
+	local function green(view, x, y) return buffer.readu8(paint.base, ((view.v + y) * 1024 + view.u + x) * 4 + 1) end
+	local at = {}
+	for i, view in paint.views do
+		local x, y, half = if i == 2 or i == 4 then view.w - 1 else 0, if i == 3 then view.h - 1 else 0, if i == 2 or i == 4 then view.w - 15 else 14
+		assert(green(view, x, y) == 255 and green(view, half, y) == 178, i)
+		at[i] = green(view, view.w // 2, view.h // 2)
+	end
+	check("a finished picture lands the right way round", at[1] == 100 and at[3] == 100)
+end
 paint:paint({ 20, 20, 22 }, nil, { flake = 0 })
 check("plain paint is one colour everywhere", buffer.tostring(paint.base) == string.rep("\20\20\22\255", 1024 * 1024) and paint.fresh == nil)
 local plain = Paintwork.new(512, v(-1, 0, -2), v(1, 1.4, 2), { 168, 20, 28 }, { 0 }, 1)

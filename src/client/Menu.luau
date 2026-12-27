@@ -529,7 +529,7 @@ function Menu.buildBooth(self: any)
 		local name = Style.words(tag, "", 18, Style.bold, Style.ink, 8, 20, 95, { TextWrapped = true, Size = UDim2.fromOffset(95, 40), TextYAlignment = Enum.TextYAlignment.Top, LineHeight = 0.85 })
 		local price = Style.words(tag, "", 21, Style.marker, Style.ink, 8, 62, 97)
 		tag.Activated:Connect(function()
-			self:tap(i)
+			self:tap(i + (on.first or 0))
 		end)
 		on.tags[i] = { frame = tag, name = name, price = price, x = x }
 	end
@@ -726,7 +726,7 @@ function Menu.turnTab(self: any, i: number, isNew: boolean?)
 	local page = bookOf(self).pages[self.page]
 	local tabs = tabsOf(self, page)
 	-- Colours for a wrap only make sense with a wrap on.
-	local count = if page.id == "wraps" and self.stock.garage.paint.wrap == "" then 1 else #tabs
+	local count = if page.id == "wraps" and (self.stock.garage.paint.wrap == "" or Catalog.pictures[self.stock.garage.paint.wrap]) then 1 else #tabs
 	i = math.clamp(i, 1, count)
 	if i == self.tab and not isNew then
 		return
@@ -784,7 +784,11 @@ function Menu.refresh(self: any)
 	end
 	local garage = self.stock.garage
 	local list, what = goods(self)
-	for i, tag in on.tags do
+	-- More than fit on the counter slide along, so that there is always another one next to what is picked.
+	local count = if list then #list else 0
+	on.first = math.clamp(math.clamp(on.first or 0, self.pick - TAGS + 1, math.max(self.pick - 2, 0)), 0, math.max(count - TAGS, 0))
+	for k, tag in on.tags do
+		local i = k + on.first
 		local thing = if list then list[i] else nil
 		tag.frame.Visible = thing ~= nil
 		if thing then
