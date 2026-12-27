@@ -21,7 +21,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 
 - [x] **First drive.** Eight prompts on the road, by day and in the dry, then $1,000. Also a "How to play" book in the menu, which can start the lesson again.
 - [x] **A clear next goal on screen.** Under the score while driving and under the cash in the menu.
-- [x] **Balance the money.** Worked out, not yet timed with real players. See `BALANCE.md`.
+- [ ] **Balance the money.** Worked out, not yet timed with real players. See `BALANCE.md`.
 - [x] **Numbers about players.** How far new players get, how runs go, where cash comes from and goes. Look under Analytics in the Creator Hub.
 - [x] **Badges.** 15 in the game, with pictures. They still have to be created on Roblox, see `BADGES.md`.
 - [x] **A reason to come back tomorrow.** Three small jobs a day, and a gift that grows for seven days.
@@ -38,7 +38,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [x] **Rain and wet roads.** Comes and goes by itself, less grip, 15% more pay. Upload `sounds/rostreets_weather.ogg` for its own sound.
 - [x] **A day that passes.** 21 minutes for a whole day. The four fixed times are still there.
 - [x] **Photo mode.** Key O, or the Photo button.
-- [x] **Controller.** Vibration is in. Trying every menu with only a pad is still to do.
+- [ ] **Controller.** Vibration is in. Trying every menu with only a pad is still to do.
 - [ ] **Clean up liveries by hand.** Rough stripes near the headlights and window line of Hazard and Neko.
 - [ ] **Crash moment.** A short slow-motion replay of the crash that ends a run.
 - [ ] **More kinds of runs.** Last one driving, time attack, police chase.
