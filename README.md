@@ -2,7 +2,7 @@
 
 An endless driving game for Roblox: a road that builds itself, live traffic in both directions, and points for distance, speed and near misses.
 
-**Now:** a coupe and a pickup on an endless road through city, country and highway, with live traffic in both directions, crashes that dent, scratch and wreck, and scored runs that pay cash. Alone, or in rooms of up to eight.
+**Now:** eight cars and seven trailers on an endless road through city, country, highway, mountains, tunnels and harbours, with live traffic in both directions, crashes that dent, scratch and wreck, scored runs and deliveries that pay cash. Alone, or in rooms of up to eight.
 **Next:** the list in [docs/LAUNCH.md](docs/LAUNCH.md), then the public.
 
 ## Play it
@@ -26,6 +26,7 @@ Open `SlipstreamStreets.rbxlx` in Roblox Studio and press Play.
 | G | Telemetry: load, slip, angle, pressure and heat of every tire |
 | V | Traffic: normal, heavy, off, light |
 | N | Time of day; the night pays a tenth more |
+| J | Take the delivery that is offered, with a trailer on |
 | R | A new run, with a fresh car |
 | M | Garage |
 | T | Driving assists on or off |
@@ -53,7 +54,13 @@ The coupe is modelled by a script. To change its shape, edit `tools/car_model.py
 
 The pickup is modelled by `tools/truck_model.py` and `tools/truck_parts.py`, which also make what can be loaded. Its wraps come from `tools/truck_livery.py`.
 
+**The other six** (hatch, muscle car, supercar, off-roader, minivan, lorry) come from one kit: `tools/fleet.py <car>` builds the shape in `fleet_specs.py` with the parts in `fleet_parts.py`, `fleet_facts.py` writes their sizes to `Garage/Fleet.luau`, `fleet_livery.py` draws their wraps and `fleet_render.py` takes pictures. Their shelves are in `Garage/FleetBooks.luau`, how they drive in `Vehicle/FleetSettings.luau`, and their menu cameras work themselves out in `client/Views.luau`. They borrow wheels, engines and seats from the first two.
+
 **The load.** `Vehicle/Cargo.luau` moves every barrel, crate, rock and log as a body of its own in the truck's frame, 240 times a second. What they press the bed with goes back into the truck: it sits lower at the back, leans further out, pulls away more slowly, and things slide and fall out. A full load pays up to a fifth more, and less as it falls off.
+
+**Trailers.** `Garage/Trailers.luau` lists them: four on the tow ball for the pickup, minivan, hatch, off-roader and muscle car, bought once for all of those, and three for the lorry. `Vehicle/Towing.luau` is the physics: a body of its own that turns about the coupling, with tires that hold sideways and slide when asked for too much. It pushes and pulls the car, and the nose rests on its rear springs. A hidden hand keeps it from folding up at speed; in reverse it goes the other way, as they do. `client/TrailerView.luau` draws it, `tools/trailers.py` models it. Points are worth 15 to 30 per cent more with one on.
+
+**Deliveries.** After a few seconds with a trailer on, somebody offers a job of 2 to 6 km. Hard bends, kerbs and knocks cost some of the load, and what is left of it decides the pay. The rules are in `Scoring/Jobs.luau`, `server/Jobs.luau` hands them out and pays, `client/Deliveries.luau` is the tape on the screen. Not in races.
 
 **Underneath.** `client/Underbody.luau` draws the anti-roll bars, steering rack, differential, shafts and the pickup's solid axle, all from where the wheels are. "Show forces" in the admin menu draws the forces the physics works with.
 
@@ -108,6 +115,10 @@ Every car has a driver with their own patience, hurry and nerve, who looks ahead
 
 `Config.traffic` sets how busy the road is when the game starts.
 
+## Sights along the road
+
+Now and then the road leads somewhere: over a big bridge, through a tunnel, along the sea, up a mountain pass with hairpins, or past factories and a harbour. `Road/Scenes.luau` says what each is made of and how often it comes, `Road/Lays.luau` how the land lies there, `Road/TileScenes.luau` builds it, and `Road/Scenery.luau` puts the diners, motels, petrol stations, lighthouse, stadium, cranes and ships beside it. `tools/places.py` models those.
+
 ## How runs work
 
 A run begins when the car sets off and ends with a wreck, with R for a new one, or with M for the garage. Points come from distance, speed, near misses, the oncoming lane and drifting. Tricks raise a combo of up to x8 that fades with time, faster when slow, and is lost with any knock. Ten points are worth a dollar.
@@ -126,7 +137,7 @@ A run begins when the car sets off and ends with a wreck, with R for a new one, 
 
 ## How the garage works
 
-The menus float over five sets built from plain parts, high above the road. The car in them is the real one, shown on a stage.
+The menus float over seven sets built from plain parts, high above the road. The car in them is the real one, shown on a stage.
 
 - `Garage/Catalog.luau` is the price list: every part, finish, wrap and colour, and the rules for what may be fitted. A new part needs a model in `tools/car_model.py` and a line here.
 - `Garage/Options.luau` lists the settings.
@@ -183,7 +194,8 @@ Every sound is our own, made by `tools/sounds.py`. Until the files in `sounds/` 
 | `src/shared/RoadMarks` | Potholes, cracks and stains, written by `tools/textures.py` |
 | `src/client/TrafficView.luau` | Draws traffic and hands cars to physics when they are hit |
 | `src/client/World.luau` | Builds the road ahead and clears it behind |
-| `src/shared/CarMesh` | The car's meshes, written by `tools/car_model.py` |
+| `src/shared/CarMesh` | The coupe's meshes, written by `tools/car_model.py`; the other cars have a folder each |
+| `src/shared/TrailerMesh` | The trailers, written by `tools/trailers.py` |
 | `src/server` | Saves, the shop, purchases, leaderboards, rooms and the test track |
 | `src/client` | Input, camera, HUD, car body, lights, smoke and tire marks |
 | `tests` | Scripted test drives |
@@ -199,9 +211,14 @@ luau tests/tiles.luau        # road meshes against the surface the wheels feel
 luau tests/dressing.luau     # nothing solid stands on the road
 luau -O2 --codegen tests/traffic.luau   # hours of traffic: crashes, red lights, jams, a parked or reckless player
 luau -O2 --codegen tests/pool.luau      # several players sharing one traffic over a bad line
+luau -O2 --codegen tests/fleet.luau     # the six later cars: speed, brakes, bends, kerbs
+luau -O2 --codegen tests/towing.luau    # trailers: pulling, stopping, bends, hills and reversing
 luau tests/score.luau         # what earns points, and the combo
 lune run tests/garage        # buying, painting and fitting, through the real menu and server
 lune run tests/admin        # who may use the admin menu, and what it does
+lune run tests/cars          # buying, changing and taking apart every car
+lune run tests/main          # the main script itself, with every car and with trailers
+lune run tests/jobs          # deliveries: the sums, the server and the screen
 lune run tests/runs          # whole runs, with the screens and the server
 lune run tests/rooms         # codes, hosts, races, goals, passengers and other servers
 lune run tests/online        # two players on one server, in real time, with the real main script

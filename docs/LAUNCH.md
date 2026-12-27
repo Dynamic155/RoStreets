@@ -5,11 +5,15 @@ Audience page of the Creator Hub always shows what is missing.
 
 ## 1. Try it in Studio
 
-- [ ] **One player.** Test > Play. Garage, both cars, a run, a wreck, back to the garage.
+- [ ] **One player.** Test > Play. Garage, all the cars, a run, a wreck, back to the garage.
+  - Each new car: drive it, open its doors, put parts, paint and a wrap on it.
+  - A trailer on the pickup and one on the lorry: pull away, brake, take a city corner, reverse, hit a car with the trailer. Press J when a delivery is offered and bring it there.
+  - Drive until you have seen a tunnel, a bridge, the coast, a mountain pass and the harbour.
 - [ ] **Two or more players.** Test > Clients and Servers, 2 or 3 players. One hosts a room, the others type in the code.
   - Free cruise: you see each other, the same traffic, dents and lamps. Lean on each other with contact on, then off.
   - Both hit the same car in traffic. It should move once, and not jump back.
   - The host presses Start driving: everybody goes. The host presses M: everybody comes back. A guest presses M twice: only they leave.
+  - One with a trailer on: the others see it follow.
   - Ride along: ask for the seat in the room, look about with C, take your own car with R.
   - Join by code while the others drive, and while they race.
   - Race: start, countdown, somebody wrecks, somebody wins, "Race again".
@@ -79,4 +83,4 @@ end
 
 ## Ideas for later
 
-Badges, daily rewards, more cars, trailers for the tow bar, a "last one driving" mode, console.
+Badges, daily rewards, a "last one driving" mode, console.

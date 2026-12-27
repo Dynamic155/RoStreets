@@ -11,13 +11,13 @@ Roblox takes up to 1,000 characters.
 ```
 Slipstream Streets is an endless street driving game. Weave through live traffic, alone or with friends, and see how far you get before you wreck.
 
-Tuck in close behind a car to catch its slipstream, then pull out for a slingshot. Near misses, drifts and the wrong side of the road build your combo. One big crash ends the run, and your score pays cash.
+Tuck in behind a car to catch its slipstream, then pull out for a slingshot. Near misses, drifts and the wrong side of the road build your combo. One big crash ends the run, and your score pays cash.
 
 FEATURES
-- A new road every time: city, countryside and highway
-- Rooms for up to 8: free cruise, races and team goals, in the same traffic
-- Ride along in a friend's car
-- A coupe and a pickup, with engines, wraps, wheels and a bed to load up
+- A new road every time: city, highway, coast, tunnels, bridges and mountain passes
+- 8 cars, from a tired coupe to a supercar and a lorry, all with parts, engines and wraps
+- 7 trailers: tow a boat for fun or deliver it for cash
+- Rooms for up to 8: free cruise, races and team goals
 - Crashes that dent, scratch and break parts off
 - Worldwide leaderboards
 - Day, sunset, night and morning
@@ -25,7 +25,7 @@ FEATURES
 - Optional passes: 2x Cash, VIP, Underglow and Custom plate
 
 CONTROLS (PC)
-WASD drive, Space handbrake, Shift nitrous, C camera, F horn, R new run, M garage
+WASD drive, Space handbrake, Shift nitrous, C camera, F horn, J delivery, R new run, M garage
 ```
 
 ## One line, for sharing
@@ -34,7 +34,7 @@ Tuck in, slingshot out, don't crash. Endless street driving through live traffic
 
 ## First update note
 
-V1 is here. An endless road, live traffic, slipstreaming, crash damage, two cars, a workshop full of parts, and rooms to drive, race and score with friends. Tell us what to fix first.
+V1 is here. An endless road, live traffic, slipstreaming, crash damage, eight cars, seven trailers, a workshop full of parts, and rooms to drive, race and score with friends. Tell us what to fix first.
 
 ## Pictures
 
