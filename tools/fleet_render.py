@@ -187,7 +187,7 @@ def run(name, folder, out, pivots=None, spec=None, *_):
     wanted = os.environ.get("SHOTS", "front,rear,side,open").split(",")
     if "tow" in wanted and towed:
         tail = size_of("tail") - behind
-        shot("tow", (-3 - tail * 0.62, 1.2 + tail * 0.16, -tail * 1.0), (0, 1.0 if not big else 1.7, 1.2 - tail * 0.40), 38)
+        shot("tow", (-3.5 - tail * 0.85, 1.6 + tail * 0.18, -tail * 0.95), (0, 0.9 if not big else 1.6, 1.4 - tail * 0.5), 34)
         shot("hook", (-2.2, 1.5, behind - 2.4), (0, 0.6, behind), 40)
     if "side" in wanted:
         shot("side", (8 * far, 1.1, 0.0), (0, mid + 0.05, 0.0), 50)
