@@ -27,6 +27,8 @@ Tips:
 
 Hide the car colour, guide and label layers. Export a PNG with a clear background, scaled to 1024 x 1024.
 
+If the template's lines ended up in the picture itself, `python3 tools/livery_clean.py <car> <picture> <sheet.png>` takes them out. Finished sheets are kept in `art/liveries/finished`.
+
 ## 3. Put it on Roblox
 
 1. Upload the PNG as an **image** to the account (or group) that owns the game. The Asset Manager in Studio does this.
