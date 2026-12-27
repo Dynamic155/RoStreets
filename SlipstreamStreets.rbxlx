@@ -3,12 +3,12 @@
     <Properties>
       <string name="Name">Lighting</string>
       <Color3 name="Ambient">
-        <R>0.1804</R>
-        <G>0.1882</G>
-        <B>0.2118</B>
+        <R>0.1412</R>
+        <G>0.1529</G>
+        <B>0.1804</B>
       </Color3>
-      <float name="Brightness">3.1</float>
-      <float name="ClockTime">14.6</float>
+      <float name="Brightness">3.3</float>
+      <float name="ClockTime">15.4</float>
       <float name="EnvironmentDiffuseScale">0.9</float>
       <float name="EnvironmentSpecularScale">1</float>
       <token name="LightingStyle">0</token>
@@ -17,9 +17,9 @@
       <float name="GeographicLatitude">-26</float>
       <bool name="GlobalShadows">true</bool>
       <Color3 name="OutdoorAmbient">
-        <R>0.2588</R>
-        <G>0.2745</G>
-        <B>0.3137</B>
+        <R>0.2353</R>
+        <G>0.2549</G>
+        <B>0.298</B>
       </Color3>
       <float name="ShadowSoftness">0.15</float>
     </Properties>
@@ -30365,6 +30365,91 @@ return Hud
         </Item>
         <Item class="ModuleScript" referent="1288">
           <Properties>
+            <string name="Name">Lamps</string>
+            <string name="Source"><![CDATA[--!strict
+-- The light of the lamps along the road. Far away they only shine by themselves, near by they light the ground, and
+-- the few nearest throw shadows: a car that passes under them is swept by its own. What that costs is watched, and the
+-- shadows go when a device cannot keep up.
+local UserInputService = game:GetService("UserInputService")
+
+local Lamps = {}
+
+local isPhone = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local REACH = if isPhone then 260 else 640 -- studs: lit within
+local SHADOWS = if isPhone then 0 else 3 -- how many throw them
+local CLOSE = 150 -- studs: and from no further than this
+local SLOW, FAST = 1 / 42, 1 / 54 -- s a frame: too slow for shadows, and fast enough to try again
+local EVERY = 0.2
+
+local all: { [Light]: BasePart } = {}
+local shaded: { [Light]: boolean } = {}
+local wait, pace, rest = 0, 1 / 60, 0
+Lamps.shadows = SHADOWS
+
+function Lamps.add(light: Light, part: BasePart)
+	-- The bulb would stand in its own light.
+	part.CastShadow = false
+	light.Enabled, light.Shadows = false, false
+	all[light] = part
+end
+
+function Lamps.remove(light: Light)
+	all[light], shaded[light] = nil, nil
+end
+
+-- Every frame. at: what to light, the car.
+function Lamps.update(dt: number, at: Vector3)
+	pace += (math.min(dt, 0.1) - pace) * 0.02
+	wait -= dt
+	if wait > 0 then
+		return
+	end
+	wait = EVERY
+	rest -= EVERY
+	if pace > SLOW and Lamps.shadows > 0 then
+		Lamps.shadows, rest = 0, 60
+	elseif pace < FAST and Lamps.shadows < SHADOWS and rest <= 0 then
+		-- One at a time, to see how it goes.
+		Lamps.shadows, rest = Lamps.shadows + 1, 5
+	end
+	local near: { { light: Light, away: number } } = {}
+	for light, part in all do
+		local away = (part.Position - at).Magnitude
+		-- A little further to go out than to come on, so that none flickers.
+		local isOn = away < REACH + (if light.Enabled then 40 else 0)
+		if light.Enabled ~= isOn then
+			light.Enabled = isOn
+		end
+		if away < CLOSE then
+			table.insert(near, { light = light, away = away - (if shaded[light] then 12 else 0) })
+		end
+	end
+	table.sort(near, function(a: { away: number }, b: { away: number })
+		return a.away < b.away
+	end)
+	local now: { [Light]: boolean } = {}
+	for i = 1, math.min(Lamps.shadows, #near) do
+		now[near[i].light] = true
+	end
+	for light in shaded do
+		if not now[light] then
+			light.Shadows = false
+		end
+	end
+	for light in now do
+		if not light.Shadows then
+			light.Shadows = true
+		end
+	end
+	shaded = now
+end
+
+return Lamps
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="1289">
+          <Properties>
             <string name="Name">LobbyRoom</string>
             <string name="Source"><![CDATA[--!strict
 -- The room before setting off: its code, who is in it, and what the host has decided. Everything hangs on the board
@@ -30689,7 +30774,7 @@ return LobbyRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1289">
+        <Item class="ModuleScript" referent="1290">
           <Properties>
             <string name="Name">Looks</string>
             <string name="Source"><![CDATA[--!strict
@@ -30787,7 +30872,7 @@ return Looks
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="1290">
+        <Item class="LocalScript" referent="1291">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -32243,7 +32328,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1291">
+        <Item class="ModuleScript" referent="1292">
           <Properties>
             <string name="Name">Market</string>
             <string name="Source"><![CDATA[--!strict
@@ -32324,7 +32409,7 @@ return Market
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1292">
+        <Item class="ModuleScript" referent="1293">
           <Properties>
             <string name="Name">Menu</string>
             <string name="Source"><![CDATA[--!strict
@@ -33541,7 +33626,7 @@ return Menu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1293">
+        <Item class="ModuleScript" referent="1294">
           <Properties>
             <string name="Name">MeshFactory</string>
             <string name="Source"><![CDATA[--!strict
@@ -33852,7 +33937,7 @@ return MeshFactory
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1294">
+        <Item class="ModuleScript" referent="1295">
           <Properties>
             <string name="Name">Party</string>
             <string name="Source"><![CDATA[--!strict
@@ -34195,7 +34280,7 @@ return Party
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1295">
+        <Item class="ModuleScript" referent="1296">
           <Properties>
             <string name="Name">PartyHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -34437,7 +34522,7 @@ return PartyHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1296">
+        <Item class="ModuleScript" referent="1297">
           <Properties>
             <string name="Name">Pictures</string>
             <string name="Source"><![CDATA[--!strict
@@ -34537,7 +34622,7 @@ return Pictures
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1297">
+        <Item class="ModuleScript" referent="1298">
           <Properties>
             <string name="Name">Progress</string>
             <string name="Source"><![CDATA[--!strict
@@ -34564,7 +34649,7 @@ return Progress
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1298">
+        <Item class="ModuleScript" referent="1299">
           <Properties>
             <string name="Name">RecordsRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -34744,7 +34829,7 @@ return RecordsRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1299">
+        <Item class="ModuleScript" referent="1300">
           <Properties>
             <string name="Name">Remote</string>
             <string name="Source"><![CDATA[--!strict
@@ -35147,7 +35232,7 @@ return Remote
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1300">
+        <Item class="ModuleScript" referent="1301">
           <Properties>
             <string name="Name">Runs</string>
             <string name="Source"><![CDATA[--!strict
@@ -35472,7 +35557,7 @@ return Runs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1301">
+        <Item class="ModuleScript" referent="1302">
           <Properties>
             <string name="Name">ScoreHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -35726,7 +35811,7 @@ return ScoreHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1302">
+        <Item class="ModuleScript" referent="1303">
           <Properties>
             <string name="Name">ShopRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -35966,7 +36051,7 @@ return ShopRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1303">
+        <Item class="ModuleScript" referent="1304">
           <Properties>
             <string name="Name">Sky</string>
             <string name="Source"><![CDATA[--!strict
@@ -35988,38 +36073,42 @@ Sky.names = { [0] = "Day", [1] = "Sunset", [2] = "Night", [3] = "Morning" }
 -- gives walls and cars their shape.
 local LOOKS: { [number]: Look } = {
 	[0] = {
-		Lighting = { ClockTime = 14.6, Brightness = 3.1, ExposureCompensation = 0, Ambient = rgb(46, 48, 54), OutdoorAmbient = rgb(66, 70, 80), ColorShift_Top = rgb(18, 12, 2), EnvironmentDiffuseScale = 0.9, EnvironmentSpecularScale = 1 },
+		Lighting = { ClockTime = 15.4, Brightness = 3.3, ExposureCompensation = 0, ShadowSoftness = 0.15, Ambient = rgb(36, 39, 46), OutdoorAmbient = rgb(60, 65, 76), ColorShift_Top = rgb(22, 14, 2), EnvironmentDiffuseScale = 0.9, EnvironmentSpecularScale = 1 },
 		Atmosphere = { Density = 0.31, Offset = 0.22, Haze = 0.9, Glare = 0.12, Color = rgb(196, 206, 220), Decay = rgb(112, 122, 140) },
 		BloomEffect = { Intensity = 0.35, Size = 24, Threshold = 2.1 },
 		ColorCorrectionEffect = { Brightness = 0, Contrast = 0.09, Saturation = 0.12, TintColor = rgb(255, 251, 244) },
 		SunRaysEffect = { Intensity = 0.035, Spread = 0.45 },
+		Clouds = { Cover = 0.52, Density = 0.62, Color = rgb(245, 247, 250) },
 	},
 	[1] = {
-		Lighting = { ClockTime = 17.45, Brightness = 2.7, ExposureCompensation = 0.05, Ambient = rgb(46, 40, 44), OutdoorAmbient = rgb(80, 68, 74), ColorShift_Top = rgb(60, 28, 0), EnvironmentDiffuseScale = 0.8, EnvironmentSpecularScale = 1 },
+		Lighting = { ClockTime = 17.45, Brightness = 2.7, ExposureCompensation = 0.05, ShadowSoftness = 0.25, Ambient = rgb(38, 34, 40), OutdoorAmbient = rgb(80, 68, 74), ColorShift_Top = rgb(60, 28, 0), EnvironmentDiffuseScale = 0.8, EnvironmentSpecularScale = 1 },
 		Atmosphere = { Density = 0.35, Offset = 0.15, Haze = 1.9, Glare = 0.5, Color = rgb(228, 180, 146), Decay = rgb(150, 88, 70) },
 		BloomEffect = { Intensity = 0.55, Size = 30, Threshold = 1.9 },
 		ColorCorrectionEffect = { Brightness = 0, Contrast = 0.10, Saturation = 0.10, TintColor = rgb(255, 240, 224) },
 		SunRaysEffect = { Intensity = 0.09, Spread = 0.8 },
+		Clouds = { Cover = 0.6, Density = 0.5, Color = rgb(255, 206, 176) },
 	},
 	[2] = {
-		Lighting = { ClockTime = 23.2, Brightness = 1.7, ExposureCompensation = 0.35, Ambient = rgb(20, 22, 32), OutdoorAmbient = rgb(42, 48, 70), ColorShift_Top = rgb(0, 0, 0), EnvironmentDiffuseScale = 0.5, EnvironmentSpecularScale = 0.8 },
+		Lighting = { ClockTime = 21.5, Brightness = 1.7, ExposureCompensation = 0.35, ShadowSoftness = 0.3, Ambient = rgb(16, 18, 28), OutdoorAmbient = rgb(42, 48, 70), ColorShift_Top = rgb(0, 0, 0), EnvironmentDiffuseScale = 0.5, EnvironmentSpecularScale = 0.8 },
 		Atmosphere = { Density = 0.32, Offset = 0.05, Haze = 1.2, Glare = 0, Color = rgb(58, 66, 92), Decay = rgb(26, 30, 46) },
 		BloomEffect = { Intensity = 0.75, Size = 30, Threshold = 1.5 },
 		ColorCorrectionEffect = { Brightness = 0.01, Contrast = 0.10, Saturation = 0.08, TintColor = rgb(236, 241, 255) },
 		SunRaysEffect = { Intensity = 0, Spread = 0.5 },
+		Clouds = { Cover = 0.36, Density = 0.35, Color = rgb(74, 82, 108) },
 	},
 	[3] = {
-		Lighting = { ClockTime = 7.0, Brightness = 2.5, ExposureCompensation = 0.05, Ambient = rgb(44, 48, 56), OutdoorAmbient = rgb(74, 80, 92), ColorShift_Top = rgb(34, 20, 4), EnvironmentDiffuseScale = 0.9, EnvironmentSpecularScale = 1 },
+		Lighting = { ClockTime = 7.0, Brightness = 2.5, ExposureCompensation = 0.05, ShadowSoftness = 0.4, Ambient = rgb(38, 42, 50), OutdoorAmbient = rgb(74, 80, 92), ColorShift_Top = rgb(34, 20, 4), EnvironmentDiffuseScale = 0.9, EnvironmentSpecularScale = 1 },
 		Atmosphere = { Density = 0.38, Offset = 0.1, Haze = 2.1, Glare = 0.35, Color = rgb(214, 214, 214), Decay = rgb(142, 126, 118) },
 		BloomEffect = { Intensity = 0.5, Size = 28, Threshold = 1.9 },
 		ColorCorrectionEffect = { Brightness = 0, Contrast = 0.06, Saturation = 0.06, TintColor = rgb(255, 247, 236) },
 		SunRaysEffect = { Intensity = 0.07, Spread = 0.7 },
+		Clouds = { Cover = 0.68, Density = 0.42, Color = rgb(250, 236, 226) },
 	},
 }
 
 -- Lamps only: no sun, no sky, nothing that glows by itself but the tubes.
 local INSIDE: Look = {
-	Lighting = { ClockTime = 0, Brightness = 0, ExposureCompensation = 0, Ambient = rgb(84, 80, 76), OutdoorAmbient = rgb(84, 80, 76), ColorShift_Top = rgb(0, 0, 0), EnvironmentDiffuseScale = 0.1, EnvironmentSpecularScale = 0.3 },
+	Lighting = { ClockTime = 0, Brightness = 0, ExposureCompensation = 0, ShadowSoftness = 0.2, Ambient = rgb(72, 69, 66), OutdoorAmbient = rgb(84, 80, 76), ColorShift_Top = rgb(0, 0, 0), EnvironmentDiffuseScale = 0.1, EnvironmentSpecularScale = 0.55 },
 	Atmosphere = { Density = 0, Offset = 0, Haze = 0, Glare = 0 },
 	BloomEffect = { Intensity = 0.22, Size = 18, Threshold = 2.4 },
 	ColorCorrectionEffect = { Brightness = 0, Contrast = 0.10, Saturation = 0.06, TintColor = rgb(255, 250, 242) },
@@ -36029,9 +36118,13 @@ local INSIDE: Look = {
 Sky.time = 0
 Sky.isInside = false
 
+-- What the eye adds to the exposure, see Sky.adapt. busy: while a tween has hold of it.
+local eye, busy = 0, 0
+local OPEN = 0.6 -- as far as an eye opens in a tunnel by day
+
 local function apply(look: Look, seconds: number)
 	for class, goal in look do
-		local target: Instance? = if class == "Lighting" then Lighting else Lighting:FindFirstChildOfClass(class :: any)
+		local target: Instance? = if class == "Lighting" then Lighting elseif class == "Clouds" then workspace.Terrain:FindFirstChildOfClass("Clouds") else Lighting:FindFirstChildOfClass(class :: any)
 		if not target then
 			continue
 		end
@@ -36050,11 +36143,31 @@ function Sky.set(time: number, seconds: number?)
 	Sky.time = if LOOKS[time] then time else 0
 	if not Sky.isInside then
 		apply(LOOKS[Sky.time], seconds or 0)
+		eye, busy = 0, seconds or 0
 	end
+end
+
+-- Every frame on the road. Out of the sun into a tunnel the eye takes a moment to open, and out again the day is
+-- glaring until it has closed.
+function Sky.adapt(dt: number, isUnder: boolean)
+	busy = math.max(busy - dt, 0)
+	if Sky.isInside or busy > 0 then
+		return
+	end
+	local goal = if isUnder and Sky.time ~= Sky.NIGHT then OPEN else 0
+	if math.abs(goal - eye) < 0.004 then
+		return
+	end
+	eye += (goal - eye) * (1 - math.exp(-(if goal > eye then 1.1 else 1.7) * dt))
+	if math.abs(goal - eye) < 0.004 then
+		eye = goal
+	end
+	Lighting.ExposureCompensation = LOOKS[Sky.time].Lighting.ExposureCompensation + eye
 end
 
 function Sky.indoors(isInside: boolean)
 	Sky.isInside = isInside
+	eye, busy = 0, 0
 	apply(if isInside then INSIDE else LOOKS[Sky.time], 0)
 end
 
@@ -36072,7 +36185,7 @@ return Sky
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1304">
+        <Item class="ModuleScript" referent="1305">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -36273,7 +36386,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1305">
+        <Item class="ModuleScript" referent="1306">
           <Properties>
             <string name="Name">SpeedEffects</string>
             <string name="Source"><![CDATA[--!strict
@@ -36416,7 +36529,7 @@ return SpeedEffects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1306">
+        <Item class="ModuleScript" referent="1307">
           <Properties>
             <string name="Name">Stock</string>
             <string name="Source"><![CDATA[--!strict
@@ -36596,7 +36709,7 @@ return Stock
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1307">
+        <Item class="ModuleScript" referent="1308">
           <Properties>
             <string name="Name">Style</string>
             <string name="Source"><![CDATA[--!strict
@@ -36743,7 +36856,7 @@ return Style
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1308">
+        <Item class="ModuleScript" referent="1309">
           <Properties>
             <string name="Name">Suspension</string>
             <string name="Source"><![CDATA[--!strict
@@ -36851,7 +36964,7 @@ return Suspension
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1309">
+        <Item class="ModuleScript" referent="1310">
           <Properties>
             <string name="Name">Swipe</string>
             <string name="Source"><![CDATA[--!strict
@@ -36941,7 +37054,7 @@ return Swipe
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1310">
+        <Item class="ModuleScript" referent="1311">
           <Properties>
             <string name="Name">TrafficSounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -37089,7 +37202,7 @@ return TrafficSounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1311">
+        <Item class="ModuleScript" referent="1312">
           <Properties>
             <string name="Name">TrafficView</string>
             <string name="Source"><![CDATA[--!strict
@@ -37773,7 +37886,7 @@ return TrafficView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1312">
+        <Item class="ModuleScript" referent="1313">
           <Properties>
             <string name="Name">TrailerView</string>
             <string name="Source"><![CDATA[--!strict
@@ -38068,12 +38181,15 @@ return TrailerView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1313">
+        <Item class="ModuleScript" referent="1314">
           <Properties>
             <string name="Name">Tunnel</string>
             <string name="Source"><![CDATA[--!strict
--- What changes for the driver in a tunnel: the lamps come on by themselves, and everything echoes.
+-- What changes for the driver in a tunnel: the lamps come on by themselves, everything echoes, and the eye has to get
+-- used to it. Looks after the lamps along the road as well.
 local SoundService = game:GetService("SoundService")
+local Lamps = require("./Lamps")
+local Sky = require("./Sky")
 local M = 0.28
 
 local Tunnel = { isUnder = false }
@@ -38082,6 +38198,10 @@ local wait = 0
 
 -- world: may be nil in the garage. visuals: of the car that is driven.
 function Tunnel.update(dt: number, world: any, at: Vector3, visuals: any)
+	if world then
+		Lamps.update(dt, at)
+		Sky.adapt(dt, Tunnel.isUnder)
+	end
 	wait -= dt
 	if wait > 0 then
 		return
@@ -38106,7 +38226,7 @@ return Tunnel
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1314">
+        <Item class="ModuleScript" referent="1315">
           <Properties>
             <string name="Name">Underbody</string>
             <string name="Source"><![CDATA[--!strict
@@ -38310,7 +38430,7 @@ return Underbody
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1315">
+        <Item class="ModuleScript" referent="1316">
           <Properties>
             <string name="Name">Underglow</string>
             <string name="Source"><![CDATA[--!strict
@@ -38366,7 +38486,7 @@ return Underglow
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1316">
+        <Item class="ModuleScript" referent="1317">
           <Properties>
             <string name="Name">Views</string>
             <string name="Source"><![CDATA[--!strict
@@ -38458,7 +38578,7 @@ return Views
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1317">
+        <Item class="ModuleScript" referent="1318">
           <Properties>
             <string name="Name">World</string>
             <string name="Source"><![CDATA[--!strict
@@ -38479,6 +38599,7 @@ local TileMesh = require(Shared.Road.TileMesh)
 local PropMesh = Shared:WaitForChild("PropMesh")
 local RoadMarks = Shared:WaitForChild("RoadMarks")
 local Colliders = require(PropMesh.Manifest)
+local Lamps = require("./Lamps")
 local Looks = require("./Looks")
 local MeshFactory = require("./MeshFactory")
 
@@ -38512,6 +38633,7 @@ type Node = {
 	jobs: { () -> () }?,
 	isReady: boolean,
 	signals: { Signal },
+	lights: { Light }, -- what those and the lamps of a tunnel throw on the road
 	lamps: { BasePart },
 	windows: { BasePart },
 	fine: { BasePart }, -- small things, shown from close by only
@@ -38691,7 +38813,7 @@ function World.new(seed: number, leftHand: boolean, from: Route.Exit?)
 
 	local root: Node = {
 		piece = if from then Route.next(from, leftHand) else Route.start(seed), parent = nil, entry = 0, children = {}, features = {}, sink = 0, isReady = false,
-		signals = {}, lamps = {}, windows = {}, fine = {}, isNear = true, shown = 0,
+		signals = {}, lights = {}, lamps = {}, windows = {}, fine = {}, isNear = true, shown = 0,
 	}
 	return setmetatable({
 		leftHand = leftHand,
@@ -38791,6 +38913,8 @@ local function plan(self: World, node: Node)
 						local light = Instance.new("PointLight")
 						light.Color, light.Range, light.Brightness, light.Shadows = Color3.fromRGB(255, 222, 170), 44, 1.5, false
 						light.Parent = part
+						Lamps.add(light, part)
+						table.insert(node.lights, light)
 					end
 				end
 				if item.isFine then
@@ -38880,6 +39004,10 @@ local function clear(self: World, node: Node)
 	for _, part in node.fine do
 		part:Destroy()
 	end
+	for _, light in node.lights do
+		Lamps.remove(light)
+	end
+	node.lights = {}
 	node.signals, node.lamps, node.windows, node.fine = {}, {}, {}, {}
 	node.shown = 0
 end
@@ -38890,17 +39018,24 @@ local function lightUp(self: World, node: Node)
 		part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
 		part.Color = if night then Color3.fromRGB(255, 214, 160) else Looks.Lamp.color
 		local light = part:FindFirstChildOfClass("SpotLight")
-		if night and not light and (not isPhone or i % 2 == 0) then
+		if light and not night then
+			Lamps.remove(light)
+			local at = table.find(node.lights, light)
+			if at then
+				table.remove(node.lights, at)
+			end
+			light:Destroy()
+		elseif night and not light and (not isPhone or i % 2 == 0) then
 			local new = Instance.new("SpotLight")
 			new.Face = Enum.NormalId.Bottom
 			new.Angle = 130
-			new.Range = 46
-			new.Brightness = 2.2
+			-- Those of the highway are higher up.
+			new.Range = if part.Size.X > 10 then 70 else 52
+			new.Brightness = if part.Size.X > 10 then 3 else 2.6
 			new.Color = Color3.fromRGB(255, 206, 150)
-			new.Shadows = false
 			new.Parent = part
-		elseif light then
-			(light :: SpotLight).Enabled = night
+			Lamps.add(new, part)
+			table.insert(node.lights, new)
 		end
 	end
 	for _, part in node.windows do
@@ -38969,7 +39104,7 @@ local function childOf(self: World, node: Node, i: number): Node
 	if not child then
 		local new: Node = {
 			piece = Route.next(node.piece.exits[i], self.leftHand), parent = node, entry = i, children = {}, features = {},
-			sink = if i > 1 then (node.sink + 0.03) % 0.09 else node.sink, isReady = false, signals = {}, lamps = {}, windows = {}, fine = {}, isNear = false, shown = 0,
+			sink = if i > 1 then (node.sink + 0.03) % 0.09 else node.sink, isReady = false, signals = {}, lights = {}, lamps = {}, windows = {}, fine = {}, isNear = false, shown = 0,
 		}
 		node.children[i] = new
 		return new
@@ -39271,7 +39406,8 @@ end
 
 -- Lamps and windows, once it gets dark or light.
 function World.updateNight(self: World)
-	local night = Lighting.ClockTime < 6.3 or Lighting.ClockTime > 17.9
+	-- They come on at sunset already.
+	local night = Lighting.ClockTime < 6.3 or Lighting.ClockTime > 17.3
 	if night == self.isNight then
 		return
 	end
@@ -39288,7 +39424,7 @@ return World
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="1318">
+  <Item class="Workspace" referent="1319">
     <Properties>
       <string name="Name">Workspace</string>
       <token name="UseFixedSimulation">2</token>
@@ -39296,11 +39432,11 @@ return World
       <bool name="NeedsPivotMigration">false</bool>
       <bool name="StreamingEnabled">false</bool>
     </Properties>
-    <Item class="Terrain" referent="1319">
+    <Item class="Terrain" referent="1320">
       <Properties>
         <string name="Name">Terrain</string>
       </Properties>
-      <Item class="Clouds" referent="1320">
+      <Item class="Clouds" referent="1321">
         <Properties>
           <string name="Name">Clouds</string>
           <Color3 name="Color">

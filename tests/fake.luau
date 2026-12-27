@@ -12,6 +12,7 @@ local fakeWorkspace = setmetatable({}, { __index = function(_, k)
 			world_.moved += #parts
 		end
 	end
+	if k == "Terrain" then return { FindFirstChildOfClass = function() return nil end } end
 	if exports.world_ then return exports.world_[k] end
 	return nil
 end })

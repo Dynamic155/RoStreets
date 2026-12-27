@@ -52,18 +52,18 @@
     },
     "Lighting": {
       "$properties": {
-        "ClockTime": 14.6,
+        "ClockTime": 15.4,
         "GeographicLatitude": -26,
-        "Brightness": 3.1,
+        "Brightness": 3.3,
         "Ambient": [
-          0.1804,
-          0.1882,
-          0.2118
+          0.1412,
+          0.1529,
+          0.1804
         ],
         "OutdoorAmbient": [
-          0.2588,
-          0.2745,
-          0.3137
+          0.2353,
+          0.2549,
+          0.298
         ],
         "EnvironmentDiffuseScale": 0.9,
         "EnvironmentSpecularScale": 1,

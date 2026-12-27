@@ -16,6 +16,7 @@ local TileMesh = require(Shared.Road.TileMesh)
 local PropMesh = Shared:WaitForChild("PropMesh")
 local RoadMarks = Shared:WaitForChild("RoadMarks")
 local Colliders = require(PropMesh.Manifest)
+local Lamps = require("./Lamps")
 local Looks = require("./Looks")
 local MeshFactory = require("./MeshFactory")
 
@@ -49,6 +50,7 @@ type Node = {
 	jobs: { () -> () }?,
 	isReady: boolean,
 	signals: { Signal },
+	lights: { Light }, -- what those and the lamps of a tunnel throw on the road
 	lamps: { BasePart },
 	windows: { BasePart },
 	fine: { BasePart }, -- small things, shown from close by only
@@ -228,7 +230,7 @@ function World.new(seed: number, leftHand: boolean, from: Route.Exit?)
 
 	local root: Node = {
 		piece = if from then Route.next(from, leftHand) else Route.start(seed), parent = nil, entry = 0, children = {}, features = {}, sink = 0, isReady = false,
-		signals = {}, lamps = {}, windows = {}, fine = {}, isNear = true, shown = 0,
+		signals = {}, lights = {}, lamps = {}, windows = {}, fine = {}, isNear = true, shown = 0,
 	}
 	return setmetatable({
 		leftHand = leftHand,
@@ -328,6 +330,8 @@ local function plan(self: World, node: Node)
 						local light = Instance.new("PointLight")
 						light.Color, light.Range, light.Brightness, light.Shadows = Color3.fromRGB(255, 222, 170), 44, 1.5, false
 						light.Parent = part
+						Lamps.add(light, part)
+						table.insert(node.lights, light)
 					end
 				end
 				if item.isFine then
@@ -417,6 +421,10 @@ local function clear(self: World, node: Node)
 	for _, part in node.fine do
 		part:Destroy()
 	end
+	for _, light in node.lights do
+		Lamps.remove(light)
+	end
+	node.lights = {}
 	node.signals, node.lamps, node.windows, node.fine = {}, {}, {}, {}
 	node.shown = 0
 end
@@ -427,17 +435,24 @@ local function lightUp(self: World, node: Node)
 		part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
 		part.Color = if night then Color3.fromRGB(255, 214, 160) else Looks.Lamp.color
 		local light = part:FindFirstChildOfClass("SpotLight")
-		if night and not light and (not isPhone or i % 2 == 0) then
+		if light and not night then
+			Lamps.remove(light)
+			local at = table.find(node.lights, light)
+			if at then
+				table.remove(node.lights, at)
+			end
+			light:Destroy()
+		elseif night and not light and (not isPhone or i % 2 == 0) then
 			local new = Instance.new("SpotLight")
 			new.Face = Enum.NormalId.Bottom
 			new.Angle = 130
-			new.Range = 46
-			new.Brightness = 2.2
+			-- Those of the highway are higher up.
+			new.Range = if part.Size.X > 10 then 70 else 52
+			new.Brightness = if part.Size.X > 10 then 3 else 2.6
 			new.Color = Color3.fromRGB(255, 206, 150)
-			new.Shadows = false
 			new.Parent = part
-		elseif light then
-			(light :: SpotLight).Enabled = night
+			Lamps.add(new, part)
+			table.insert(node.lights, new)
 		end
 	end
 	for _, part in node.windows do
@@ -506,7 +521,7 @@ local function childOf(self: World, node: Node, i: number): Node
 	if not child then
 		local new: Node = {
 			piece = Route.next(node.piece.exits[i], self.leftHand), parent = node, entry = i, children = {}, features = {},
-			sink = if i > 1 then (node.sink + 0.03) % 0.09 else node.sink, isReady = false, signals = {}, lamps = {}, windows = {}, fine = {}, isNear = false, shown = 0,
+			sink = if i > 1 then (node.sink + 0.03) % 0.09 else node.sink, isReady = false, signals = {}, lights = {}, lamps = {}, windows = {}, fine = {}, isNear = false, shown = 0,
 		}
 		node.children[i] = new
 		return new
@@ -808,7 +823,8 @@ end
 
 -- Lamps and windows, once it gets dark or light.
 function World.updateNight(self: World)
-	local night = Lighting.ClockTime < 6.3 or Lighting.ClockTime > 17.9
+	-- They come on at sunset already.
+	local night = Lighting.ClockTime < 6.3 or Lighting.ClockTime > 17.3
 	if night == self.isNight then
 		return
 	end

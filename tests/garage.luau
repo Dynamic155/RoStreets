@@ -366,7 +366,7 @@ while next(stock.waiting) and os.clock() < until_ do task.wait(0.2) end
 task.wait(1.6)
 while next(stock.waiting) and os.clock() < until_ do task.wait(0.2) end
 menu:go("Play") menu:key(Key.Return)
-check("and out onto the road", driven == 1 and not menu:isOpen() and visuals.stage == nil and fake.services.Lighting.ClockTime == 14.6)
+check("and out onto the road", driven == 1 and not menu:isOpen() and visuals.stage == nil and fake.services.Lighting.ClockTime == 15.4)
 local record = Save.get(player)
 local differ = 0
 for slot, id in stock.garage.parts do if record.garage.parts[slot] ~= id then differ += 1 end end

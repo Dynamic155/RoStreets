@@ -1,6 +1,9 @@
 --!strict
--- What changes for the driver in a tunnel: the lamps come on by themselves, and everything echoes.
+-- What changes for the driver in a tunnel: the lamps come on by themselves, everything echoes, and the eye has to get
+-- used to it. Looks after the lamps along the road as well.
 local SoundService = game:GetService("SoundService")
+local Lamps = require("./Lamps")
+local Sky = require("./Sky")
 local M = 0.28
 
 local Tunnel = { isUnder = false }
@@ -9,6 +12,10 @@ local wait = 0
 
 -- world: may be nil in the garage. visuals: of the car that is driven.
 function Tunnel.update(dt: number, world: any, at: Vector3, visuals: any)
+	if world then
+		Lamps.update(dt, at)
+		Sky.adapt(dt, Tunnel.isUnder)
+	end
 	wait -= dt
 	if wait > 0 then
 		return

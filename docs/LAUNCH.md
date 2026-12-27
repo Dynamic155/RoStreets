@@ -1,6 +1,6 @@
 # Before the game goes public
 
-What is left, in the order to do it. Roblox's rules were looked up on 26 December 2026 and change now and then; the
+How to put the game out, step by step. What is left to build is in `CHECKLIST.md`. Roblox's rules were looked up on 26 December 2026 and change now and then; the
 Audience page of the Creator Hub always shows what is missing.
 
 ## 1. Try it in Studio
