@@ -92,9 +92,9 @@ local function toColor(c: { number }): Color3
 	return rgb(c[1], c[2], c[3])
 end
 
--- The number of the uploaded picture a wrap is, if it is one. "image:" and a number is one that is only being tried.
-local function pictureOf(wrap: string): number?
-	return Catalog.pictures[wrap] or tonumber(string.match(wrap, "^image:(%d+)$"))
+-- The name of the picture a wrap is, or its number if it was uploaded, if it is one. "image:" and a number is one that is only being tried.
+local function pictureOf(wrap: string): (number | string)?
+	return Catalog.printed[wrap] or Catalog.pictures[wrap] or tonumber(string.match(wrap, "^image:(%d+)$"))
 end
 
 -- The picture, inks and sparkle of a paint job.

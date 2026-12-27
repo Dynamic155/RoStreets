@@ -189,6 +189,7 @@ Every sound is our own, made by `tools/sounds.py`. Until the files in `sounds/` 
 | `sounds` | Our sound files, ready to upload |
 | `src/shared/Wraps` | Pictures for the paint, written by `tools/livery.py` |
 | `src/shared/Garage/CustomWraps.luau` | Liveries of your own, which are uploaded pictures. How to make them: `docs/LIVERIES.md` |
+| `src/shared/LiveryArt` | Liveries in full colour that come with the game, written by `tools/livery_pack.py` |
 | `art/liveries` | Templates to draw them on, written by `tools/livery_kit.py` |
 | `src/shared/Scoring` | The rules of a run. No Roblox calls |
 | `src/shared/Damage` | Hits, dents and paint. No Roblox calls |

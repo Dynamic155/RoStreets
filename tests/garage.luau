@@ -75,7 +75,7 @@ for _, car in Cars.list do
 	for option in fs.readFile(`src/shared/{car.meshes}/Manifest.luau`):gmatch('option = "([%w%.]+)"') do modelled[option] = true end
 	for id in ids do assert(modelled[id] or book.unseen[id], id .. " has no model") count += 1 end
 	for option in modelled do assert(ids[option] or book.derived[option], option .. " is modelled but not sold") end
-	for _, wrap in book.wraps do assert(wrap.id == "" or Catalog.pictures[wrap.id] or (fs.isFile(`src/shared/Wraps/{wrap.id:gsub("^wrap%.", "")}.luau`) and Catalog.inks[wrap.id]), wrap.id) end
+	for _, wrap in book.wraps do assert(wrap.id == "" or Catalog.pictures[wrap.id] or (Catalog.printed[wrap.id] and fs.isFile(`src/shared/LiveryArt/{Catalog.printed[wrap.id]}.luau`)) or (fs.isFile(`src/shared/Wraps/{wrap.id:gsub("^wrap%.", "")}.luau`) and Catalog.inks[wrap.id]), wrap.id) end
 	for _, page in book.pages do for _, slot in page.slots do assert(book.slots[slot] and not shelved[slot], slot) shelved[slot] = true end end
 	for name in book.slots do assert(shelved[name], name .. " is on no page") end
 	assert(#book.pages <= 9 and book.items[book.show.wrap] and book.items[book.show.wheels])
@@ -258,6 +258,28 @@ menu:turnPage(2) menu:choose(2) frames(6)
 check("a wrap can be looked at", body.damage.options.livery ~= nil and stock.garage.paint.wrap == "")
 menu:key(Key.Return) frames(6)
 check("bought, its colours can be changed", stock.garage.paint.wrap == "wrap.Stripes" and stock.cash == 350)
+-- The liveries that come with the game, in full colour.
+do
+	local before, new = table.clone(stock.garage.paint), table.clone(stock.garage.paint)
+	local seen = {}
+	for id in Catalog.printed do
+		new.wrap = id
+		local begun = os.clock()
+		body:respray(new)
+		local base = body.damage.paint.base
+		assert(body.damage.options.livery and body.damage.options.livery.pixels, id)
+		local colors, many, sum = {}, 0, 0
+		for i = 0, buffer.len(base) - 4, 404 do
+			local c = buffer.readu32(base, i)
+			sum = (sum * 31 + c) % 2 ^ 40
+			if not colors[c] then colors[c] = true many += 1 end
+		end
+		assert(many > 100 and not seen[sum], id .. " is not much of a picture")
+		seen[sum] = true
+		check("a printed livery goes on at once, s", os.clock() - begun < 2, os.clock() - begun)
+	end
+	body:respray(before)
+end
 -- A livery that is a picture on Roblox: a quarter of the size, clear but for a red square in one corner of the left side.
 do
 	local pixels = buffer.create(512 * 512 * 4)
@@ -268,7 +290,7 @@ do
 	Catalog.addPictures(many)
 	fake.quiet = true
 	Catalog.addPictures({ { car = "boat", id = "A", name = "A", price = 1, image = 1 }, { car = "coupe", id = "Mine", name = "Twice", price = 1, image = 2 }, { car = "coupe", id = "Camo", name = "Taken", price = 1, image = 3 }, { car = "coupe", id = "no good", name = "B", price = 1, image = 4 } })
-	check("liveries of our own are for sale, bad lines are left out", Book.items["wrap.Mine"].price == 100 and Catalog.pictures["wrap.Mine"] == 77 and Catalog.pictures["wrap.A"] == nil and Catalog.pictures["wrap.Camo"] == nil and #Book.wraps == 18, #Book.wraps)
+	check("liveries of our own are for sale, bad lines are left out", Book.items["wrap.Mine"].price == 100 and Catalog.pictures["wrap.Mine"] == 77 and Catalog.pictures["wrap.A"] == nil and Catalog.pictures["wrap.Camo"] == nil and #Book.wraps == 20, #Book.wraps)
 	local before = table.clone(stock.garage.paint)
 	local new = table.clone(before)
 	new.wrap = "wrap.Mine"
@@ -291,7 +313,7 @@ do
 		for k, tag in menu.screens.Customize.tags do shown = shown or (tag.frame.Visible and k + menu.screens.Customize.first == pick and tag.name.Text == Book.wraps[pick].name) end
 		assert(shown, "nothing on the counter for wrap " .. pick)
 	end
-	check("a long row of wraps slides along", menu.screens.Customize.first == 8)
+	check("a long row of wraps slides along", menu.screens.Customize.first == 10)
 	for i = #Book.wraps, 1, -1 do if Catalog.pictures[Book.wraps[i].id] then table.remove(Book.wraps, i) end end
 	menu:putBack()
 	body:respray(before)

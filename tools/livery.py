@@ -276,14 +276,13 @@ def royal():
 WRAPS = {
     "Royal": royal,
     "Stripes": twin_stripes, "TwoTone": two_tone, "Slash": street_slash, "Checkers": checkers, "Camo": camo, "Project": project_car,
-    "Sakura": lambda: (side_art(), top_art(), end_art(True), end_art(False)),
 }
 # What each is printed in to begin with. The same as in src/shared/Garage/Catalog.luau.
 SKINS = {}
 INKS = {
     "Royal": ((28, 28, 30), (204, 160, 72)),
     "Stripes": ((28, 28, 30), (196, 44, 36)), "TwoTone": ((28, 28, 30), (214, 206, 188)), "Slash": ((28, 28, 30), (214, 62, 40)), "Checkers": ((28, 28, 30), (214, 62, 40)),
-    "Camo": ((58, 62, 48), (104, 98, 72)), "Project": ((52, 88, 120), (128, 126, 122)), "Sakura": ((30, 28, 34), (226, 132, 176)),
+    "Camo": ((58, 62, 48), (104, 98, 72)), "Project": ((52, 88, 120), (128, 126, 122)),
 }
 
 

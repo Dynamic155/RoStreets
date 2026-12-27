@@ -116,7 +116,7 @@ Catalog.finishes = {
 } :: { Item }
 
 coupe.wraps = {
-	none("No wrap"), item("wrap.Stripes", "Twin stripes", 700), item("wrap.TwoTone", "Two-tone", 800), item("wrap.Project", "Project car", 400, "Doors from one donor, a hood from another"), item("wrap.Slash", "Street slash", 1200), item("wrap.Checkers", "Checkers", 1200), item("wrap.Camo", "Camo", 1000), item("wrap.Sakura", "Sakura", 2500), vip("wrap.Royal", "Royal", "Fans in gold leaf"),
+	none("No wrap"), item("wrap.Stripes", "Twin stripes", 700), item("wrap.TwoTone", "Two-tone", 800), item("wrap.Project", "Project car", 400, "Doors from one donor, a hood from another"), item("wrap.Slash", "Street slash", 1200), item("wrap.Checkers", "Checkers", 1200), item("wrap.Camo", "Camo", 1000), item("wrap.Sakura", "Sakura", 2500, "Cherry blossom, and somebody who likes it"), item("wrap.Hazard", "Hazard", 3000, "Headphones on, tape everywhere"), item("wrap.Neko", "Neko", 3000, "Nine lives. Mind the traffic anyway"), vip("wrap.Royal", "Royal", "Fans in gold leaf"),
 } :: { Item }
 
 -- What each wrap comes printed in. The same as INKS in tools/livery.py and truck_livery.py.
@@ -125,8 +125,11 @@ Catalog.inks = {
 	["wrap.TruckBarn"] = { { 92, 48, 30 }, { 150, 88, 52 } }, ["wrap.TruckDesert"] = { { 28, 28, 30 }, { 226, 102, 22 } }, ["wrap.TruckLowrider"] = { { 28, 28, 30 }, { 204, 160, 72 } },
 	["wrap.Royal"] = { { 28, 28, 30 }, { 204, 160, 72 } },
 	["wrap.Stripes"] = { { 28, 28, 30 }, { 196, 44, 36 } }, ["wrap.TwoTone"] = { { 28, 28, 30 }, { 214, 206, 188 } }, ["wrap.Slash"] = { { 28, 28, 30 }, { 214, 62, 40 } },
-	["wrap.Checkers"] = { { 28, 28, 30 }, { 214, 62, 40 } }, ["wrap.Camo"] = { { 58, 62, 48 }, { 104, 98, 72 } }, ["wrap.Project"] = { { 52, 88, 120 }, { 128, 126, 122 } }, ["wrap.Sakura"] = { { 30, 28, 34 }, { 226, 132, 176 } },
+	["wrap.Checkers"] = { { 28, 28, 30 }, { 214, 62, 40 } }, ["wrap.Camo"] = { { 58, 62, 48 }, { 104, 98, 72 } }, ["wrap.Project"] = { { 52, 88, 120 }, { 128, 126, 122 } },
 } :: { [string]: { Rgb } }
+
+-- These are pictures in full colour, which have no inks to change. They are in Shared/LiveryArt, from tools/livery_pack.py.
+Catalog.printed = { ["wrap.Sakura"] = "Sakura", ["wrap.Hazard"] = "Hazard", ["wrap.Neko"] = "Neko" } :: { [string]: string }
 
 -- Colours that cost nothing.
 Catalog.colors = {
@@ -292,7 +295,7 @@ Catalog.pictures = {} :: { [string]: number }
 function Catalog.addPictures(list: { CustomWraps.CustomWrap })
 	for _, one in list do
 		local book, id = Catalog.books[one.car], `wrap.{one.id}`
-		if not book or not string.find(one.id, "^%w+$") or Catalog.pictures[id] or Catalog.inks[id] or one.image <= 0 then
+		if not book or not string.find(one.id, "^%w+$") or Catalog.pictures[id] or Catalog.printed[id] or Catalog.inks[id] or one.image <= 0 then
 			warn(`Slipstream Streets: the livery "{one.id}" is left out. Check its car, that its id is letters and digits and not used twice, and its image.`)
 			continue
 		end

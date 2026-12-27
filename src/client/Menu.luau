@@ -726,7 +726,7 @@ function Menu.turnTab(self: any, i: number, isNew: boolean?)
 	local page = bookOf(self).pages[self.page]
 	local tabs = tabsOf(self, page)
 	-- Colours for a wrap only make sense with a wrap on.
-	local count = if page.id == "wraps" and (self.stock.garage.paint.wrap == "" or Catalog.pictures[self.stock.garage.paint.wrap]) then 1 else #tabs
+	local count = if page.id == "wraps" and (self.stock.garage.paint.wrap == "" or Catalog.pictures[self.stock.garage.paint.wrap] or Catalog.printed[self.stock.garage.paint.wrap]) then 1 else #tabs
 	i = math.clamp(i, 1, count)
 	if i == self.tab and not isNew then
 		return

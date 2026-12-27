@@ -55,6 +55,15 @@ Add a line to `src/shared/Garage/CustomWraps.luau` (in Studio: ReplicatedStorage
 
 It shows up on the Wraps page of that car, right after "No wrap". Scratches, dirt, dents and finishes go over it like any other paint, and other players see it too.
 
+## Or build it into the game
+
+A livery can also go into the game itself, so that there is nothing to upload and nothing to wait for. Sakura, Hazard and Neko are done like that.
+
+1. Run `python3 tools/livery_pack.py <Name> <sheet.png> <car>`. It writes the picture to `src/shared/LiveryArt`.
+2. In `src/shared/Garage/Catalog.luau`, add an `item("wrap.Name", ...)` to the wraps of the car and the name to `Catalog.printed`.
+
+Each one makes the place file up to about half a megabyte larger.
+
 ## Whose art
 
 Only use art you drew, paid for, or have written permission to use in a game that earns money. Characters from a real show, game or comic belong to somebody, also when a fan drew the picture. Roblox can take the picture or the whole game down for it. An artist can draw you an original character in the same style. Agree beforehand that it may be used in a commercial game.
