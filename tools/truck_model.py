@@ -313,7 +313,7 @@ thin = without_floor(copy(cabin_outer, "glass_thin"))
 for v in thin.data.vertices:
     v.co -= v.normal * 0.007
 thin = apply(thin, "SOLIDIFY", thickness=0.005, offset=-1)
-borrow.take(globals(), "pane")
+borrow.take(globals(), "pane", "door_top")
 
 windscreen = rounded([(-0.790, 1.120), (0.790, 1.120), (0.660, 1.762), (-0.660, 1.762)], 0.045)
 rear_window = rounded([(-0.660, 1.180), (0.660, 1.180), (0.590, 1.690), (-0.590, 1.690)], 0.040)
@@ -323,7 +323,9 @@ pane(windscreen, "z", 0.30, 1.6, "Windscreen", "Body", 0.030)
 pane(rear_window, "z", -1.4, -0.70, "RearWindow", "Body", 0.024)
 for side, group in ((1, "DoorRight"), (-1, "DoorLeft")):
     low, high = (0.55, 1.3) if side > 0 else (-1.3, -0.55)
-    pane(side_window, "x", low, high, "SideGlass", group, 0.018)
+    top = door_top(side_window, low, high, 0.034, group)
+    pane(side_window, "x", low, high, "SideGlass", group, 0.018, top)
+    keep(top, group, "Paint")
     pane(quarter, "x", low, high, "Quarter", "Body", 0.018)
 keep(cabin, "Body", "Paint", "Roof")
 shaping.touching = False

@@ -351,12 +351,20 @@ side_window = rounded([(0.575, 0.895), (0.085, 1.198), (-0.500, 1.205), (-0.565,
 quarter = rounded([(-0.675, 0.945), (-0.655, 1.118), (-0.690, 1.110), (-0.825, 0.945)], 0.012)
 
 
-def pane(poly, axis, low, high, name, group, seal=0.022):
+def door_top(window, low, high, wide, group):
+    """The frame round a door's window comes along when the door opens. wide: of the frame, m."""
+    x0, y0, x1, y1 = window.bounds
+    around = window.buffer(wide, join_style="mitre", mitre_limit=1.5)
+    foot = Polygon([(around.bounds[0], y0 - 0.3), (around.bounds[2], y0 - 0.3), (around.bounds[2], y0), (around.bounds[0], y0)])
+    return split(cabin, unary_union([around, foot]), "x", low, high, group + "Top", 0.0025)
+
+
+def pane(poly, axis, low, high, name, group, seal=0.022, of=None):
     """A window: a hole in the frame, a rubber seal round its edge and the glass inside that."""
-    cut(cabin, prism(poly, axis, low, high))
+    cut(of or cabin, prism(poly, axis, low, high))
     ring = common(glass_solid, prism(poly.buffer(0.002), axis, low, high), name + "Seal")
     cut(ring, prism(poly.buffer(-seal), axis, low, high))
-    keep(ring, "Body", "Rubber")
+    keep(ring, group if of else "Body", "Rubber")
     keep(common(thin, prism(poly.buffer(-seal + 0.004), axis, low, high), name), group, "Glass")
 
 
@@ -364,7 +372,9 @@ pane(windscreen, "z", 0.10, 1.5, "Windscreen", "Body", 0.030)
 pane(rear_window, "z", -2.2, -0.56, "RearWindow", "Body", 0.026)
 for side, group in ((1, "DoorRight"), (-1, "DoorLeft")):
     low, high = (0.45, 1.2) if side > 0 else (-1.2, -0.45)
-    pane(side_window, "x", low, high, "SideGlass", group, 0.018)
+    top = door_top(side_window, low, high, 0.024, group)
+    pane(side_window, "x", low, high, "SideGlass", group, 0.018, top)
+    keep(top, group, "Paint")
     pane(quarter, "x", low, high, "Quarter", "Body", 0.014)
     # The black corner that carries the mirror.
     sail = rounded([(0.560, 0.902), (0.360, 0.902), (0.400, 0.998)], 0.006)

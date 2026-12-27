@@ -94,6 +94,7 @@ local WARM, COLD = rgb(255, 214, 160), rgb(226, 238, 255)
 function Set.shell(self: Set, w: number, d: number, h: number, floor: Color3, wall: Color3, wallMaterial: Enum.Material, dado: Color3?)
 	-- Deeper than it looks: the camera stands in the front part.
 	local deep, mid = d + BEHIND, BEHIND / 2
+	self.room = { w = w, d = d, h = h }
 	self:box(w + 1, 0.2, deep + 1, 0, -0.1, mid, floor, Mat.Concrete)
 	self:box(w + 1, 0.2, deep + 1, 0, h + 0.1, mid, rgb(58, 56, 54), Mat.CorrodedMetal)
 	self:box(w + 1, h, 0.2, 0, h / 2, -d / 2 - 0.1, wall, wallMaterial)
@@ -382,6 +383,7 @@ local STAGES: { [string]: { x: number, z: number, turn: number } } = {
 	Cars = { x = 0, z = 0, turn = 180 },
 }
 
+local AIR = 0.45 -- m between the camera and a wall
 local LONG, HUGE = 1.1, 1.5
 local BIG: { [string]: { x: number, z: number, turn: number } } = {
 	Main = { x = 1.15, z = -0.15, turn = 194 },
@@ -524,11 +526,20 @@ local builders: { [string]: (Set) -> () } = {
 		s:tube(-3.0, 3.1, -2.6, 1.8, WARM, 0.8)
 	end,
 	Customize = function(s)
-		booth(s, 9, 10, 3.5)
+		-- Wide enough to walk all the way round a van.
+		booth(s, 15.5, 15, 4.6)
+		for _, x in { -2.2, 2.2 } do
+			s:tube(x, 4.2, 0, 5, COLD, 0.8, "z")
+		end
 	end,
 	-- The same for lorries.
 	Hall = function(s)
-		booth(s, 18, 15, 5.6)
+		booth(s, 26, 26, 7)
+		for _, x in { -3.4, 3.4 } do
+			for _, z in { -5, 5 } do
+				s:tube(x, 6.4, z, 5, COLD, 1.25, "z")
+			end
+		end
 	end,
 	-- And for whatever they have in tow.
 	Yard = function(s)
@@ -644,31 +655,81 @@ function Garage.open(name: string)
 	end
 end
 
+-- The set that is used for a room, which for a lorry or a trailer is a larger one.
+local function setOf(name: string, far: number?, isTowing: boolean?): Set
+	local set = sets[name]
+	if set == sets.Customize or isTowing then
+		if isTowing then
+			Garage.open("Yard")
+			return sets.Yard
+		elseif (far or 1) > HUGE then
+			Garage.open("Hall")
+			return sets.Hall
+		end
+	end
+	return set
+end
+
+Garage.setOf = setOf
+
+-- Keeps the camera between the walls. at and look: metres in the set. Too far out, it comes closer along the same line.
+-- Returns where it stands and how much closer that is, 1 for not at all.
+local function indoors(set: Set, at: Vector3, look: Vector3): (Vector3, number)
+	local room = set.room
+	local low = Vector3.new(AIR - room.w / 2, 0.15, AIR - room.d / 2)
+	local high = Vector3.new(room.w / 2 - AIR, room.h - AIR - 0.2, room.d / 2 + BEHIND - AIR)
+	-- What is being looked at is indoors itself, or nearly.
+	look = look:Max(low):Min(high)
+	at = Vector3.new(at.X, math.clamp(at.Y, low.Y, high.Y), at.Z) -- floor and ceiling only stop it going further down or up
+	local way, share = at - look, 1
+	for _, axis in { "X", "Z" } do
+		local from, by = (look :: any)[axis], (way :: any)[axis]
+		if from + by > (high :: any)[axis] then
+			share = math.min(share, ((high :: any)[axis] - from) / by)
+		elseif from + by < (low :: any)[axis] then
+			share = math.min(share, ((low :: any)[axis] - from) / by)
+		end
+	end
+	return look + way * share, share
+end
+
+-- As much as before in the picture from closer by, up to a point. fov: degrees.
+function Garage.lens(fov: number, share: number): number
+	return math.min(math.deg(2 * math.atan(math.tan(math.rad(fov / 2)) / math.max(share, 0.1))), math.max(fov, 74))
+end
+
+-- eye and look: metres in the car's frame, z backwards, for a car on this stage. Returns the camera and what is left of
+-- the way to it.
+function Garage.view(name: string, far: number?, isTowing: boolean?, eye: Vector3, look: Vector3): (CFrame, number)
+	local stage = Garage.stage(name, far, isTowing) :: CFrame
+	local set = setOf(name, far, isTowing)
+	local base = set:at(0, 0, 0)
+	local at = base:PointToObjectSpace((stage * CFrame.new(eye / M)).Position) * M
+	local to = base:PointToObjectSpace((stage * CFrame.new(look / M)).Position) * M
+	local from, share = indoors(set, at, to)
+	return CFrame.lookAt((base * CFrame.new(from / M)).Position, (base * CFrame.new(to / M)).Position), share
+end
+
 -- What the camera sees in a set: its frame and lens. Offsets are in metres. far: how much room the car takes, as in
 -- Shared/Garage/Cars; a pickup or a lorry is looked at from further back.
-function Garage.shot(name: string, eye: Vector3?, look: Vector3?, far: number?): CFrame
+function Garage.shot(name: string, eye: Vector3?, look: Vector3?, far: number?): (CFrame, number)
 	local set, shot = sets[name], Garage.shots[name]
 	if name == "Main" and (far or 1) > LONG then
 		eye = if (far or 1) > HUGE then Vector3.new(-2.9, 1.8, 7.6) else Vector3.new(-1.9, 1.5, 6.1)
 	end
 	local from, to = eye or shot.eye, look or shot.look
-	return CFrame.lookAt(set:at(from.X, from.Y, from.Z).Position, set:at(to.X, to.Y, to.Z).Position)
+	local at, share = indoors(set, from, to)
+	return CFrame.lookAt(set:at(at.X, at.Y, at.Z).Position, set:at(to.X, to.Y, to.Z).Position), share
 end
 
 -- Where the car stands in a set, on the floor. Nil if there is none in it. A long one stands elsewhere, and one with a
 -- trailer behind it in a place of its own.
 function Garage.stage(name: string, far: number?, isTowing: boolean?): CFrame?
 	if isTowing then
-		Garage.open("Yard")
-		return sets.Yard:at(0, 0, 6) * CFrame.Angles(0, math.rad(180), 0)
+		return setOf(name, far, isTowing):at(0, 0, 6) * CFrame.Angles(0, math.rad(180), 0)
 	end
 	local at = if (far or 1) > LONG and BIG[name] then BIG[name] else STAGES[name]
-	local set = sets[name]
-	if (far or 1) > HUGE and set == sets.Customize then
-		Garage.open("Hall")
-		set = sets.Hall
-	end
-	return if at then set:at(at.x, 0, at.z) * CFrame.Angles(0, math.rad(at.turn), 0) else nil
+	return if at then setOf(name, far):at(at.x, 0, at.z) * CFrame.Angles(0, math.rad(at.turn), 0) else nil
 end
 
 return Garage

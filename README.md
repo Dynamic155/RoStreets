@@ -97,6 +97,7 @@ The car is its own chassis, not a Roblox constraint car and not a box on four ra
 
 - **Wheels** have their own weight and move between two springs: the tire below, the coil spring, damper and rubber stops above. The tire touches the road over an arc, so it rolls over a kerb edge instead of jumping onto it.
 - **Tires** build force from slip ratio and slip angle together. Heavier load brings less grip per kilo. Sliding heats them, heat raises the pressure, and pressure changes stiffness and grip.
+- **Banks:** ground too steep to drive on is a wall to the body and nothing to the wheels (`Vehicle/Banks.luau`), so the side of a mountain stops the car.
 - **Body** gets its weight transfer from the springs. Air drag, downforce front and rear, and anti-roll bars act on it.
 - **Engine parts** (`Vehicle/Tune.luau`) add torque and revs, make the gears longer to suit, and bring boost with its own lag.
 - **Assists** (T turns them off): anti-lock brakes, traction control, stability control, a steering limit and an active rear differential that helps the car turn in.
@@ -212,6 +213,7 @@ luau tests/dressing.luau     # nothing solid stands on the road
 luau -O2 --codegen tests/traffic.luau   # hours of traffic: crashes, red lights, jams, a parked or reckless player
 luau -O2 --codegen tests/pool.luau      # several players sharing one traffic over a bad line
 luau -O2 --codegen tests/fleet.luau     # the six later cars: speed, brakes, bends, kerbs
+luau -O2 --codegen tests/banks.luau     # into the sides of mountains, on their own and along real roads
 luau -O2 --codegen tests/towing.luau    # trailers: pulling, stopping, bends, hills and reversing
 luau tests/score.luau         # what earns points, and the combo
 lune run tests/garage        # buying, painting and fitting, through the real menu and server

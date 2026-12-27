@@ -62,7 +62,7 @@ def run(name, folder, out, pivots=None, spec=None, *_):
     groups = {}
     for m in re.finditer(r'\{ name = "([^"]+)", group = "([^"]+)", material = "([^"]+)"(?:, option = "([^"]+)")?(?:, from = "([^"]+)", mesh = "([^"]+)")?(?:, size = vector.create\(([^)]+)\))?(?:, move = vector.create\(([^)]+)\))?(, turned = true)? \}', text):
         full, group, material, option, source, mesh, size, move, turned = m.groups()
-        if option and option not in fit:
+        if (option and option not in fit) or (os.environ.get("NOGLASS") and material == "Glass"):
             continue
         points, normals, faces = decode(source or folder, mesh or full)
         s = [float(v) for v in size.split(",")] if size else (1, 1, 1)
@@ -198,6 +198,14 @@ def run(name, folder, out, pivots=None, spec=None, *_):
     if "seat" in wanted:
         e = data["eye"]
         shot("seat", (data["driver"], e[1], -e[2]), (data["driver"] - 0.08, e[1] - 0.12, -e[2] + 1), 17)
+    if "dash" in wanted:  # down through the windscreen, then in through the open door, then at the cage from behind
+        e = data["eye"]
+        shot("dash", (1.3, e[1] + 0.75, -e[2] + 2.9), (0, e[1] - 0.12, -e[2] + 0.35), 50)
+        shot("close", (-0.9, e[1] + 0.45, -e[2] + 2.2), (0.15, e[1] - 0.25, -e[2] + 0.5), 40)
+        shot("back", (1.2, e[1] + 0.8, -e[2] - 3.0), (0, e[1] - 0.2, -e[2] - 1.0), 42)
+        pose("DoorRight", -62, "Y")
+        shot("door", (2.9 * far, e[1] + 0.35, -e[2] + 0.9), (0.2, e[1] - 0.25, -e[2] - 0.1), 34)
+        shot("cage", (-1.9, e[1] + 0.95, -e[2] - 3.4), (0.1, e[1] - 0.2, -e[2] - 0.7), 42)
     if "open" in wanted:
         pose("DoorRight", -58, "Y"); pose("DoorLeft", 58, "Y")
         pose("Hood", S.get("hood_open", -50), "X"); pose("Boot", S.get("boot_open", 60), S.get("boot_axis", "X"))

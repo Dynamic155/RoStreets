@@ -210,21 +210,125 @@ DRIVER = S.get("driver", 0.36)
 there = (0, DY, DZ)
 IN = S.get("inside", (DX, 1, 1, DY, DZ))  # what is done to the dashboard and all around it: x, y and z times, then up and ahead
 top = S.get("visors_off")  # too low a roof for the sun visors: then what is above this stays behind
-if top:
-    import fleet_render
-    points, normals, faces = fleet_render.decode("CarMesh", "Body_InteriorMid")
-    points = [(p[0] * IN[0], p[1] * IN[1] + IN[3], -p[2] * IN[2] + IN[4]) for p in points]
-    keep(add_mesh("Interior", points, [(a, c, b) for a, b, c in faces if max(points[i][1] for i in (a, b, c)) < top]), "Body", "InteriorMid")
-lend("CarMesh", r"Body_(" + ("" if top else "InteriorMid|") + r"Interior|Screen|Glow|Gauge|GaugeMark)", IN[:3], (0, IN[3], IN[4]), prefix="In_")
+
+
+def sticking_out(x, y, z, margin=0.0):
+    """How far a point is outside the car's skin, m. Under the hood and below the windows it is inside the body."""
+    if y <= max(deck(x, z), BOTTOM) - margin and abs(x) <= beside(min(y, top_edge(z) - 0.03), z) - margin:
+        return 0
+    if y < BASE:
+        return max(0, abs(x) - beside(y, z) + margin)
+    if y > on_roof(x, z) - margin:
+        return y - on_roof(x, z) + margin
+    return max(0, z - on_cabin(x, y, 1) + margin, on_cabin(x, y, -1) - z + margin, abs(x) - cabin_side(y, z) + margin)
+
+
+def pressed_in(x, y, z, margin):
+    """The nearest place inside: in from the side first, then back from the windscreen."""
+    for _ in range(80):
+        if sticking_out(x, y, z, margin) <= 0:
+            break
+        if y >= BASE and abs(x) > cabin_side(y, z) - margin and cabin_side(y, z) > 0.3:
+            x = math.copysign(cabin_side(y, z) - margin - 0.001, x)
+        else:
+            z -= 0.012 if z > (FOOT_FRONT + FOOT_REAR) / 2 else -0.012
+    return x, y, z
+
+
+import fleet_render
+
+dash_parts = []
+for material in ("Interior", "InteriorMid"):  # made to measure: nothing of it may look out through the windscreen
+    points, normals, faces = fleet_render.decode("CarMesh", "Body_" + material)
+    seen, ids, verts = {}, [], []
+    for q in points:  # corners that were split for their normals are one again
+        key = tuple(round(c, 4) for c in q)
+        if key not in seen:
+            seen[key] = len(verts)
+            x, y, z = q[0] * IN[0], q[1] * IN[1] + IN[3], -q[2] * IN[2] + IN[4]
+            if q[1] > 1.0 and not top:  # the sun visors hang from the roof, wherever that is
+                y, z = q[1] - max(p[1] for p in points) + on_roof(0.36, HEAD_FRONT - 0.13) - 0.048, -q[2] + min(p[2] for p in points if p[1] > 1.0) + HEAD_FRONT - 0.045
+            verts.append(pressed_in(x, y, z, 0.040))
+        ids.append(seen[key])
+    faces = [(ids[a], ids[c], ids[b]) for a, b, c in faces]
+    faces = [f for f in faces if len(set(f)) == 3 and (not top or material == "Interior" or max(verts[i][1] for i in f) < top)]
+    made = add_mesh("Dash", verts, faces)
+    dash_parts.append(made)
+    keep(made, "Body", material)
+lend("CarMesh", r"Body_(Screen|Glow|Gauge|GaugeMark)", IN[:3], (0, IN[3], IN[4]), prefix="In_")
 lend("CarMesh", r"Driver_.*", (1, 1, 1), there)
 lend("CarMesh", r"SteeringWheel_.*|Needle.*")
 seat = (S.get("seat", DRIVER / 0.36), 1, 1)
 lend("CarMesh", r"Body_(Seat\d|SeatAccent)", seat, there, prefix="In_")
 lend("CarMesh", r"Body_harness_race_.*", seat, there)
 if S.get("cage", True):
-    sx, sy, sz, my, mz = S["cage"] if "cage" in S else (DX, 1, 1, DY, DZ)
-    lend("CarMesh", r"Body_cage_half_.*", (sx, sy, sz), (0, my, mz))
-lend("TruckMesh", r"Body_plush_dog_.*", (1, 1, 1), (S.get("dog", 0.0), S["dog_y"] - 1.15, S["dog_z"] - 0.80))
+    # A half cage, bent for this very car: a hoop behind the seats that follows its sides and roof, a diagonal, a bar for
+    # the belts, and stays back to where the wheels push.
+    floor_ = S.get("floor_y", BOTTOM + 0.06) + 0.010
+    zh = -0.605 + DZ + S.get("cage_z", 0.0)
+
+    def beside_me(y, z, off=0.062):
+        """How far out a tube can go at that height."""
+        low_ = min(beside(max(y, BOTTOM + 0.10), z) - 0.115, HALF_LOW * 0.93)
+        if y < BASE:
+            return low_
+        return min(low_, cabin_side(y, z) - off) if y < BASE + 0.12 else cabin_side(y, z) - off
+
+    crown = on_roof(0, zh) - 0.058
+    right = [(beside_me(y, zh), y, zh) for y in np.linspace(floor_, crown - 0.115, 9)]
+    corner = right[-1][0]
+    for t in np.linspace(0.25, 1, 5):  # round the shoulder and along under the roof
+        x = corner * (1 - 0.30 * t ** 1.6)
+        right.append((x, min(crown - 0.115 + 0.115 * math.sin(t * math.pi / 2), on_roof(x, zh) - 0.056), zh))
+    right += [(x, on_roof(x, zh) - 0.056, zh) for x in np.linspace(corner * 0.52, 0, 4)]
+    hoop_ = [(-x, y, z) for x, y, z in right] + right[-2::-1]
+    yb = 0.78 + DY  # shoulders
+    xb = beside_me(yb, zh)
+    made = [tube("hoop", hoop_, 0.021, 12), tube("bar", [(-xb, yb, zh), (xb, yb, zh)], 0.017, 10)]
+    made.append(tube("cross", [(-corner * 0.97, crown - 0.10, zh), (xb * 0.985, yb + 0.012, zh)], 0.016, 10))
+    made.append(tube("low", [(xb * 0.985, yb - 0.012, zh), (-beside_me(floor_ + 0.10, zh), floor_ + 0.10, zh)], 0.016, 10))
+    ze = max(REAR, FOOT_REAR + 0.10)
+    arch_top = WHEEL_Y + S.get("well_up", 0.012) + WELL + 0.012
+    xe = min(S["inner"] + 0.10, beside_me(arch_top, ze))
+    for side in (-1, 1):
+        ys = crown - 0.115
+        for _ in range(40):  # as high as the slope of the back allows
+            way = [(beside_me(ys, zh) * (1 - t) + xe * t, ys * (1 - t) + arch_top * t, zh * (1 - t) + ze * t) for t in np.linspace(0, 1, 12)]
+            if max(sticking_out(*q, 0.045) for q in way[1:]) <= 0:
+                break
+            ys -= 0.015
+        made.append(tube("stay", [(side * x, y, z) for x, y, z in (way[0], way[-1])], 0.017, 10))
+        made.append(soft(box("foot", (0.11, 0.008, 0.11), (side * xe, arch_top, ze)), 0.003, 1))
+        made.append(soft(box("plate", (0.11, 0.008, 0.11), (side * right[0][0], floor_, zh)), 0.003, 1))
+    with option("cage.half"):
+        keep(join("Cage", *made), "Body", "Accent")
+# The dog sits on the dashboard, as far ahead as there is room for its ears.
+from mathutils.bvhtree import BVHTree
+trees = [BVHTree.FromPolygons([v.co for v in m.data.vertices], [tuple(p.vertices) for p in m.data.polygons]) for m in dash_parts]
+
+
+def shelf_at(x, z):
+    """How high the dashboard is there."""
+    y0 = min(on_roof(x, z), on_cabin(x, SILL, 1) and ROOF) - 0.05
+    hits = [t.ray_cast(Vector((x, min(y0, 1.02 + IN[3]), z)), Vector((0, -1, 0)))[0] for t in trees]
+    return max((h.y for h in hits if h), default=None)
+
+
+DOG = None
+for dog_size in (1.0, 0.85, 0.7, 0.6):
+    for z in np.arange(FOOT_FRONT, 0.2 + DZ, -0.01):
+        ys = [shelf_at(x, z + d) for x in (-0.06, 0.02) for d in (-0.04, 0.04)]
+        if None in ys or max(ys) - min(ys) > 0.012 or max(ys) < 0.80 + IN[3] - 0.10 * (1 - IN[1]):
+            continue
+        y = max(ys)
+        if all(sticking_out(x, y + h * dog_size, z + d * dog_size, 0.022) <= 0 for x in (-0.06, 0.02) for h in (0.02, 0.085) for d in (-0.06, 0.05)):
+            DOG = (y, z, dog_size)
+            break
+    if DOG:
+        break
+assert DOG, "no room for the dog"
+print("DOG", NAME, [round(float(v), 3) for v in DOG])
+lend("TruckMesh", r"Body_plush_dog_.*", (DOG[2],) * 3, (0, DOG[0] - 1.15 * DOG[2], DOG[1] - 0.79 * DOG[2]))
 COOL = S.get("cooler") or (0, 0, min(on_body(s * 0.36, y, 1) for s in (-1, 1) for y in (0.36, 0.5, 0.6)) - 0.05)
 NX, NY, NZ = S["bottles"]
 lend("CarMesh", r"Body_nitro_.*", (1, 1, 1), (NX, NY - 0.47, NZ + 1.62))
@@ -251,6 +355,28 @@ size = (S["tire"] / thick, R / radius, R / radius)
 lend(folder, r"Wheel_.*", size)
 lend(folder, r"Caliper_.*", size)
 
+# --- Does it all fit inside? ----------------------------------------------------------------------------------------------------
+
+
+def survey():
+    """Tells what of the borrowed cabin parts looks out of the car, and where."""
+    import fleet_render
+    for name, group, material, fitted, folder, mesh, size, move, turned in borrowed:
+        if not re.match(r"In_|Driver_|SteeringWheel|Needle|Body_(plush|harness|cage)", name):
+            continue
+        points = fleet_render.decode(folder, mesh)[0]
+        at = (0, 0, 0)
+        if group == "Driver":
+            at = (DRIVER, 0, 0)
+        elif group == "SteeringWheel":
+            at = (DRIVER, 0.68 + DY, 0.30 + DZ)
+        elif group.startswith("Needle"):
+            at = (DRIVER + PIVOTS[group][0], PIVOTS[group][1], PIVOTS[group][2])
+        worst = max(((sticking_out(*(p * k), 0.030), p * k) for q in points[::2] for p, k in [(np.array((q[0] * size[0] + move[0] + at[0], q[1] * size[1] + move[1] + at[1], -q[2] * size[2] + move[2] + at[2])), 1)]), key=lambda t: t[0])
+        if worst[0] > 0.0:
+            print(f"OUT {NAME:8s} {name:28s} {worst[0]:.3f} m at {worst[1][0]:.2f} {worst[1][1]:.2f} {worst[1][2]:.2f}")
+
+
 # --- Writing it down --------------------------------------------------------------------------------------------------------------------------------
 PIVOTS = {
     "Body": (0, 0, 0), "DoorRight": (beside(LEDGE - 0.15, DOOR["front"]) - 0.02, LEDGE - 0.25, DOOR["front"] - 0.005), "DoorLeft": (-beside(LEDGE - 0.15, DOOR["front"]) + 0.02, LEDGE - 0.25, DOOR["front"] - 0.005),
@@ -271,6 +397,9 @@ for line in open("src/shared/CarMesh/Manifest.luau"):
         x, y, z = (float(t) for t in m[2].split(","))
         PIVOTS[m[1]] = (x * (IN[0] if S.get('dials_wide') else 1), y * IN[1] + IN[3], z * IN[2] + IN[4])
 
+if os.environ.get("SURVEY"):
+    survey()
+    sys.exit()
 FOLDER = NAME.capitalize() + "Mesh"
 
 
@@ -305,7 +434,7 @@ def describe():
         "pipes": pipes, "tubes": [[long(*p) for p in t] for t in S["tubes"]] if S.get("tubes") else [[(-x, under, -(z_rear + 0.02)), (-x, under, -(z_front - 0.02))], [(x, under, -(z_rear + 0.02)), (x, under, -(z_front - 0.02))], [(-0.40, under + 0.02, -(TAIL + 0.30)), (0.40, under + 0.02, -(TAIL + 0.30))], [(-0.40, under + 0.02, -(NOSE - 0.34)), (0.40, under + 0.02, -(NOSE - 0.34))]],
         "hitch": HITCH or (0, 0), "pivots": {k: PIVOTS[k] for k in ("DoorRight", "DoorLeft", "Hood", "Boot")}, "axles": S["axles"], "track": S["track"], "wheel": R, "wheel_y": WHEEL_Y,
         "door": (DOOR["front"], DOOR["rear"], DOOR["low"], LEDGE), "hood": HOOD or (0, 0, 0, 0), "lid": LID or (0, 0, 0, 0), "dash": (DX, DY, DZ), "side_gate": bool(S.get("gate_side")), "is_gate": bool(GATE), "mid": bool(S.get("mid")), "is_cab": IS_CAB,
-        "engine": E["at"], "bottles": S["bottles"], "dog": (S["dog_y"], S["dog_z"]), "floor": S.get("floor_y", 1.1), "sill_width": x,
+        "engine": E["at"], "bottles": S["bottles"], "dog": (float(DOG[0]), float(DOG[1])), "floor": S.get("floor_y", 1.1), "sill_width": x,
     }
 
 

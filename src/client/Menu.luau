@@ -979,7 +979,8 @@ function Menu.look(self: any, isAtOnce: boolean?)
 		self.visuals.trailer.isOut, isAtOnce = isTowing, true
 	end
 	if name ~= "Customize" and name ~= "Shop" and name ~= "Cars" then
-		self.camera:hold(Garage.shot(name, nil, nil, self.visuals.spec.far), Garage.shots[name].fov, isAtOnce)
+		local frame, share = Garage.shot(name, nil, nil, self.visuals.spec.far)
+		self.camera:hold(frame, Garage.lens(Garage.shots[name].fov, share), isAtOnce)
 		return
 	end
 	local what, page = "", bookOf(self).pages[self.page]
@@ -1006,10 +1007,20 @@ function Menu.look(self: any, isAtOnce: boolean?)
 	local stage = Garage.stage(name, self.visuals.spec.far, isTowing) :: CFrame
 	self.visuals.stage = stage
 	local turn = CFrame.Angles(0, self.spin, 0) * CFrame.new(view.eye / 0.28)
-	local eye = turn.Position + Vector3.new(0, self.tilt / 0.28, 0)
-	local frame = CFrame.lookAt((stage * CFrame.new(eye)).Position, (stage * CFrame.new(view.look / 0.28)).Position)
+	local eye = turn.Position * 0.28 + Vector3.new(0, self.tilt, 0)
+	if self.spin ~= 0 and not isTowing then
+		-- Walking round from a close look at one part must not lead through the car.
+		local spec = self.visuals.spec
+		local wide, long = spec.wide + 0.7, spec.shell.z + 0.7
+		local x, z = eye.X, eye.Z + spec.middle.z
+		if eye.Y < spec.middle.y + spec.shell.y + 0.3 and math.abs(x) < wide and math.abs(z) < long then
+			local out = math.min(wide / math.max(math.abs(x), 1e-3), long / math.max(math.abs(z), 1e-3))
+			eye = Vector3.new(x * out, eye.Y, z * out - spec.middle.z)
+		end
+	end
+	local frame, share = Garage.view(name, self.visuals.spec.far, isTowing, eye, view.look)
 	-- Aims a little to the left of the car and below it, so that it stands clear of the writing.
-	self.camera:hold(frame * CFrame.Angles(math.rad(-4), math.rad(7), 0), 45, isAtOnce)
+	self.camera:hold(frame * CFrame.Angles(math.rad(-4), math.rad(7), 0), Garage.lens(45, share), isAtOnce)
 end
 
 local function enter(self: any, name: string)

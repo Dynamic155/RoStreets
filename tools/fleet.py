@@ -366,7 +366,7 @@ def pane(poly, axis, low, high, name, group, seal=0.020, of=None):
     cut(solid, prism(poly, axis, low, high))
     ring = common(glass_solid, prism(poly.buffer(0.002), axis, low, high), name + "Seal")
     cut(ring, prism(poly.buffer(-seal), axis, low, high))
-    keep(ring, "Boot" if group == "Boot" else "Body", "Rubber")
+    keep(ring, "Body" if of is None else group, "Rubber")
     keep(common(thin, prism(poly.buffer(-seal + 0.004), axis, low, high), name), group, "Glass")
 
 
@@ -418,7 +418,17 @@ if K.get("quarter", True):
 for side, group in ((1, "DoorRight"), (-1, "DoorLeft")):
     low, high = (0.30, 2) if side > 0 else (-2, -0.30)
     for poly, name, in_door in windows:
-        pane(poly, "x", low, high, name, group if in_door else "Body", 0.016)
+        frame_ = None
+        if in_door:
+            # The frame round it comes along when the door opens.
+            ahead_ = front_at(SILL) - A_PILLAR + 0.038
+            line = [(ahead_, BASE - 0.3), (ahead_, SILL), (front_at(TOP + 0.030) - A_PILLAR * 0.75 + 0.014, TOP + 0.030), (post, TOP + 0.030), (post, BASE - 0.3)]
+            # Only the outermost part, or the cut would run on through the roof over the windscreen.
+            edge_ = cabin_side(TOP + 0.02, (post + HEAD_FRONT) / 2) - 0.048
+            frame_ = split(cabin, Polygon(line), "x", *((edge_, 2) if side > 0 else (-2, -edge_)), "DoorTop", 0.0025)
+        pane(poly, "x", low, high, name, group if in_door else "Body", 0.016, frame_)
+        if in_door:
+            keep(frame_, group, "PlasticGloss" if K.get("black", False) else "Paint")
 if K.get("black", False):  # pillars and roof in black, as the fast ones have
     keep(cabin, "Body", "PlasticGloss", "Roof")
 else:
@@ -437,6 +447,21 @@ if not IS_CAB:
     bpy_cowl = shaping.parts[-1][0]
     if sum(p.normal.y for p in bpy_cowl.data.polygons) < 0:
         bpy_cowl.data.flip_normals()
+    # A black strip where the windscreen stands on the body, from one pillar to the other.
+    verts = []
+    reach_ = half_at(low_front) - PILLAR + 0.035
+    for x in np.linspace(-reach_, reach_, 41):
+        y1 = low_front + 0.010
+        z = on_cabin(x, y1, 1)
+        for _ in range(6):
+            z = on_cabin(x, max(deck(x, z + 0.02) + 0.004, BASE + 0.03), 1)
+        y0 = max(deck(x, z + 0.02) + 0.004, BASE + 0.03)
+        ya = max(y1, y0 + 0.004)
+        verts += [(x, ya, on_cabin(x, ya, 1) - 0.004), (x, ya, on_cabin(x, ya, 1) + 0.006), (x, y0 + 0.004, z + 0.010), (x, y0 - 0.004, z + 0.045)]
+    strip_ = add_mesh("Scuttle", verts, [(i * 4 + k, i * 4 + k + 1, i * 4 + k + 5, i * 4 + k + 4) for i in range(40) for k in range(3)])
+    if sum(p.normal.y + p.normal.z for p in strip_.data.polygons) < 0:
+        strip_.data.flip_normals()
+    keep(strip_, "Body", "Plastic")
 for x in S.get("wipers", (0.60, 0.03)):
     y0 = low_front
     points = []

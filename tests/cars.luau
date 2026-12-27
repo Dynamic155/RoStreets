@@ -114,7 +114,8 @@ local function showCar(id)
 	end
 end
 showCar("coupe")
-menu = load("src/client/Menu").new({ stock = stock, visuals = shown, camera = { hold = function() end }, showCar = showCar, play = function() end })
+local seen, lensNow
+menu = load("src/client/Menu").new({ stock = stock, visuals = shown, camera = { hold = function(_, frame, lens) seen, lensNow = frame, lens end }, showCar = showCar, play = function() end })
 menu:open("Main")
 menu:key(Key.Down) menu:key(Key.Return)
 check("the menu leads to the cars", menu.room == "Cars" and menu.screens.Cars.title.Text == "The coupe" and menu.screens.Cars.label.Text == "Work on this one")
@@ -330,6 +331,34 @@ do
 		for name, panel in panels.list do assert(panel.isLatched, `{spec.id}: {name} does not shut, {math.deg(panel.angle)}`) end
 		check(`{spec.name}: doors and lids open and shut`, true)
 		for page = 1, #Catalog.book(spec.id).pages do menu:turnPage(page) for tab = 1, 5 do menu:turnTab(tab) menu:choose(2) end end
+		-- However one turns about it, the camera stays between the walls and out of the car.
+		local Garage = load("src/client/Garage")
+		local looks, tight, widest_ = 0, 1, 0
+		local function peek(name, isTowing)
+			for turn = 0, 11 do for _, tilt in { -0.9, 0, 1.3 } do
+				menu.spin, menu.tilt = turn * math.pi / 6, tilt
+				menu:look(true)
+				local set = Garage.setOf(name, spec.far, isTowing)
+				local p, room = set:at(0, 0, 0):PointToObjectSpace(seen.Position) * 0.28, set.room
+				assert(math.abs(p.X) < room.w / 2 - 0.3 and p.Z > -room.d / 2 + 0.3 and p.Z < room.d / 2 + 2.5 and p.Y > 0.1 and p.Y < room.h - 0.3, `{spec.id} {name} {menu.page} {menu.tab}: camera in the wall at {p}`)
+				local q = it.stage:PointToObjectSpace(seen.Position) * 0.28
+				assert(not (math.abs(q.X) < spec.wide and math.abs(q.Z - spec.middle.z * -1) < spec.shell.z and q.Y < spec.middle.y + spec.shell.y), `{spec.id} {name} {menu.page} {menu.tab}: camera in the car at {q}`)
+				looks += 1
+				widest_ = math.max(widest_, lensNow)
+			end end
+			menu.spin, menu.tilt = 0, 0
+		end
+		for page, one in Catalog.book(spec.id).pages do
+			menu:turnPage(page)
+			for tab = 1, 5 do menu:turnTab(tab) peek("Customize", it.trailer.isOut) end
+		end
+		for _, name in { "Cars", "Shop", "Main", "Play" } do
+			menu:open(name)
+			it.trailer.isOut = false
+			peek(name)
+		end
+		check(`{spec.name}: the camera stays between the walls`, true, `{looks} looks, widest lens {widest_}`)
+		menu:open("Customize")
 		menu:go("Main")
 	end
 	stock.car, stock.garage = "truck", mine
