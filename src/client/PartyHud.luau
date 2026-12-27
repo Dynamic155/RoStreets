@@ -77,7 +77,7 @@ function PartyHud.new(onAgain: () -> (), onLobby: () -> ())
 	local waits = Style.words(card, "The host decides what comes next", 20, Style.marker, Style.blue, 36, 426, PAGE, { TextXAlignment = CENTER })
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	return setmetatable({
-		gui = gui, board = board, title = title, back = back, fill = fill, rows = rows, count = count, grow = grow, card = card, facts = facts, results = results, again = again, lobby = lobby, lobbyText = lobbyText, waits = waits, note = note, noteFor = 0,
+		gui = gui, board = board, title = title, back = back, fill = fill, rows = rows, count = count, grow = grow, card = card, facts = facts, results = results, again = again, againText = againText, lobby = lobby, lobbyText = lobbyText, waits = waits, note = note, noteFor = 0,
 		last = nil :: number?, everyIn = 0, isMph = false,
 	}, PartyHud)
 end
@@ -111,7 +111,7 @@ function PartyHud.update(self: any, dt: number, party: any, me: any, metres: num
 	-- Three, two, one.
 	local left = room.startAt - now
 	local shown: number? = nil
-	if room.settings.mode == "Race" and (room.phase == "Count" or room.phase == "Racing") and left > -1.1 and left < 3.99 then
+	if Rules.isContest(room.settings.mode) and (room.phase == "Count" or room.phase == "Racing") and left > -1.1 and left < 3.99 then
 		shown = math.max(math.ceil(left), 0)
 	end
 	if shown ~= self.last then
@@ -144,6 +144,15 @@ function PartyHud.update(self: any, dt: number, party: any, me: any, metres: num
 		elseif m.rides then
 			local driver = party:member(m.rides)
 			text, order = if driver then "riding" else "", 1e9
+		elseif mode == "Last" then
+			local way = if isMe then metres elseif friend and friend.state then friend.state.metres elseif score then score.metres else 0
+			if m.finished then
+				text, order = "out", 1e8 - m.finished
+			elseif m.isRacing then
+				text, order = far(self, way), -way
+			else
+				text, order = "gone", 1e9
+			end
 		elseif mode == "Race" then
 			local way = if isMe then metres elseif friend and friend.state then friend.state.metres elseif score then score.metres else 0
 			if m.finished then
@@ -170,7 +179,7 @@ function PartyHud.update(self: any, dt: number, party: any, me: any, metres: num
 	for i, row in self.rows do
 		local line = list[i]
 		row.name.Visible, row.value.Visible = line ~= nil, line ~= nil
-		row.name.Text = if line then (if mode == "Race" then `{i}   {line.name}` else line.name) else ""
+		row.name.Text = if line then (if Rules.isContest(mode) then `{i}   {line.name}` else line.name) else ""
 		row.value.Text = if line then line.text else ""
 		if line then
 			row.name.TextColor3 = if line.isMe then Style.tape else Style.chalk
@@ -181,6 +190,8 @@ function PartyHud.update(self: any, dt: number, party: any, me: any, metres: num
 		local total, goal = party:goal()
 		self.title.Text = `Team   {Style.count(math.min(total, goal))} of {Style.count(goal)}`
 		self.fill.Size = UDim2.fromScale(math.clamp(total / goal, 0, 1), 1)
+	elseif mode == "Last" then
+		self.title.Text = if room.phase == "Loading" then "Waiting for everyone" elseif room.phase == "Racing" and room.endAt > 0 then `Furthest behind is out in {math.max(math.ceil(room.endAt - now), 0)} s` else "Last one driving wins"
 	elseif mode == "Race" then
 		self.title.Text = if room.phase == "Loading" then "Waiting for everyone" elseif room.phase == "Racing" and room.endAt > 0 then `{math.max(math.ceil(room.endAt - now), 0)} s left` else `First to {far(self, room.settings.distance)}`
 	else
@@ -197,15 +208,19 @@ function PartyHud.show(self: any, party: any)
 			table.insert(list, m)
 		end
 	end
+	local isLast = room.settings.mode == "Last"
 	table.sort(list, function(a: any, b: any)
-		if a.finished and b.finished then
+		if isLast then
+			return (a.rank or 99) < (b.rank or 99)
+		elseif a.finished and b.finished then
 			return a.finished < b.finished
 		elseif a.finished or b.finished then
 			return a.finished ~= nil
 		end
 		return a.metres > b.metres
 	end)
-	self.facts.Text = `{far(self, room.settings.distance)}`
+	self.facts.Text = if isLast then "Last one driving" else far(self, room.settings.distance)
+	self.againText.Text = if isLast then "Once more" else "Race again"
 	for i, line in self.results do
 		local m = list[i]
 		line.place.Text = if m and m.finished then tostring(i) else ""

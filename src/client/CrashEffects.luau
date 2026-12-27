@@ -182,6 +182,16 @@ function CrashEffects.engineSmoke(parent: BasePart, offset: Vector3): ParticleEm
 	return smoke
 end
 
+-- Nothing lies about any more.
+function CrashEffects.sweep(self: any)
+	for _, bit in self.folder:GetChildren() do
+		if bit ~= self.anchor then
+			bit:Destroy()
+		end
+	end
+	table.clear(self.parts)
+end
+
 -- The world has moved; loose bits move along.
 function CrashEffects.shift(self: any, move: Vector3)
 	for _, bit in self.folder:GetChildren() do

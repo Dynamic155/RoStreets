@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Passes = require(Shared.Scoring.Passes)
 local Score = require(Shared.Scoring.Score)
+local Modes = require(Shared.Scoring.Modes)
 local ChanceCard = require("./ChanceCard")
 local ScoreHud = require("./ScoreHud")
 local Style = require("./Style")
@@ -14,8 +15,10 @@ Runs.__index = Runs
 
 local SET_OFF = 12 / 3.6 -- m/s
 local LINGER = 1.7 -- s to look at the wreck
+local ENDS = 1.1 -- s from the end of the time to the report
 local WORTH = 200 -- points; a shorter run is not worth a word
 local WORTH_SAVING = 1500 -- points; below that nobody is asked whether to carry on
+local CLOCK_COSTS = 2.5 -- s a wreck costs against the clock
 local PATIENCE = 20 -- s for a second chance that was paid for to arrive
 
 -- parts: hud, camera, restart (puts a fresh car on the road).
@@ -37,6 +40,14 @@ function Runs.new(parts: any)
 		penalty = parts.penalty or function(): number?
 			return nil
 		end,
+		-- Whether the wreck must not end in a report: there is more to see in this room.
+		staysOut = parts.staysOut or function(): boolean
+			return false
+		end,
+		replay = parts.replay or function() end, -- shows the crash once more; yields
+		kind = Modes.ENDLESS,
+		escapes = 0, -- from the police
+		isEnded = false, -- by the clock or the police
 		isOffering = false,
 		isBuying = false,
 		isRevived = false, -- once a run
@@ -78,7 +89,7 @@ local function settle(self: any, score: any): any
 	local ok, answer = pcall(function()
 		return self.finish:InvokeServer({
 			total = score.total, metres = score.metres, combo = score.best, drift = score.longest, seconds = score.seconds, top = score.top, misses = score.misses, slings = score.slings,
-			sideways = score.sideways, against = score.against, rain = self.rained, isWreck = self.isWreck, isTest = self.isTest,
+			sideways = score.sideways, against = score.against, rain = self.rained, kind = self.kind, escapes = self.escapes, isWreck = self.isWreck, isTest = self.isTest,
 		})
 	end)
 	if not ok then
@@ -91,9 +102,9 @@ local function settle(self: any, score: any): any
 	return answer
 end
 
-local function report(self: any, score: any)
+local function report(self: any, score: any, title: string?)
 	self.isReported = true
-	self.board:show(score, "Wrecked", function()
+	self.board:show(score, title or "Wrecked", function()
 		return settle(self, score)
 	end)
 end
@@ -158,10 +169,10 @@ function Runs.wreck(self: any)
 	end
 	self.state = "Over"
 	local score = self.score
-	local penalty = self.penalty()
+	local penalty = self.penalty() or (if self.kind == Modes.CLOCK then CLOCK_COSTS else nil)
 	if penalty then
 		task.delay(penalty, function()
-			if self.score == score and self.state == "Over" then
+			if self.score == score and self.state == "Over" and not self.isEnded and not Swipe.isBusy then
 				self.restart()
 				score:bump()
 				self.passes:clear()
@@ -175,11 +186,17 @@ function Runs.wreck(self: any)
 	self.camera:show(true)
 	self.hud:hide(true)
 	self.board.board.Visible = false
+	if self.staysOut() then
+		return
+	end
 	task.delay(LINGER, function()
+		if self.score == score and not Swipe.isBusy then
+			self.replay()
+		end
 		if self.score == score and not Swipe.isBusy then
 			local chance = self.chance
 			local left, price = if chance then chance.left() else 0, if chance then chance.price() else nil
-			if not self.isRevived and score.total >= WORTH_SAVING and (left > 0 or price) then
+			if self.kind == Modes.ENDLESS and not self.isRevived and score.total >= WORTH_SAVING and (left > 0 or price) then
 				self.isOffering = true
 				self.card:show(score.total, if left > 0 then `Carry on   {left} left` else `Carry on   R$ {price}`)
 			else
@@ -187,6 +204,35 @@ function Runs.wreck(self: any)
 			end
 		end
 	end)
+end
+
+-- Ends without a wreck: the time is up, or the police have them.
+function Runs.over(self: any, title: string)
+	if self.state == "Waiting" or self.isEnded or self.isWreck then
+		return
+	end
+	self.state, self.isEnded = "Over", true
+	local score = self.score
+	score:finish()
+	self.camera:show(true)
+	self.hud:hide(true)
+	self.board.board.Visible = false
+	task.delay(ENDS, function()
+		if self.score == score and not Swipe.isBusy then
+			report(self, score, title)
+		end
+	end)
+end
+
+-- Out of it while the others go on. Main decides what comes next; the run is paid by close.
+function Runs.halt(self: any)
+	if self.state == "Driving" then
+		self.state, self.isEnded = "Over", true
+		self.score:finish()
+		self.camera:show(true)
+		self.hud:hide(true)
+		self.board.board.Visible = false
+	end
 end
 
 -- No, thank you: on to the job card.
@@ -260,7 +306,7 @@ local function wrapUp(self: any, next_: () -> (), back: boolean?)
 		self.score = Score.new()
 		self.passes:clear()
 		self.isReported, self.isAgainst, self.isRevived = false, false, false
-		self.isWreck, self.isTest, self.rained = false, false, 0
+		self.isWreck, self.isTest, self.rained, self.isEnded, self.escapes = false, false, 0, false, 0
 		self.card:hide()
 		self.camera:show(false)
 		self.hud:hide(false)
@@ -311,7 +357,7 @@ function Runs.close(self: any)
 	self.score = Score.new()
 	self.passes:clear()
 	self.isReported, self.isAgainst, self.isRevived, self.isWreck, self.isTest = false, false, false, false, false
-	self.rained = 0
+	self.rained, self.isEnded, self.escapes = 0, false, 0
 	self.camera:show(false)
 	self.board:reset()
 	self.state = "Waiting"

@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Offers = require(Shared.Garage.Offers)
+local Modes = require(Shared.Scoring.Modes)
 local Score = require(Shared.Scoring.Score)
 local Save = require("./Save")
 
@@ -48,7 +49,19 @@ function Runs.start()
 		local earned = math.floor(Score.cash(total) * more + 0.001)
 		-- An admin who switched the damage off, or the like, is only trying things out.
 		local isTest = sent.isTest == true
-		local isBest = total > record.best and not isTest
+		-- Only an ordinary run counts for the best and the longest. The others have records of their own.
+		local kind = if Modes.isKnown(sent.kind) then sent.kind else Modes.ENDLESS
+		local isEndless = kind == Modes.ENDLESS
+		local isBest = false
+		if isTest then
+			isBest = false
+		elseif kind == Modes.CLOCK then
+			isBest = metres > record.clock
+		elseif kind == Modes.CHASE then
+			isBest = number(sent.seconds, seconds) > record.chase
+		else
+			isBest = total > record.best
+		end
 		Save.change(player, function(r)
 			r.cash += earned
 			if isTest then
@@ -65,8 +78,15 @@ function Runs.start()
 			r.sideways += number(sent.sideways, seconds)
 			r.against += number(sent.against, seconds)
 			r.rain += number(sent.rain, seconds)
-			r.best = math.max(r.best, math.floor(total))
-			r.farthest = math.max(r.farthest, metres)
+			if isEndless then
+				r.best = math.max(r.best, math.floor(total))
+				r.farthest = math.max(r.farthest, metres)
+			elseif kind == Modes.CLOCK then
+				r.clock = math.max(r.clock, metres)
+			else
+				r.chase = math.max(r.chase, number(sent.seconds, seconds))
+				r.escapes += math.floor(number(sent.escapes, seconds / 20))
+			end
 			r.combo = math.max(r.combo, number(sent.combo, 8))
 			r.drift = math.max(r.drift, number(sent.drift, 600))
 		end)
@@ -78,7 +98,7 @@ function Runs.start()
 				slings = math.floor(number(sent.slings, seconds)), sideways = number(sent.sideways, seconds), against = number(sent.against, seconds), combo = number(sent.combo, 8), earned = earned,
 			})
 		end
-		return { earned = earned, cash = record.cash, best = record.best, isBest = isBest, runs = record.runs, more = more }
+		return { earned = earned, cash = record.cash, best = record.best, kind = kind, clock = record.clock, chase = record.chase, isBest = isBest, runs = record.runs, more = more }
 	end
 end
 

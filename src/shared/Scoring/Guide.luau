@@ -45,6 +45,16 @@ local chapters: { Chapter } = {
 		},
 	},
 	{
+		name = "Kinds", title = "Kinds of runs", lines = {
+			{ name = "Where they are", text = "Play, Singleplayer. Drive again starts the same kind once more." },
+			{ name = "Endless", text = "The road goes on until you wreck. Only this one counts for Best run and Longest run." },
+			{ name = "Time attack", text = "A gate every 800 m gives time, less each time. Close passes add a second or two. A wreck costs 2.5 seconds." },
+			{ name = "Police chase", text = "Keep out of sight for 11 seconds to lose them. Standing still beside one of them ends it." },
+			{ name = "More stars", text = "More and faster cars, and from the third star road blocks. The other side of the road stays open." },
+			{ name = "Knocking them out", text = "One hard hit does it, or several small ones. It pays, but it hurts your car as well." },
+		},
+	},
+	{
 		name = "Garage", title = "Spending it", lines = {
 			{ name = "First buy", text = "An exhaust or an intake. A little more power for little money." },
 			{ name = "Parts", text = "Wheels, wings, engine, gearing, nitrous. Some change how she drives, some only how she looks." },
@@ -67,6 +77,7 @@ local chapters: { Chapter } = {
 			{ name = "Host a room", text = "Play, Multiplayer, Host a room. Give the five letters to your friends." },
 			{ name = "The host decides", text = "Mode, traffic, contact, weather, and when everybody sets off." },
 			{ name = "Race", text = "First over the distance wins. A wreck costs two and a half seconds." },
+			{ name = "Last one driving", text = "One car each. After a minute whoever is furthest behind is out, then another every 30 seconds." },
 			{ name = "Team score", text = "Everybody's points fill one goal, which pays everyone." },
 			{ name = "Ride along", text = "Sit in a friend's car and get half of what their runs pay." },
 		},

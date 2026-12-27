@@ -47,8 +47,8 @@ local function join(id, name)
 	function c.ask(...) local answer, problem = c.ask_:InvokeServer(...) task.wait(0.06) return answer, problem end
 	return c
 end
-local function drive(c, z, score, metres, x)
-	c.packet:FireServer(Wire.car({ time = line.now(), serial = 999, x = x or 0, y = 0, z = z, turn = { x = 0, y = 0, z = 0, w = 1 }, vx = 0, vy = 0, vz = 30, yaw = 0, steer = 0, throttle = 1, brake = 0, rpm = 4000, gear = 3, springs = { 0.2, 0.2, 0.2, 0.2 }, doors = {}, score = score or 0, metres = metres or 0 }))
+local function drive(c, z, score, metres, x, isOut)
+	c.packet:FireServer(Wire.car({ time = line.now(), serial = 999, x = x or 0, y = 0, z = z, turn = { x = 0, y = 0, z = 0, w = 1 }, vx = 0, vy = 0, vz = 30, yaw = 0, steer = 0, throttle = 1, brake = 0, rpm = 4000, gear = 3, springs = { 0.2, 0.2, 0.2, 0.2 }, doors = {}, out = isOut == true, score = score or 0, metres = metres or 0 }))
 end
 
 -- ---------------------------------------------------------------- Codes and hosts
@@ -186,6 +186,35 @@ check("the room lives on without its host", a.room == nil and b.room.host == b.r
 b.ask("leave")
 task.wait(0.1)
 check("until the last one goes", b.ask("join", code) == false and memory.Rooms[code] == nil)
+
+-- ---------------------------------------------------------------- The last one driving
+Rules.CUT_FIRST, Rules.CUT, Rules.COUNT = 2.5, 2, 1
+do
+	a.ask("create") b.ask("join", a.room.code) c.ask("join", a.room.code)
+	local d = join(4, "Dee")
+	check("last one driving", a.ask("set", "mode", "Last") == true and d.ask("join", a.room.code) == true and a.ask("start") == true and a.room.phase == "Loading")
+	for _, one in { a, b, c, d } do one.ask("drive") one.event:FireServer("ready") end
+	local begun = os.clock()
+	while a.room.phase ~= "Racing" and os.clock() - begun < 10 do task.wait(0.1) end
+	check("all of them set off", a.room.phase == "Racing" and a.room.endAt > line.now())
+	local wins, cash = records[a.player].wins, records[d.player].cash
+	local way = 0
+	local function on(seconds, who) for _ = 1, seconds * 10 do way += 3 for one, share in who do drive(one, way * share, 0, way * share) end task.wait(0.1) end end
+	on(0.5, { [a] = 1, [b] = 0.8, [c] = 0.6, [d] = 0.9 })
+	drive(d, 5, 0, way, nil, true)
+	task.wait(0.2)
+	local function of(one) for _, m in a.room.members do if m.serial == one.room.me then return m end end return nil end
+	check("a wreck is the end of it", of(d).finished and of(d).rank == 4 and of(d).prize > 0 and records[d.player].cash == cash + of(d).prize and a.room.phase == "Racing")
+	check("one may look on then, but not drive", d.ask("drive") == false and type(d.ask("watch")) == "table" and of(d).isWatching)
+	check("the others may not", b.ask("watch") == false)
+	on(2.6, { [a] = 1, [b] = 0.8, [c] = 0.6 })
+	check("whoever is furthest behind is next", of(c).rank == 3 and not of(b).finished and not of(a).finished)
+	on(2.2, { [a] = 1, [b] = 0.8 })
+	check("until one is left, who wins", of(b).rank == 2 and of(a).rank == 1 and a.room.phase == "Results" and of(a).prize > of(b).prize and of(b).prize > of(d).prize, of(a).prize)
+	check("and has a win to show for it", records[a.player].wins == wins + 1 and records[b.player].wins == 0)
+	check("on to the next", a.ask("start") == true and a.room.phase == "Loading" and of(d).finished == nil and of(d).isRacing)
+	for _, one in { d, c, b, a } do one.ask("leave") end
+end
 
 -- ---------------------------------------------------------------- Strangers and other servers
 check("quick join opens a room for anybody", a.ask("quick") == true and a.room.isPublic and a.room.settings.contact == false and a.ask("set", "contact", true) == false)

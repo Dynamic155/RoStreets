@@ -72,7 +72,7 @@ for name, module in {
 	Deliveries = { new = function() return blank() end },
 	Hud = { new = function() return blank({ help = {}, telemetry = {}, say = function(_, text) table.insert(said, text) end }) end },
 	Runs = { new = function(p) runs = blank({ closed = 0, isBuying = false, isOffering = false, parts = p, state = "Driving", score = score, board = { board = {}, reset = function() end }, isLocked = function() return false end, close = function() runs.closed += 1 end, leave = function() p.restart() p.garage() end }) return runs end },
-	Controls = { touch = false, read = function() return keys end },
+	ModeHud = { new = function() return blank() end }, Controls = { touch = false, read = function() return keys end },
 	Sky = blank({ NIGHT = 2, time = 0, names = { [0] = "Day", "Sunset", "Night", "Morning" } }),
 	SpeedEffects = { new = function() return blank() end }, CarSounds = { new = function(vehicle) return blank({ vehicle = vehicle }) end },
 	PartyHud = { new = function() return blank({ show = function() results += 1 end }) end },
@@ -104,6 +104,10 @@ local first
 local newParty = Party.new
 Party.new = function(...) local p = newParty(...) first = first or p return p end
 load("src/client/World").warm = function() end
+local extras: any
+local Extras = load("src/client/Extras")
+local newExtras = Extras.new
+Extras.new = function(...) extras = newExtras(...) return extras end
 load("src/client/Main.client")
 local chassis: any = mine.PrimaryPart
 check("the game starts", step and frame and parts and first and not chassis.Anchored == false)
@@ -414,6 +418,47 @@ menu:drive()
 run(1)
 check("alone again, on the road of before", not first:isIn() and first.world == nil and not open and not chassis.Anchored)
 check("nothing left over from the room", next(first.friends) == nil)
+
+-- Other kinds of runs, with everything there is of the game around them.
+friend.party.room = nil
+moveFriend = function() end
+runs.state = "Driving"
+runs.isEnded, runs.isWreck, runs.escapes, runs.score = false, false, 0, { total = 0, misses = 0, slings = 0, sideways = 0, against = 0, bonus = function(self, _, points) self.total += points end }
+local modes = extras.modes
+menu.drive = function(_, kind) swipe.run(function() open = false parts.play(kind) end) end
+menu:drive("Clock")
+keys.forward = 0.5
+run(3)
+check("against the clock, on the real road", modes.kind == "Clock" and modes.clock and modes.clock.left < 39 and modes.clock.far > modes.clock.from + 5, modes.clock and modes.clock.left)
+modes.clock.from = modes.clock.far - 799
+run(0.6)
+check("through a gate", modes.clock.gates == 1 and runs.score.total == 250)
+runs.score = table.clone(runs.score)
+menu:drive("Chase")
+run(1)
+check("from the police", modes.kind == "Chase" and modes.chase and not modes.clock)
+run(9)
+modes.chase.restFor = 0
+run(6)
+check("who come", modes.chase.heat >= 1 and #modes.chase.units >= 1 and (modes.chase.units[1].car.v > 5 or modes.chase.units[1].car.state == "Loose"), #modes.chase.units)
+local replay = extras.replay
+replay.gui, replay.bars = {}, {}
+check("the last seconds are remembered", #replay.frames > 30 and next(replay.frames[#replay.frames].cars) ~= nil, #replay.frames)
+replay:mark("hit", Vector3.zero, vector.create(0, 0.5, -2), vector.create(0, 0, 1), 16, 0.6, nil)
+replay:crash()
+run(1.3)
+local over = false
+task.spawn(function() runs.parts.replay() over = true end)
+run(0.5)
+check("a crash is shown once more", replay.isOn and chassis.Anchored)
+run(7)
+check("and then it is over", over and not replay.isOn and not chassis.Anchored)
+runs.isWreck = true
+run(1)
+extras.modes:quit()
+local cops = 0
+for _, car in load("src/client/TrafficView") and modes.view.traffic.cars do cops += if car.isPolice then 1 else 0 end
+check("nobody is left behind", cops == 0)
 print(`{frames} frames, {slow} of them slow; {math.floor(line.sent / 1000)} kB over the line`)
 print("all checks passed")
 process.exit(0)

@@ -47,6 +47,8 @@ function Crash.new(parts: any)
 		-- For the others in a room: a dent, in the frame of the model, and a car that is whole again.
 		onDent = function(_point: vector, _push: vector, _speed: number, _width: number) end,
 		onMend = function() end,
+		-- For the replay: whatever the damage was told.
+		onMark = function(_kind: string, _velocity: Vector3, ...: any) end,
 		-- For the ears: how hard it hit and the place, or how hard it rubs.
 		onNoise = function(_strength: number, _at: Vector3) end,
 		onScrape = function(_strength: number) end,
@@ -151,12 +153,14 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 	if not width then
 		return
 	end
-	local depth = damage:hit(point, push, hit.speed, width, if self.otherFor > 0 then self.other else nil)
+	local from = if self.otherFor > 0 then self.other else nil
+	local depth = damage:hit(point, push, hit.speed, width, from)
 	if depth <= 0 then
 		return
 	end
 	self.onBump()
 	self.onDent(point, push, hit.speed, width)
+	self.onMark("hit", velocity, point, push, hit.speed, width, from)
 	local strength = math.clamp((hit.speed - 1) / 14, 0.05, 1)
 	local out = origin:VectorToWorldSpace(-Vector3.new(push.x, push.y, push.z))
 	local paint = self.visuals.body.damage.options.color
@@ -231,7 +235,9 @@ local function rub(self: any, contact: Contact, origin: CFrame, velocity: Vector
 	if not widthAt(self, at) then
 		return
 	end
-	self.visuals.body.damage:scrape(point, -flip(push), flip(along), 0.07, strength, if self.otherFor > 0 then self.other else nil)
+	local from = if self.otherFor > 0 then self.other else nil
+	self.visuals.body.damage:scrape(point, -flip(push), flip(along), 0.07, strength, from)
+	self.onMark("scrape", velocity, point, -flip(push), flip(along), 0.07, strength, from)
 	-- Along a wall it is the mirror that goes first.
 	self.visuals.body.damage:shake(vector.create(point.x, 0.9, point.z), 2.5 + strength * 3, 0.15, 0.06)
 	if speed > 3 then

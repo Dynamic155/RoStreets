@@ -66,7 +66,7 @@ for _, chapter in Guide do
 	assert(#chapter.lines <= 6, chapter.name .. " is too long for its page")
 	for _, line in chapter.lines do assert(#line.text <= 125, line.name .. ": " .. #line.text) end
 end
-check("every chapter fits its page", #Guide == 8)
+check("every chapter fits its page", #Guide == 9)
 
 -- ---------------------------------------------------------------- Photo mode
 local camera: any = { CFrame = roblox.CFrame.new(0, 10, 0), FieldOfView = 70 }

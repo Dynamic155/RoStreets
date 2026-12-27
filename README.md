@@ -76,7 +76,7 @@ A room has a code of five letters, up to eight players, and a host who decides a
 - **Cars** are run by their own player's device, which tells the others about 20 times a second (`Shared/Net/Wire.luau`). `client/Remote.luau` draws a friend's car where it must be by now, and makes it solid when it is near and contact is on.
 - **Traffic is one pool.** Every car is driven by the device of whoever is nearest, and the others follow what they hear. It changes hands when somebody else gets clearly nearer, hits it, or its driver leaves. New cars appear only where nobody is looking, and go when nobody is near. See the parts about guests in `Traffic/Traffic.luau`.
 - **The server** (`server/Rooms.luau`) keeps the rooms, passes messages on to whoever is close enough, counts, pays, and checks that what it is told could be true. Rules, prizes and goals are in `Shared/Net/Rules.luau`.
-- **Free cruise:** come and go. **Race:** a new road, everyone lined up, first over the distance wins, and a wreck costs 2.5 seconds. **Team score:** everybody's points fill one goal, which pays everyone and then grows.
+- **Free cruise:** come and go. **Race:** a new road, everyone lined up, first over the distance wins, and a wreck costs 2.5 seconds. **Last one driving:** a wreck puts you out, and so does being furthest behind when the time is up. **Team score:** everybody's points fill one goal, which pays everyone and then grows.
 - **Riding along:** asked for in the room before setting off. A passenger sees the friend's car from outside or from the next seat, and gets half of what the driver's runs pay.
 - `client/Party.luau` is the room on the player's side, `client/LobbyRoom.luau` and `client/PartyHud.luau` its screens.
 
@@ -87,6 +87,12 @@ A room has a code of five letters, up to eight players, and a host who decides a
 - **The tutorial** is `client/FirstDrive.luau`, eight prompts on the road, for new players and from the menu; and the book `client/GuideRoom.luau` with the pages in `Scoring/Guide.luau`. After changing those run `lune run tools/guide`.
 - **`client/Extras.luau`** ties the weather, lesson, photo mode, picture quality and rumble to the drive, so that `Main` stays readable.
 - **Numbers** about players go to Roblox's own Analytics page: how far new players get, where cash comes from and goes. See `server/Metrics.luau`.
+
+## Kinds of runs
+
+- **Alone** (`Scoring/Modes.luau`, on the road by `client/Modes.luau`): endless; time attack, with a gate every 800 m; and the police chase. `Traffic/Chase.luau` drives the police: they follow the trail the player has left, not a lane, and are knocked about by the same physics as everybody else.
+- **In a room**, next to cruise, race and team score: last one driving. A wreck is the end, and from the first minute on whoever is furthest behind goes too. `server/Rooms.luau` decides.
+- **The crash moment** (`client/Replay.luau`) keeps the last three seconds of the car and the traffic near it, mends the car, and bends it again at the same moments while the camera watches from the roadside. Only when driving alone.
 
 ## Records
 

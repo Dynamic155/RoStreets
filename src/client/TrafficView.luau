@@ -37,6 +37,8 @@ local LOOKS: { [string]: Look } = {
 	TailLight = { color = rgb(105, 10, 14), material = Plastic, reflectance = 0.06 },
 	IndicatorLeft = { color = rgb(158, 86, 14), material = Plastic, reflectance = 0.06 },
 	IndicatorRight = { color = rgb(158, 86, 14), material = Plastic, reflectance = 0.06 },
+	LampRed = { color = rgb(120, 14, 16), material = Plastic, reflectance = 0.1 },
+	LampBlue = { color = rgb(18, 34, 130), material = Plastic, reflectance = 0.1 },
 	TaxiLamp = { color = rgb(232, 214, 150), material = Plastic },
 }
 
@@ -49,8 +51,11 @@ local PAINTS: { [string]: { Color3 } } = {
 	Work = { rgb(232, 232, 228), rgb(232, 232, 228), rgb(214, 216, 216), rgb(44, 78, 120), rgb(150, 34, 30), rgb(212, 158, 40), rgb(70, 74, 78) },
 	Bus = { rgb(38, 92, 150), rgb(178, 40, 36), rgb(44, 118, 86) },
 	Taxi = { rgb(238, 180, 32) },
+	Police = { rgb(230, 232, 234) },
 }
-local PALETTE = { Taxi = "Taxi", Bus = "Bus", Truck = "Work", Van = "Work" }
+local PALETTE = { Taxi = "Taxi", Police = "Police", Bus = "Bus", Truck = "Work", Van = "Work" }
+
+local STRIPE = 0.898 -- m from the middle of a saloon to its doors
 
 type Piece = { part: MeshPart, offset: CFrame }
 type Wheel = { pieces: { Piece }, at: CFrame, turn: CFrame, isFront: boolean }
@@ -68,6 +73,7 @@ type Look3D = {
 	impact: any,
 	color: Color3,
 	smoke: ParticleEmitter?,
+	base: CFrame?, -- where it was last drawn
 	posed: CFrame?, -- of a car that somebody else's device is moving
 	moved: Vector3?,
 	spin: number,
@@ -164,6 +170,8 @@ function TrafficView.new(world: any, seed: number, density: number, serial: numb
 		massPerKg = 0.22,
 		-- Called with the car and the closing speed in m/s whenever the player hits someone.
 		onHit = nil :: ((car: any, speed: number, color: Color3) -> ())?,
+		-- Told of every dent, so that it can be shown again.
+		onDent = function(_car: any, _velocity: Vector3, _point: vector, _push: vector, _hard: number) end,
 		effects = nil :: any, -- CrashEffects, shared with the player's car
 		parts = {} :: { BasePart },
 		frames = {} :: { CFrame },
@@ -208,7 +216,7 @@ local function build(self: any, kind: any): Look3D
 	local model = if kind.model == "Bus" and not self.world.leftHand then "BusRight" else kind.model
 	local look: Look3D = {
 		model = kind.name, body = {}, wheels = {}, lights = {}, paint = {}, parts = {}, beam = nil, hull = nil,
-		pieces = {}, damage = nil, impact = nil, color = Color3.new(), smoke = nil, posed = nil, moved = nil,
+		pieces = {}, damage = nil, impact = nil, color = Color3.new(), smoke = nil, base = nil, posed = nil, moved = nil,
 		spin = 0, roll = 0, pitch = 0, heading = 0, shown = {},
 	}
 	local function add(name: string, into: { Piece }, scale: Vector3)
@@ -239,6 +247,32 @@ local function build(self: any, kind: any): Look3D
 		look.lights.Paint = { box :: any }
 		table.insert(look.parts, box :: any)
 		table.insert(look.body, { part = box :: any, offset = CFrame.new(0, (kind.height + 0.3) / 2 / M, 0) })
+	end
+	if kind.name == "Police" then
+		-- What makes a plain saloon one of theirs: lamps on the roof, a stripe along the doors and a bar at the front.
+		local function box(name: string, x: number, y: number, z: number, w: number, h: number, l: number)
+			local part = Instance.new("Part")
+			part.Name = name
+			part.Anchored = true
+			part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+			local plain = LOOKS[name]
+			part.Color = if plain then plain.color else rgb(24, 58, 140)
+			part.Material = Plastic
+			part.Size = Vector3.new(w, h, l) / M
+			look.lights[name] = look.lights[name] or {}
+			table.insert(look.lights[name], part :: any)
+			table.insert(look.parts, part :: any)
+			table.insert(look.body, { part = part :: any, offset = CFrame.new(x / M, y / M, z / M) })
+		end
+		local top = kind.height
+		box("Trim", 0, top + 0.02, 0.12, 1.16, 0.05, 0.24)
+		box("LampRed", -0.33, top + 0.09, 0.12, 0.46, 0.11, 0.22)
+		box("LampBlue", 0.33, top + 0.09, 0.12, 0.46, 0.11, 0.22)
+		for _, side in { -1, 1 } do
+			box("Stripe", side * STRIPE, 0.65, 0.1, 0.02, 0.15, 2.3)
+			box("Trim", side * 0.34, 0.52, -kind.length / 2 - 0.05, 0.07, 0.5, 0.08)
+		end
+		box("Trim", 0, 0.68, -kind.length / 2 - 0.06, 1.1, 0.07, 0.08)
 	end
 	look.paint = look.lights.Paint
 	local size = Manifest[kind.model]
@@ -298,7 +332,7 @@ function TrafficView.release(self: any, car: any)
 		return
 	end
 	self.looks[car] = nil
-	look.impact, look.posed, look.moved = nil, nil, nil
+	look.impact, look.posed, look.moved, look.base = nil, nil, nil, nil
 	if look.damage then
 		-- A battered car is not worth keeping.
 		look.damage:destroy()
@@ -337,6 +371,7 @@ local function light(look: Look3D, name: string, level: number, dim: Color3, bri
 end
 
 local ORANGE, RED, DARK_RED, WHITE = rgb(255, 150, 20), rgb(255, 26, 20), rgb(150, 10, 12), rgb(255, 250, 232)
+local BLUE = rgb(40, 90, 255)
 
 local function updateLights(self: any, car: any, look: Look3D, night: boolean)
 	-- Everyone blinks in their own time.
@@ -348,6 +383,12 @@ local function updateLights(self: any, car: any, look: Look3D, night: boolean)
 	light(look, "TailLight", if car.isBraking then 2 elseif night then 1 else 0, DARK_RED, RED)
 	local flash = car.flash > 0 and car.flash % 0.3 > 0.12
 	light(look, "Headlight", if night or flash then 2 else 0, WHITE, WHITE)
+	if car.isPolice or look.shown.LampRed then
+		-- Out of action they go dark.
+		local turn = if car.isPolice then (self.blink + car.id * 0.21) % 0.5 else 1
+		light(look, "LampRed", if turn < 0.25 and turn % 0.125 < 0.08 then 2 else 0, RED, RED)
+		light(look, "LampBlue", if turn >= 0.25 and turn < 0.5 and turn % 0.125 < 0.08 then 2 else 0, BLUE, BLUE)
+	end
 	light(look, "TaxiLamp", if night then 2 else 0, WHITE, rgb(255, 224, 140))
 end
 
@@ -358,6 +399,7 @@ local BITS = { rgb(24, 24, 26), rgb(205, 210, 214), rgb(120, 20, 22) }
 -- Dents a car. at: where it stands. velocity: m/s in the world. point, push: in the frame of its model.
 local function dent(self: any, car: any, look: any, at: CFrame, velocity: Vector3, point: vector, push: vector, hard: number)
 	local kind = car.kind
+	self.onDent(car, velocity, point, push, hard)
 	if not look.damage then
 		local half, wide = kind.length / 2 + 0.04, kind.width / 2 + 0.16
 		local damage = CarDamage.new({
@@ -404,6 +446,9 @@ function TrafficView.feel(self: any, car: any, look: any, cf: CFrame, at: CFrame
 	if not hit or hit.speed < 1.4 then
 		return
 	end
+	if car.isPolice then
+		car.hitAt = math.max(car.hitAt, hit.speed)
+	end
 	dent(self, car, look, at, velocity, vector.create(hit.point.x, hit.point.y, -hit.point.z), vector.create(hit.push.x, hit.push.y, -hit.push.z), hit.speed)
 end
 
@@ -441,6 +486,79 @@ function TrafficView.news(self: any): ({ Traffic.News }, { Traffic.Wreck })
 	return list, wrecks
 end
 
+-- Where every part of a car goes that stands at base.
+local LIFT = CFrame.new(0, 0.45 / M, 0)
+local function pose3D(l: Look3D, base: CFrame, steer: number, parts: { BasePart }, frames: { CFrame })
+	local body = base * LIFT * CFrame.Angles(l.pitch, 0, l.roll) * LIFT:Inverse()
+	for _, piece in l.body do
+		table.insert(parts, piece.part)
+		table.insert(frames, body * piece.offset)
+	end
+	local rolling = CFrame.Angles(l.spin, 0, 0)
+	for _, wheel in l.wheels do
+		local hub = base * wheel.at
+		if wheel.isFront then
+			hub *= CFrame.Angles(0, -steer, 0)
+		end
+		hub = hub * rolling * wheel.turn
+		for _, piece in wheel.pieces do
+			table.insert(parts, piece.part)
+			table.insert(frames, hub * piece.offset)
+		end
+	end
+end
+
+-- For the replay: where the cars near a place are now, and later putting them there again.
+function TrafficView.note(self: any, at: Vector3, far: number): { [any]: CFrame }
+	local list = {}
+	for car, look in self.looks do
+		local base = look.base
+		if base and (base.Position - at).Magnitude < far then
+			list[car] = base
+		end
+	end
+	return list
+end
+
+function TrafficView.show(self: any, places: { [any]: CFrame })
+	local parts, frames = self.parts, self.frames
+	table.clear(parts)
+	table.clear(frames)
+	for car, base in places do
+		local look = self.looks[car]
+		if look then
+			pose3D(look, base, car.steer, parts, frames)
+			if look.damage then
+				look.damage:update()
+			end
+		end
+	end
+	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+-- Nothing that physics moves goes anywhere until this is over.
+function TrafficView.freeze(self: any, isFrozen: boolean)
+	for _, look in self.looks do
+		if look.hull then
+			look.hull.Anchored = isFrozen
+		end
+	end
+end
+
+-- A dent once more, or a car as it was before the first one.
+function TrafficView.dentAgain(self: any, car: any, velocity: Vector3, point: vector, push: vector, hard: number)
+	local look = self.looks[car]
+	if look and look.base then
+		dent(self, car, look, look.base, velocity, point, push, hard)
+	end
+end
+function TrafficView.mend(self: any, car: any)
+	local look = self.looks[car]
+	if look and look.damage then
+		look.damage:restore()
+	end
+end
+
 -- Moves everything to where the traffic is. x, z: the player in physics metres. eye: the camera's frame.
 function TrafficView.update(self: any, dt: number, now: number, player: any, eye: CFrame, night: boolean)
 	if not self.isReady then
@@ -466,6 +584,7 @@ function TrafficView.update(self: any, dt: number, now: number, player: any, eye
 			local ahead = cf.LookVector
 			self:feel(car, look, cf, at, v, dt)
 			traffic:setBody(car, at.X * M + ox, at.Y * M, -at.Z * M + oz, math.atan2(ahead.X, -ahead.Z), v.X, -v.Z)
+			car.isUp = cf.UpVector.Y > 0.8
 			if traffic:recover(car) then
 				(hull :: BasePart):Destroy()
 				look.hull = nil
@@ -535,29 +654,12 @@ function TrafficView.update(self: any, dt: number, now: number, player: any, eye
 			l.roll += (math.clamp(car.v * turn / math.max(dt, 1e-3), -5, 5) * soft - l.roll) * ease
 			l.pitch += (car.a * soft * 0.8 - l.pitch) * ease
 		end
-		l.heading = car.h
-		local lift = CFrame.new(0, 0.45 / M, 0)
-		local body = base * lift * CFrame.Angles(l.pitch, 0, l.roll) * lift:Inverse()
-		for _, piece in l.body do
-			table.insert(parts, piece.part)
-			table.insert(frames, body * piece.offset)
-		end
+		l.heading, l.base = car.h, base
 		-- Wheels of a car that has been hit are locked.
 		if not hull and not car.pose then
 			l.spin = (l.spin - car.v / car.kind.wheel * dt) % (2 * math.pi)
 		end
-		local rolling = CFrame.Angles(l.spin, 0, 0)
-		for _, wheel in l.wheels do
-			local hub = base * wheel.at
-			if wheel.isFront then
-				hub *= CFrame.Angles(0, -car.steer, 0)
-			end
-			hub = hub * rolling * wheel.turn
-			for _, piece in wheel.pieces do
-				table.insert(parts, piece.part)
-				table.insert(frames, hub * piece.offset)
-			end
-		end
+		pose3D(l, base, car.steer, parts, frames)
 		updateLights(self, car, l, night)
 		if l.damage then
 			l.damage:update()
@@ -650,6 +752,20 @@ function TrafficView.beforePhysics(self: any, body: any, dt: number, onTouch: ((
 			for _, car in traffic:touching(wreck, dt) do
 				loosen(self, car, math.sqrt((car.vx - wreck.vx) ^ 2 + (car.vz - wreck.vz) ^ 2))
 			end
+		end
+	end
+end
+
+-- Somebody who follows no lane has run into the traffic: both feel it.
+function TrafficView.ram(self: any, car: any, dt: number)
+	if not self.isReady or not self.looks[car] then
+		return
+	end
+	for _, other in self.traffic:touching(car, dt) do
+		local speed = math.sqrt((car.vx - other.vx) ^ 2 + (car.vz - other.vz) ^ 2)
+		loosen(self, other, speed)
+		if car.state == "Chase" and speed > 2.5 then
+			loosen(self, car, speed)
 		end
 	end
 end

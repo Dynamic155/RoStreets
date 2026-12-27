@@ -7,13 +7,14 @@ Rules.LETTERS = "BCDFGHJKLMNPQRSTVWXZ" -- no vowels, so that a code never spells
 Rules.LENGTH = 5
 Rules.RESPAWN = 2.5 -- s after a wreck in a race
 Rules.WAIT = 60 -- s the others have once somebody has finished
+Rules.CUT_FIRST, Rules.CUT = 60, 30 -- s until whoever is furthest behind is out, when the last one driving wins
 Rules.COUNT = 5 -- s from everyone being ready to the start
 
 export type Option = { id: string, name: string, about: string, start: any, choices: { { any } }, isFixed: boolean?, only: string? } -- { shown, value }
 
 -- isFixed: only while nobody is on the road. only: the one mode it matters in.
 Rules.options = {
-	{ id = "mode", name = "What we do", about = "Cruise about, race, or score as a team", start = "Cruise", choices = { { "Free cruise", "Cruise" }, { "Race", "Race" }, { "Team score", "Team" } }, isFixed = true },
+	{ id = "mode", name = "What we do", about = "Cruise, race, outlast the others, or score together", start = "Cruise", choices = { { "Free cruise", "Cruise" }, { "Race", "Race" }, { "Last one driving", "Last" }, { "Team score", "Team" } }, isFixed = true },
 	{ id = "distance", name = "Race over", about = "First one there wins", start = 5000, choices = { { "2 km", 2000 }, { "5 km", 5000 }, { "10 km", 10000 }, { "20 km", 20000 } }, isFixed = true, only = "Race" },
 	{ id = "contact", name = "Contact", about = "Off: you drive right through each other", start = true, choices = { { "Off", false }, { "On", true } } },
 	{ id = "density", name = "Traffic", about = "The same cars for everyone", start = 1, choices = { { "Off", 0 }, { "Light", 0.45 }, { "Normal", 1 }, { "Heavy", 2 } } },
@@ -40,6 +41,11 @@ function Rules.start(): Settings
 		settings[option.id] = option.start
 	end
 	return settings
+end
+
+-- Whether everybody starts together and is up against the others.
+function Rules.isContest(mode: string): boolean
+	return mode == "Race" or mode == "Last"
 end
 
 -- Whether a setting may be this.

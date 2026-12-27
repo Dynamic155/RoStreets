@@ -40,7 +40,7 @@ local stand = {
 	end },
 	Hud = { new = function() return blank({ help = {}, telemetry = {}, say = function(_, text) table.insert(said, text) end }) end },
 	Runs = { new = function() return blank({ state = "Driving", board = { board = {}, reset = function() end }, isLocked = function() return false end }) end },
-	Controls = { touch = false, read = function() return keys end },
+	ModeHud = { new = function() return blank() end }, Controls = { touch = false, read = function() return keys end },
 	Sky = blank({ NIGHT = 2, time = 0, names = { [0] = "Day", "Sunset", "Night", "Morning" } }),
 	SpeedEffects = { new = function() return blank() end }, Rain = blank({ rain = 0, outside = 0, wet = 0, grip = function() return 1 end, pay = function() return 1 end }), CarSounds = { new = function(vehicle) return blank({ vehicle = vehicle }) end },
 	Deliveries = { new = function() return blank() end }, PartyHud = { new = function() return blank() end }, Market = blank(), Progress = blank(), World = blank(), TrafficView = blank(), TrafficSounds = blank(), AdminMenu = { new = function() return blank({ on = {}, isAdmin = true }) end },
@@ -65,7 +65,7 @@ roblox.implementMethod("Model", "PivotTo", function(_, to) put(to) end)
 for _, class in { "Folder", "Model", "Part" } do roblox.implementMethod(class, "WaitForChild", function(self, name) return self:FindFirstChild(name) end) end
 
 local step, frame
-fake.services.RunService = { BindToSimulation = function(_, fn) step = fn end, BindToRenderStep = function(_, _, _, fn) frame = fn end }
+fake.services.RunService = { PreSimulation = { Connect = function() end }, BindToSimulation = function(_, fn) step = fn end, BindToRenderStep = function(_, _, _, fn) frame = fn end }
 fake.services.ContentProvider = { PreloadAsync = function() end }
 local player = { UserId = 1, GetAttribute = function(_, name) return name == "IsAdmin" end }
 fake.services.Players = { LocalPlayer = player }
@@ -78,6 +78,7 @@ fake.world_ = { Gravity = G, CurrentCamera = camera, FindFirstChild = function()
 		return if t >= 0 and t <= 1 then { Position = from + way * t, Normal = Vector3.new(0, 1, 0), Material = roblox.Enum.Material.Asphalt, Distance = way.Magnitude * t } else nil
 	end }
 
+fake.quiet = true
 load("src/client/Main.client")
 check("it starts", step ~= nil and frame ~= nil and menuParts ~= nil)
 

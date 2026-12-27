@@ -65,7 +65,7 @@ function GuideRoom.build(menu: any, tools: any)
 		entries[i] = { name = chapter.name }
 	end
 	table.insert(entries, { name = "Teach me", note = "on the road" })
-	on.list = tools.column(side, entries, 116, 32, 52, choose, function(i: number)
+	on.list = tools.column(side, entries, 116, 32, 50, choose, function(i: number)
 		if i > #Guide then
 			learn()
 		end

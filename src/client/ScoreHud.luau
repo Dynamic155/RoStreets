@@ -10,7 +10,7 @@ ScoreHud.__index = ScoreHud
 
 local POPUPS = 4
 local ROWS = {
-	{ "distance", "Distance" }, { "speed", "Speed" }, { "near", "Near misses" }, { "oncoming", "Wrong side of the road" }, { "drift", "Going sideways" }, { "draft", "Slipstream" },
+	{ "distance", "Distance" }, { "speed", "Speed" }, { "near", "Near misses" }, { "oncoming", "Wrong side of the road" }, { "drift", "Going sideways" }, { "draft", "Slipstream" }, { "extra", "Bonus" },
 }
 local LEFT, PAGE = Enum.TextXAlignment.Left, 440
 
@@ -63,10 +63,10 @@ function ScoreHud.new(onAgain: () -> (), onGarage: () -> ())
 	end
 	local rows = {}
 	for i, row in ROWS do
-		local y = 139 + i * 30
+		local y = 143 + i * 26
 		Style.make("Frame", card, { Position = UDim2.fromOffset(36, y - 4), Size = UDim2.fromOffset(PAGE, 1), BackgroundColor3 = Style.shade })
-		Style.words(card, row[2], 20, Style.text, Style.ink, 36, y, 260)
-		rows[i] = { key = row[1], value = Style.words(card, "", 24, Style.marker, Style.blue, 36, y - 1, PAGE, { TextXAlignment = Enum.TextXAlignment.Right }) }
+		Style.words(card, row[2], 19, Style.text, Style.ink, 36, y, 260)
+		rows[i] = { key = row[1], value = Style.words(card, "", 22, Style.marker, Style.blue, 36, y - 1, PAGE, { TextXAlignment = Enum.TextXAlignment.Right }) }
 	end
 	Style.make("Frame", card, { Position = UDim2.fromOffset(36, 348), Size = UDim2.fromOffset(PAGE, 4), BackgroundColor3 = Style.ink })
 	Style.words(card, "Total", 28, Style.black, Style.ink, 36, 364, 160)
@@ -113,7 +113,7 @@ function ScoreHud.new(onAgain: () -> (), onGarage: () -> ())
 end
 
 local COLORS: { [string]: Color3 } = {
-	["Very close"] = Style.tape, ["Slingshot"] = Style.tape, ["Combo lost"] = Color3.fromRGB(240, 92, 76),
+	["Very close"] = Style.tape, ["Slingshot"] = Style.tape, ["Checkpoint"] = Style.tape, ["Takedown"] = Style.tape, ["Got away"] = Style.tape, ["Combo lost"] = Color3.fromRGB(240, 92, 76),
 }
 
 -- A trick: written under the combo, pushes the older ones down and fades.
@@ -249,7 +249,7 @@ function ScoreHud.show(self: any, score: any, title: string, pay: () -> any)
 		return
 	end
 	self.number.Text = string.format("Job card %04d", answer.runs or 1)
-	self.record.Text = if answer.isBest then "Best run yet" else `Best run {Style.count(answer.best)}`
+	self.record.Text = if answer.isBest then "Best run yet" elseif answer.kind == "Clock" then string.format("Furthest %.1f km", answer.clock / 1000) elseif answer.kind == "Chase" then `Longest chase {Style.time(answer.chase)}` else `Best run {Style.count(answer.best)}`
 	self.balance.Text = `You have ${Style.count(answer.cash)}` .. (if (answer.more or 1) > 1 then string.format("   paid x%g", answer.more) else "")
 	self.cash.Text = `+${Style.count(answer.earned)}`
 	self.press.Scale = 1.7

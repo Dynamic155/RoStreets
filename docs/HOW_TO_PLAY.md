@@ -44,6 +44,16 @@ Written by `tools/guide.luau` from `src/shared/Scoring/Guide.luau`; change it th
 | **In the rain** |  |  |  | A wet road holds about a fifth less. Brake sooner and turn in slower. |
 | **Today** |  |  |  | Three small jobs every day, and badges. Both pay cash. |
 
+## Kinds
+
+
+- **Where they are**. Play, Singleplayer. Drive again starts the same kind once more.
+- **Endless**. The road goes on until you wreck. Only this one counts for Best run and Longest run.
+- **Time attack**. A gate every 800 m gives time, less each time. Close passes add a second or two. A wreck costs 2.5 seconds.
+- **Police chase**. Keep out of sight for 11 seconds to lose them. Standing still beside one of them ends it.
+- **More stars**. More and faster cars, and from the third star road blocks. The other side of the road stays open.
+- **Knocking them out**. One hard hit does it, or several small ones. It pays, but it hurts your car as well.
+
 ## Garage
 
 
@@ -69,6 +79,7 @@ Written by `tools/guide.luau` from `src/shared/Scoring/Guide.luau`; change it th
 - **Host a room**. Play, Multiplayer, Host a room. Give the five letters to your friends.
 - **The host decides**. Mode, traffic, contact, weather, and when everybody sets off.
 - **Race**. First over the distance wins. A wreck costs two and a half seconds.
+- **Last one driving**. One car each. After a minute whoever is furthest behind is out, then another every 30 seconds.
 - **Team score**. Everybody's points fill one goal, which pays everyone.
 - **Ride along**. Sit in a friend's car and get half of what their runs pay.
 

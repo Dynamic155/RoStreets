@@ -254,7 +254,7 @@ function LobbyRoom.build(menu: any, tools: any): any
 		if not room then
 			return
 		end
-		local isHost, isRace = party:isHost(), room.settings.mode == "Race"
+		local isHost, isRace = party:isHost(), Rules.isContest(room.settings.mode)
 		head.Text = if room.isPublic then "Open to anyone" else "Friends with the code"
 		code.Text = room.code
 		for i, row in names do
@@ -288,9 +288,9 @@ function LobbyRoom.build(menu: any, tools: any): any
 			rows[i].name.TextTransparency = if isOut then 0.6 else 0
 			rows[i].value.TextTransparency = if isOut then 0.6 elseif isHost then 0 else 0.2
 		end
-		goText.Text = if room.isOn then "Join them" elseif not isHost then "Wait" elseif isRace then "Start the race" else "Start driving"
+		goText.Text = if room.isOn then "Join them" elseif not isHost then "Wait" elseif room.settings.mode == "Last" then "Start" elseif isRace then "Start the race" else "Start driving"
 		Style.paint(goStrip, if goText.Text == "Wait" then Style.grey else Style.red)
-		on.tell(if room.isOn then "They are out there. Work on your car (B), or join them" elseif not isHost then "The host takes everybody along" elseif isRace then "New road, same start, same traffic" else "Everybody goes with you, and comes back with you")
+		on.tell(if room.isOn then "They are out there. Work on your car (B), or join them" elseif not isHost then "The host takes everybody along" elseif room.settings.mode == "Last" then "One car each. Whoever falls furthest behind is out" elseif isRace then "New road, same start, same traffic" else "Everybody goes with you, and comes back with you")
 	end
 	function on.open()
 		on.refresh()

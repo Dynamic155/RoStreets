@@ -7,10 +7,12 @@ local Weather = require(Shared.Day.Weather)
 local Goal = require(Shared.Scoring.Goal)
 local Offers = require(Shared.Garage.Offers)
 local FirstDrive = require("./FirstDrive")
+local Modes = require("./Modes")
 local News = require("./News")
 local Photo = require("./Photo")
 local Quality = require("./Quality")
 local Rain = require("./Rain")
+local Replay = require("./Replay")
 local Rumble = require("./Rumble")
 local Sky = require("./Sky")
 local Sounds = require("./Sounds")
@@ -20,11 +22,12 @@ local Extras = {}
 Extras.__index = Extras
 Extras.photo = Photo
 
--- parts: stock, hud, runs, onCash (the balance has changed), isNew (has never driven), onLearned (the first drive is over).
+-- parts: stock, hud, runs, chassis, effects, onCash (the balance has changed), isNew (has never driven), onLearned (the first drive is over).
 function Extras.new(parts: any)
 	local event = ReplicatedStorage:WaitForChild("Rewards") :: RemoteEvent
 	local self: any = setmetatable({
 		stock = parts.stock, hud = parts.hud, runs = parts.runs, onLearned = parts.onLearned,
+		modes = Modes.new({ hud = parts.hud, runs = parts.runs }), replay = Replay.new({ chassis = parts.chassis, effects = parts.effects }),
 		lesson = nil :: any, wasRaining = false, wasNight = nil :: boolean?,
 	}, Extras)
 	event.OnClientEvent:Connect(function(told: any)
@@ -55,6 +58,7 @@ function Extras.learn(self: any)
 		self.lesson.isOver = true
 		self.lesson.gui:Destroy()
 	end
+	self.modes:set("Endless")
 	self.lesson = FirstDrive.new(self.tell)
 end
 
@@ -64,7 +68,8 @@ function Extras.outside(self: any, time: number, weather: number): number
 	return if self.lesson then 0 else time
 end
 
-function Extras.settings(_: any, set: any)
+function Extras.settings(self: any, set: any)
+	self.replay.isWanted = set.replay == 1
 	Quality.set(set.quality)
 	Rumble.amount = set.rumble
 end

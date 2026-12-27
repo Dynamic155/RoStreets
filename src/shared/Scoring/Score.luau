@@ -11,7 +11,7 @@ export type Sample = {
 	draft: number?, -- 0 to 1, how deep in a slipstream
 	pay: number, -- worth of everything, for how busy the road is
 }
-export type Parts = { distance: number, speed: number, near: number, oncoming: number, drift: number, draft: number }
+export type Parts = { distance: number, speed: number, near: number, oncoming: number, drift: number, draft: number, extra: number }
 -- Something to show: a trick that just paid, or a lost combo.
 export type Event = { kind: string, points: number }
 
@@ -35,7 +35,7 @@ local HERE, WAIT = 45, 9 -- m, s: who is still this close after this long is goi
 
 function Score.new()
 	return setmetatable({
-		parts = { distance = 0, speed = 0, near = 0, oncoming = 0, drift = 0, draft = 0 } :: Parts,
+		parts = { distance = 0, speed = 0, near = 0, oncoming = 0, drift = 0, draft = 0, extra = 0 } :: Parts,
 		total = 0,
 		metres = 0,
 		seconds = 0,
@@ -193,6 +193,11 @@ function Score.sling(self: Score, charge: number, pay: number)
 	self.slings += 1
 	raise(self, 0.5)
 	tell(self, "Slingshot", earn(self, "draft", SLING * charge * self.combo * pay))
+end
+
+-- For something that is not a trick: a gate, or the police left behind.
+function Score.bonus(self: Score, kind: string, points: number)
+	tell(self, kind, earn(self, "extra", points))
 end
 
 -- Touched something. The combo is gone; the points stay.

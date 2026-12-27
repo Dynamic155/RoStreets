@@ -494,6 +494,14 @@ def thunder(seconds=5.0):
     return fade(roll + 0.35 * crack, 0.01, 0.8)
 
 
+def siren(seconds=2.0):
+    """One steady note, reedy and a little hoarse. The game slides it up and down."""
+    t = times(seconds)
+    f = 640
+    out = sum(np.sin(2 * np.pi * f * k * t) * a for k, a in ((1, 1.0), (2, 0.55), (3, 0.5), (4, 0.22), (5, 0.24), (7, 0.1)))
+    return out * (1 + 0.05 * noise(count(seconds), band(20, 60)))
+
+
 # name: (kind, sound, loudness). Loops go by average level, single sounds by their peak.
 FILES = {
     "engine": {
@@ -525,6 +533,7 @@ FILES = {
         "buy": ("once", till, 0.55), "fit": ("once", ratchet, 0.55), "spray": ("once", spray, 0.35), "stamp": ("once", stamp, 0.8), "bank": ("once", bank, 0.45), "tick": ("once", tick, 0.35), "no": ("once", lambda: put(0.3, (0, 0.6, thump(150, 110, 0.12, 0.04)), (0.11, 0.6, thump(130, 90, 0.15, 0.05))), 0.45),
     },
     "weather": {"rain": ("loop", rain, 0.16), "roof": ("loop", roof, 0.15), "wetroad": ("loop", wet_road, 0.16), "thunder": ("once", thunder, 0.9)},
+    "chase": {"siren": ("loop", siren, 0.16)},
 }
 
 

@@ -12,6 +12,8 @@ Records.LONGEST = 100 -- places on a board
 Records.boards = {
 	{ key = "best", name = "Best run", kind = "points", about = "Most points in one run" },
 	{ key = "farthest", name = "Longest run", kind = "way", about = "Furthest without wrecking" },
+	{ key = "clock", name = "Time attack", kind = "way", about = "Furthest against the clock" },
+	{ key = "chase", name = "Police chase", kind = "time", about = "Longest on the run" },
 	{ key = "metres", name = "Distance", kind = "way", about = "All runs put together" },
 	{ key = "earned", name = "Money", kind = "money", about = "Earned by driving" },
 } :: { Board }
@@ -19,6 +21,7 @@ Records.boards = {
 -- The sheet with one's own.
 Records.stats = {
 	{ key = "best", name = "Best run", kind = "points" }, { key = "farthest", name = "Longest run", kind = "way" }, { key = "metres", name = "Total distance", kind = "way" },
+	{ key = "clock", name = "Time attack", kind = "way" }, { key = "chase", name = "Longest chase", kind = "time" },
 	{ key = "seconds", name = "Time on the road", kind = "time" }, { key = "earned", name = "Money earned", kind = "money" }, { key = "runs", name = "Runs", kind = "count" },
 	{ key = "wrecks", name = "Wrecks", kind = "count" }, { key = "top", name = "Top speed", kind = "speed" }, { key = "combo", name = "Best combo", kind = "combo" },
 	{ key = "misses", name = "Near misses", kind = "count" }, { key = "slings", name = "Slingshots", kind = "count" }, { key = "drift", name = "Longest drift", kind = "seconds" },

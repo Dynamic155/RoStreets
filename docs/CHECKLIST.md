@@ -13,6 +13,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Buy one pass and one cash pack** with a second account, leave, come back, and check that both are still there.
 - [ ] **Check that cash and cars are saved** after leaving in the middle of a run.
 - [ ] **Create the badges** and put their numbers in, see `BADGES.md`.
+- [ ] **Try time attack, a police chase, last one driving with 2 or 3 people, and the crash replay.** Only tested automatically.
 - [ ] **Look at rain, a passing day, the lesson and photo mode.** All new and only tested automatically.
 - [ ] **Allow the six sound files for this game** in the Creator Hub.
 - [ ] **Be sure of the livery art.** Yours, or made with a tool or by an artist that allows use in a game that earns money.
@@ -33,15 +34,15 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 ## 3. Polish
 
 - [ ] **Liveries for the other seven cars.** Only the coupe has full colour ones. The templates are ready.
-- [ ] **Boost sound.** Upload `sounds/rostreets_boost.ogg` and `rostreets_weather.ogg`. Until then both borrow from the other files.
+- [ ] **Boost sound.** Upload `sounds/rostreets_boost.ogg` , `rostreets_weather.ogg` and `rostreets_chase.ogg` (the siren). Until then they borrow from the other files.
 - [ ] **Music or a radio.** There is none. It has to be music that is free to use on Roblox.
 - [x] **Rain and wet roads.** Comes and goes by itself, less grip, 15% more pay. Upload `sounds/rostreets_weather.ogg` for its own sound.
 - [x] **A day that passes.** 21 minutes for a whole day. The four fixed times are still there.
 - [x] **Photo mode.** Key O, or the Photo button.
 - [ ] **Controller.** Vibration is in. Trying every menu with only a pad is still to do.
 - [ ] **Clean up liveries by hand.** Rough stripes near the headlights and window line of Hazard and Neko.
-- [ ] **Crash moment.** A short slow-motion replay of the crash that ends a run.
-- [ ] **More kinds of runs.** Last one driving, time attack, police chase.
+- [x] **Crash moment.** The big crash once more from the side of the road, slowly. Any key skips it, and it can be switched off in Settings.
+- [x] **More kinds of runs.** Time attack and police chase alone, last one driving in rooms.
 - [ ] **Other languages.** Portuguese and Spanish first, there are many players in both.
 
 ## 4. Around the launch

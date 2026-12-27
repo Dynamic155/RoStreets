@@ -18,6 +18,7 @@ Options.list = {
 	{ id = "engine", name = "Engine sound", about = "Your engine against the rest", start = 0.8, choices = { { "Off", 0 }, { "Soft", 0.45 }, { "Normal", 0.8 }, { "Loud", 1.2 } } },
 	{ id = "mph", name = "Speed in", about = "What the dial reads", start = 0, choices = { { "km/h", 0 }, { "mph", 1 } } },
 	{ id = "shake", name = "Camera shake", about = "Knocks, crashes and nitrous", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
+	{ id = "replay", name = "Crash replay", about = "The big crash once more, slowly", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
 	{ id = "rush", name = "Speed effects", about = "Streaks, dust and dark edges at speed", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
 	{ id = "wide", name = "Field of view", about = "How much you see beside the car", start = 0, choices = { { "Narrow", -8 }, { "Normal", 0 }, { "Wide", 10 } } },
 	{ id = "rumble", name = "Controller rumble", about = "Feel the road and the knocks in a gamepad", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },

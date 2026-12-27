@@ -847,6 +847,38 @@ function World.progress(self: World, x: number, z: number): number
 	return way
 end
 
+-- The middle of the road at some distance along it, facing the way it goes, and how wide it is there. Nil when that is
+-- not built yet, or when it is not certain which way it will go.
+function World.along(self: World, way: number): (CFrame?, number)
+	local node: Node = self.current
+	local start = 0
+	local up = node.parent
+	while up do
+		start += up.piece.path.length
+		up = up.parent
+	end
+	for _ = 1, 6 do
+		local piece = node.piece
+		if way < start then
+			return nil, 0
+		elseif way <= start + piece.path.length then
+			if piece.kind == "Cross" then
+				return nil, 0
+			end
+			local x, y, z, h = Shapes.at(piece.path, way - start, 0)
+			local profile = Profiles.list[piece.profile]
+			return self:frame(piece) * frameOf(x, y, z, h), profile.median + profile.laneWidth * profile.lanes * 2 + 3
+		end
+		start += piece.path.length
+		local child = node.children[1]
+		if #piece.exits > 1 or not child or not self.active[child] then
+			return nil, 0
+		end
+		node = child
+	end
+	return nil, 0
+end
+
 -- A safe place to put the car: its own lane, near where it is now. back: so many metres before that. lane: counted
 -- from the middle, the first unless told otherwise.
 function World.spawn(self: World, x: number, z: number, back: number?, lane: number?): CFrame

@@ -60,6 +60,7 @@ local Made: { [string]: { name: string, speed: number, volume: number } } = {
 	rain = { name = "nitrous", speed = 0.62, volume = 0.5 },
 	roof = { name = "dirt", speed = 1.6, volume = 0.35 },
 	wetroad = { name = "nitrous", speed = 0.9, volume = 0.5 },
+	siren = { name = "horn1", speed = 1.35, volume = 0.6 },
 	thunder = { name = "crash4", speed = 0.22, volume = 0.5 },
 }
 

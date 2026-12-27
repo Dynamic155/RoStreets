@@ -42,6 +42,8 @@ type Room = {
 	code: string, isPublic: boolean, host: number, members: { Member }, nextSerial: number, seed: number, settings: Rules.Settings,
 	isOn: boolean, -- out on the road, all of them together. A room for strangers always is
 	phase: string, -- Open; for a race Loading, Count, Racing and Results
+	starters: number, -- of a race, or of the last one driving
+	-- When the others have to be there; for the last one driving, when the next one is out.
 	round: number, startAt: number, endAt: number, since: number, total: number, level: number, tallyIn: number, banned: { [number]: boolean },
 }
 
@@ -191,7 +193,7 @@ local function newRoom(isPublic: boolean): Room
 	settings.contact = not isPublic
 	local room: Room = {
 		code = code, isPublic = isPublic, host = 0, members = {}, nextSerial = 1, seed = pick:NextInteger(1, 2 ^ 31 - 1), settings = settings,
-		isOn = isPublic, phase = "Open", round = if isPublic then 1 else 0, startAt = 0, endAt = 0, since = now(), total = 0, level = 0, tallyIn = 0, banned = {},
+		isOn = isPublic, phase = "Open", starters = 0, round = if isPublic then 1 else 0, startAt = 0, endAt = 0, since = now(), total = 0, level = 0, tallyIn = 0, banned = {},
 	}
 	rooms[code] = room
 	return room
@@ -373,11 +375,11 @@ local actions: { [string]: (Member, any, any) -> (any, string?) } = {
 		local room = m.room
 		if not room.isOn then
 			return false, "The host sets off first"
-		elseif room.settings.mode == "Race" and not (m.isRacing and room.phase ~= "Results") then
+		elseif Rules.isContest(room.settings.mode) and not (m.isRacing and room.phase ~= "Results" and not (room.settings.mode == "Last" and m.finished)) then
 			return false, "The host starts the race"
 		end
 		local place, x, z = nil, 0, 0
-		if room.settings.mode ~= "Race" then
+		if not Rules.isContest(room.settings.mode) then
 			-- Near whoever has been out there longest.
 			for _, other in room.members do
 				if other ~= m and other.isDriving and not other.rides and (other.x ~= 0 or other.z ~= 0) and now() - other.at < HOLD then
@@ -412,7 +414,7 @@ local actions: { [string]: (Member, any, any) -> (any, string?) } = {
 			end
 		else
 			local driver = find(m.room, serial)
-			if m.room.settings.mode == "Race" or not canRide(m, driver) then
+			if Rules.isContest(m.room.settings.mode) or not canRide(m, driver) then
 				return false, "There is no seat free in that car"
 			end
 			if not m.room.isOn then
@@ -443,7 +445,7 @@ local actions: { [string]: (Member, any, any) -> (any, string?) } = {
 	-- For whoever came in the middle of a race: looks at one of those who drive, or with isNext at the next of them.
 	watch = function(m, isNext)
 		local room = m.room
-		if not room.isOn or room.settings.mode ~= "Race" or m.isRacing then
+		if not room.isOn or not Rules.isContest(room.settings.mode) or (m.isRacing and not (room.settings.mode == "Last" and m.finished)) then
 			return false, "There is no race to watch"
 		end
 		local racers: { Member }, at = {}, 0
@@ -466,7 +468,7 @@ local actions: { [string]: (Member, any, any) -> (any, string?) } = {
 	-- Everybody out, on a road nobody has seen.
 	start = function(m)
 		local room = m.room
-		local isRace = room.settings.mode == "Race"
+		local isRace = Rules.isContest(room.settings.mode)
 		if m.serial ~= room.host or room.isPublic then
 			return false, "The host sets off"
 		elseif room.isOn and not (isRace and room.phase == "Results") then
@@ -594,6 +596,31 @@ end
 
 -- ---------------------------------------------------------------- Many times a second
 
+local function pay(m: Member, prize: number, isWin: boolean)
+	m.prize = prize
+	Save.change(m.player, function(record)
+		record.cash += prize
+		record.earned += prize
+		record.wins += if isWin then 1 else 0
+	end)
+	Rooms.onWin(m.player)
+end
+
+-- Somebody is done, when the last one driving wins: wrecked, too far behind, or the only one left.
+local function retire(m: Member)
+	local room, t = m.room, now()
+	local left, most = 0, m.metres
+	for _, other in room.members do
+		if other.isRacing then
+			left += if other ~= m and not other.finished then 1 else 0
+			most = math.max(most, other.metres)
+		end
+	end
+	m.finished, m.rank = t - room.startAt, left + 1
+	pay(m, Rules.prize(left + 1, room.starters, math.clamp(most, 1000, 20000)), left == 0 and room.starters > 1)
+	show(room)
+end
+
 local function count(m: Member, state: Wire.State)
 	local room, t = m.room, now()
 	local dt = math.clamp(t - m.at, 0, 5)
@@ -619,17 +646,17 @@ local function count(m: Member, state: Wire.State)
 			m.finished, m.rank = t - room.startAt, place
 			-- Those who gave up count as well: they started.
 			local prize = Rules.prize(place, math.max(racers, place), room.settings.distance)
-			m.prize = prize
-			Save.change(m.player, function(record)
-				record.cash += prize
-				record.earned += prize
-				record.wins += if place == 1 and racers > 1 then 1 else 0
-			end)
-			Rooms.onWin(m.player)
+			pay(m, prize, place == 1 and racers > 1)
 			if place == 1 then
 				room.endAt = t + Rules.WAIT
 			end
 			show(room)
+		end
+	elseif room.settings.mode == "Last" and room.phase == "Racing" and m.isRacing and not m.finished then
+		m.metres = math.clamp(state.metres, 0, 125 * (t - room.startAt) + 30)
+		if state.out then
+			say(room, `{m.player.DisplayName} has wrecked`, m)
+			retire(m)
 		end
 	end
 end
@@ -715,7 +742,7 @@ local function tend(room: Room, dt: number)
 			room.total = 0
 			show(room)
 		end
-	elseif mode == "Race" then
+	elseif Rules.isContest(mode) then
 		local left, waiting = 0, 0
 		for _, m in room.members do
 			if m.isRacing and not m.finished then
@@ -734,8 +761,25 @@ local function tend(room: Room, dt: number)
 				show(room)
 			end
 		elseif room.phase == "Count" and t >= room.startAt then
-			room.phase, room.endAt = "Racing", 0
+			room.phase, room.endAt, room.starters = "Racing", if mode == "Last" then t + Rules.CUT_FIRST else 0, left
 			show(room)
+		elseif room.phase == "Racing" and mode == "Last" then
+			local last: Member? = nil
+			for _, m in room.members do
+				if m.isRacing and not m.finished and (not last or m.metres < last.metres) then
+					last = m
+				end
+			end
+			if last and left == 1 and room.starters > 1 then
+				retire(last)
+			elseif last and left > 1 and t > room.endAt then
+				room.endAt = t + Rules.CUT
+				say(room, `{last.player.DisplayName} was the furthest behind and is out`, last)
+				retire(last)
+			end
+			if left == 0 or (left == 1 and room.starters > 1) then
+				finishRace(room)
+			end
 		elseif room.phase == "Racing" and (left == 0 or (room.endAt > 0 and t > room.endAt)) then
 			finishRace(room)
 		end

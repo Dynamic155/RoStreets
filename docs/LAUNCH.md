@@ -43,6 +43,7 @@ Audience page of the Creator Hub always shows what is missing.
 - [ ] The six sound files must be allowed for this game: Creator Hub > Creations > Development Items > Audio > each file > Permissions.
 - [ ] Optional: upload `sounds/rostreets_boost.ogg` and put its number behind `boost` in `Shared/Sounds/Ids.luau`. Until then turbos borrow a sound.
 - [ ] The same with `sounds/rostreets_weather.ogg`, behind `weather`: rain, thunder and wet tires.
+- [ ] And with `sounds/rostreets_chase.ogg`, behind `chase`: the siren.
 
 ## 5. The page
 

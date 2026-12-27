@@ -11,6 +11,7 @@ local Catalog = require(Shared.Garage.Catalog)
 local Offers = require(Shared.Garage.Offers)
 local Options = require(Shared.Garage.Options)
 local Goal = require(Shared.Scoring.Goal)
+local Modes = require(Shared.Scoring.Modes)
 local Trailers = require(Shared.Garage.Trailers)
 local Tune = require(Shared.Vehicle.Tune)
 local Garage = require("./Garage")
@@ -178,7 +179,7 @@ local function screen(self: any, name: string): any
 		end)
 		back.Activated:Connect(function()
 			Sounds.play("back")
-			self:go(if name == "Join" then "Rooms" elseif name == "Rooms" then "Play" else "Main", true)
+			self:go(if name == "Join" then "Rooms" elseif name == "Rooms" or name == "Solo" then "Play" else "Main", true)
 		end)
 		made.back = back
 	end
@@ -323,11 +324,18 @@ local function build(self: any, name: string)
 		}, 224)
 	elseif name == "Play" then
 		buildList(self, "Play", "Which door?", 52, {
-			{ name = "Singleplayer", note = "door's open", run = function() self:drive() end },
+			{ name = "Singleplayer", note = "door's open", run = function() self:go("Solo") end },
 			{ name = "Multiplayer", note = "bring friends", run = function() self:go(if self.party and self.party:isIn() then "Lobby" else "Rooms") end },
 			{ name = "How to play", note = "read the manual", run = function() self:go("Guide") end },
 			{ name = "Back", run = function() self:go("Main", true) end },
 		}, 200)
+	elseif name == "Solo" then
+		local entries: { Entry } = {}
+		for i, mode in Modes.list do
+			entries[i] = { name = mode.name, note = mode.note, run = function() self:drive(mode.id) end }
+		end
+		table.insert(entries, { name = "Back", run = function() self:go("Play", true) end })
+		buildList(self, "Solo", "What kind of run?", 52, entries, 200)
 	elseif name == "Rooms" then
 		local on
 		local isBusy = false
@@ -1151,12 +1159,12 @@ function Menu.close(self: any)
 	self.camera:hold(nil)
 end
 
--- Out through the open door, alone.
-function Menu.drive(self: any)
+-- Out through the open door, alone. kind: of run, from Scoring/Modes.
+function Menu.drive(self: any, kind: string?)
 	if not Swipe.isBusy then
 		Swipe.run(function()
 			self:close()
-			self.play()
+			self.play(kind)
 		end)
 	end
 end

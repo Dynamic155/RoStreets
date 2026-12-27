@@ -109,6 +109,34 @@ drive(3, 30)
 local kept = player.attributes.cash
 runs:leave()
 check("back to the garage pays as well and starts nothing", inGarage and runs.state == "Waiting" and player.attributes.cash > kept)
+-- ---------------------------------------------------------------- Other kinds of runs
+do
+	local function wait(seconds) local begun = os.clock() while os.clock() - begun < seconds do task.wait() end end
+	if runs.state ~= "Waiting" then runs:close() end
+	local best, farthest = player.attributes.best, player.attributes.farthest
+	runs.kind = "Clock"
+	drive(5, 60)
+	runs.score:bonus("Checkpoint", 250)
+	runs:wreck()
+	check("against the clock a wreck only costs time", runs.state == "Over" and not runs.isWreck and not runs.isOffering)
+	wait(2.7)
+	check("and it goes on", runs.state == "Driving")
+	runs:over("Out of time")
+	check("until the time is up", runs.state == "Over" and runs.isEnded)
+	wait(4)
+	check("then there is a report, with its bonus", runs.isReported and runs.board.title.Text == "Out of time" and runs.board.rows[7].value.Text == "250")
+	check("and a record of its own", player.attributes.clock > 290 and player.attributes.best == best and player.attributes.farthest == farthest, player.attributes.clock)
+	runs:again()
+	runs.kind = "Chase"
+	drive(3, 60)
+	runs.escapes = 1
+	runs:over("Busted")
+	wait(4)
+	check("so has the police chase", player.attributes.chase > 2.5 and player.attributes.best == best, player.attributes.chase)
+	runs:again()
+	runs.kind = "Endless"
+	check("and everything is as before after it", not runs.isEnded and runs.escapes == 0 and runs.state == "Waiting")
+end
 runs.finish.InvokeServer = function() error("gone") end
 drive(3, 30)
 fake.quiet = true

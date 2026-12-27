@@ -40,6 +40,9 @@ local list: { Kind } = {
 }
 Kinds.list = list
 
+-- Not one that turns up by itself: see Chase.
+Kinds.police = kind("Police", 4.66, 1.81, 1.44, 1.40, -1.38, 0.325, 1650, { 0, 0, 0 }, 260, 4.5, nil, "Sedan") :: Kind
+
 export type Driver = {
 	hurry: number, -- share of the speed limit they like to do
 	headway: number, -- s kept to the car in front

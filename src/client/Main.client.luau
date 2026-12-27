@@ -185,12 +185,18 @@ local function lookAtMe()
 	me.signal = if visuals.left == visuals.right then 0 elseif visuals.left then -1 else 1
 end
 
+local extras: any = nil -- weather, lesson, photo mode and other kinds of runs
+local partyHud: any = nil
+
 -- Busier roads are worth more, and empty ones hardly anything. The night pays a tenth on top.
 local function payFor(density: number): number
 	local base = if density <= 0 then 0.25 elseif density < 1 then 0.8 elseif density > 1 then 1.25 else 1
 	-- So does whatever is still in the bed: up to a fifth for a full load.
 	local view = visuals.cargo
 	local cargo = if view then 1 + 0.2 * view.cargo:left() else 1
+	if extras.modes then
+		base *= extras.modes:pay()
+	end
 	return base * (if Sky.time == Sky.NIGHT then 1.1 else 1) * Extras.pay() * cargo * Jobs.bonus(visuals.trailer.spec)
 end
 
@@ -201,8 +207,8 @@ local isWatching = false -- of somebody who races
 local outAs = "" -- the room and the round one was last called out for
 local rider: any = nil
 local startedAt = 0 -- m, where this player began the race
-local function isRace(): boolean
-	return isOut and party.room ~= nil and party.room.settings.mode == "Race"
+local function isRace(mode: string?): boolean -- or whether it is this kind of contest
+	return isOut and party.room ~= nil and Rules.isContest(party.room.settings.mode) and (mode == nil or party.room.settings.mode == mode)
 end
 -- Lined up, or past the flag: nobody drives.
 local function isHeld(): boolean
@@ -223,7 +229,6 @@ local jobs: any = nil
 local menu: any = nil
 local admin: any = nil
 local forces: any = nil -- lines for the admins
-local extras: any = nil
 
 -- Standing in the garage.
 local LEVEL = {
@@ -255,7 +260,7 @@ local function step(dt: number)
 	if party and isOut then
 		party:push(workspace.Gravity)
 	end
-	if rider or isLost() or Extras.photo.isOn then
+	if rider or isLost() or Extras.photo.isOn or extras and extras.replay.isOn then
 		return
 	end
 	pedals:update(vehicle, keys, dt)
@@ -324,6 +329,8 @@ local function reset(to: CFrame?)
 	panels:reset()
 	nitro:refill()
 	draft:clear()
+	extras.replay:stop()
+	extras.replay:clear()
 	crash:repair()
 	visuals:reload()
 	visuals.trailer:reset()
@@ -337,6 +344,8 @@ local changeSeat: (boolean?) -> ()
 local function again()
 	if rider then
 		task.spawn(changeSeat, true)
+	elseif isRace("Last") then
+		partyHud:say("One car is all you get")
 	elseif runs then
 		runs:again()
 	end
@@ -463,10 +472,10 @@ jobs = Deliveries.new({ hud = hud, onPaid = function(cash)
 end })
 
 -- Back in the workshop, by the door of the room if one has been out with others.
-local partyHud: any = nil
 function goIndoors()
 	local wasOut, isIn = isOut, party ~= nil and party:isIn()
 	isOut, isWatching = false, false
+	extras.modes:quit()
 	if wasOut then
 		party:quit()
 		partyHud:hide()
@@ -491,7 +500,16 @@ end, onLeave = function(): boolean
 	end
 	return isOut
 end, penalty = function(): number?
-	return if isRace() then Rules.RESPAWN else nil
+	return if isRace("Race") then Rules.RESPAWN else nil
+end, staysOut = function(): boolean
+	return isRace("Last")
+end, replay = function()
+	if not isOut and world then
+		extras.replay:play(rig, traffic, function(at: Vector3): number
+			return (world:ground(at.X * 0.28, -at.Z * 0.28)) / 0.28
+		end)
+		camera:show(true)
+	end
 end, isRaining = Extras.isRaining, onPaid = function(cash)
 	stock.cash = cash
 	menu:count()
@@ -504,6 +522,7 @@ end, onNear = function(gap, car)
 	if others and car and math.random() < 0.55 then
 		others:honk(car)
 	end
+	extras.modes:near(gap)
 	-- Daring fills the tank.
 	nitro:reward(if gap < 0.45 then 0.16 else 0.08)
 end, helped = function(): boolean
@@ -703,7 +722,8 @@ function goOut(isOwn: boolean?, isNext: boolean?): (boolean, string?)
 	if not mine then
 		return false, "You are not in a room"
 	end
-	isWatching = party.room.settings.mode == "Race" and not mine.isRacing
+	local isContest = Rules.isContest(party.room.settings.mode)
+	isWatching = isContest and (not mine.isRacing or (party.room.settings.mode == "Last" and mine.finished ~= nil))
 	local answer: any, problem = nil, nil
 	local ride: number? = nil
 	if isWatching then
@@ -737,6 +757,7 @@ function goOut(isOwn: boolean?, isNext: boolean?): (boolean, string?)
 			x, z = nil, nil
 		end
 	end
+	extras.modes:set("Endless")
 	Swipe.tell("Laying the road")
 	busy = rules.density
 	isOut = true
@@ -749,7 +770,7 @@ function goOut(isOwn: boolean?, isNext: boolean?): (boolean, string?)
 	Swipe.tell("")
 	traffic.traffic.onlyWatches = friend ~= nil
 	party.effects = crash.effects
-	party:enter(world, traffic, type(answer) == "table" and answer.hasOthers == true and rules.mode ~= "Race")
+	party:enter(world, traffic, type(answer) == "table" and answer.hasOthers == true and not isContest)
 	if friend then
 		applySettings()
 		if getIn(friend) then
@@ -765,7 +786,7 @@ function goOut(isOwn: boolean?, isNext: boolean?): (boolean, string?)
 	-- Two abreast, the first ones in front; or a little way behind the others.
 	local place_, drivers = 1, 0
 	for _, m in room.members do
-		if (rules.mode ~= "Race" or m.isRacing) and not m.rides then
+		if (not isContest or m.isRacing) and not m.rides then
 			drivers += 1
 			if m.serial == room.me then
 				place_ = drivers
@@ -773,14 +794,14 @@ function goOut(isOwn: boolean?, isNext: boolean?): (boolean, string?)
 		end
 	end
 	local lane, back = (place_ - 1) % 2 + 1, 26 + place_ // 2 * 9
-	if rules.mode == "Race" or not x then
+	if isContest or not x then
 		x, z, back = 0, 12 + ((math.max(drivers, 1) - 1) // 2 - (place_ - 1) // 2) * 9, 0
 	end
 	local spawnPoint = world:spawn((x or 0) - world.originX, (z or 12) - world.originZ, back, lane)
 	setOff(spawnPoint)
 	lookAtMe()
-	startedAt = if rules.mode == "Race" then world:progress(me.x - world.originX, me.z - world.originZ) else 0
-	if rules.mode == "Race" then
+	startedAt = if isContest then world:progress(me.x - world.originX, me.z - world.originZ) else 0
+	if isContest then
 		party.event:FireServer("ready")
 	end
 	return true, nil
@@ -827,7 +848,7 @@ local function tend()
 		local room, mine = party.room, party:me()
 		if room and room.isOn and mine then
 			local name = `{room.code} {room.round}`
-			local isLeftOut = isOut and room.settings.mode == "Race" and not mine.isRacing and not isWatching
+			local isLeftOut = isRace() and not mine.isRacing and not isWatching
 			if name == outAs and not isLeftOut then
 				break
 			end
@@ -913,7 +934,8 @@ menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = ap
 end, learn = function()
 	extras:learn()
 	applySettings()
-end, play = function()
+end, play = function(kind)
+	extras.modes:set(kind or "Endless")
 	if party and party:isIn() then
 		party:ask("leave")
 	end
@@ -926,7 +948,7 @@ end, play = function()
 	setOff(if ownSeed then nil else workspace:GetAttribute("Spawn") :: CFrame)
 end })
 
-extras = Extras.new({ stock = stock, hud = hud, runs = runs, isNew = ownSeed ~= nil and Players.LocalPlayer:GetAttribute("lesson") == 0, onCash = function()
+extras = Extras.new({ stock = stock, hud = hud, runs = runs, chassis = chassis, effects = crash.effects, isNew = ownSeed ~= nil and Players.LocalPlayer:GetAttribute("lesson") == 0, onCash = function()
 	menu:count()
 end, onLearned = function()
 	applySettings()
@@ -935,6 +957,20 @@ end, onQuality = function()
 		traffic:setDensity(busy)
 	end
 end })
+
+-- Out of it, while others still drive: into the seat beside one of them. round: the one it was about.
+local function lookOn(round: number)
+	while Swipe.isBusy or isTending do
+		task.wait()
+	end
+	local room, mine = party.room, party:me()
+	if isRace("Last") and room.round == round and room.phase == "Racing" and mine and mine.finished and not rider then
+		Swipe.run(function()
+			drop()
+			goOutOrBack()
+		end)
+	end
+end
 
 if party then
 	party.onRoom = function(room, before)
@@ -947,17 +983,26 @@ if party then
 			if before and (before.settings.time ~= room.settings.time or before.settings.weather ~= room.settings.weather or before.settings.density ~= room.settings.density) then
 				applySettings()
 			end
-			if room.phase == "Results" and room.settings.mode == "Race" then
+			if room.phase == "Results" and Rules.isContest(room.settings.mode) then
 				partyHud:show(party)
 			end
-			if room.settings.mode == "Race" and before then
+			if Rules.isContest(room.settings.mode) and before then
 				local was, is = nil, party:me()
 				for _, m in before.members do
 					if m.serial == room.me then
 						was = m
 					end
 				end
-				if is and is.finished and was and not was.finished then
+				if is and is.finished and was and not was.finished and room.settings.mode == "Last" then
+					runs:halt()
+					if is.rank == 1 then
+						partyHud:say(`Last one driving!   +${Style.count(is.prize or 0)}`, 5)
+						Sounds.play("buy")
+					else
+						partyHud:say(`Out, as number {is.rank}   +${Style.count(is.prize or 0)}`, 4)
+						task.delay(3.5, lookOn, room.round)
+					end
+				elseif is and is.finished and was and not was.finished then
 					hud:say(`{({ "First", "Second", "Third" })[is.rank] or `Number {is.rank}`}!   +${Style.count(is.prize or 0)}`, 4)
 					Sounds.play("buy")
 				end
@@ -1000,6 +1045,9 @@ if party then
 	end
 end
 crash.onWreck = function()
+	if not isOut then
+		extras.replay:crash()
+	end
 	jobs:drop("The load is done for as well")
 	runs:wreck()
 	ears:die()
@@ -1008,6 +1056,9 @@ crash.onNoise = function(strength)
 	ears:crash(strength)
 	jobs:knock(strength)
 	Extras.hit(strength)
+end
+crash.onMark = function(...)
+	extras.replay:mark(...)
 end
 crash.onScrape = function(strength)
 	ears:scrape(strength)
@@ -1025,6 +1076,9 @@ wireTraffic = function()
 		return
 	end
 	traffic.effects = crash.effects
+	traffic.onDent = function(...)
+		extras.replay:dent(...)
+	end
 	traffic.massPerKg = chassis.Mass / Settings.sprungMass(vehicle.settings)
 	traffic.onHit = function(other, _, color)
 		crash:meet(color)
@@ -1130,6 +1184,10 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		Extras.photo.update(dt)
 		return
 	end
+	if extras.replay.isOn then
+		extras.replay:update(dt)
+		return
+	end
 	if rider and not isParked then
 		ride(dt)
 		return
@@ -1183,6 +1241,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		if move then
 			chassis.CFrame += move
 			visuals.trailer:shift(move)
+			extras.replay:shift(move)
 			visuals:clearMarks()
 		end
 	end
@@ -1222,7 +1281,13 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		if behind then
 			table.insert(others_, behind)
 		end
+		if not isOut then
+			extras.modes:update(dt, world, traffic, me, world:progress(me.x - world.originX, me.z - world.originZ))
+		end
 		traffic:update(dt, workspace:GetServerTimeNow(), me, view.CFrame, world.isNight)
+		if not isOut and not runs:isLocked() or extras.replay.hitAt then
+			extras.replay:record(dt, rig, traffic)
+		end
 		-- This runs before the physics of the frame; look just past the end of it.
 		traffic:beforePhysics(me, math.min(dt, 0.1) + 1 / 60)
 		if behind then
@@ -1235,7 +1300,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 			end)
 		end
 		camera.trailer = visuals.trailer.spec
-		jobs:update(dt, visuals.trailer, runs.state == "Driving" and not runs:isLocked() and not isRace())
+		jobs:update(dt, visuals.trailer, runs.state == "Driving" and not runs:isLocked() and not isRace() and extras.modes.kind == "Endless")
 		-- Tucked in behind somebody, or just pulling out.
 		if runs:isLocked() then
 			draft:clear()
@@ -1251,6 +1316,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 			local charge = draft:step(dt, me, ahead, vehicle.input.throttle > 0.2)
 			if charge then
 				runs:sling(charge)
+				extras.modes:sling(charge)
 				nitro:reward(0.12 * charge)
 				rushing:flash(0.6 + 0.4 * charge)
 				camera:jolt(0.12 + 0.12 * charge)
@@ -1452,6 +1518,10 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 UserInputService.InputBegan:Connect(function(input, handled)
+	if extras.replay.isOn then
+		extras.replay:stop()
+		return
+	end
 	if Extras.photo.isOn then
 		if not handled then
 			Extras.photo.key(input.KeyCode)

@@ -62,4 +62,5 @@ return {
 	roof = { file = "weather", from = 6.86000, to = 11.86000, loops = true },
 	wetroad = { file = "weather", from = 12.35000, to = 16.35000, loops = true },
 	thunder = { file = "weather", from = 16.72000, to = 21.72000, loops = false },
+	siren = { file = "chase", from = 0.37000, to = 2.37000, loops = true },
 } :: { [string]: { file: string, from: number, to: number, loops: boolean } }

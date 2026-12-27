@@ -37,8 +37,9 @@ local function run()
 		kind.Text = TITLES[item.kind] or item.kind
 		name.Text = item.name
 		cash.Text = if item.cash > 0 then `+${Style.count(item.cash)}` else ""
-		-- During the lesson its card hangs up there.
-		local down = if gui.Parent:FindFirstChild("FirstDrive") then 236 else 22
+		-- During the lesson its card hangs up there, and the clock of a run against it.
+		local modes = gui.Parent:FindFirstChild("ModeHud")
+		local down = if gui.Parent:FindFirstChild("FirstDrive") or (modes and modes.Enabled) then 236 else 22
 		Style.move(tag, 0.45, { Position = UDim2.new(0.5, 0, 0, down) }, Enum.EasingStyle.Back)
 		Sounds.play("buy", nil, 0.7)
 		task.wait(STAYS)

@@ -33,7 +33,11 @@ export type Car = Body & {
 	kind: Kinds.Kind,
 	driver: Kinds.Driver,
 	tint: number,
-	state: string, -- Drive, or Loose once it has been hit
+	state: string, -- Drive, or Loose once it has been hit. Chase: Chase.luau drives it
+	isPolice: boolean?, -- one of those
+	harm: number?, -- m/s of blows it has taken, for those
+	isBack: boolean?, -- it may drive on
+	isUp: boolean?, -- on its wheels, while physics moves it
 	lane: Lane,
 	s: number,
 	a: number,
@@ -312,6 +316,9 @@ local function register(self: Traffic)
 	for _, car in self.cars do
 		if car.state == "Loose" then
 			table.insert(self.wrecks, car)
+			occupy(self, car, car.lane.node)
+			continue
+		elseif car.state == "Chase" then
 			occupy(self, car, car.lane.node)
 			continue
 		end
@@ -1398,6 +1405,9 @@ local function populate(self: Traffic, eye: Eye)
 	end
 	for i = #self.cars, 1, -1 do
 		local car = self.cars[i]
+		if car.isPolice then
+			continue -- they come and go with the chase
+		end
 		local d = math.sqrt((car.x - eye.x) ^ 2 + (car.z - eye.z) ^ 2)
 		-- It pools around everyone: a car stays for as long as it is near anybody, and goes when nobody would see it.
 		local nearest, isWatched, owner = math.huge, false, nil :: Body?
@@ -1510,7 +1520,7 @@ function Traffic.touching(self: Traffic, body: Body, dt: number): { Car }
 	for _, car in self.cars do
 		if car == body then
 			continue
-		elseif car.state ~= "Drive" and not (car.isGuest and car.state == "Loose" and self.clock - car.held > 0.8) then
+		elseif car.state ~= "Drive" and car.state ~= "Chase" and not (car.isGuest and car.state == "Loose" and self.clock - car.held > 0.8) then
 			continue -- physics has it already, here or where somebody has only just hit it
 		end
 		local dx, dz = car.x - body.x, car.z - body.z
@@ -1585,6 +1595,13 @@ end
 
 -- After a light touch the driver carries on, if the car still stands in a lane and faces along it.
 function Traffic.recover(self: Traffic, car: Car): boolean
+	if car.isPolice then
+		if car.isBack then
+			car.isBack, car.state, car.hazard, car.hitAt, car.loose = false, "Chase", false, 0, 0
+			return true
+		end
+		return false
+	end
 	if car.hitAt > 4.5 or car.loose < 3 or car.vx * car.vx + car.vz * car.vz > 0.1 then
 		return false
 	end
@@ -1850,6 +1867,70 @@ end
 -- ---------------------------------------------------------------- Every frame
 
 -- now: the clock the traffic lights run by.
+-- ---------------------------------------------------------------- For the police
+
+-- Which piece of road a car is on that follows no lane. Returns whether there is one.
+function Traffic.anchor(self: Traffic, car: Car): boolean
+	local node = nodeAt(self, car.x, car.z)
+	local lane = if node then lanesOf(self, node)[1] else nil
+	if lane then
+		car.lane = lane
+	end
+	return lane ~= nil
+end
+
+function Traffic.addPolice(self: Traffic, x: number, z: number, h: number, v: number): Car?
+	local node = nodeAt(self, x, z)
+	local lane = if node then lanesOf(self, node)[1] else nil
+	if not lane then
+		return nil
+	end
+	local car = make(self, lane, 1, v, Kinds.police)
+	self.nextId += 1
+	car.state, car.isPolice, car.harm = "Chase", true, 0
+	car.x, car.z, car.h, car.vx, car.vz = x, z, h, math.sin(h) * v, math.cos(h) * v
+	table.insert(self.cars, car)
+	self.byId[car.id] = car
+	return car
+end
+
+function Traffic.remove(self: Traffic, car: Car)
+	local at = table.find(self.cars, car)
+	if at then
+		drop(self, at)
+	end
+end
+
+-- A place across the road ahead of somebody, between near and far: one spot for every lane that goes their way. Nil if
+-- there is none that is straight ahead and free.
+function Traffic.across(self: Traffic, body: Body, near: number, far: number): { { x: number, z: number, h: number } }?
+	local ahead, side = math.sin(body.h), math.cos(body.h)
+	for node in self.road.active do
+		if node.piece.kind == "Cross" or node == self.road.current then
+			continue
+		end
+		local spots = {}
+		for _, lane in lanesOf(self, node) do
+			local x, _, z, h = Lanes.at(lane, lane.length / 2)
+			local dx, dz = x - body.x, z - body.z
+			local d = math.sqrt(dx * dx + dz * dz)
+			if lane.isCross or lane.closes or lane.opens > 0 or d < near or d > far or (dx * ahead + dz * side) / d < 0.8 or math.cos(h - body.h) < 0.5 then
+				continue
+			end
+			for _, car in self.cars do
+				if (car.x - x) ^ 2 + (car.z - z) ^ 2 < (car.half + 9) ^ 2 then
+					return nil
+				end
+			end
+			table.insert(spots, { x = x, z = z, h = h })
+		end
+		if #spots > 0 then
+			return spots
+		end
+	end
+	return nil
+end
+
 function Traffic.step(self: Traffic, dt: number, now: number, player: Body?, eye: Eye)
 	self.player = player
 	self.now = now
@@ -1866,7 +1947,7 @@ function Traffic.step(self: Traffic, dt: number, now: number, player: Body?, eye
 			car.loose += dt
 			continue
 		end
-		if car.isGuest then
+		if car.isGuest or car.state == "Chase" then
 			continue
 		end
 		car.thinkIn -= dt
