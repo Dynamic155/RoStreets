@@ -191,6 +191,7 @@ for car_, trailer in { van = "trailer.utility", truck = "trailer.carrier", hatch
 	visuals.stage = nil
 	open = false
 	menuParts.play()
+	local dents = fake.bends.bent
 	run(2)
 	check("it stands still with it", chassis.AssemblyLinearVelocity.Magnitude < 0.6 and hung.towing.isHitched, chassis.AssemblyLinearVelocity.Magnitude)
 	keys.forward = 1
@@ -209,6 +210,7 @@ for car_, trailer in { van = "trailer.utility", truck = "trailer.carrier", hatch
 	for _ = 1, 40 do if kmh() * -1 < 0 and chassis.AssemblyLinearVelocity.Magnitude * STUD > 0.8 then run(0.1) end end
 	check("round a bend and to a stop upright", chassis.CFrame.UpVector.Y > 0.95 and math.abs(hung.towing.fold) < 1, hung.towing.fold)
 	keys.backward = 0
+	check("none of which counts as a crash", fake.bends.bent == dents, fake.bends.bent - dents)
 	garage.parts.trailer = ""
 	visuals:fit(garage.parts)
 	task.wait()
