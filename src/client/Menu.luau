@@ -10,14 +10,17 @@ local Cargo = require(Shared.Vehicle.Cargo)
 local Catalog = require(Shared.Garage.Catalog)
 local Offers = require(Shared.Garage.Offers)
 local Options = require(Shared.Garage.Options)
+local Goal = require(Shared.Scoring.Goal)
 local Trailers = require(Shared.Garage.Trailers)
 local Tune = require(Shared.Vehicle.Tune)
 local Garage = require("./Garage")
 local Market = require("./Market")
 local CarsRoom = require("./CarsRoom")
+local GuideRoom = require("./GuideRoom")
 local LobbyRoom = require("./LobbyRoom")
 local RecordsRoom = require("./RecordsRoom")
 local ShopRoom = require("./ShopRoom")
+local TodayRoom = require("./TodayRoom")
 local Style = require("./Style")
 local Views = require("./Views")
 local Sky = require("./Sky")
@@ -89,6 +92,7 @@ function Menu.new(parts: any)
 		visuals = parts.visuals,
 		camera = parts.camera,
 		play = parts.play,
+		learn = parts.learn or function() end, -- the driving lesson comes with the next drive
 		party = parts.party,
 		join = parts.join or function() end, -- out to the others, who are on the road already
 		-- Rolls a car onto the stage; yields until it stands there. Filled in by Main.
@@ -128,11 +132,26 @@ function Menu.tag(self: any)
 	local tag = Style.make("Frame", corner, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -44, 0, 34), Size = UDim2.fromOffset(200, 62), BackgroundColor3 = Style.paper, Rotation = 2.5 })
 	Style.make("Frame", tag, { Position = UDim2.fromOffset(13, 24), Size = UDim2.fromOffset(14, 14), BackgroundColor3 = Style.ink, Rotation = 45 })
 	self.money = Style.words(tag, "", 34, Style.marker, Style.ink, 38, 9, 148, { TextXAlignment = RIGHT })
+	-- What to save for next, on a second bit of paper. Only in the first room; elsewhere the way out hangs there.
+	local want = Style.make("Frame", corner, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -44, 0, 106), Size = UDim2.fromOffset(230, 66), BackgroundColor3 = Style.shade, Rotation = -1.5, Visible = false })
+	self.wants = Style.words(want, "", 17, Style.bold, Style.ink, 14, 6, 204, { TextTruncate = Enum.TextTruncate.AtEnd })
+	self.wantsMore = Style.words(want, "", 17, Style.marker, Style.red, 14, 27, 204)
+	local bar = Style.make("Frame", want, { Position = UDim2.fromOffset(14, 52), Size = UDim2.fromOffset(202, 6), BackgroundColor3 = Style.paper })
+	self.wantsFill = Style.make("Frame", bar, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.blue })
+	self.want = want
 	self:count()
 end
 
 function Menu.count(self: any)
-	self.money.Text = `${Style.count(self.stock.cash)}`
+	local cash = self.stock.cash
+	self.money.Text = `${Style.count(cash)}`
+	local goal = Goal.next(self.stock.garages, self.stock.garage)
+	self.want.Visible = goal ~= nil and self.room == "Main"
+	if goal then
+		self.wants.Text = `Next: {goal.name}`
+		self.wantsMore.Text = if cash >= goal.price then "you can afford it" else `${Style.count(goal.price - cash)} to go`
+		self.wantsFill.Size = UDim2.fromScale(math.clamp(cash / goal.price, 0, 1), 1)
+	end
 end
 
 local function screen(self: any, name: string): any
@@ -248,7 +267,7 @@ local function buildList(self: any, name: string, title: string, titleSize: numb
 		Style.edge(Style.words(top, words, titleSize, Style.marker, Style.chalk, MARGIN - 6 + (i - 1) * 70, 36 + (i - 1) * titleSize * 1.0, 700, { Rotation = -2 }), 2)
 	end
 	local isLong = #entries > 6
-	on.list = column(top, entries, y, if isLong then 44 else 50, if isLong then 59 else 68, function(i)
+	on.list = column(top, entries, y, if #entries > 7 then 40 elseif isLong then 44 else 50, if #entries > 7 then 52 elseif isLong then 59 else 68, function(i)
 		on.list.choose(i)
 	end, function(i)
 		local run = entries[i].run
@@ -297,6 +316,7 @@ local function build(self: any, name: string)
 			{ name = "Cars", note = "keys on the hook", run = function() self:go("Cars") end },
 			{ name = "Customize", note = "she needs work", run = function() self:go("Customize") end },
 			{ name = "Shop", note = "for Robux", run = function() self:go("Shop") end },
+			{ name = "Today", note = "three small jobs", run = function() self:go("Today") end },
 			{ name = "Records", note = "who is the fastest?", run = function() self:go("Records") end },
 			{ name = "Settings", note = "mind the fuse box", run = function() self:go("Settings") end },
 			{ name = "Credits", note = "who did this?", run = function() self:go("Credits") end },
@@ -305,6 +325,7 @@ local function build(self: any, name: string)
 		buildList(self, "Play", "Which door?", 52, {
 			{ name = "Singleplayer", note = "door's open", run = function() self:drive() end },
 			{ name = "Multiplayer", note = "bring friends", run = function() self:go(if self.party and self.party:isIn() then "Lobby" else "Rooms") end },
+			{ name = "How to play", note = "read the manual", run = function() self:go("Guide") end },
 			{ name = "Back", run = function() self:go("Main", true) end },
 		}, 200)
 	elseif name == "Rooms" then
@@ -347,6 +368,10 @@ local function build(self: any, name: string)
 		CarsRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Shop" then
 		ShopRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
+	elseif name == "Guide" then
+		GuideRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
+	elseif name == "Today" then
+		TodayRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Records" then
 		RecordsRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Credits" then
@@ -380,7 +405,7 @@ function Menu.buildSettings(self: any)
 	local on = screen(self, "Settings")
 	local side = corner(self, on, 0, 0.5, 700, 700)
 	local count = #Options.list
-	local W, STEP = 560, 36
+	local W, STEP = 560, math.min(36, 512 // count)
 	local board = Style.make("Frame", side, { Position = UDim2.fromOffset(44, 30), Size = UDim2.fromOffset(W + 44, 640), BackgroundColor3 = rgb(118, 82, 50), Rotation = -0.8 })
 	Style.make("Frame", board, { Position = UDim2.fromOffset(14, 22), Size = UDim2.fromOffset(W + 16, 604), BackgroundColor3 = Style.paper })
 	Style.make("Frame", board, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -10), Size = UDim2.fromOffset(150, 44), BackgroundColor3 = rgb(132, 134, 136), ZIndex = 4 })
@@ -1053,6 +1078,7 @@ local function enter(self: any, name: string)
 		begin()
 	end
 	on.root.Visible = true
+	self:count()
 	self:look(true)
 end
 

@@ -1,0 +1,31 @@
+# Badges
+
+All 15 work in the game already: they pay cash and are listed under Today > Badges. For them to show up on a player's profile they
+have to be created on Roblox too.
+
+1. Publish the game, then open create.roblox.com > Creations > Slipstream Streets > Engagement > Badges > Create a badge.
+2. Take name, description and picture from the table. Upload the picture as it is; Roblox cuts it to a circle by itself.
+3. Copy the badge's ID (the three dots, then Copy Asset ID).
+4. Put the number behind the name from the last column in the list at the top of `src/shared/Scoring/Badges.luau`, or in Studio: ReplicatedStorage > Shared > Scoring > Badges.
+   They stand at 0 now, which means "not on Roblox yet".
+
+Roblox allows five new badges a day for free. Ones beyond that cost Robux, so make the first five today and the rest on the next two days.
+Whoever earned a badge before it was on Roblox gets it the next time they join.
+
+| Name | Description | Picture | In `Badges.luau` |
+|---|---|---|---|
+| First drive | Finish your first run. | `art/badges/first.png` | `first` |
+| Signed for | Deliver a load. | `art/badges/carrier.png` | `carrier` |
+| Two sets of keys | Own two cars. | `art/badges/pair.png` | `pair` |
+| First past the post | Win a race against somebody. | `art/badges/winner.png` | `winner` |
+| Close shave | Squeeze past 100 cars. | `art/badges/shave.png` | `shave` |
+| Slingshot | Pull out of 25 slipstreams. | `art/badges/sling.png` | `sling` |
+| On a roll | Reach a combo of x8. | `art/badges/combo.png` | `combo` |
+| Sideways | One drift of 8 seconds. | `art/badges/drift.png` | `drift` |
+| Rain dance | 10 minutes in the rain. | `art/badges/rain.png` | `rain` |
+| Wrong way | 5 minutes on the wrong side. | `art/badges/wrong.png` | `wrong` |
+| Fifty thousand | 50,000 points in one run. | `art/badges/fifty.png` | `fifty` |
+| Long haul | 20 km in one run. | `art/badges/far.png` | `far` |
+| Regular | Come back 7 days in a row. | `art/badges/week.png` | `week` |
+| Haulier | Deliver 25 loads. | `art/badges/haulier.png` | `haulier` |
+| Full garage | Own every car. | `art/badges/collector.png` | `collector` |

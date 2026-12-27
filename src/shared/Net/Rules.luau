@@ -17,12 +17,13 @@ Rules.options = {
 	{ id = "distance", name = "Race over", about = "First one there wins", start = 5000, choices = { { "2 km", 2000 }, { "5 km", 5000 }, { "10 km", 10000 }, { "20 km", 20000 } }, isFixed = true, only = "Race" },
 	{ id = "contact", name = "Contact", about = "Off: you drive right through each other", start = true, choices = { { "Off", false }, { "On", true } } },
 	{ id = "density", name = "Traffic", about = "The same cars for everyone", start = 1, choices = { { "Off", 0 }, { "Light", 0.45 }, { "Normal", 1 }, { "Heavy", 2 } } },
-	{ id = "time", name = "Time of day", about = "The night pays a tenth more", start = 0, choices = { { "Day", 0 }, { "Sunset", 1 }, { "Night", 2 }, { "Morning", 3 } } },
+	{ id = "time", name = "Time of day", about = "The night pays a tenth more", start = 4, choices = { { "Passing", 4 }, { "Day", 0 }, { "Sunset", 1 }, { "Night", 2 }, { "Morning", 3 } } },
+	{ id = "weather", name = "Weather", about = "Rain is slippery, and pays 15% more", start = 1, choices = { { "Dry", 0 }, { "Changing", 1 }, { "Rain", 2 } } },
 	{ id = "left", name = "Drive on the", about = "Which side is the right side", start = true, choices = { { "Left", true }, { "Right", false } }, isFixed = true },
 	{ id = "rides", name = "Riding along", about = "Friends may sit in your car", start = true, choices = { { "Off", false }, { "On", true } } },
 } :: { Option }
 
-export type Settings = { mode: string, distance: number, contact: boolean, density: number, time: number, left: boolean, rides: boolean }
+export type Settings = { mode: string, distance: number, contact: boolean, density: number, time: number, weather: number, left: boolean, rides: boolean }
 
 function Rules.find(id: any): Option?
 	for _, option in Rules.options do

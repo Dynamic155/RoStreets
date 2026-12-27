@@ -9,4 +9,5 @@ return {
 	places = 126640020491421,
 	screens = 124585417626192,
 	boost = 0,
+	weather = 0,
 } :: { [string]: number }

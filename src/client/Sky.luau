@@ -1,8 +1,9 @@
 --!strict
--- The light: four times of day outside, and the lamps of the workshop.
+-- The light: the times of day, a day that passes, what rain does to it, and the lamps of the workshop.
 local Lighting = game:GetService("Lighting")
-local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local Clock = require(ReplicatedStorage:WaitForChild("Shared").Day.Clock)
 
 local Sky = {}
 local rgb = Color3.fromRGB
@@ -11,7 +12,7 @@ local isPhone = UserInputService.TouchEnabled and not UserInputService.KeyboardE
 type Look = { [string]: { [string]: any } }
 
 Sky.NIGHT = 2
-Sky.names = { [0] = "Day", [1] = "Sunset", [2] = "Night", [3] = "Morning" }
+Sky.names = { [0] = "Day", [1] = "Sunset", [2] = "Night", [3] = "Morning", [4] = "Passing day" }
 
 -- Shadows are lit by the sky itself (EnvironmentDiffuseScale), so the flat ambient on top is kept low: that is what
 -- gives walls and cars their shape.
@@ -50,6 +51,12 @@ local LOOKS: { [number]: Look } = {
 	},
 }
 
+-- When a passing day looks like which of them; between two hours it goes from one to the other.
+local HOURS: { { number } } = { { 0, 2 }, { 5.3, 2 }, { 6.5, 3 }, { 7.6, 3 }, { 10, 0 }, { 16, 0 }, { 17.3, 1 }, { 17.9, 1 }, { 18.9, 2 }, { 24, 2 } }
+
+-- A sky full of rain: everything from here, shares of what it would be otherwise from there.
+local GREY = { Atmosphere = rgb(150, 158, 168), Decay = rgb(96, 102, 112), Clouds = rgb(118, 124, 134) }
+
 -- Lamps only: no sun, no sky, nothing that glows by itself but the tubes.
 local INSIDE: Look = {
 	Lighting = { ClockTime = 0, Brightness = 0, ExposureCompensation = 0, ShadowSoftness = 0.2, Ambient = rgb(72, 69, 66), OutdoorAmbient = rgb(84, 80, 76), ColorShift_Top = rgb(0, 0, 0), EnvironmentDiffuseScale = 0.1, EnvironmentSpecularScale = 0.55 },
@@ -59,60 +66,189 @@ local INSIDE: Look = {
 	SunRaysEffect = { Intensity = 0, Spread = 0.5 },
 }
 
-Sky.time = 0
+Sky.time = 0 -- which of the four it is right now
 Sky.isInside = false
+-- In a room, or for a first drive, the time may be another one than the player has set.
+local mode = 0 -- one of the four, or Clock.PASSING
+local rain, wet = 0, 0
+local since, takes, before = 0, 0, nil :: Look? -- a change that is going on: how long already, how long in all, and from what
+local wait = 0
+local EVERY = 0.12 -- s between two looks at the clock
 
--- What the eye adds to the exposure, see Sky.adapt. busy: while a tween has hold of it.
-local eye, busy = 0, 0
+-- What the eye adds to the exposure, see Sky.update.
+local eye = 0
 local OPEN = 0.6 -- as far as an eye opens in a tunnel by day
 
-local function apply(look: Look, seconds: number)
-	for class, goal in look do
-		local target: Instance? = if class == "Lighting" then Lighting elseif class == "Clouds" then workspace.Terrain:FindFirstChildOfClass("Clouds") else Lighting:FindFirstChildOfClass(class :: any)
-		if not target then
-			continue
+local function mix(a: any, b: any, t: number): any
+	if type(a) == "number" then
+		return a + (b - a) * t
+	end
+	return a:Lerp(b, t)
+end
+
+local function between(a: Look, b: Look, t: number): Look
+	if t <= 0 then
+		return a
+	elseif t >= 1 then
+		return b
+	end
+	local out: Look = {}
+	for class, goal in a do
+		local other, made = b[class], {}
+		for name, value in goal do
+			made[name] = mix(value, other[name], t)
 		end
-		if seconds > 0 then
-			TweenService:Create(target, TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), goal):Play()
-		else
+		out[class] = made
+	end
+	return out
+end
+
+local function now(): number
+	return workspace:GetServerTimeNow()
+end
+
+-- What it should look like outside at this moment, before any rain.
+local function clear(): Look
+	if mode ~= Clock.PASSING then
+		return LOOKS[mode]
+	end
+	local hour = Clock.hour(now())
+	local look = LOOKS[2]
+	for i = 1, #HOURS - 1 do
+		local a, b = HOURS[i], HOURS[i + 1]
+		if hour >= a[1] and hour <= b[1] then
+			look = between(LOOKS[a[2]], LOOKS[b[2]], (hour - a[1]) / (b[1] - a[1]))
+			break
+		end
+	end
+	local passing = table.clone(look)
+	passing.Lighting = table.clone(look.Lighting)
+	passing.Lighting.ClockTime = hour
+	return passing
+end
+
+local function wetter(look: Look): Look
+	if rain < 0.01 and wet < 0.01 then
+		return look
+	end
+	local cloud = math.max(rain, wet * 0.45)
+	local isDark = look.Lighting.Brightness < 2
+	local out: Look = {}
+	for class, goal in look do
+		out[class] = table.clone(goal)
+	end
+	local l, a, c, s = out.Lighting, out.Atmosphere, out.Clouds, out.SunRaysEffect
+	l.Brightness *= 1 - 0.62 * cloud
+	l.ShadowSoftness += (0.75 - l.ShadowSoftness) * cloud
+	l.ExposureCompensation += (if isDark then 0.06 else 0.16) * cloud
+	l.ColorShift_Top = l.ColorShift_Top:Lerp(rgb(0, 0, 0), cloud)
+	a.Density += 0.13 * cloud
+	a.Haze += 1.3 * cloud
+	a.Glare *= 1 - cloud
+	a.Offset *= 1 - 0.7 * cloud
+	local gloom = if isDark then 0.25 else 0.8
+	a.Color = a.Color:Lerp(GREY.Atmosphere, gloom * cloud)
+	a.Decay = a.Decay:Lerp(GREY.Decay, gloom * cloud)
+	c.Cover += (0.97 - c.Cover) * cloud
+	c.Density += (0.92 - c.Density) * cloud
+	c.Color = c.Color:Lerp(if isDark then rgb(48, 52, 64) else GREY.Clouds, cloud)
+	s.Intensity *= 1 - cloud
+	out.ColorCorrectionEffect.Saturation -= 0.13 * cloud
+	-- Wet things glitter.
+	out.BloomEffect.Intensity += 0.12 * wet
+	return out
+end
+
+local function targetOf(class: string): any
+	return if class == "Lighting" then Lighting elseif class == "Clouds" then workspace.Terrain:FindFirstChildOfClass("Clouds") else Lighting:FindFirstChildOfClass(class :: any)
+end
+
+local targets: { [string]: any } = {}
+local shown: Look? = nil -- as it was last set, without the eye
+local function apply(look: Look)
+	local last = shown
+	for class, goal in look do
+		local target = targets[class] or targetOf(class)
+		if target then
+			targets[class] = target
+			local old: any = if last then last[class] else nil
 			for name, value in goal do
-				(target :: any)[name] = value
+				if not old or old[name] ~= value then
+					target[name] = value
+				end
 			end
 		end
 	end
+	shown = look
+	if eye ~= 0 then
+		Lighting.ExposureCompensation = look.Lighting.ExposureCompensation + eye
+	end
+end
+
+local function outside(): Look
+	return wetter(clear())
 end
 
 -- time: as in Options. In the workshop it only counts from the next time outside.
 function Sky.set(time: number, seconds: number?)
-	Sky.time = if LOOKS[time] then time else 0
-	if not Sky.isInside then
-		apply(LOOKS[Sky.time], seconds or 0)
-		eye, busy = 0, seconds or 0
+	local new = if LOOKS[time] or time == Clock.PASSING then time else 0
+	if not Sky.isInside and new ~= mode and seconds and seconds > 0 then
+		before, since, takes = shown or outside(), 0, seconds
+	elseif new ~= mode then
+		before = nil
+	end
+	mode = new
+	Sky.time = if mode == Clock.PASSING then Clock.phase(Clock.hour(now())) else mode
+	if not Sky.isInside and not before then
+		apply(outside())
 	end
 end
 
--- Every frame on the road. Out of the sun into a tunnel the eye takes a moment to open, and out again the day is
--- glaring until it has closed.
-function Sky.adapt(dt: number, isUnder: boolean)
-	busy = math.max(busy - dt, 0)
-	if Sky.isInside or busy > 0 then
-		return
-	end
-	local goal = if isUnder and Sky.time ~= Sky.NIGHT then OPEN else 0
-	if math.abs(goal - eye) < 0.004 then
-		return
-	end
-	eye += (goal - eye) * (1 - math.exp(-(if goal > eye then 1.1 else 1.7) * dt))
-	if math.abs(goal - eye) < 0.004 then
-		eye = goal
-	end
-	Lighting.ExposureCompensation = LOOKS[Sky.time].Lighting.ExposureCompensation + eye
+-- How hard it rains and how wet everything is, 0 to 1.
+function Sky.weather(newRain: number, newWet: number)
+	rain, wet = newRain, newWet
 end
 
 function Sky.indoors(isInside: boolean)
 	Sky.isInside = isInside
-	eye, busy = 0, 0
-	apply(if isInside then INSIDE else LOOKS[Sky.time], 0)
+	eye, before = 0, nil
+	shown = nil
+	apply(if isInside then INSIDE else outside())
+end
+
+-- Every frame on the road. Out of the sun into a tunnel the eye takes a moment to open, and out again the day is
+-- glaring until it has closed.
+function Sky.update(dt: number, isUnder: boolean)
+	if Sky.isInside then
+		return
+	end
+	local goal = if isUnder and Sky.time ~= Sky.NIGHT then OPEN else 0
+	local was = eye
+	eye += (goal - eye) * (1 - math.exp(-(if goal > eye then 1.1 else 1.7) * dt))
+	if math.abs(goal - eye) < 0.004 then
+		eye = goal
+	end
+	wait -= dt
+	since += dt
+	if wait <= 0 or before then
+		wait = EVERY
+		if mode == Clock.PASSING then
+			Sky.time = Clock.phase(Clock.hour(now()))
+		end
+		local look = outside()
+		local from = before
+		if from then
+			local t = math.clamp(since / takes, 0, 1)
+			look = between(from, look, t * t * (3 - 2 * t))
+			if t >= 1 then
+				before = nil
+			end
+		end
+		apply(look)
+	end
+	if eye ~= was and shown then
+		Lighting.ExposureCompensation = (shown :: Look).Lighting.ExposureCompensation + eye
+	end
 end
 
 -- Phones do without what costs most.

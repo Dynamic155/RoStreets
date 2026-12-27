@@ -42,6 +42,10 @@ function Runs.new(parts: any)
 		isRevived = false, -- once a run
 		isWreck = false, -- how it ended
 		isTest = false, -- helped along by an admin's switch
+		rained = 0, -- s of this run in the rain
+		isRaining = parts.isRaining or function(): boolean
+			return false
+		end,
 		helped = parts.helped or function(): boolean
 			return false
 		end,
@@ -74,7 +78,7 @@ local function settle(self: any, score: any): any
 	local ok, answer = pcall(function()
 		return self.finish:InvokeServer({
 			total = score.total, metres = score.metres, combo = score.best, drift = score.longest, seconds = score.seconds, top = score.top, misses = score.misses, slings = score.slings,
-			sideways = score.sideways, against = score.against, isWreck = self.isWreck, isTest = self.isTest,
+			sideways = score.sideways, against = score.against, rain = self.rained, isWreck = self.isWreck, isTest = self.isTest,
 		})
 	end)
 	if not ok then
@@ -108,6 +112,7 @@ function Runs.update(self: any, dt: number, body: any, vehicle: any, traffic: an
 		self.begin:FireServer()
 	end
 	self.pay = pay
+	self.rained += if self.isRaining() then dt else 0
 	self.isTest = self.isTest or self.helped()
 	local score = self.score
 	local wheels = 0
@@ -255,7 +260,7 @@ local function wrapUp(self: any, next_: () -> (), back: boolean?)
 		self.score = Score.new()
 		self.passes:clear()
 		self.isReported, self.isAgainst, self.isRevived = false, false, false
-		self.isWreck, self.isTest = false, false
+		self.isWreck, self.isTest, self.rained = false, false, 0
 		self.card:hide()
 		self.camera:show(false)
 		self.hud:hide(false)
@@ -306,6 +311,7 @@ function Runs.close(self: any)
 	self.score = Score.new()
 	self.passes:clear()
 	self.isReported, self.isAgainst, self.isRevived, self.isWreck, self.isTest = false, false, false, false, false
+	self.rained = 0
 	self.camera:show(false)
 	self.board:reset()
 	self.state = "Waiting"

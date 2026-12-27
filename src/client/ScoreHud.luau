@@ -37,6 +37,13 @@ function ScoreHud.new(onAgain: () -> (), onGarage: () -> ())
 		Style.edge(popups[i]).Transparency = 1
 	end
 
+	-- What the player is saving for, and how far this run has brought them.
+	local goal = Style.make("Frame", board, { BackgroundTransparency = 1, Position = UDim2.fromOffset(x, 262), Size = UDim2.fromOffset(w, 34), Visible = false })
+	local goalText = Style.words(goal, "", 17, Style.bold, Style.chalk, 0, 0, w, { TextXAlignment = align })
+	Style.edge(goalText)
+	local goalBack = Style.make("Frame", goal, { AnchorPoint = Vector2.new(side, 0), Position = UDim2.new(side, 0, 0, 24), Size = UDim2.fromOffset(180, 5), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.35 })
+	local goalFill = Style.make("Frame", goalBack, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.tape, ZIndex = 2 })
+
 	-- The job card, dropped on the desk a little crooked.
 	local card = Style.make("Frame", gui, {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(PAGE + 72, 640), BackgroundColor3 = Style.paper, Rotation = -1.4, Visible = false,
@@ -98,6 +105,7 @@ function ScoreHud.new(onAgain: () -> (), onGarage: () -> ())
 	return setmetatable({
 		gui = gui, board = board, total = total, combo = combo, grow = grow, times = times, fuse = fuse,
 		popups = popups, nextPopup = 1, shown = 0, lastCombo = 1,
+		goal = goal, goalText = goalText, goalFill = goalFill, wants = nil :: any, goalIn = 0,
 		card = card, title = title, number = number, facts = facts, rows = rows, sum = sum, record = record, stamp = stamp, press = press, cash = paid, balance = balance,
 		report = 0, -- counts reports, so that an old one stops when a new one opens
 		isMph = false,
@@ -137,6 +145,18 @@ function ScoreHud.update(self: any, score: any, dt: number)
 		self.shown = score.total
 	end
 	self.total.Text = Style.count(self.shown)
+	self.goalIn -= dt
+	if self.goalIn <= 0 then
+		self.goalIn = 0.25
+		-- wants: what for, its price, and what is in the pocket already.
+		local wants = self.wants
+		self.goal.Visible = wants ~= nil
+		if wants then
+			local left = wants.price - wants.cash - score.total / 10 * (wants.more or 1)
+			self.goalText.Text = if left <= 0 then `{wants.name}: you can afford it` else `{wants.name}: ${Style.count(left)} to go`
+			self.goalFill.Size = UDim2.fromScale(math.clamp(1 - left / wants.price, 0, 1), 1)
+		end
+	end
 	local combo = score.combo
 	if combo ~= self.lastCombo then
 		if combo > self.lastCombo then

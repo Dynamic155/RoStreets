@@ -18,6 +18,7 @@ local RoadMarks = Shared:WaitForChild("RoadMarks")
 local Colliders = require(PropMesh.Manifest)
 local Lamps = require("./Lamps")
 local Looks = require("./Looks")
+local Quality = require("./Quality")
 local MeshFactory = require("./MeshFactory")
 
 local M = 0.28
@@ -33,6 +34,11 @@ local BUDGET = 0.003 -- s a frame may spend building
 local SHIFT_AT = 2500 -- m from the middle before the world is moved back
 local HILLS = 16
 local MARK_LIFT = 0.028
+-- What water does to things: how much darker they get and how much they shine.
+local WET: { [string]: { number } } = {
+	Asphalt = { 0.52, 0.17 }, Kerb = { 0.68, 0.06 }, Walk = { 0.62, 0.10 }, Plaza = { 0.62, 0.12 }, PaintWhite = { 0.84, 0.12 }, PaintYellow = { 0.84, 0.12 }, Gravel = { 0.68, 0 }, Barrier = { 0.76, 0.04 }, Roofing = { 0.7, 0.08 },
+}
+local PUDDLES = if isPhone then 2 else 6 -- on each stretch of road
 
 type Item = { part: BasePart, offset: CFrame }
 type Template = { { part: MeshPart, offset: CFrame, material: string, isFine: boolean? } }
@@ -56,6 +62,8 @@ type Node = {
 	fine: { BasePart }, -- small things, shown from close by only
 	isNear: boolean,
 	shown: number, -- how many of them are where they should be
+	wetAs: number?, -- how wet it looks
+	puddles: { BasePart }?,
 }
 
 local World = {}
@@ -252,6 +260,7 @@ function World.new(seed: number, leftHand: boolean, from: Route.Exit?)
 		originX = if from then math.round(from.frame.x) else 0,
 		originZ = if from then math.round(from.frame.z) else 0,
 		isNight = false,
+		wet = 0, -- 0 to 1, as the weather has it
 		signalState = "",
 		problem = nil :: string?,
 	}, World)
@@ -424,7 +433,7 @@ local function clear(self: World, node: Node)
 	for _, light in node.lights do
 		Lamps.remove(light)
 	end
-	node.lights = {}
+	node.lights, node.wetAs, node.puddles = {}, nil, nil
 	node.signals, node.lamps, node.windows, node.fine = {}, {}, {}, {}
 	node.shown = 0
 end
@@ -573,6 +582,75 @@ local function contains(node: Node, x: number, z: number): (boolean, boolean)
 end
 
 -- x, z: the car in physics metres. Call often; it does little unless the car has reached another piece.
+-- Water stands where the road is lowest: along the edge, and in the ruts.
+local function puddle(self: World, node: Node, rng: Random): BasePart?
+	local piece = node.piece
+	local profile = Profiles.list[piece.profile]
+	local side = if rng:NextNumber() < 0.5 then -1 else 1
+	local out = if rng:NextNumber() < 0.6 then profile.median / 2 + profile.laneWidth * profile.lanes - 0.35 else profile.median / 2 + profile.laneWidth * (rng:NextInteger(1, profile.lanes) - 0.5) + 0.8 * side
+	local s = rng:NextNumber(4, piece.path.length - 4)
+	local ax, ay, az, h = Shapes.at(piece.path, s, out * side)
+	local at = self:frame(piece) * frameOf(ax, ay, az, h)
+	local x, z = at.X * M, -at.Z * M
+	local wide, long = rng:NextNumber(0.35, 0.8), rng:NextNumber(0.9, 2.6)
+	-- Lies on the road as the road lies there.
+	local along, across = at.LookVector, at.RightVector
+	local function high(a: number, b: number): number
+		local px, pz = x + along.X * a + across.X * b, z - along.Z * a - across.Z * b
+		return (self:ground(px, pz))
+	end
+	local up, down, left, right, middle = high(long / 2, 0), high(-long / 2, 0), high(0, -wide / 2), high(0, wide / 2), high(0, 0)
+	if math.abs(up + down - 2 * middle) > 0.02 or math.abs(right - left) > 0.05 then
+		return nil -- too crooked for water to stay
+	end
+	local part = Instance.new("Part")
+	part.Name = "Water"
+	part.Anchored = true
+	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+	part.Material = Enum.Material.SmoothPlastic
+	part.Color = Color3.fromRGB(34, 38, 44)
+	part.Reflectance = 0.42
+	local shape = Instance.new("SpecialMesh")
+	shape.MeshType = Enum.MeshType.Sphere
+	shape.Parent = part
+	part.Size = Vector3.new(wide, 0.05, long) / M
+	local ahead = Vector3.new(along.X, 0, along.Z).Unit * long + Vector3.new(0, up - down, 0)
+	local aside = Vector3.new(across.X, 0, across.Z).Unit * wide + Vector3.new(0, right - left, 0)
+	part.CFrame = CFrame.fromMatrix(Vector3.new(at.X, (middle + 0.004) / M, at.Z), aside.Unit, aside:Cross(ahead).Unit)
+	return part
+end
+
+-- Puts the weather on a stretch of road. level: 0 to 1, how wet.
+local function soak(self: World, node: Node, level: number)
+	node.wetAs = level
+	local folder, piece = node.folder, node.piece
+	if not folder or piece.part == "Tunnel" then
+		return
+	end
+	for _, part in (folder :: Folder):GetChildren() do
+		local wet = WET[part.Name]
+		if wet then
+			local look, it = Looks[part.Name], part :: BasePart
+			it.Color = look.color:Lerp(Color3.new(0, 0, 0), (1 - wet[1]) * level)
+			it.Reflectance = (look.reflectance or 0) + wet[2] * level
+		end
+	end
+	if level >= 0.3 and not node.puddles and piece.profile ~= "Ramp" and Quality.share > 0.4 then
+		local list, rng = {}, Random.new(math.floor(math.abs(piece.middleX * 13 + piece.middleZ * 7)) % 1e6)
+		for _ = 1, PUDDLES do
+			local ok, part = pcall(puddle, self, node, rng)
+			if ok and part then
+				table.insert(list, part)
+				part.Parent = folder
+			end
+		end
+		node.puddles = list
+	end
+	for _, part in node.puddles or {} do
+		part.Transparency = 1 - 0.72 * math.clamp((level - 0.2) / 0.6, 0, 1)
+	end
+end
+
 function World.update(self: World, x: number, z: number)
 	local lx, lz = x + self.originX, z + self.originZ
 	local inside, onRoad = contains(self.current, lx, lz)
@@ -600,10 +678,18 @@ function World.update(self: World, x: number, z: number)
 			clear(self, node)
 		end
 	end
+	-- One stretch a time takes on the weather.
+	local level = math.floor(self.wet * 12 + 0.5) / 12
+	for node in self.active do
+		if node.isReady and (node.wetAs or 0) ~= level then
+			soak(self, node, level)
+			break
+		end
+	end
 	-- Small things come and go a few at a time, so that nobody notices and no frame has much to do.
 	local left = TURNOVER
 	for node in self.active do
-		local near = (kept[node] or math.huge) < NEAR + (if node.isNear then 25 else 0)
+		local near = (kept[node] or math.huge) < NEAR * (0.4 + 0.6 * Quality.share) + (if node.isNear then 25 else 0)
 		if near ~= node.isNear then
 			node.isNear, node.shown = near, 0
 		end
@@ -821,10 +907,10 @@ function World.updateSignals(self: World, now: number)
 	end
 end
 
--- Lamps and windows, once it gets dark or light.
+-- Lamps and windows, once it gets dark or light. A black sky will do as well.
 function World.updateNight(self: World)
 	-- They come on at sunset already.
-	local night = Lighting.ClockTime < 6.3 or Lighting.ClockTime > 17.3
+	local night = Lighting.ClockTime < 6.3 or Lighting.ClockTime > 17.3 or Lighting.Brightness < 1.75
 	if night == self.isNight then
 		return
 	end

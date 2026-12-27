@@ -17,11 +17,34 @@ local Sky = load("src/client/Sky")
 local seen = {}
 for time in Sky.names do
 	Sky.set(time)
-	check(Sky.names[time] .. " has its own light and clouds", not seen[Lighting.ClockTime] and not seen[clouds.Cover] and Lighting.ShadowSoftness > 0, Lighting.ClockTime)
-	seen[Lighting.ClockTime], seen[clouds.Cover] = true, true
+	check(Sky.names[time] .. " has its own light and clouds", (time == 4 or not seen[Lighting.ClockTime] and not seen[clouds.Cover]) and Lighting.ShadowSoftness > 0, Lighting.ClockTime)
+	if time < 4 then seen[Lighting.ClockTime], seen[clouds.Cover] = true, true end
 end
 
-local function run(seconds, isUnder) for _ = 1, seconds * 60 do Sky.adapt(1 / 60, isUnder) end return Lighting.ExposureCompensation end
+-- A passing day: round once, without a jump.
+local Clock = load("src/shared/Day/Clock")
+Sky.set(4)
+local last, jump, phases = Lighting.ExposureCompensation, 0, {}
+for t = 1, 1260 * 2 do
+	fake.now = t / 2
+	Sky.update(0.5, false)
+	jump = math.max(jump, math.abs(Lighting.ExposureCompensation - last))
+	last = Lighting.ExposureCompensation
+	phases[Sky.time] = true
+end
+check("a passing day never jumps", jump < 0.03, jump)
+check("and goes through all four", phases[0] and phases[1] and phases[2] and phases[3])
+-- Rain: greyer and softer, and gone again without a trace.
+fake.now = 0
+Sky.set(0)
+local sun, cover = Lighting.Brightness, clouds.Cover
+Sky.update(1, false) Sky.weather(1, 1) Sky.update(1, false)
+check("rain takes the sun away", Lighting.Brightness < sun * 0.75 and clouds.Cover > cover, Lighting.Brightness)
+Sky.weather(0, 0) Sky.update(1, false)
+check("and gives it back", math.abs(Lighting.Brightness - sun) < 1e-6 and math.abs(clouds.Cover - cover) < 1e-6)
+fake.now = nil
+
+local function run(seconds, isUnder) for _ = 1, seconds * 60 do Sky.update(1 / 60, isUnder) end return Lighting.ExposureCompensation end
 Sky.set(0)
 local day = Lighting.ExposureCompensation
 local soon, later = run(0.2, true), run(8, true)

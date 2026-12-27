@@ -3,6 +3,7 @@
 -- the few nearest throw shadows: a car that passes under them is swept by its own. What that costs is watched, and the
 -- shadows go when a device cannot keep up.
 local UserInputService = game:GetService("UserInputService")
+local Quality = require("./Quality")
 
 local Lamps = {}
 
@@ -38,9 +39,11 @@ function Lamps.update(dt: number, at: Vector3)
 	end
 	wait = EVERY
 	rest -= EVERY
+	local most = if Quality.share >= 1 then SHADOWS elseif Quality.share > 0.5 then math.min(SHADOWS, 1) else 0
+	Lamps.shadows = math.min(Lamps.shadows, most)
 	if pace > SLOW and Lamps.shadows > 0 then
 		Lamps.shadows, rest = 0, 60
-	elseif pace < FAST and Lamps.shadows < SHADOWS and rest <= 0 then
+	elseif pace < FAST and Lamps.shadows < most and rest <= 0 then
 		-- One at a time, to see how it goes.
 		Lamps.shadows, rest = Lamps.shadows + 1, 5
 	end

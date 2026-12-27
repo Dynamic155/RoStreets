@@ -1,0 +1,84 @@
+# How to play Slipstream Streets
+
+The same pages are in the game under Play > How to play, where Teach me starts a driving lesson on the road.
+Written by `tools/guide.luau` from `src/shared/Scoring/Guide.luau`; change it there.
+
+## Driving
+
+| | Keyboard | Gamepad | Phone | |
+|---|---|---|---|---|
+| **Gas and brake** | W S | R2 L2 | Gas, Brake | Standing still, the brake backs you up. |
+| **Steer** | A D | Left stick | Left, Right | Small moves. The faster you go, the less it takes. |
+| **Handbrake** | Space | A | Drift | Tap it going into a bend and the back comes round. Then steer the way you slide. |
+| **Nitrous** | Shift | B | Nitro | Needs a bottle from Customize. It fills up again by itself. |
+| **Look** | C | Y | View | Behind the car, over the hood, or from the seat. |
+| **Horn** | F | L3 | Horn | It does not move anybody, but it feels good. |
+
+## Points
+
+
+- **Distance and speed**. Every metre counts, and from 80 km/h on it counts for more.
+- **Close passes**. Squeeze past another car. The closer, the better.
+- **The wrong side**. Points for every metre among oncoming traffic, from 40 km/h.
+- **Drifts**. The further sideways and the longer, the more.
+- **The combo**. Tricks in a row multiply everything, up to eight times. It fades after 6 seconds without one, and a knock ends it.
+- **Busy roads, night and rain**. More traffic pays more. The night adds 10%, rain adds 15%.
+
+## Slipstream
+
+
+- **1. Get behind somebody**. Follow closely, right in their lane. The air gets quiet and the car goes easier.
+- **2. Hold it**. The slingshot loads while you stay there. You earn points for that too.
+- **3. Pull out**. Stay on the gas and steer into the free lane. The slingshot pushes you past.
+- **Look first**. You will be quick. Pick the gap before you leave the slipstream.
+- **Big ones are better**. Behind a truck the slipstream reaches half as far again.
+
+## Runs
+
+| | Keyboard | Gamepad | Phone | |
+|---|---|---|---|---|
+| **How it ends** |  |  |  | One big crash and it is over. Small knocks dent the car and slow it down. |
+| **Cash** |  |  |  | Ten points are a dollar. You get it after a wreck as well. |
+| **A new one** | R | Select | New run | Cashes in what you have and starts with a fresh car. |
+| **Garage** | M | After a run: B | Garage | Cashes in and takes you home. |
+| **In the rain** |  |  |  | A wet road holds about a fifth less. Brake sooner and turn in slower. |
+| **Today** |  |  |  | Three small jobs every day, and badges. Both pay cash. |
+
+## Garage
+
+
+- **First buy**. An exhaust or an intake. A little more power for little money.
+- **Parts**. Wheels, wings, engine, gearing, nitrous. Some change how she drives, some only how she looks.
+- **Paint and wraps**. Any colour can be mixed. Full-colour liveries are on the Wraps page.
+- **Cars**. Eight of them. The minivan is the cheapest, the supercar the dream. Each keeps its own parts.
+- **What to save for**. The paper under your cash in the menu says what is next and how much is missing.
+
+## Trailers
+
+| | Keyboard | Gamepad | Phone | |
+|---|---|---|---|---|
+| **Hook one up** |  |  |  | In Customize, on the page with the tow bar. Not every car can pull. |
+| **Deliveries** | J | R3 | The card | After a few seconds on the road somebody offers a job. Take it before it is gone. |
+| **Careful** |  |  |  | Hard bends, kerbs and knocks break some of the load. What is left decides the pay. |
+| **Braking** |  |  |  | It pushes. Leave twice the room. |
+| **Backing up** |  |  |  | Steer the wrong way round, and slowly. |
+
+## Friends
+
+
+- **Host a room**. Play, Multiplayer, Host a room. Give the five letters to your friends.
+- **The host decides**. Mode, traffic, contact, weather, and when everybody sets off.
+- **Race**. First over the distance wins. A wreck costs two and a half seconds.
+- **Team score**. Everybody's points fill one goal, which pays everyone.
+- **Ride along**. Sit in a friend's car and get half of what their runs pay.
+
+## Extras
+
+| | Keyboard | Gamepad | Phone | |
+|---|---|---|---|---|
+| **Photo mode** | O | X | Photo | Everything stands still and the camera is yours. Only when you drive alone. |
+| **Time of day** | N |  |  | Let it pass, or pick one. |
+| **Doors, hood, boot** | 1 to 4 | D-pad down | Doors, Hood, Boot | They all open. Shut them before you set off. |
+| **Lights** | L | D-pad up | Lights | They come on by themselves when it gets dark. |
+| **It stutters?** |  |  |  | Settings, Picture, Fast. Automatic sorts itself out. |
+| **Too hard?** |  |  |  | Turn the assists up in Settings, and the traffic down. |

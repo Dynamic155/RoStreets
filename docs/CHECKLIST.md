@@ -12,31 +12,33 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Play on a real phone for ten minutes.** Heat, stutters, buttons that are too small.
 - [ ] **Buy one pass and one cash pack** with a second account, leave, come back, and check that both are still there.
 - [ ] **Check that cash and cars are saved** after leaving in the middle of a run.
+- [ ] **Create the badges** and put their numbers in, see `BADGES.md`.
+- [ ] **Look at rain, a passing day, the lesson and photo mode.** All new and only tested automatically.
 - [ ] **Allow the six sound files for this game** in the Creator Hub.
 - [ ] **Be sure of the livery art.** Yours, or made with a tool or by an artist that allows use in a game that earns money.
 
 ## 2. Should be there at launch
 
-- [ ] **First drive.** A new player gets no explanation now. Three or four short prompts on the road: gas, close passes, slipstream, nitrous. Then a first reward and the garage.
-- [ ] **A clear next goal on screen.** For example "Next car: Hatch, 60% saved", so that every run counts for something.
-- [ ] **Balance the money.** Time how long the first upgrade, the second car and the lorry take. The first upgrade should come within minutes.
-- [ ] **Numbers about players.** Where new players stop, how long runs last, what gets bought. Nothing is measured yet.
-- [ ] **Badges.** First delivery, first 1,000 m in the slipstream, every car owned, and so on.
-- [ ] **A reason to come back tomorrow.** A daily reward or three small daily tasks.
-- [ ] **Picture quality setting.** "Best" and "Fast", for people whose computer or phone struggles.
-- [ ] **Low-end phone pass.** Fewer cars, props and lamps when the frame rate drops. The lamp shadows do this already.
+- [x] **First drive.** Eight prompts on the road, by day and in the dry, then $1,000. Also a "How to play" book in the menu, which can start the lesson again.
+- [x] **A clear next goal on screen.** Under the score while driving and under the cash in the menu.
+- [x] **Balance the money.** Worked out, not yet timed with real players. See `BALANCE.md`.
+- [x] **Numbers about players.** How far new players get, how runs go, where cash comes from and goes. Look under Analytics in the Creator Hub.
+- [x] **Badges.** 15 in the game, with pictures. They still have to be created on Roblox, see `BADGES.md`.
+- [x] **A reason to come back tomorrow.** Three small jobs a day, and a gift that grows for seven days.
+- [x] **Picture quality setting.** Automatic, Best and Fast.
+- [x] **Low-end phone pass.** Automatic takes away traffic, scenery, drops and lamps when it stutters. Try it on a real phone.
 - [ ] **Icon and thumbnails with the new cars and liveries.** The ones we have show the game before the content update.
 - [ ] **Content questionnaire, age check and server size.** See `LAUNCH.md`, parts 2, 5 and 6.
 
 ## 3. Polish
 
 - [ ] **Liveries for the other seven cars.** Only the coupe has full colour ones. The templates are ready.
-- [ ] **Boost sound.** Turbos still borrow one from Roblox's library.
+- [ ] **Boost sound.** Upload `sounds/rostreets_boost.ogg` and `rostreets_weather.ogg`. Until then both borrow from the other files.
 - [ ] **Music or a radio.** There is none. It has to be music that is free to use on Roblox.
-- [ ] **Rain and wet roads.** The biggest step left for the look, and it changes the grip as well.
-- [ ] **A day that passes.** The time of day stands still during a run now.
-- [ ] **Photo mode.** Free camera, no screens, for people to show off their cars.
-- [ ] **Controller.** Driving works on a pad. Vibration, and every menu tried with only a pad, are still to do.
+- [x] **Rain and wet roads.** Comes and goes by itself, less grip, 15% more pay. Upload `sounds/rostreets_weather.ogg` for its own sound.
+- [x] **A day that passes.** 21 minutes for a whole day. The four fixed times are still there.
+- [x] **Photo mode.** Key O, or the Photo button.
+- [x] **Controller.** Vibration is in. Trying every menu with only a pad is still to do.
 - [ ] **Clean up liveries by hand.** Rough stripes near the headlights and window line of Hazard and Neko.
 - [ ] **Crash moment.** A short slow-motion replay of the crash that ends a run.
 - [ ] **More kinds of runs.** Last one driving, time attack, police chase.

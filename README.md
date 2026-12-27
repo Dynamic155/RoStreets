@@ -25,14 +25,15 @@ Open `SlipstreamStreets.rbxlx` in Roblox Studio and press Play.
 | C | Camera, including the driver's seat |
 | G | Telemetry: load, slip, angle, pressure and heat of every tire |
 | V | Traffic: normal, heavy, off, light |
-| N | Time of day; the night pays a tenth more |
+| N | Time of day, or let it pass; the night pays a tenth more |
+| O | Photo mode, when driving alone |
 | J | Take the delivery that is offered, with a trailer on |
 | R | A new run, with a fresh car |
 | M | Garage |
 | T | Driving assists on or off |
 | H | Hide the key list |
 
-Gamepad and touch also work.
+Gamepad and touch also work. Everything else is in the game under Play > How to play, and in [docs/HOW_TO_PLAY.md](docs/HOW_TO_PLAY.md).
 
 ## Build it
 
@@ -78,6 +79,14 @@ A room has a code of five letters, up to eight players, and a host who decides a
 - **Free cruise:** come and go. **Race:** a new road, everyone lined up, first over the distance wins, and a wreck costs 2.5 seconds. **Team score:** everybody's points fill one goal, which pays everyone and then grows.
 - **Riding along:** asked for in the room before setting off. A passenger sees the friend's car from outside or from the next seat, and gets half of what the driver's runs pay.
 - `client/Party.luau` is the room on the player's side, `client/LobbyRoom.luau` and `client/PartyHud.luau` its screens.
+
+## Weather, days and what there is to do
+
+- **Weather** (`Shared/Day/Weather.luau`) and the **passing day** (`Shared/Day/Clock.luau`) are worked out from the server's clock, so a room sees the same sky without a message. A wet road holds up to 22% less. `client/Rain.luau` draws it, `client/World.luau` makes the asphalt shine and lays the puddles, `client/Sky.luau` greys the light.
+- **Rewards** (`server/Rewards.luau`): 15 badges (`Scoring/Badges.luau`), three jobs a day and a gift for coming back (`Scoring/Daily.luau`). Putting the badges on Roblox: `docs/BADGES.md`.
+- **The tutorial** is `client/FirstDrive.luau`, eight prompts on the road, for new players and from the menu; and the book `client/GuideRoom.luau` with the pages in `Scoring/Guide.luau`. After changing those run `lune run tools/guide`.
+- **`client/Extras.luau`** ties the weather, lesson, photo mode, picture quality and rumble to the drive, so that `Main` stays readable.
+- **Numbers** about players go to Roblox's own Analytics page: how far new players get, where cash comes from and goes. See `server/Metrics.luau`.
 
 ## Records
 

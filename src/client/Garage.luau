@@ -375,6 +375,7 @@ local BY_THE_DOORS = { "Rooms", "Join", "Lobby" }
 for _, name in BY_THE_DOORS do
 	Garage.shots[name] = Garage.shots.Play
 end
+Garage.shots.Today, Garage.shots.Guide = Garage.shots.Records, Garage.shots.Records
 local STAGES: { [string]: { x: number, z: number, turn: number } } = {
 	Main = { x = 1.15, z = -0.75, turn = 201 },
 	Play = { x = 0.7, z = 0.4, turn = 6 },
@@ -640,7 +641,7 @@ local builders: { [string]: (Set) -> () } = {
 -- Builds a set the first time it is needed.
 function Garage.open(name: string)
 	-- Some rooms are another look at one that is there already.
-	local same = ({ Shop = "Customize", Cars = "Customize", Records = "Credits", Rooms = "Play", Join = "Play", Lobby = "Play" } :: { [string]: string })[name]
+	local same = ({ Shop = "Customize", Cars = "Customize", Records = "Credits", Today = "Credits", Guide = "Credits", Rooms = "Play", Join = "Play", Lobby = "Play" } :: { [string]: string })[name]
 	if same then
 		Garage.open(same)
 		sets[name] = sets[same]

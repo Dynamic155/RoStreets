@@ -171,6 +171,7 @@ function CarVisuals.new(car: Model, spec: any, vehicle: any, panels: any, garage
 		pop = 0,
 		dials = { NeedleRpm = 0, NeedleSpeed = 0 } :: { [string]: number }, -- 0 to 1
 		isInside = false, -- the camera sits in the car
+		wet = 0, -- the road, 0 to 1
 		driverX = spec.driver * ((car:GetAttribute("DriverSide") :: number?) or 1) / M,
 		origin = CFrame.new(-com.x / M, -com.y / M, com.z / M),
 		headlights = false,
@@ -431,7 +432,8 @@ function CarVisuals.update(self: any, dt: number)
 			w.isSoft = isSoft
 			w.smoke.Color = ColorSequence.new(if isSoft then DUST else SMOKE)
 		end
-		w.smoke.Rate = if isSoft then math.clamp(math.abs(self.vehicle.speedForward) * 1.1 - 3, 0, 30) * THICK else slide * 62 * THICK
+		local thrown = if stage or isSoft or not wheel.isGrounded then 0 else self.wet * math.clamp(math.abs(self.vehicle.speedForward) - 9, 0, 40) * 0.9
+		w.smoke.Rate = if thrown > 0 then thrown * THICK + slide * 30 * THICK elseif isSoft then math.clamp(math.abs(self.vehicle.speedForward) * 1.1 - 3, 0, 30) * THICK else slide * 62 * THICK
 		w.inner.CFrame = ground * CFrame.new(-0.36, 0, 0)
 		w.outer.CFrame = ground * CFrame.new(0.36, 0, 0)
 		w.mark.Enabled = slide > 0.05 and not isSoft

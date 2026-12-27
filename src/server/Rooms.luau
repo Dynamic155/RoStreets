@@ -16,6 +16,9 @@ local Save = require("./Save")
 
 local Rooms = {}
 
+-- Filled in by Main. After somebody has got to the end of a race.
+Rooms.onWin = function(_player: Player) end
+
 local FAR, FAR_TRAFFIC = 1200, 900 -- m; from further away one only hears now and then, and nothing of the traffic
 local PACKETS, BYTES = 90, 45000 -- a second from one player
 local EVENTS = 60 -- a second from one player: claims, dents and the like
@@ -620,7 +623,9 @@ local function count(m: Member, state: Wire.State)
 			Save.change(m.player, function(record)
 				record.cash += prize
 				record.earned += prize
+				record.wins += if place == 1 and racers > 1 then 1 else 0
 			end)
+			Rooms.onWin(m.player)
 			if place == 1 then
 				room.endAt = t + Rules.WAIT
 			end

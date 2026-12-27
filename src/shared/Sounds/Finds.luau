@@ -57,6 +57,10 @@ local Made: { [string]: { name: string, speed: number, volume: number } } = {
 	whine = { name = "tires", speed = 3.2, volume = 0.5 },
 	blowoff = { name = "gust", speed = 1.7, volume = 1 },
 	flutter = { name = "gust", speed = 2.3, volume = 1 },
+	rain = { name = "nitrous", speed = 0.62, volume = 0.5 },
+	roof = { name = "dirt", speed = 1.6, volume = 0.35 },
+	wetroad = { name = "nitrous", speed = 0.9, volume = 0.5 },
+	thunder = { name = "crash4", speed = 0.22, volume = 0.5 },
 }
 
 return { list = Finds, same = Same, made = Made }

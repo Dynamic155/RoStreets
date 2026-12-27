@@ -13,10 +13,11 @@ local fakeWorkspace = setmetatable({}, { __index = function(_, k)
 		end
 	end
 	if k == "Terrain" then return { FindFirstChildOfClass = function() return nil end } end
-	if exports.world_ then return exports.world_[k] end
+	if exports.world_ and exports.world_[k] ~= nil then return exports.world_[k] end
+	if k == "GetServerTimeNow" then return function() return exports.now or 0 end end
 	return nil
 end })
-local Lighting = { ClockTime = 16, OutdoorAmbient = roblox.Color3.new(0.4, 0.4, 0.5) }
+local Lighting = { ClockTime = 16, Brightness = 3, OutdoorAmbient = roblox.Color3.new(0.4, 0.4, 0.5) }
 
 -- What Lune does not know of parts. As in Roblox, whatever is anchored has an assembly that weighs infinitely much, and
 -- a model moved by its pivot takes its parts along from wherever they are, even if that is nowhere.
@@ -105,8 +106,8 @@ load = function(path: string): any
 	;(env :: any).__mass, (env :: any).__whole = massOf, function(part) return if part.Anchored then math.huge else massOf(part) end
 	-- Lune knows no screen size.
 	if path:find("Loading.client$") then text = text:gsub("gui%.AbsoluteSize", "Vector2.new(1280, 720)") end
-	if path:find("World$") or path:find("TrafficView$") or path:find("CrashEffects$") or path:find("Garage$") or path:find("TrafficSounds$") or path:find("ForceLines$") or path:find("Main.client$") then
-		text = text:gsub("folder%.Parent = workspace", "folder.Parent = __root"):gsub("cars%.Parent = workspace", "cars.Parent = __root"):gsub("ground%.Parent = workspace", "ground.Parent = __root"):gsub("set%.folder%.Parent = workspace", "set.folder.Parent = __root")
+	if path:find("World$") or path:find("TrafficView$") or path:find("CrashEffects$") or path:find("Garage$") or path:find("TrafficSounds$") or path:find("ForceLines$") or path:find("Rain$") or path:find("Main.client$") then
+		text = text:gsub("folder%.Parent = workspace", "folder.Parent = __root"):gsub("cars%.Parent = workspace", "cars.Parent = __root"):gsub("ground%.Parent = workspace", "ground.Parent = __root"):gsub("glare%.Parent = Lighting", "glare.Parent = __root"):gsub("set%.folder%.Parent = workspace", "set.folder.Parent = __root")
 		;(env :: any).__root = workspace
 	end
 	cache[path] = luau.load(text, { debugName = path, environment = env :: any, injectGlobals = true })()

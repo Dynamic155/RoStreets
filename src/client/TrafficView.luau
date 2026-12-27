@@ -9,6 +9,7 @@ local Manifest = require(Shared.TrafficMesh.Manifest)
 local Traffic = require(Shared.Traffic.Traffic)
 local TrafficMesh = Shared:WaitForChild("TrafficMesh")
 local Impact = require(Shared.Damage.Impact)
+local Quality = require("./Quality")
 local CarDamage = require("./CarDamage")
 local CrashEffects = require("./CrashEffects")
 local MeshFactory = require("./MeshFactory")
@@ -196,7 +197,8 @@ end
 function TrafficView.setDensity(self: any, density: number)
 	local most = if isPhone then 22 else 44
 	self.traffic.density = density
-	self.traffic.most = math.floor(most * math.clamp(density, 0.5, 1.6))
+	-- Fewer on a device that struggles.
+	self.traffic.most = math.floor(most * math.clamp(density, 0.5, 1.6) * (0.55 + 0.45 * Quality.share))
 	if density <= 0 then
 		self.traffic:clear()
 	end

@@ -10,6 +10,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Cars = require(Shared.Garage.Cars)
 local Catalog = require(Shared.Garage.Catalog)
 local Options = require(Shared.Garage.Options)
+local Badges = require(Shared.Scoring.Badges)
+local Daily = require(Shared.Scoring.Daily)
 
 export type Record = {
 	cash: number,
@@ -27,6 +29,14 @@ export type Record = {
 	slings: number,
 	sideways: number, -- s
 	against: number, -- s on the wrong side
+	rain: number, -- s in the rain
+	deliveries: number,
+	wins: number, -- races, against others
+	lesson: number, -- 1 once the first drive has been explained
+	streak: number, -- days in a row
+	giftDay: number, -- when the last gift for coming back was given
+	daily: Daily.State, -- today's jobs
+	badges: { [string]: boolean }, -- handed out, see Badges
 	car: string, -- the one being driven
 	garages: { [string]: Catalog.Garage }, -- one for every car that is owned
 	garage: Catalog.Garage, -- of the car being driven, the very same table
@@ -69,7 +79,7 @@ end)
 
 local function blank(): Record
 	local garage = Catalog.new()
-	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, earned = 0, seconds = 0, wrecks = 0, top = 0, misses = 0, slings = 0, sideways = 0, against = 0, car = garage.car, garages = { [garage.car] = garage }, garage = garage, settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
+	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, earned = 0, seconds = 0, wrecks = 0, top = 0, misses = 0, slings = 0, sideways = 0, against = 0, rain = 0, deliveries = 0, wins = 0, lesson = 0, streak = 0, giftDay = 0, daily = Daily.fresh(0), badges = {}, car = garage.car, garages = { [garage.car] = garage }, garage = garage, settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
 end
 
 local function try(action: () -> any): (boolean, any)
@@ -187,6 +197,16 @@ function Save.load(player: Player)
 				Save.drive(record, record.car)
 			end
 			record.settings = Options.read(found.settings)
+			record.daily = Daily.read(found.daily, Daily.day(os.time()))
+			for _, badge in Badges.list do
+				if type(found.badges) == "table" and found.badges[badge.id] == true then
+					record.badges[badge.id] = true
+				end
+			end
+			-- Whoever has driven before there were lessons does not need any.
+			if type(found.lesson) ~= "number" and record.runs > 0 then
+				record.lesson = 1
+			end
 			if type(found.receipts) == "table" then
 				for _, id in found.receipts do
 					if type(id) == "string" then

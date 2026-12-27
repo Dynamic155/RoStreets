@@ -452,6 +452,48 @@ def die():
     return fade(y + np.concatenate([np.zeros(n - count(0.4)), thump(90, 40, 0.4, 0.06)]) * 0.5)
 
 
+def rain(seconds=6.0):
+    """Many small drops on asphalt, a wide soft hiss with single ones standing out of it."""
+    n = count(seconds)
+    bed = noise(n, slope(900, 9500, -0.25)) * (1 + 0.08 * noise(n, band(0.3, 2)))
+    near = np.zeros(n)
+    for _ in range(int(230 * seconds)):
+        size = count(rng.uniform(0.002, 0.007))
+        drop_ = np.sin(2 * np.pi * rng.uniform(1800, 6500) * np.arange(size) / SR) * np.exp(-np.arange(size) / (size * 0.25))
+        at = rng.integers(0, n)
+        near[(at + np.arange(size)) % n] += drop_ * rng.uniform(0.2, 1.0) ** 2
+    return bed * 0.8 + near * 0.9
+
+
+def roof(seconds=5.0):
+    """The same from inside: drops drumming on sheet metal overhead."""
+    n = count(seconds)
+    out = noise(n, slope(200, 2600, -0.5)) * 0.35
+    for _ in range(int(75 * seconds)):
+        size = count(rng.uniform(0.02, 0.05))
+        t = np.arange(size) / SR
+        f = rng.uniform(230, 900)
+        tap = (np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * f * 2.7 * t)) * np.exp(-t / rng.uniform(0.004, 0.011))
+        at = rng.integers(0, n)
+        out[(at + np.arange(size)) % n] += tap * rng.uniform(0.2, 1.0) ** 1.5 * 1.6
+    return out
+
+
+def wet_road(seconds=4.0):
+    """Tires on a wet road: water torn off the tread, brighter than a dry one."""
+    n = count(seconds)
+    return noise(n, slope(1300, 10000, 0.05)) * (1 + 0.14 * noise(n, band(3, 18))) + noise(n, band(180, 700)) * 0.25
+
+
+def thunder(seconds=5.0):
+    """Far off: a soft crack, then a long roll that comes and goes."""
+    n = count(seconds)
+    t = times(seconds)
+    roll = noise(n, slope(28, 260, -0.7)) * np.maximum(0, 1 + 0.9 * noise(n, band(0.8, 4))) * np.minimum(t / 0.05, 1) * np.exp(-t / 1.5)
+    crack = noise(n, slope(150, 1800, -0.8)) * np.exp(-t / 0.18) * np.minimum(t / 0.01, 1)
+    return fade(roll + 0.35 * crack, 0.01, 0.8)
+
+
 # name: (kind, sound, loudness). Loops go by average level, single sounds by their peak.
 FILES = {
     "engine": {
@@ -482,6 +524,7 @@ FILES = {
         "click": ("once", lambda: click(1900), 0.45), "hover": ("once", lambda: click(2900, 0.002), 0.18), "back": ("once", lambda: click(1200, 0.006), 0.42), "swipe": ("once", lambda: whoosh(0.42, 350, 4200, 0.4), 0.30),
         "buy": ("once", till, 0.55), "fit": ("once", ratchet, 0.55), "spray": ("once", spray, 0.35), "stamp": ("once", stamp, 0.8), "bank": ("once", bank, 0.45), "tick": ("once", tick, 0.35), "no": ("once", lambda: put(0.3, (0, 0.6, thump(150, 110, 0.12, 0.04)), (0.11, 0.6, thump(130, 90, 0.15, 0.05))), 0.45),
     },
+    "weather": {"rain": ("loop", rain, 0.16), "roof": ("loop", roof, 0.15), "wetroad": ("loop", wet_road, 0.16), "thunder": ("once", thunder, 0.9)},
 }
 
 

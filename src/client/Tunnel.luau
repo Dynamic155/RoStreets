@@ -14,7 +14,7 @@ local wait = 0
 function Tunnel.update(dt: number, world: any, at: Vector3, visuals: any)
 	if world then
 		Lamps.update(dt, at)
-		Sky.adapt(dt, Tunnel.isUnder)
+		Sky.update(dt, Tunnel.isUnder)
 	end
 	wait -= dt
 	if wait > 0 then

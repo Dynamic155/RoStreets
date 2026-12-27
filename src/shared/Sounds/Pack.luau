@@ -58,4 +58,8 @@ return {
 	bank = { file = "screens", from = 7.04000, to = 7.74000, loops = false },
 	tick = { file = "screens", from = 7.99000, to = 8.11000, loops = false },
 	no = { file = "screens", from = 8.36000, to = 8.66000, loops = false },
+	rain = { file = "weather", from = 0.37000, to = 6.37000, loops = true },
+	roof = { file = "weather", from = 6.86000, to = 11.86000, loops = true },
+	wetroad = { file = "weather", from = 12.35000, to = 16.35000, loops = true },
+	thunder = { file = "weather", from = 16.72000, to = 21.72000, loops = false },
 } :: { [string]: { file: string, from: number, to: number, loops: boolean } }

@@ -42,7 +42,7 @@ local stand = {
 	Runs = { new = function() return blank({ state = "Driving", board = { board = {}, reset = function() end }, isLocked = function() return false end }) end },
 	Controls = { touch = false, read = function() return keys end },
 	Sky = blank({ NIGHT = 2, time = 0, names = { [0] = "Day", "Sunset", "Night", "Morning" } }),
-	SpeedEffects = { new = function() return blank() end }, CarSounds = { new = function(vehicle) return blank({ vehicle = vehicle }) end },
+	SpeedEffects = { new = function() return blank() end }, Rain = blank({ rain = 0, outside = 0, wet = 0, grip = function() return 1 end, pay = function() return 1 end }), CarSounds = { new = function(vehicle) return blank({ vehicle = vehicle }) end },
 	Deliveries = { new = function() return blank() end }, PartyHud = { new = function() return blank() end }, Market = blank(), Progress = blank(), World = blank(), TrafficView = blank(), TrafficSounds = blank(), AdminMenu = { new = function() return blank({ on = {}, isAdmin = true }) end },
 }
 for name, module in stand do fake.preset("src/client/" .. name, module) end
@@ -69,7 +69,7 @@ fake.services.RunService = { BindToSimulation = function(_, fn) step = fn end, B
 fake.services.ContentProvider = { PreloadAsync = function() end }
 local player = { UserId = 1, GetAttribute = function(_, name) return name == "IsAdmin" end }
 fake.services.Players = { LocalPlayer = player }
-fake.services.UserInputService = { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = false, InputEnded = { Connect = function() end }, InputBegan = { Connect = function() end }, IsMouseButtonPressed = function() return false end, GetMouseLocation = function() return roblox.Vector2.zero end }
+fake.services.UserInputService = { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = false, InputEnded = { Connect = function() end }, InputBegan = { Connect = function() end }, IsMouseButtonPressed = function() return false end, GetMouseLocation = function() return roblox.Vector2.zero end, GetLastInputType = function() return roblox.Enum.UserInputType.Keyboard end }
 local camera = { CFrame = CFrame.new(), FieldOfView = 70, ViewportSize = roblox.Vector2.new(1280, 720) }
 fake.world_ = { Gravity = G, CurrentCamera = camera, FindFirstChild = function() return nil end,
 	GetAttribute = function(_, name) return if name == "Spawn" then CFrame.new() else nil end, GetServerTimeNow = function() return 0 end, GetPartBoundsInRadius = function() return {} end,

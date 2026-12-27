@@ -37,7 +37,7 @@ Rooms.start()
 local function join(id, name)
 	local p = line.join(players, id, name)
 	local garage = Catalog.new("coupe")
-	records[p] = { cash = 0, earned = 0, car = "coupe", garage = garage, plate = "" }
+	records[p] = { cash = 0, earned = 0, wins = 0, car = "coupe", garage = garage, plate = "" }
 	local c = { player = p, room = nil, said = {}, claims = {}, heard = 0, scores = nil }
 	c.ask_, c.event, c.packet = line.stub(p, "Room"), line.stub(p, "RoomEvent"), line.stub(p, "RoomPacket")
 	c.event.OnClientEvent:Connect(function(what, ...)

@@ -47,7 +47,7 @@ for _ = 1, 20 do job:knock(1) end
 check("but never more than there is", job.good == 0)
 
 -- ---------------------------------------------------------------- The server
-local record = { cash = 100, earned = 0, garage = { parts = { trailer = "" }, passes = {} } }
+local record = { cash = 100, earned = 0, deliveries = 0, garage = { parts = { trailer = "" }, passes = {} } }
 fake.preset("src/server/Save", { get = function() return record end, change = function(_, edit) edit(record) end })
 local remote: any = {}
 fake.newInstance = function(class) return if class == "RemoteFunction" then remote else nil end

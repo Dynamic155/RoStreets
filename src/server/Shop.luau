@@ -12,6 +12,8 @@ local Shop = {}
 
 -- Filled in by Main: lets the others in the room know of another car.
 Shop.onDrive = function(_player: Player) end
+-- And whoever counts: what was bought, and for how much.
+Shop.onBuy = function(_player: Player, _id: string, _price: number) end
 
 local MOST = 12 -- requests a second
 
@@ -87,13 +89,17 @@ function Shop.start()
 		while not Save.get(player) and os.clock() - start < 20 do
 			task.wait(0.1)
 		end
-		local ok = false
+		local ok, before = false, 0
 		Save.change(player, function(record)
+			before = record.cash
 			ok = run(record, a, b)
 		end)
 		local record = Save.get(player)
 		if not record then
 			return nil
+		end
+		if ok and (action == "buy" or action == "buyCar") then
+			Shop.onBuy(player, a, before - record.cash)
 		end
 		if action == "buyCar" or action == "drive" then
 			Shop.onDrive(player)

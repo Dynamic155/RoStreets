@@ -14,6 +14,9 @@ type Job = { trailer: string, metres: number, at: number? } -- at: when it was t
 local jobs: { [Player]: Job } = {}
 local asked: { [Player]: number } = {}
 
+-- Filled in by Main.
+Server.onDone = function(_player: Player, _earned: number) end
+
 local function trailerOf(player: Player): Trailers.Trailer?
 	local record = Save.get(player)
 	return if record then Trailers.find(record.garage.parts.trailer) else nil
@@ -55,7 +58,9 @@ local actions: { [string]: (Player, any) -> any } = {
 		Save.change(player, function(r)
 			r.cash += earned
 			r.earned += earned
+			r.deliveries += 1
 		end)
+		Server.onDone(player, earned)
 		return { earned = earned, cash = record.cash }
 	end,
 }

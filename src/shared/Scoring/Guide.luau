@@ -1,0 +1,85 @@
+--!strict
+-- How to play, in chapters: the pages of the book in the menu. docs/HOW_TO_PLAY.md is written from this by tools/guide.luau.
+-- key and pad: what to press, where there is something to press. On a phone the buttons carry their own names.
+export type Line = { name: string, text: string, key: string?, pad: string?, touch: string? }
+export type Chapter = { name: string, title: string, lines: { Line } }
+
+local chapters: { Chapter } = {
+	{
+		name = "Driving", title = "At the wheel", lines = {
+			{ name = "Gas and brake", text = "Standing still, the brake backs you up.", key = "W S", pad = "R2 L2", touch = "Gas, Brake" },
+			{ name = "Steer", text = "Small moves. The faster you go, the less it takes.", key = "A D", pad = "Left stick", touch = "Left, Right" },
+			{ name = "Handbrake", text = "Tap it going into a bend and the back comes round. Then steer the way you slide.", key = "Space", pad = "A", touch = "Drift" },
+			{ name = "Nitrous", text = "Needs a bottle from Customize. It fills up again by itself.", key = "Shift", pad = "B", touch = "Nitro" },
+			{ name = "Look", text = "Behind the car, over the hood, or from the seat.", key = "C", pad = "Y", touch = "View" },
+			{ name = "Horn", text = "It does not move anybody, but it feels good.", key = "F", pad = "L3", touch = "Horn" },
+		},
+	},
+	{
+		name = "Points", title = "What pays", lines = {
+			{ name = "Distance and speed", text = "Every metre counts, and from 80 km/h on it counts for more." },
+			{ name = "Close passes", text = "Squeeze past another car. The closer, the better." },
+			{ name = "The wrong side", text = "Points for every metre among oncoming traffic, from 40 km/h." },
+			{ name = "Drifts", text = "The further sideways and the longer, the more." },
+			{ name = "The combo", text = "Tricks in a row multiply everything, up to eight times. It fades after 6 seconds without one, and a knock ends it." },
+			{ name = "Busy roads, night and rain", text = "More traffic pays more. The night adds 10%, rain adds 15%." },
+		},
+	},
+	{
+		name = "Slipstream", title = "Tuck in", lines = {
+			{ name = "1. Get behind somebody", text = "Follow closely, right in their lane. The air gets quiet and the car goes easier." },
+			{ name = "2. Hold it", text = "The slingshot loads while you stay there. You earn points for that too." },
+			{ name = "3. Pull out", text = "Stay on the gas and steer into the free lane. The slingshot pushes you past." },
+			{ name = "Look first", text = "You will be quick. Pick the gap before you leave the slipstream." },
+			{ name = "Big ones are better", text = "Behind a truck the slipstream reaches half as far again." },
+		},
+	},
+	{
+		name = "Runs", title = "One run", lines = {
+			{ name = "How it ends", text = "One big crash and it is over. Small knocks dent the car and slow it down." },
+			{ name = "Cash", text = "Ten points are a dollar. You get it after a wreck as well." },
+			{ name = "A new one", text = "Cashes in what you have and starts with a fresh car.", key = "R", pad = "Select", touch = "New run" },
+			{ name = "Garage", text = "Cashes in and takes you home.", key = "M", pad = "After a run: B", touch = "Garage" },
+			{ name = "In the rain", text = "A wet road holds about a fifth less. Brake sooner and turn in slower." },
+			{ name = "Today", text = "Three small jobs every day, and badges. Both pay cash." },
+		},
+	},
+	{
+		name = "Garage", title = "Spending it", lines = {
+			{ name = "First buy", text = "An exhaust or an intake. A little more power for little money." },
+			{ name = "Parts", text = "Wheels, wings, engine, gearing, nitrous. Some change how she drives, some only how she looks." },
+			{ name = "Paint and wraps", text = "Any colour can be mixed. Full-colour liveries are on the Wraps page." },
+			{ name = "Cars", text = "Eight of them. The minivan is the cheapest, the supercar the dream. Each keeps its own parts." },
+			{ name = "What to save for", text = "The paper under your cash in the menu says what is next and how much is missing." },
+		},
+	},
+	{
+		name = "Trailers", title = "Towing", lines = {
+			{ name = "Hook one up", text = "In Customize, on the page with the tow bar. Not every car can pull." },
+			{ name = "Deliveries", text = "After a few seconds on the road somebody offers a job. Take it before it is gone.", key = "J", pad = "R3", touch = "The card" },
+			{ name = "Careful", text = "Hard bends, kerbs and knocks break some of the load. What is left decides the pay." },
+			{ name = "Braking", text = "It pushes. Leave twice the room." },
+			{ name = "Backing up", text = "Steer the wrong way round, and slowly." },
+		},
+	},
+	{
+		name = "Friends", title = "Together", lines = {
+			{ name = "Host a room", text = "Play, Multiplayer, Host a room. Give the five letters to your friends." },
+			{ name = "The host decides", text = "Mode, traffic, contact, weather, and when everybody sets off." },
+			{ name = "Race", text = "First over the distance wins. A wreck costs two and a half seconds." },
+			{ name = "Team score", text = "Everybody's points fill one goal, which pays everyone." },
+			{ name = "Ride along", text = "Sit in a friend's car and get half of what their runs pay." },
+		},
+	},
+	{
+		name = "Extras", title = "Good to know", lines = {
+			{ name = "Photo mode", text = "Everything stands still and the camera is yours. Only when you drive alone.", key = "O", pad = "X", touch = "Photo" },
+			{ name = "Time of day", text = "Let it pass, or pick one.", key = "N" },
+			{ name = "Doors, hood, boot", text = "They all open. Shut them before you set off.", key = "1 to 4", pad = "D-pad down", touch = "Doors, Hood, Boot" },
+			{ name = "Lights", text = "They come on by themselves when it gets dark.", key = "L", pad = "D-pad up", touch = "Lights" },
+			{ name = "It stutters?", text = "Settings, Picture, Fast. Automatic sorts itself out." },
+			{ name = "Too hard?", text = "Turn the assists up in Settings, and the traffic down." },
+		},
+	},
+}
+return chapters

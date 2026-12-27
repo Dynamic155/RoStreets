@@ -42,9 +42,11 @@ Audience page of the Creator Hub always shows what is missing.
 
 - [ ] The six sound files must be allowed for this game: Creator Hub > Creations > Development Items > Audio > each file > Permissions.
 - [ ] Optional: upload `sounds/rostreets_boost.ogg` and put its number behind `boost` in `Shared/Sounds/Ids.luau`. Until then turbos borrow a sound.
+- [ ] The same with `sounds/rostreets_weather.ogg`, behind `weather`: rain, thunder and wet tires.
 
 ## 5. The page
 
+- [ ] Badges: five a day are free, so start early. See `docs/BADGES.md`.
 - [ ] Icon and thumbnails from `art/`, name and description from `docs/STORE.md`.
 - [ ] **Content questionnaire.** Answer for what is in the game: cars crash and get dented, nobody is hurt and there is no blood. No gambling, no paid random items. Passes and products are sold. Players can write on their number plate, and Roblox's filter checks it. There is no chat of our own.
 - [ ] A community or group link, if you have one.

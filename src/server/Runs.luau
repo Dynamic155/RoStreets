@@ -11,6 +11,8 @@ local Runs = {}
 
 -- Filled in by Main. Called with what a run paid and how long it took.
 Runs.onPaid = function(_player: Player, _earned: number, _seconds: number) end
+-- And with what happened in it, by the names in Daily.
+Runs.onRun = function(_player: Player, _happened: { [string]: number }) end
 
 local started: { [Player]: number } = {}
 
@@ -62,12 +64,20 @@ function Runs.start()
 			r.slings += math.floor(number(sent.slings, seconds))
 			r.sideways += number(sent.sideways, seconds)
 			r.against += number(sent.against, seconds)
+			r.rain += number(sent.rain, seconds)
 			r.best = math.max(r.best, math.floor(total))
 			r.farthest = math.max(r.farthest, metres)
 			r.combo = math.max(r.combo, number(sent.combo, 8))
 			r.drift = math.max(r.drift, number(sent.drift, 600))
 		end)
 		Runs.onPaid(player, earned, seconds)
+		if not isTest then
+			Runs.onRun(player, {
+				-- A run is one that got somewhere.
+				runs = if metres > 500 then 1 else 0, total = total, metres = metres, seconds = number(sent.seconds, seconds), misses = math.floor(number(sent.misses, seconds * 3)),
+				slings = math.floor(number(sent.slings, seconds)), sideways = number(sent.sideways, seconds), against = number(sent.against, seconds), combo = number(sent.combo, 8), earned = earned,
+			})
+		end
 		return { earned = earned, cash = record.cash, best = record.best, isBest = isBest, runs = record.runs, more = more }
 	end
 end

@@ -28,7 +28,7 @@ local Catalog, Cars, Rules = load("src/shared/Garage/Catalog"), load("src/shared
 local records = {}
 fake.preset("src/server/Save", { get = function(p) return records[p] end, change = function(p, edit) if records[p] then edit(records[p]) end end, keep = function() return true end })
 local one, two = line.join(players, 1, "One"), line.join(players, 2, "Two")
-for _, p in { one, two } do records[p] = { cash = 0, earned = 0, car = "coupe", garage = Catalog.new("coupe"), plate = "" } end
+for _, p in { one, two } do records[p] = { cash = 0, earned = 0, wins = 0, car = "coupe", garage = Catalog.new("coupe"), plate = "" } end
 records[two].car, records[two].garage = "truck", Catalog.new("truck")
 -- Both have something in tow.
 records[two].garage.parts.trailer = "trailer.carrier"
@@ -98,7 +98,7 @@ roblox.implementMethod("Model", "PivotTo", function(self, to) self.PrimaryPart.C
 local step, frame
 fake.services.RunService = { BindToSimulation = function(_, fn) step = fn end, BindToRenderStep = function(_, _, _, fn) frame = fn end }
 fake.services.ContentProvider = { PreloadAsync = function() end }
-fake.services.UserInputService = { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = false, InputEnded = { Connect = function() end }, InputBegan = { Connect = function() end }, IsMouseButtonPressed = function() return false end, GetMouseLocation = function() return roblox.Vector2.zero end }
+fake.services.UserInputService = { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = false, InputEnded = { Connect = function() end }, InputBegan = { Connect = function() end }, IsMouseButtonPressed = function() return false end, GetMouseLocation = function() return roblox.Vector2.zero end, GetLastInputType = function() return roblox.Enum.UserInputType.Keyboard end }
 local Party = load("src/client/Party")
 local first
 local newParty = Party.new

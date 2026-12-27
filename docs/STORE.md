@@ -20,7 +20,8 @@ FEATURES
 - Rooms for up to 8: free cruise, races and team goals
 - Crashes that dent, scratch and break parts off
 - Worldwide leaderboards
-- Day, sunset, night and morning
+- Days that pass, rain and wet roads
+- Badges, and three small jobs every day
 - PC, phone and gamepad
 - Optional passes: 2x Cash, VIP, Underglow and Custom plate
 

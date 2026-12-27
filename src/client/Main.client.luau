@@ -28,6 +28,7 @@ local CarVisuals = require("./CarVisuals")
 local ChaseCamera = require("./ChaseCamera")
 local Controls = require("./Controls")
 local Crash = require("./Crash")
+local Extras = require("./Extras")
 local ForceLines = require("./ForceLines")
 local Hud = require("./Hud")
 local Market = require("./Market")
@@ -109,7 +110,9 @@ local function lay(name: string, newSeed: number, isLeft: boolean, serial: numbe
 end
 if ownSeed then
 	ground = function(x: number, z: number): (number, number, number)
-		return world:ground(x, z)
+		-- Less of it to hold on to in the wet.
+		local height, grip, rolling = world:ground(x, z)
+		return height, grip * Extras.grip(rolling), rolling
 	end
 	lay("own", ownSeed, ownLeft, nil, nil, nil, nil, function(share)
 		Progress.step("Laying the road", 0.10, 0.42, share)
@@ -188,7 +191,7 @@ local function payFor(density: number): number
 	-- So does whatever is still in the bed: up to a fifth for a full load.
 	local view = visuals.cargo
 	local cargo = if view then 1 + 0.2 * view.cargo:left() else 1
-	return base * (if Sky.time == Sky.NIGHT then 1.1 else 1) * cargo * Jobs.bonus(visuals.trailer.spec)
+	return base * (if Sky.time == Sky.NIGHT then 1.1 else 1) * Extras.pay() * cargo * Jobs.bonus(visuals.trailer.spec)
 end
 
 -- The room, if there is one. isOut: on its road. rider: in somebody else's car.
@@ -220,6 +223,7 @@ local jobs: any = nil
 local menu: any = nil
 local admin: any = nil
 local forces: any = nil -- lines for the admins
+local extras: any = nil
 
 -- Standing in the garage.
 local LEVEL = {
@@ -251,7 +255,7 @@ local function step(dt: number)
 	if party and isOut then
 		party:push(workspace.Gravity)
 	end
-	if rider or isLost() then
+	if rider or isLost() or Extras.photo.isOn then
 		return
 	end
 	pedals:update(vehicle, keys, dt)
@@ -414,10 +418,21 @@ local actions: { [Enum.KeyCode]: () -> () } = {
 			hud:say("The host sets the time of day")
 			return
 		end
-		stock:set("time", (stock.settings.time + 1) % 4)
-		Sky.set(stock.settings.time, 1.6)
+		stock:set("time", (stock.settings.time + 1) % 5)
+		Sky.set(extras:outside(stock.settings.time, stock.settings.weather), 1.6)
 		visuals.headlights = Sky.time == Sky.NIGHT
-		hud:say(Sky.names[Sky.time] .. (if Sky.time == Sky.NIGHT then "   pays x1.1" else ""))
+		hud:say(Sky.names[stock.settings.time] .. (if Sky.time == Sky.NIGHT then "   pays x1.1" else ""))
+	end,
+	[Enum.KeyCode.O] = function()
+		if isOut or runs:isLocked() then
+			hud:say(if isOut then "Not while the others are driving" else "Drive first")
+			return
+		end
+		extras:shoot(chassis, function(isHidden)
+			hud:hide(isHidden)
+			runs.board.board.Visible = not isHidden
+			rushing:hide(true)
+		end)
 	end,
 	[Enum.KeyCode.H] = function()
 		hud.help.Visible = not hud.help.Visible
@@ -436,6 +451,7 @@ hud = Hud.new(Controls.touch, {
 	end },
 	{ text = "View", run = actions[Enum.KeyCode.C] },
 	{ text = "Traffic", run = changeTraffic },
+	{ text = "Photo", run = actions[Enum.KeyCode.O] },
 	{ text = "New run", run = again },
 	{ text = "Garage", run = actions[Enum.KeyCode.M] },
 })
@@ -443,6 +459,7 @@ hud = Hud.new(Controls.touch, {
 jobs = Deliveries.new({ hud = hud, onPaid = function(cash)
 	stock.cash = cash
 	menu:count()
+	extras:want()
 end })
 
 -- Back in the workshop, by the door of the room if one has been out with others.
@@ -475,9 +492,10 @@ end, onLeave = function(): boolean
 	return isOut
 end, penalty = function(): number?
 	return if isRace() then Rules.RESPAWN else nil
-end, onPaid = function(cash)
+end, isRaining = Extras.isRaining, onPaid = function(cash)
 	stock.cash = cash
 	menu:count()
+	extras:want()
 end, onNear = function(gap, car)
 	-- Air slaps against the doors, and now and then somebody minds.
 	Sounds.play("passing", "World", if gap < 0.45 then 0.8 else 0.5, 0.92 + math.random() * 0.2)
@@ -514,10 +532,11 @@ local function applySettings()
 	camera.shaking, camera.wide = set.shake, set.wide
 	rushing.amount = set.rush
 	Sounds.setVolumes(set.sound, set.engine)
+	extras:settings(set)
 	-- In a room the host decides about the light and the traffic.
 	local rules = if isOut and party.room then party.room.settings else nil
 	local night = Sky.time == Sky.NIGHT
-	Sky.set(if rules then rules.time else set.time)
+	Sky.set(extras:outside(if rules then rules.time else set.time, if rules then rules.weather else set.weather))
 	if not menu:isOpen() and night ~= (Sky.time == Sky.NIGHT) then
 		visuals.headlights = not night
 	end
@@ -623,6 +642,7 @@ local function setOff(to: CFrame?)
 	wire()
 	fitEngine()
 	applySettings()
+	extras:want()
 	reset(to)
 	visuals.headlights = Sky.time == Sky.NIGHT
 	visuals:clearMarks()
@@ -890,6 +910,9 @@ end)
 menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, showCar = showCar, party = party, join = function()
 	outAs = ""
 	task.spawn(tend)
+end, learn = function()
+	extras:learn()
+	applySettings()
 end, play = function()
 	if party and party:isIn() then
 		party:ask("leave")
@@ -903,6 +926,16 @@ end, play = function()
 	setOff(if ownSeed then nil else workspace:GetAttribute("Spawn") :: CFrame)
 end })
 
+extras = Extras.new({ stock = stock, hud = hud, runs = runs, isNew = ownSeed ~= nil and Players.LocalPlayer:GetAttribute("lesson") == 0, onCash = function()
+	menu:count()
+end, onLearned = function()
+	applySettings()
+end, onQuality = function()
+	if traffic then
+		traffic:setDensity(busy)
+	end
+end })
+
 if party then
 	party.onRoom = function(room, before)
 		menu:onRoom(room, before)
@@ -911,7 +944,7 @@ if party then
 			return
 		end
 		if isOut then
-			if before and (before.settings.time ~= room.settings.time or before.settings.density ~= room.settings.density) then
+			if before and (before.settings.time ~= room.settings.time or before.settings.weather ~= room.settings.weather or before.settings.density ~= room.settings.density) then
 				applySettings()
 			end
 			if room.phase == "Results" and room.settings.mode == "Race" then
@@ -974,6 +1007,7 @@ end
 crash.onNoise = function(strength)
 	ears:crash(strength)
 	jobs:knock(strength)
+	Extras.hit(strength)
 end
 crash.onScrape = function(strength)
 	ears:scrape(strength)
@@ -1085,12 +1119,17 @@ local function ride(dt: number)
 	end
 	ears.isHorn = friend.state ~= nil and friend.state.horn
 	ears:update(dt, camera.isInside, world:profile(), Sky.time == Sky.NIGHT)
+	extras:update(dt, { world = world, traffic = traffic, visuals = friend.visuals, vehicle = friend.vehicle, chassis = friend.chassis, isInside = camera.isInside, score = runs.score, isLocked = true })
 	hud:update(friend.vehicle, dt, noTank, nil)
 	partyHud:update(dt, party, friend.body, 0)
 end
 
 RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local isParked = menu:isOpen()
+	if Extras.photo.isOn then
+		Extras.photo.update(dt)
+		return
+	end
 	if rider and not isParked then
 		ride(dt)
 		return
@@ -1099,6 +1138,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	if isParked then
 		-- The road waits. The car is shown in the garage, whole and freshly painted.
 		menu:update(dt)
+		extras:idle()
 		visuals.isInside = false
 		ears:idle(dt)
 		if others then
@@ -1148,6 +1188,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	end
 	visuals.isInside = camera.isInside
 	Tunnel.update(dt, if menu:isOpen() then nil else world, chassis.Position, visuals)
+	extras:update(dt, { world = world, traffic = traffic, visuals = visuals, vehicle = vehicle, chassis = chassis, isInside = camera.isInside, score = runs.score, isLocked = runs:isLocked() })
 	visuals:update(dt)
 	crash:update(dt)
 	if visuals.cargo then
@@ -1373,8 +1414,10 @@ do
 end
 Progress.step("Switching on the lights", 0.94, 0.98)
 -- In through the garage, or straight onto the road for those who would rather.
-if stock.settings.opens == 1 then
+-- Somebody who has never driven is on the road at once.
+if stock.settings.opens == 1 or extras.lesson then
 	fitEngine()
+	extras:want()
 	menu.gui.Enabled = false
 	reset()
 	visuals.headlights = Sky.time == Sky.NIGHT
@@ -1394,6 +1437,7 @@ end
 actions[Enum.KeyCode.ButtonY] = actions[Enum.KeyCode.C]
 actions[Enum.KeyCode.ButtonR3] = actions[Enum.KeyCode.J]
 actions[Enum.KeyCode.ButtonSelect] = again
+actions[Enum.KeyCode.ButtonX] = actions[Enum.KeyCode.O]
 actions[Enum.KeyCode.DPadUp] = actions[Enum.KeyCode.L]
 actions[Enum.KeyCode.DPadDown] = toggle("DoorLeft", "DoorRight")
 actions[Enum.KeyCode.DPadLeft] = actions[Enum.KeyCode.Q]
@@ -1408,6 +1452,12 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 UserInputService.InputBegan:Connect(function(input, handled)
+	if Extras.photo.isOn then
+		if not handled then
+			Extras.photo.key(input.KeyCode)
+		end
+		return
+	end
 	if input.KeyCode == Enum.KeyCode.P and admin and not handled then
 		admin:toggle()
 		return

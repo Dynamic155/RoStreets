@@ -8,6 +8,8 @@ local Admin = require("./Admin")
 local Boards = require("./Boards")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Jobs = require("./Jobs")
+local Metrics = require("./Metrics")
+local Rewards = require("./Rewards")
 local Rooms = require("./Rooms")
 local Runs = require("./Runs")
 local Save = require("./Save")
@@ -41,8 +43,27 @@ Sounds.start()
 Admin.start()
 Store.start()
 Boards.start()
+Rewards.start()
 Rooms.start()
 Runs.onPaid = Rooms.share
+Runs.onRun = Rewards.run
+Rooms.onWin = Rewards.check
+Jobs.onDone = function(player, earned)
+	local record = Save.get(player)
+	if record then
+		Metrics.cash(player, earned, record.cash, "Gameplay", "Delivery")
+	end
+	Rewards.check(player)
+end
+Shop.onBuy = function(player, id, price)
+	local record = Save.get(player)
+	if record and price > 0 then
+		local isCar = record.garages[id] ~= nil
+		Metrics.step(player, if isCar then "Bought a car" else "Bought a part")
+		Metrics.cash(player, -price, record.cash, "Shop", id)
+	end
+	Rewards.check(player)
+end
 Shop.onDrive = Rooms.redress
 Admin.onDrive = Rooms.redress
 
@@ -50,6 +71,7 @@ Admin.onDrive = Rooms.redress
 local function join(player: Player)
 	Admin.join(player)
 	Save.load(player)
+	Rewards.join(player)
 	Rooms.arrive(player)
 end
 
@@ -63,6 +85,7 @@ Players.PlayerRemoving:Connect(function(player)
 	Jobs.leave(player)
 	Shop.leave(player)
 	Store.leave(player)
+	Rewards.leave(player)
 	task.spawn(function()
 		Save.leave(player)
 		Boards.leave(player)
