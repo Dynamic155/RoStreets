@@ -7,11 +7,11 @@ local Badges = {}
 
 -- The numbers from the Creator Hub. 0: not on Roblox yet. See docs/BADGES.md.
 local IDS: { [string]: number } = {
-	first = 0,
-	carrier = 0,
-	pair = 0,
-	winner = 0,
-	shave = 0,
+	first = 333130317962982,
+	carrier = 2026195706381282,
+	pair = 3704226165893690,
+	winner = 348063431152195,
+	shave = 3500099062619240,
 	sling = 0,
 	combo = 0,
 	drift = 0,

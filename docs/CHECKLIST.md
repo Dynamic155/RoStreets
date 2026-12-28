@@ -12,7 +12,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Play on a real phone for ten minutes.** Heat, stutters, buttons that are too small.
 - [ ] **Buy one pass and one cash pack** with a second account, leave, come back, and check that both are still there.
 - [ ] **Check that cash and cars are saved** after leaving in the middle of a run.
-- [ ] **Create the badges** and put their numbers in, see `BADGES.md`.
+- [ ] **Create the badges** and put their numbers in, see `BADGES.md`. 5 of 15 done.
 - [ ] **Try time attack, a police chase, last one driving with 2 or 3 people, and the crash replay.** Only tested automatically.
 - [ ] **Look at rain, a passing day, the lesson and photo mode.** All new and only tested automatically.
 - [ ] **Allow the six sound files for this game** in the Creator Hub.
@@ -29,7 +29,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [x] **Picture quality setting.** Automatic, Best and Fast.
 - [x] **Low-end phone pass.** Automatic takes away traffic, scenery, drops and lamps when it stutters. Try it on a real phone.
 - [x] **Icon and thumbnails with the new cars and liveries.** Drawn, with speed and blur: one icon and five thumbnails in `art/`. Upload them on the game page.
-- [ ] **Content questionnaire, age check and server size.** See `LAUNCH.md`, parts 2, 5 and 6.
+- [ ] **Server size.** Stands at 50 on Roblox, should be 24. The content questionnaire (rated Minimal) and the ID check are done.
 
 ## 3. Polish
 
