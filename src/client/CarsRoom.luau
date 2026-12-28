@@ -12,6 +12,7 @@ local CarsRoom = {}
 
 local Key = Enum.KeyCode
 local W = 440
+local STEP, SHOWN = 50, 10 -- of the list: how high a line is, and how many are in sight
 
 -- tools: screen, corner, column and hint of the menu.
 function CarsRoom.build(menu: any, tools: any): any
@@ -146,13 +147,31 @@ function CarsRoom.build(menu: any, tools: any): any
 		take()
 	end)
 
-	local function choose(i: number)
+	-- Brings one into sight. With keys the next one shows as well; under a mouse nothing should move that need not.
+	local function show(i: number, spare: number)
+		local first = math.floor(on.roll.CanvasPosition.Y / STEP + 0.5)
+		local new = math.clamp(first, i + spare - SHOWN, i - 1 - spare)
+		new = math.clamp(new, 0, math.max(#entries - SHOWN, 0))
+		if new ~= first then
+			on.roll.CanvasPosition = Vector2.new(0, new * STEP)
+		end
+	end
+	local function choose(i: number, isKey: boolean?)
 		if on.list.choose(i) then
+			if isKey then
+				show(i, 1)
+			end
 			on.refresh()
 			try()
 		end
 	end
-	on.list = tools.column(side, entries, 122, 33, 50, choose, function(i)
+	-- More cars than fit under each other, so the list rolls.
+	local roll = Style.make("ScrollingFrame", side, {
+		Position = UDim2.fromOffset(0, 116), Size = UDim2.fromOffset(620, SHOWN * STEP + 6), CanvasSize = UDim2.fromOffset(0, #entries * STEP + 12), BorderSizePixel = 0, BackgroundTransparency = 1,
+		ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 6, ScrollBarImageColor3 = Style.chalk, ScrollBarImageTransparency = 0.4, VerticalScrollBarPosition = Enum.VerticalScrollBarPosition.Left,
+	})
+	on.roll = roll
+	on.list = tools.column(roll, entries, 6, 33, STEP, choose, function(i)
 		if i > #Cars.list then
 			menu:go("Main", true)
 		end
@@ -166,6 +185,7 @@ function CarsRoom.build(menu: any, tools: any): any
 		for i, car in Cars.list do
 			if car.id == stock.car then
 				on.list.choose(i, true)
+				show(i, 1)
 			end
 		end
 		isRolling = false
@@ -178,9 +198,9 @@ function CarsRoom.build(menu: any, tools: any): any
 	function on.key(key: Enum.KeyCode)
 		local n = #entries
 		if key == Key.Down or key == Key.S or key == Key.DPadDown then
-			choose(on.list.at % n + 1)
+			choose(on.list.at % n + 1, true)
 		elseif key == Key.Up or key == Key.W or key == Key.DPadUp then
-			choose((on.list.at - 2) % n + 1)
+			choose((on.list.at - 2) % n + 1, true)
 		elseif key == Key.Return or key == Key.ButtonA or key == Key.Space then
 			task.spawn(take)
 		elseif key == Key.Escape or key == Key.Backspace or key == Key.ButtonB then

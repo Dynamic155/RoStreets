@@ -56,6 +56,42 @@ local ROWS: { [string]: Row } = {
 		drive = { 0, 1 }, allDrive = { 0.32, 0.68 }, grip = 1.21, load = 3800, soft = 0.94,
 		torque = 500, idle = 900, revs = 8000, curve = EAGER, spin = 0.10, ratios = { 3.30, 2.35, 1.80, 1.44, 1.18, 0.98, 0.82 }, reverse = 3.0, final = 3.70, up = 7500, down_ = 3900,
 	},
+	kei = {
+		mass = 720, box = vector.create(1.35, 1.15, 3.0), com = vector.create(0, 0.48, 0.16), circle = 8.4, brakes = 2100, hand = 3800, drag = 0.74, down = { 0.10, 0.10 },
+		axles = { 1.14, -1.08 }, track = 1.25, radius = 0.270, hub = 0.290, wheel = 9, unsprung = 20, bounce = { 1.75, 1.9 }, travel = 0.10, stiff = 16,
+		drive = { 1, 0 }, allDrive = { 0.55, 0.45 }, grip = 1.11, load = 1900, soft = 1.05,
+		torque = 96, idle = 1000, revs = 8200, curve = EAGER, spin = 0.05, ratios = { 3.70, 2.25, 1.56, 1.17, 0.92 }, reverse = 3.6, final = 4.9, up = 7600, down_ = 3600,
+	},
+	wagon = {
+		mass = 1840, box = vector.create(1.8, 1.0, 4.7), com = vector.create(0, 0.51, 0.08), circle = 11.6, brakes = 5700, hand = 10500, drag = 0.70, down = { 0.26, 0.36 },
+		axles = { 1.46, -1.36 }, track = 1.55, radius = 0.340, hub = 0.355, wheel = 23, unsprung = 41, bounce = { 1.55, 1.65 }, travel = 0.12, stiff = 17,
+		drive = { 0.38, 0.62 }, grip = 1.11, load = 4500, soft = 1.05,
+		torque = 660, idle = 720, revs = 6300, curve = LAZY, spin = 0.18, ratios = { 3.05, 2.10, 1.48, 1.12, 0.86, 0.70 }, reverse = 3.0, final = 3.45, up = 5800, down_ = 2700,
+	},
+	rally = {
+		mass = 1290, box = vector.create(1.65, 1.0, 3.8), com = vector.create(0, 0.51, 0.12), circle = 10.0, brakes = 4300, hand = 9500, drag = 0.76, down = { 0.42, 0.55 },
+		axles = { 1.30, -1.22 }, track = 1.56, radius = 0.335, hub = 0.375, wheel = 18, unsprung = 33, bounce = { 1.65, 1.75 }, travel = 0.15, stiff = 15,
+		drive = { 0.45, 0.55 }, grip = 1.14, load = 3300, soft = 1.02,
+		torque = 400, idle = 1000, revs = 7400, curve = EAGER, spin = 0.10, ratios = { 3.40, 2.30, 1.70, 1.32, 1.05, 0.86 }, reverse = 3.4, final = 4.1, up = 6900, down_ = 3700,
+	},
+	sedan = {
+		mass = 1330, box = vector.create(1.7, 0.95, 4.2), com = vector.create(0, 0.47, 0.10), circle = 9.0, brakes = 4000, hand = 8800, drag = 0.66, down = { 0.24, 0.30 },
+		axles = { 1.38, -1.28 }, track = 1.47, radius = 0.320, hub = 0.340, wheel = 17, unsprung = 32, bounce = { 1.7, 1.75 }, travel = 0.11, stiff = 17,
+		drive = { 0, 1 }, allDrive = { 0.35, 0.65 }, grip = 1.09, load = 3300, soft = 1.04,
+		torque = 340, idle = 900, revs = 7300, curve = EAGER, spin = 0.11, ratios = { 3.25, 2.05, 1.46, 1.12, 0.88 }, reverse = 3.3, final = 4.0, up = 6800, down_ = 3300,
+	},
+	roadster = {
+		mass = 970, box = vector.create(1.6, 0.75, 3.6), com = vector.create(0, 0.42, 0.05), circle = 9.6, brakes = 3100, hand = 6000, drag = 0.64, down = { 0.22, 0.26 },
+		axles = { 1.22, -1.12 }, track = 1.45, radius = 0.310, hub = 0.325, wheel = 14, unsprung = 26, bounce = { 1.8, 1.8 }, travel = 0.105, stiff = 17,
+		drive = { 0, 1 }, grip = 1.14, load = 2500, soft = 1,
+		torque = 200, idle = 900, revs = 7500, curve = EAGER, spin = 0.08, ratios = { 3.40, 2.10, 1.52, 1.18, 0.94, 0.78 }, reverse = 3.4, final = 4.1, up = 7000, down_ = 3500,
+	},
+	taxi = {
+		mass = 1640, box = vector.create(1.75, 1.15, 4.5), com = vector.create(0, 0.56, 0.12), circle = 9.8, brakes = 4700, hand = 8500, drag = 0.90, down = { 0.12, 0.12 },
+		axles = { 1.50, -1.40 }, track = 1.55, radius = 0.350, hub = 0.370, wheel = 22, unsprung = 42, bounce = { 1.35, 1.45 }, travel = 0.14, stiff = 14,
+		drive = { 0, 1 }, allDrive = { 0.40, 0.60 }, grip = 1.02, load = 4000, soft = 1.12,
+		torque = 400, idle = 650, revs = 5400, curve = LAZY, spin = 0.18, ratios = { 3.10, 2.00, 1.38, 1.00, 0.80 }, reverse = 3.1, final = 3.8, up = 4900, down_ = 2200,
+	},
 	offroad = {
 		mass = 2120, box = vector.create(1.75, 1.30, 3.9), com = vector.create(0, 0.80, 0.06), circle = 11.6, brakes = 6400, hand = 11000, drag = 1.16, down = { 0.12, 0.12 },
 		axles = { 1.36, -1.34 }, track = 1.54, radius = 0.405, hub = 0.445, wheel = 32, unsprung = 60, bounce = { 1.45, 1.55 }, travel = 0.15, stiff = 13,

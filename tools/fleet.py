@@ -354,6 +354,9 @@ cabin = cabin_skin(0, 0.034, "cabin_shell")
 glass_solid = cabin_skin(0.008, 0.034, "glass_solid")
 thin = cabin_skin(0.008, 0.014, "glass_thin")
 frame = cabin  # what the panes are cut from
+if S.get("open"):  # no roof: only the frame of the windscreen stays
+    line_ = [(FOOT_FRONT + (HEAD_FRONT - FOOT_FRONT) * (y - BASE) / (ROOF - BASE) - back, y) for y, back in zip((BASE - 0.12, ROOF + 0.05), S["open"])]
+    cut(cabin, prism(Polygon([line_[0], line_[1], (TAIL - 1, ROOF + 0.05), (TAIL - 1, BASE - 0.12)]), "x", -2, 2))
 gate_frame = None
 if GATE:
     top = K.get("gate_top", ROOF - 0.075)
@@ -388,8 +391,8 @@ def rear_at(y):
 SILL, TOP = K["sill"], K.get("top", ROOF - 0.085)  # the windows' lower and upper edge
 PILLAR = K.get("pillar", 0.075)
 low_front, low_rear = K.get("sill_front", SILL), K.get("sill_rear", SILL)
-pane(rounded([(-half_at(low_front) + PILLAR, low_front), (half_at(low_front) - PILLAR, low_front), (half_at(TOP) - PILLAR, TOP), (-half_at(TOP) + PILLAR, TOP)], 0.045), "z", HEAD_FRONT - 0.35, FOOT_FRONT + 0.5, "Windscreen", "Body", 0.024)
-if K.get("rear_window", True):
+pane(rounded([(-half_at(low_front) + PILLAR, low_front), (half_at(low_front) - PILLAR, low_front), (half_at(TOP) - PILLAR, TOP), (-half_at(TOP) + PILLAR, TOP)], 0.045), "z", HEAD_FRONT - (0.06 if S.get("open") else 0.35), FOOT_FRONT + 0.5, "Windscreen", "Body", 0.024)
+if K.get("rear_window", True) and not S.get("open"):
     rear_top = K.get("rear_top", TOP - 0.02)
     back_half = lambda y: half_at(y) * (1 - K.get("taper", 0.05)) - PILLAR - (0.03 if GATE else 0)
     pane(rounded([(-back_half(low_rear), low_rear), (back_half(low_rear), low_rear), (back_half(rear_top), rear_top), (-back_half(rear_top), rear_top)], 0.045), "z", TAIL - 1, K.get("rear_reach", max(HEAD_REAR + 0.25, FOOT_REAR + 0.1)), "RearWindow", "Boot" if GATE else "Body", 0.022, gate_frame)
@@ -408,12 +411,14 @@ def side_poly(z0, z1, cut_front, cut_rear):
 
 
 windows = [(side_poly(post + 0.045, 0, True, False), "SideGlass", True)]
+if S.get("open"):
+    windows = []
 ends = K.get("posts", [])  # further pillars behind the door
 before = post - 0.045
 for z in ends:
     windows.append((side_poly(z + 0.035, before, False, False), "Rear", False))
     before = z - 0.035
-if K.get("quarter", True):
+if K.get("quarter", True) and not S.get("open"):
     windows.append((side_poly(0, before, False, True), "Quarter", False))
 for side, group in ((1, "DoorRight"), (-1, "DoorLeft")):
     low, high = (0.30, 2) if side > 0 else (-2, -0.30)
@@ -479,7 +484,7 @@ for side, door, group in ((1, door_right, "DoorRight"), (-1, door_left, "DoorLef
         made.append((obj, material))
 
     f, r_, low = DOOR["front"] - 0.05, DOOR["rear"] + 0.04, DOOR["low"] + 0.05
-    inner = min(beside(low + 0.22, (f + r_) / 2), beside(LEDGE - 0.05, (f + r_) / 2)) - 0.075
+    inner = min(beside(low + 0.22, (f + r_) / 2), beside(LEDGE - 0.05, (f + r_) / 2)) - S.get("card_in", 0.075)
     put(soft(prism(rounded([(f, LEDGE), (f, low + 0.14), (f - 0.07, low), (r_, low), (r_, LEDGE)], 0.03), "x", inner, inner + 0.035, "Card")), "Interior")
     put(soft(box("Ledge", (0.060, 0.034, f - r_), (inner + 0.012, LEDGE + 0.004, (f + r_) / 2), 0.012, 3), 0.004, 1), "Interior")
     tall = LEDGE - low

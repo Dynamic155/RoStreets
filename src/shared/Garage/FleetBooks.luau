@@ -28,6 +28,12 @@ FleetBooks.inks = {
 	["wrap.VanTwoTone"] = { { 62, 63, 66 }, CREAM }, ["wrap.VanPanelled"] = { { 92, 48, 30 }, { 150, 92, 52 } }, ["wrap.VanStripes"] = { DARK, RED }, ["wrap.VanCheckers"] = { DARK, YELLOW }, ["wrap.VanGold"] = { DARK, GOLD },
 	["wrap.CruiserTwoTone"] = { CREAM, DARK }, ["wrap.CruiserHockey"] = { GOLD, CREAM }, ["wrap.CruiserStripes"] = { DARK, GOLD }, ["wrap.CruiserPanelled"] = { { 92, 48, 30 }, { 150, 92, 52 } }, ["wrap.CruiserGold"] = { DARK, GOLD },
 	["wrap.NeonBlades"] = { { 60, 220, 230 }, { 226, 74, 128 } }, ["wrap.NeonTwoTone"] = { DARK, { 92, 48, 130 } }, ["wrap.NeonStripes"] = { DARK, { 60, 220, 230 } }, ["wrap.NeonRally"] = { DARK, { 142, 184, 40 } }, ["wrap.NeonGold"] = { DARK, GOLD },
+	["wrap.KeiTwoTone"] = { { 214, 206, 188 }, { 150, 92, 52 } }, ["wrap.KeiPanelled"] = { { 92, 48, 30 }, { 150, 92, 52 } }, ["wrap.KeiStripes"] = { { 226, 74, 128 }, { 214, 206, 188 } }, ["wrap.KeiCheckers"] = { { 28, 28, 30 }, { 226, 74, 128 } }, ["wrap.KeiGold"] = { DARK, GOLD },
+	["wrap.WagonTwoTone"] = { { 28, 28, 30 }, { 204, 160, 72 } }, ["wrap.WagonPanelled"] = { { 92, 48, 30 }, { 150, 92, 52 } }, ["wrap.WagonStripes"] = { { 208, 206, 200 }, { 28, 28, 30 } }, ["wrap.WagonHockey"] = { { 28, 28, 30 }, { 226, 102, 22 } }, ["wrap.WagonGold"] = { DARK, GOLD },
+	["wrap.RallyRally"] = { { 236, 184, 28 }, { 214, 206, 188 } }, ["wrap.RallyTwoTone"] = { { 214, 206, 188 }, { 196, 44, 36 } }, ["wrap.RallyBlades"] = { { 28, 28, 30 }, { 236, 184, 28 } }, ["wrap.RallyStripes"] = { { 208, 206, 200 }, { 178, 26, 26 } }, ["wrap.RallyGold"] = { DARK, GOLD },
+	["wrap.SedanTwoTone"] = { { 28, 28, 30 }, { 196, 44, 36 } }, ["wrap.SedanBlades"] = { { 28, 28, 30 }, { 226, 74, 128 } }, ["wrap.SedanHockey"] = { { 28, 28, 30 }, { 104, 164, 206 } }, ["wrap.SedanStripes"] = { { 28, 28, 30 }, { 196, 44, 36 } }, ["wrap.SedanGold"] = { DARK, GOLD },
+	["wrap.RoadsterTwoTone"] = { { 214, 206, 188 }, { 28, 28, 30 } }, ["wrap.RoadsterStripes"] = { { 208, 206, 200 }, { 214, 206, 188 } }, ["wrap.RoadsterRally"] = { { 28, 28, 30 }, { 214, 206, 188 } }, ["wrap.RoadsterBlades"] = { { 28, 28, 30 }, { 226, 102, 22 } }, ["wrap.RoadsterGold"] = { DARK, GOLD },
+	["wrap.TaxiTwoTone"] = { { 28, 28, 30 }, { 214, 206, 188 } }, ["wrap.TaxiStripes"] = { { 28, 28, 30 }, { 196, 44, 36 } }, ["wrap.TaxiHockey"] = { { 28, 28, 30 }, { 214, 206, 188 } }, ["wrap.TaxiPanelled"] = { { 92, 48, 30 }, { 150, 92, 52 } }, ["wrap.TaxiGold"] = { DARK, GOLD },
 	["wrap.LorryTwoTone"] = { CREAM, DARK }, ["wrap.LorryHaul"] = { { 26, 32, 66 }, ORANGE }, ["wrap.LorryCheckers"] = { DARK, RED }, ["wrap.LorryStripes"] = { DARK, RED }, ["wrap.LorryGold"] = { DARK, GOLD },
 } :: { [string]: { { number } } }
 
@@ -39,6 +45,12 @@ local WRAPS: { [string]: { Item } } = {
 	van = { item("wrap.VanTwoTone", "Two-tone", 600), item("wrap.VanPanelled", "Wood panels", 1300, "Not real wood"), item("wrap.VanStripes", "Twin stripes", 700, "They do nothing"), item("wrap.VanCheckers", "Checkers", 1200) },
 	cruiser = { item("wrap.CruiserTwoTone", "Two-tone", 900, "The way they left the factory"), item("wrap.CruiserHockey", "Gold stroke", 1500), item("wrap.CruiserStripes", "Twin stripes", 900, "Slightly inappropriate"), item("wrap.CruiserPanelled", "Wood panels", 1300, "Walnut, said the brochure") },
 	neon = { item("wrap.NeonBlades", "Blades", 1900, "Looks quick standing still"), item("wrap.NeonTwoTone", "Two-tone", 900), item("wrap.NeonStripes", "Twin stripes", 900), item("wrap.NeonRally", "Number eleven", 1700) },
+	kei = { item("wrap.KeiTwoTone", "Two-tone", 500, "Like a biscuit tin"), item("wrap.KeiPanelled", "Wood panels", 1100, "Off to the seaside"), item("wrap.KeiStripes", "Twin stripes", 600, "Worth five horses, surely"), item("wrap.KeiCheckers", "Checkers", 1000) },
+	wagon = { item("wrap.WagonTwoTone", "Two-tone", 800), item("wrap.WagonPanelled", "Wood panels", 1300, "It distracts from the exhaust"), item("wrap.WagonStripes", "Twin stripes", 900), item("wrap.WagonHockey", "Shoulder stroke", 1400) },
+	rally = { item("wrap.RallyRally", "Number eleven", 1600, "Mud not included"), item("wrap.RallyTwoTone", "Two-tone", 800), item("wrap.RallyBlades", "Blades", 1900), item("wrap.RallyStripes", "Twin stripes", 900) },
+	sedan = { item("wrap.SedanTwoTone", "Two-tone", 800, "Panda, more or less"), item("wrap.SedanBlades", "Blades", 1900, "Best seen from the side, as will happen"), item("wrap.SedanHockey", "Shoulder stroke", 1400), item("wrap.SedanStripes", "Twin stripes", 900) },
+	roadster = { item("wrap.RoadsterTwoTone", "Two-tone", 700), item("wrap.RoadsterStripes", "Twin stripes", 800, "Faster in every photograph"), item("wrap.RoadsterRally", "Number eleven", 1500), item("wrap.RoadsterBlades", "Blades", 1700) },
+	taxi = { item("wrap.TaxiTwoTone", "Two-tone", 700, "The old company colours"), item("wrap.TaxiStripes", "Twin stripes", 800), item("wrap.TaxiHockey", "Shoulder stroke", 1300), item("wrap.TaxiPanelled", "Wood panels", 1300, "Family business") },
 	lorry = { item("wrap.LorryTwoTone", "Two-tone", 900), item("wrap.LorryHaul", "Haulage firm", 1800, "SST, night and day"), item("wrap.LorryStripes", "Twin stripes", 900), item("wrap.LorryCheckers", "Checkers", 1300) },
 }
 
@@ -67,7 +79,7 @@ local function exhaust(...: Item): Slot
 	return { id = "exhaust", name = "Exhaust", needed = "exhaust.stock", items = { item("exhaust.stock", "Stock pipes", 0), ... } }
 end
 
-type Row = { glow: { number }?, isMid: boolean?, slots: { [string]: Slot }, front: { string }, sides: { string }, rear: { string }, roof: { string }?, chassis: { string }, body: { number }, engine: string, rims: string }
+type Row = { glow: { number }?, isMid: boolean?, hasNoRoof: boolean?, slots: { [string]: Slot }, front: { string }, sides: { string }, rear: { string }, roof: { string }?, chassis: { string }, body: { number }, engine: string, rims: string }
 
 local ROWS: { [string]: Row } = {
 	hatch = {
@@ -111,6 +123,44 @@ local ROWS: { [string]: Row } = {
 		front = { "bar", "splitter", "hood", "roof" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser", "tow", "trailer" }, chassis = { "drive", "ride", "nitro" },
 		slots = { drive = drives("drive.front", "Front wheels"), exhaust = exhaust(item("exhaust.sport", "Side twins", 800), item("exhaust.big", "Cannon", 1100, "The school run will never be the same")) },
 	},
+	kei = {
+		engine = "coupe", rims = "coupe", body = { 142, 202, 178 },
+		front = { "bar", "splitter", "hood", "roof" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser", "tow", "trailer" }, chassis = { "drive", "ride", "nitro" },
+		slots = { drive = drives("drive.front", "Front wheels"), exhaust = exhaust(item("exhaust.sport", "Centre twins", 600), item("exhaust.big", "Cannon", 900, "Wider than the engine")) },
+	},
+	wagon = {
+		engine = "truck", rims = "coupe", body = { 24, 74, 50 },
+		front = { "bar", "splitter", "hood" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser", "tow", "trailer" }, chassis = { "ride", "nitro" },
+		slots = { exhaust = exhaust(item("exhaust.dual", "Dual twins", 1000), item("exhaust.big", "Cannon", 1200, "There goes the disguise")) },
+	},
+	rally = {
+		engine = "coupe", rims = "coupe", body = { 28, 72, 160 },
+		front = { "pod", "splitter", "hood", "top" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser", "tow", "trailer" }, chassis = { "ride", "nitro" },
+		slots = {
+			pod = { id = "pod", name = "Lamp pod", needed = "pod.four", items = { item("pod.four", "Four lamps", 0, "For stages at night"), item("pod.none", "No lamps", 0) } },
+			top = { id = "top", name = "Roof scoop", needed = "top.scoop", items = { item("top.scoop", "Roof scoop", 0, "Fresh air for the driver"), item("top.none", "Bare roof", 0) } },
+			exhaust = exhaust(item("exhaust.sport", "Centre twins", 800), item("exhaust.big", "Cannon", 1100, "Pops when you lift")),
+		},
+	},
+	sedan = {
+		engine = "coupe", rims = "coupe", body = { 208, 206, 200 },
+		front = { "bar", "splitter", "hood" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser", "tow", "trailer" }, chassis = { "drive", "ride", "nitro" },
+		slots = { drive = drives("drive.rear", "Rear wheels"), exhaust = exhaust(item("exhaust.sport", "Side twins", 800), item("exhaust.big", "Cannon", 1100, "The neighbours know when you are home")) },
+	},
+	roadster = {
+		engine = "coupe", rims = "coupe", body = { 178, 26, 26 }, hasNoRoof = true,
+		front = { "bar", "splitter", "hood" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser", "tow", "trailer" }, chassis = { "ride", "nitro" },
+		slots = { exhaust = exhaust(item("exhaust.sport", "Centre twins", 800), item("exhaust.big", "Cannon", 1100, "Nothing between you and it")) },
+	},
+	taxi = {
+		engine = "truck", rims = "coupe", body = { 236, 184, 28 },
+		front = { "bar", "splitter", "hood", "top" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser", "tow", "trailer" }, chassis = { "drive", "ride", "nitro" },
+		slots = {
+			drive = drives("drive.rear", "Rear wheels"),
+			top = { id = "top", name = "Roof sign", needed = "top.taxi", items = { item("top.taxi", "Taxi sign", 0, "Somebody will wave"), item("top.none", "Bare roof", 0, "Off duty") } },
+			exhaust = exhaust(item("exhaust.dual", "Duals", 900), item("exhaust.big", "Cannon", 1100, "Tips are down")),
+		},
+	},
 	lorry = {
 		engine = "truck", rims = "truck", body = { 178, 26, 26 },
 		front = { "bar", "visor", "horns" }, sides = { "fairing", "roof" }, rear = { "trailer" }, chassis = { "nitro" },
@@ -141,7 +191,7 @@ function FleetBooks.build(coupe: any, truck: any): { [string]: any }
 		slots.exhaust, slots.nitro = row.slots.exhaust, coupe.slots.nitro
 		slots.wheels = (if row.rims == "truck" then truck else coupe).slots.wheels
 		slots.harness, slots.plush = FRONT.harness, FRONT.plush
-		if car ~= "lorry" then
+		if car ~= "lorry" and not row.hasNoRoof then
 			slots.cage = FRONT.cage
 		end
 		slots.charger, slots.intake, slots.cooling, slots.tune = lender.slots.charger, lender.slots.intake, coupe.slots.cooling, coupe.slots.tune
@@ -155,7 +205,7 @@ function FleetBooks.build(coupe: any, truck: any): { [string]: any }
 		for _, id: string in { "front", "sides", "rear" } do
 			table.insert(pages, { id = id, name = (if car == "lorry" and id == "rear" then "Trailer" else TITLES[id]) :: string, slots = (row :: any)[id] })
 		end
-		table.insert(pages, { id = "cabin", name = "Cabin", slots = if car == "lorry" then { "harness", "plush" } else { "cage", "harness", "plush" } })
+		table.insert(pages, { id = "cabin", name = "Cabin", slots = if car == "lorry" or row.hasNoRoof then { "harness", "plush" } else { "cage", "harness", "plush" } })
 		table.insert(pages, { id = "engine", name = "Engine", slots = { "charger", "intake", "exhaust", "cooling", "tune" } })
 		table.insert(pages, { id = "chassis", name = "Chassis", slots = row.chassis })
 
@@ -167,7 +217,7 @@ function FleetBooks.build(coupe: any, truck: any): { [string]: any }
 		table.insert(wraps, vip(`wrap.{title}Gold`, "Gold leaf", "Fine lines, by hand"))
 		books[car] = {
 			slots = slots, pages = pages, wraps = wraps,
-			unseen = { ["drive.rear"] = true, ["drive.front"] = true, ["ride.stock"] = true, ["ride.low"] = true, ["ride.lift"] = true },
+			unseen = { ["drive.rear"] = true, ["drive.front"] = true, ["ride.stock"] = true, ["ride.low"] = true, ["ride.lift"] = true, ["pod.none"] = true, ["top.none"] = true },
 			derived = { ["panel.whole"] = true, ["panel.cut"] = true, ["plate.front"] = true },
 			show = { wrap = `wrap.{title}Gold`, wheels = if row.rims == "truck" then "wheels.saw" else "wheels.crown" },
 			paint = {

@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-CARS = ("coupe", "truck", "hatch", "muscle", "super", "offroad", "van", "lorry", "cruiser", "neon")
+CARS = ("coupe", "truck", "hatch", "muscle", "super", "offroad", "van", "lorry", "cruiser", "neon", "kei", "wagon", "rally", "sedan", "roadster", "taxi")
 MARK = "\t\t-- From here on: tools/extras.py\n"
 NAME = sys.argv[1] if len(sys.argv) > 1 else "all"
 if NAME == "all":
@@ -397,6 +397,8 @@ NOTES = {  # what cannot be measured. wheels: which tyre it has. off: shelves it
     "truck": dict(axles=(1.79, -1.79), radius=0.405, off=("spoiler", "canards", "skirts", "diffuser", "tail")),
     "lorry": dict(off=("spoiler", "canards", "skirts", "diffuser", "tail", "sticker", "mascot", "flaps", "lashes")),
     "offroad": dict(off=("canards", "skirts", "diffuser")),
+    "roadster": dict(off=("topper",)),
+    "rally": dict(off=("flaps",), low_tail=0.33),
 }
 
 
@@ -460,7 +462,7 @@ def run(name, picture=None):
         if top(x, middle) < roof - 0.075:
             break
         half = float(x)
-    is_gate = name in ("hatch", "van", "offroad")  # no lid at the back: things go on the roof's edge
+    is_gate = name in ("hatch", "van", "offroad", "kei", "wagon", "rally")  # no lid at the back: things go on the roof's edge
     print(f"{name}: roof {roof:.2f} from {roof_rear:.2f} to {roof_front:.2f}, half {half:.2f}, {'gate' if is_gate else 'lid'}")
     lines = []
 
@@ -478,15 +480,17 @@ def run(name, picture=None):
     # --- Toys ---
     ze = roof_front - 0.10 if roof_front - roof_rear > 0.3 else middle
     pair = ("topper.ears", "topper.bunny", "topper.horns")
-    for one in pair:
+    for one in pair if "topper" not in off else ():
         x = half * (0.72 if one != "topper.bunny" else 0.42)
         lend(("Top",), [(x, top(x, ze), ze)], "Body", one)
         lend(("TopLeft",), [(-x, top(x, ze), ze)], "Body", one)
-    for one in ("topper.halo", "topper.bow", "topper.duck", "topper.mushroom", "topper.sign", "topper.crown"):
+    for one in ("topper.halo", "topper.bow", "topper.duck", "topper.mushroom", "topper.sign", "topper.crown") if "topper" not in off else ():
         z = middle if one != "topper.sign" else max(middle, roof_front - 0.30)
         lend(("Top",), [(0, min(top(sx, z + d) for sx in (-0.12, 0, 0.12) for d in (-0.08, 0.08)) + 0.004, z)], "Body", one)
     za = roof_rear + 0.06 if name != "lorry" else roof_rear + 0.2
     xa = min(half * 0.80, 0.42)
+    if name == "roadster":  # on the deck behind the seats
+        xa, za = 0.60, -1.02
     lend(("Aerial",), [(xa, top(xa, za), za)], "Body")
     if name == "coupe":
         dash = None
@@ -631,7 +635,7 @@ def run(name, picture=None):
             keep(join("RaceSkirts", right, mirror(right, "Left")), "Body", "PlasticGloss")
     if "diffuser" not in off:
         with option("diffuser.glow"):  # with a light in every channel
-            y = min(v[1] for v in verts if v[2] < low[2] + 0.25 and abs(v[0]) < 0.4) + 0.05
+            y = notes.get("low_tail") or min(v[1] for v in verts if v[2] < low[2] + 0.25 and abs(v[0]) < 0.4) + 0.05
             zt = min(end(x, y + 0.05, -1) for x in (-0.3, 0, 0.3))
             tray = prism(Polygon([(zt - 0.055, y + 0.075), (zt - 0.055, y + 0.058), (zt + 0.40, y - 0.055), (zt + 0.40, y - 0.040)]), "x", -0.50, 0.50, "tray")
             fins = [prism(Polygon([(zt - 0.075, y + 0.075), (zt - 0.085, y - 0.055), (zt + 0.38, y - 0.075), (zt + 0.38, y - 0.045)]), "x", x - 0.005, x + 0.005, "fin") for x in np.linspace(-0.48, 0.48, 5)]

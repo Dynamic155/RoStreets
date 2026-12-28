@@ -223,7 +223,7 @@ function StoryRoom.build(menu: any, tools: any)
 			km = string.format("%.1f mi", job.metres / 1609.344)
 		end
 		ask.Text = `{job.kind}, {km}`
-		pays.Text = `up to ${Style.count(job.cash)}`
+		pays.Text = `up to ${Style.count(math.floor(job.cash * Jobs.bonus(menu.stock.car)))}`
 		goes.Text = if job.kind == "Race" then "Bring it on" elseif (done[job.id] or 0) > 0 then "Take it again" else "Take the job"
 		write(job, (done[job.id] or 0) == 0)
 		draw()

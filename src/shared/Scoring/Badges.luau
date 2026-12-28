@@ -46,7 +46,7 @@ Badges.list = {
 	one("haulier", "Haulier", "Deliver 25 loads", "deliveries", 25, 3000),
 	one("winner", "First past the post", "Win a race against somebody", "wins", 1, 1000),
 	one("pair", "Two sets of keys", "Own two cars", "cars", 2, 500),
-	one("collector", "Full garage", "Own every car that is for sale", "cars", 8, 10000),
+	one("collector", "Full garage", "Own every car that is for sale", "cars", 14, 10000),
 	one("owner", "Met the owner", `Be on the same server as {Owner.name}`, "met", 1, 2500),
 	one("week", "Regular", "Come back 7 days in a row", "streak", 7, 2000),
 } :: { Badge }

@@ -446,3 +446,324 @@ SPECS["neon"] = {
     "dash": (0.98, -0.125, -0.005), "inside": (0.96, 0.90, 0.95, -0.030, 0.015), "visors_off": 1.02, "bottles": (0, 0.35, 1.45), "drives": ("drive.all",),
     "engine": {"from": "truck", "at": (0, 0.410, -1.33), "size": 0.86, "backwards": True}, "cool_size": 0.60, "cooler": (0, -0.24, 1.98), "rims": "coupe", "bar_y": (0.20, 0.48), "tail_y": 0.24, "bars": False, "roof": False, "scoop": 0.055, "wing_up": 0.18, "render_far": 1.02, "render_mid": 0.48,
 }
+
+
+def lamp_ring(g, x, y, r, way=1, material="Chrome"):
+    """A ring of chrome round a round lamp, on both sides."""
+    for s in (-1, 1):
+        pts = [(s * x + r * float(g["np"].cos(a)), y + r * float(g["np"].sin(a))) for a in g["np"].linspace(0, 2 * 3.14159265, 29)]
+        g["keep"](g["tube"]("Ring", [(px, py, g["on_body"](px, py, way) + way * 0.002) for px, py in pts], 0.0075, 6), "Body", material)
+
+
+def blades(g, front, rear, half, radius=0.022):
+    """Bumpers out of round chrome, a little way round the corners."""
+    np, on_body, beside = g["np"], g["on_body"], g["beside"]
+    for way, y in ((1, front), (-1, rear)):
+        line = []
+        for t in np.linspace(-1.12, 1.12, 27):
+            start, d = g["Vector"]((0.45 * half * float(np.sign(t)) * min(1, abs(t)), y, (g["NOSE"] if way > 0 else g["TAIL"]) - way * 0.45)), g["Vector"]((float(np.sin(t)), 0, way * float(np.cos(t))))
+            hit = g["tree"].ray_cast(start, d)[0]
+            if hit:
+                line.append(tuple(hit + d * (radius * 0.9)))
+        g["keep"](g["tube"]("Blade", line, radius, 10), "Body", "Chrome")
+
+
+def kei_more(g):
+    lamp_ring(g, 0.470, 0.650, 0.092)
+    for s in (-1, 1):  # two little teeth in the bumper
+        g["keep"](g["soft"](g["box"]("Tooth", (0.045, 0.11, 0.05), (s * 0.24, 0.375, g["on_body"](s * 0.24, 0.375, 1) + 0.012), 0.014, 2), 0.004, 1), "Body", "Plastic")
+
+
+SPECS["kei"] = {
+    "show": (142, 202, 178), "stock": "wheels.stock,exhaust.stock,intake.stock,cooling.stock,tune.stock,plush.dog",
+    "nose": 1.68, "tail": -1.60, "axles": (1.14, -1.08), "wheel": 0.270, "wheel_y": 0.290, "tire": 0.165, "track": 0.625, "inner": 0.44, "bottom": 0.19, "well_gap": 0.052,
+    "top_center": [(-1.60, 0.940), (0.75, 0.940), (1.10, 0.915), (1.45, 0.860), (1.68, 0.780)],
+    "top_edge": [(-1.60, 0.920), (0.75, 0.915), (1.10, 0.885), (1.45, 0.820), (1.68, 0.745)],
+    "bottom_line": [(-1.60, 0.260), (-1.2, 0.200), (1.2, 0.190), (1.68, 0.230)],
+    "width": [(-1.60, 0.690), (-1.0, 0.725), (0.0, 0.730), (1.0, 0.725), (1.68, 0.665)],
+    "bulge": (0.014, 0.014), "nose_round": (0.20, 0.45, [0.05, 0.01, 0.0, 0.0, 0.02, 0.05, 0.09]), "tail_round": (0.09, 0.34, [0.04, 0.01, 0.0, 0.0, 0.0, 0.01, 0.03]),
+    "ridges": [(0.0, 0.012, 0.30, 0.85, 1.60)],
+    "cabin": {"roof": 1.520, "base": 0.865, "front": 1.000, "rear": -1.575, "top_front": 0.360, "top_rear": -1.360, "half": 0.690, "half_top": 0.555, "sill": 0.965, "slope": 0.015, "back_power": 1.6, "gate_top": 1.440, "c_pillar": 0.13, "c_low": 1.5, "rear_top": 1.405, "sill_rear": 1.000, "foot_in": 0.24, "a_pillar": 0.16, "curve": (0.08, 0.03), "pillar": 0.065},
+    "hood": (0.560, 0.450, 0.965, 1.560), "hole": (0.120, 1.02, 1.36),
+    "door": {"front": 0.760, "rear": -0.300, "low": 0.275, "knee": 0.44},
+    "gate": (0.560, 0.540, 0.500), "gate_from": -1.10, "gate_deep": 0.22, "roof_edge": 0.04,
+    "lamps_front": [{"points": [(0.385, 0.565), (0.555, 0.565), (0.555, 0.735), (0.385, 0.735)], "name": "Headlight", "radius": 0.082}, {"points": [(0.480, 0.430), (0.600, 0.430), (0.600, 0.475), (0.480, 0.475)], "name": "Indicator", "has_sides": True}],
+    "lamps_rear": [{"points": [(0.575, 0.690), (0.760, 0.690), (0.760, 0.830), (0.575, 0.830)], "name": "TailLight", "radius": 0.030}, {"points": [(0.575, 0.610), (0.760, 0.610), (0.760, 0.680), (0.575, 0.680)], "name": "Indicator", "has_sides": True, "radius": 0.020}, {"points": [(0.380, 0.330), (0.490, 0.330), (0.490, 0.370), (0.380, 0.370)], "name": "ReverseLight"}],
+    "openings": [{"points": [(-0.200, 0.560), (0.200, 0.560), (0.170, 0.610), (-0.170, 0.610)], "slats": 1}, {"points": [(-0.320, 0.270), (0.320, 0.270), (0.290, 0.345), (-0.290, 0.345)], "slats": 2}],
+    "panels": [], "plate": (0.455, 0.470), "back_seat": (0.50, -0.72, 0.50), "floor_y": 0.240, "mirror": 0.100, "mirror_size": 0.85, "driver": 0.300, "more": kei_more, "wipers": (0.46, 0.02), "bar_wide": 0.78,
+    "exhausts": {
+        "exhaust.stock": {"pipes": [[(0.16, 0.29, 0.85), (0.15, 0.21, 0.30), (0.17, 0.21, -0.80), (0.34, 0.25, -1.32)]], "tips": [((0.380, 0.250, -1.620), (0, -0.05, -1))], "tip": 0.024, "radius": 0.020, "silencer": (0.19, 0.235, -0.80, 0.060, 0.36)},
+        "exhaust.sport": {"pipes": [[(0.16, 0.29, 0.85), (0.15, 0.21, 0.30), (0.08, 0.21, -0.80), (0.0, 0.24, -1.32)]], "tips": [((-0.045, 0.255, -1.655), (0, 0, -1)), ((0.045, 0.255, -1.655), (0, 0, -1))], "tip": 0.036, "radius": 0.024},
+        "exhaust.big": {"pipes": [[(0.16, 0.29, 0.85), (0.15, 0.21, 0.30), (0.17, 0.21, -0.80), (0.36, 0.25, -1.32)]], "tips": [((0.390, 0.265, -1.760), (0.04, 0.04, -1))], "tip": 0.074, "tip_material": "Burnt", "tip_long": 0.34, "radius": 0.030},
+    },
+    "dash": (0.82, 0.095, 0.100), "bottles": (0, 0.42, -1.24), "drives": ("drive.all",), "cage": True,
+    "engine": {"from": "coupe", "at": (0, 0.52, 1.12), "size": 0.70}, "rims": "coupe", "wing_up": 0.07, "hitch": (0.390, -1.750), "bar_y": (0.28, 0.62), "tail_y": 0.22, "render_far": 0.80, "render_mid": 0.70,
+}
+
+
+def wagon_cut(g):
+    for s in (-1, 1):
+        g["groove"]([(-0.36, 1.00), (-0.36, 0.34), (-0.41, 0.29), (-0.94, 0.29), (-1.02, 0.42), (-1.14, 0.72), (-1.14, 1.00)], s)
+
+
+def wagon_more(g):
+    np, keep = g["np"], g["keep"]
+    for s in (-1, 1):  # rails along the roof, and a handle for the door that stays shut
+        zz = np.linspace(-1.55, 0.02, 13)
+        x = 0.50
+        keep(g["bar"]("Rail", [(s * x, g["on_roof"](s * x, z) + (0.036 if 0 < i < 12 else -0.006), z) for i, z in enumerate(zz)], 0.012), "Body", "PlasticGloss")
+        hy, hz = 0.845, -0.90
+        keep(g["soft"](g["box"]("Handle", (0.018, 0.020, 0.140), (s * (g["beside"](hy, hz) + 0.008), hy, hz)), 0.006, 2), "Body", "Paint")
+
+
+SPECS["wagon"] = {
+    "show": (24, 74, 50), "stock": "wheels.stock,exhaust.stock,air.stock,cooling.stock,tune.stock,plush.dog",
+    "nose": 2.36, "tail": -2.36, "axles": (1.46, -1.36), "wheel": 0.340, "wheel_y": 0.355, "tire": 0.235, "track": 0.775, "inner": 0.54, "bottom": 0.18,
+    "top_center": [(-2.36, 0.955), (0.85, 0.960), (1.3, 0.930), (1.9, 0.850), (2.36, 0.730)],
+    "top_edge": [(-2.36, 0.940), (0.85, 0.925), (1.3, 0.900), (1.9, 0.810), (2.36, 0.690)],
+    "bottom_line": [(-2.36, 0.280), (-1.8, 0.200), (1.6, 0.180), (2.36, 0.215)],
+    "width": [(-2.36, 0.845), (-1.4, 0.905), (0.0, 0.900), (1.45, 0.905), (2.36, 0.820)],
+    "bulge": (0.020, 0.024), "fold": (0.36, 0.42, 0.78), "nose_round": (0.22, 0.62, [0.05, 0.02, 0.0, 0.0, 0.02, 0.06, 0.12]), "tail_round": (0.12, 0.40, [0.07, 0.03, 0.0, 0.0, 0.0, 0.02, 0.05]),
+    "ridges": [(0.50, 0.014, 0.10, 0.90, 2.20)],
+    "cabin": {"roof": 1.435, "base": 0.885, "front": 0.990, "rear": -2.330, "top_front": 0.210, "top_rear": -1.900, "half": 0.820, "half_top": 0.595, "sill": 0.980, "slope": 0.045, "back_power": 1.5, "gate_top": 1.350, "rear_top": 1.320, "sill_rear": 1.025, "a_pillar": 0.19, "c_pillar": 0.17, "c_low": 1.4, "kick": 0.03, "foot_in": 0.30, "posts": [-1.10], "curve": (0.13, 0.05)},
+    "hood": (0.690, 0.580, 0.955, 2.150), "hole": (0.165, 1.14, 1.80),
+    "door": {"front": 0.790, "rear": -0.270, "low": 0.270, "knee": 0.44},
+    "gate": (0.660, 0.540, 0.565), "gate_from": -1.65, "gate_deep": 0.26, "roof_edge": 0.05,
+    "lamps_front": [{"points": [(0.470, 0.590), (0.770, 0.625), (0.810, 0.700), (0.600, 0.680), (0.470, 0.645)], "name": "Headlight", "radius": 0.014}, {"points": [(0.600, 0.360), (0.760, 0.375), (0.760, 0.410), (0.600, 0.395)], "name": "Indicator", "has_sides": True}],
+    "lamps_rear": [{"points": [(0.640, 0.740), (0.920, 0.740), (0.920, 0.880), (0.680, 0.880)], "name": "TailLight"}, {"points": [(0.640, 0.675), (0.920, 0.675), (0.920, 0.730), (0.640, 0.730)], "name": "Indicator", "has_sides": True}, {"points": [(0.480, 0.330), (0.620, 0.330), (0.620, 0.370), (0.480, 0.370)], "name": "ReverseLight"}],
+    "openings": [{"points": [(-0.400, 0.555), (0.400, 0.555), (0.420, 0.640), (-0.420, 0.640)], "slats": 2, "frame": "PlasticGloss"}, {"points": [(-0.500, 0.235), (0.500, 0.235), (0.440, 0.400), (-0.440, 0.400)], "slats": 3}],
+    "panels": [{"points": [(-0.70, 0.18), (0.70, 0.18), (0.62, 0.385), (-0.62, 0.385)], "way": -1, "material": "PlasticGloss"}],
+    "plate": (0.455, 0.500), "back_seat": (0.46, -0.98, 0.62), "floor_y": 0.235, "extra_cut": wagon_cut, "more": wagon_more, "roof": False, "face_half": 0.72,
+    "exhausts": {
+        "exhaust.stock": {"pipes": [[(s * 0.24, 0.32, 1.25), (s * 0.24, 0.20, 0.55), (s * 0.24, 0.20, -1.00), (s * 0.46, 0.26, -2.00)] for s in (-1, 1)], "tips": [((s * 0.500, 0.270, -2.360), (0, -0.03, -1)) for s in (-1, 1)], "tip": 0.036, "radius": 0.026},
+        "exhaust.dual": {"pipes": [[(s * 0.24, 0.32, 1.25), (s * 0.24, 0.20, 0.55), (s * 0.24, 0.20, -1.00), (s * 0.46, 0.26, -2.00)] for s in (-1, 1)], "tips": [((s * x, 0.272, -2.395), (0, 0, -1)) for s in (-1, 1) for x in (0.440, 0.555)], "tip": 0.048, "radius": 0.030},
+        "exhaust.big": {"pipes": [[(0.24, 0.32, 1.25), (0.24, 0.20, 0.55), (0.24, 0.20, -1.00), (0.46, 0.26, -2.00)]], "tips": [((0.500, 0.285, -2.500), (0.04, 0.04, -1))], "tip": 0.078, "tip_material": "Burnt", "tip_long": 0.36, "radius": 0.036},
+    },
+    "dash": (1.0, 0.085, 0.050), "bottles": (0, 0.46, -2.00), "drives": (),
+    "engine": {"from": "truck", "at": (0, 0.490, 1.42), "size": 0.88}, "cool_size": 0.60, "cooler": (0, -0.22, 2.02), "rims": "coupe", "wing_up": 0.07, "hitch": (0.410, -2.510), "bar_y": (0.26, 0.64), "tail_y": 0.23, "scoop": 0.075, "render_far": 1.08, "render_mid": 0.66,
+}
+
+
+def rally_more(g):
+    """A pod with four lamps on the nose, a snorkel of a scoop on the roof, flaps, and tow hooks that have been used."""
+    np, keep = g["np"], g["keep"]
+    deck, on_roof, on_body, soft, box = g["deck"], g["on_roof"], g["on_body"], g["soft"], g["box"]
+    with g["option"]("pod.four"):
+        z = 1.665
+        line = [(x, deck(x, z) + 0.052, z + 0.02 - 0.10 * abs(x) ** 2) for x in np.linspace(-0.50, 0.50, 11)]
+        keep(g["join"]("Pod", *[g["lathe"]("shell", [(0.0005, -0.115), (0.050, -0.105), (0.088, -0.040), (0.092, 0.020), (0.084, 0.024), (0.080, 0.010)], "z", (x, deck(x, z) + 0.095, z + 0.03 - 0.10 * x * x), 24) for x in (-0.42, -0.15, 0.15, 0.42)], g["tube"]("rail", line, 0.014, 8)), "Hood", "PlasticGloss")
+        keep(g["join"]("PodLens", *[g["cylinder"]("lens", 0.081, 0.030, 0.038, "z", (x, deck(x, z) + 0.095, z + 0.012 - 0.10 * x * x), 24, 0.004) for x in (-0.42, -0.15, 0.15, 0.42)]), "Hood", "Headlight")
+
+    with g["option"]("top.scoop"):
+        def scoop(a, b, c):
+            t = (c + 1) / 2
+            zz = -0.42 + 0.40 * t
+            return a * (0.15 + 0.03 * t), on_roof(a * 0.15, zz) - 0.012 + b * (0.012 + 0.090 * t ** 0.8), zz
+        keep(g["cage"]("RoofScoop", 7, [0, 0.5, 1], [-1, -0.4, 0.3, 1], scoop, 2), "Body", "Paint")
+        keep(box("ScoopMouth", (0.29, 0.050, 0.010), (0, on_roof(0, -0.02) + 0.052, -0.018), 0.008, 2), "Body", "Trim")
+    for zc in g["AXLES"]:
+        zf = zc - g["R"] - 0.055
+        for s in (-1, 1):
+            x = g["beside"](0.32, zc - g["R"] - 0.20) - 0.02
+            keep(soft(box("Flap", (0.235, 0.26, 0.007), (s * (x - 0.1175), 0.225, zf), 0.003, 1, rotate_x=0.10), 0.001, 1), "Body", "Accent")
+    for s, zz, way in ((0.42, 1, 1), (-0.42, -1, -1)):
+        zb = on_body(s, 0.335, way)
+        ring = [(s + 0.034 * float(np.cos(a)), 0.320 + 0.034 * float(np.sin(a)), zb + way * 0.030) for a in np.linspace(0, 6.2832, 19)]
+        keep(g["join"]("Hook", g["tube"]("ring", ring, 0.009, 7), box("tab", (0.018, 0.018, 0.06), (s, 0.350, zb), 0.003, 1)), "Body", "Accent")
+
+
+SPECS["rally"] = {
+    "show": (28, 72, 160), "stock": "wheels.stock,exhaust.stock,intake.stock,cooling.stock,tune.stock,plush.dog,pod.four,top.scoop",
+    "nose": 2.06, "tail": -1.86, "axles": (1.30, -1.22), "wheel": 0.335, "wheel_y": 0.375, "tire": 0.235, "track": 0.780, "inner": 0.52, "bottom": 0.235, "well_gap": 0.070,
+    "top_center": [(-1.86, 0.985), (0.70, 0.985), (1.20, 0.960), (1.70, 0.900), (2.06, 0.805)],
+    "top_edge": [(-1.86, 0.965), (0.70, 0.955), (1.20, 0.925), (1.70, 0.860), (2.06, 0.770)],
+    "bottom_line": [(-1.86, 0.320), (-1.4, 0.250), (1.4, 0.235), (2.06, 0.280)],
+    "width": [(-1.86, 0.800), (-1.2, 0.870), (0.0, 0.850), (1.3, 0.870), (2.06, 0.800)],
+    "bulge": (0.055, 0.065), "fold": (0.40, 0.45, 0.76), "wide": [0.930, 0.965, 0.990, 1.0, 0.990, 0.965, 0.920], "shoulder": 0.024, "corner": 0.45, "creases": {0: 0.9, 2: 0.7, 3: 0.7, 5: 0.6, 6: 0.65},
+    "nose_round": (0.12, 0.50, [0.12, 0.06, 0.0, 0.0, 0.01, 0.03, 0.06]), "tail_round": (0.09, 0.40, [0.08, 0.04, 0.0, 0.0, 0.0, 0.01, 0.03]),
+    "cabin": {"roof": 1.440, "base": 0.920, "front": 0.880, "rear": -1.830, "top_front": 0.180, "top_rear": -1.270, "half": 0.800, "half_top": 0.600, "sill": 1.010, "slope": 0.035, "back_power": 1.35, "gate_top": 1.365, "c_pillar": 0.30, "c_low": 1.05, "rear_top": 1.335, "sill_rear": 1.045, "foot_in": 0.24, "a_pillar": 0.17, "curve": (0.09, 0.03), "crease": 0.5},
+    "hood": (0.690, 0.620, 0.845, 1.900), "hole": (0.150, 1.00, 1.42),
+    "door": {"front": 0.690, "rear": -0.450, "low": 0.310, "knee": 0.47},
+    "gate": (0.640, 0.590, 0.555), "gate_from": -1.20, "gate_deep": 0.24, "roof_edge": 0.05,
+    "lamps_front": [{"points": [(0.500, 0.610), (0.780, 0.610), (0.780, 0.730), (0.500, 0.730)], "name": "Headlight", "radius": 0.016}, {"points": [(0.500, 0.550), (0.780, 0.550), (0.780, 0.595), (0.500, 0.595)], "name": "Indicator", "has_sides": True, "radius": 0.008}],
+    "lamps_rear": [{"points": [(0.660, 0.720), (0.900, 0.720), (0.900, 0.880), (0.660, 0.880)], "name": "TailLight", "radius": 0.012}, {"points": [(0.660, 0.650), (0.900, 0.650), (0.900, 0.710), (0.660, 0.710)], "name": "Indicator", "has_sides": True, "radius": 0.010}, {"points": [(0.480, 0.420), (0.600, 0.420), (0.600, 0.460), (0.480, 0.460)], "name": "ReverseLight"}],
+    "openings": [{"points": [(-0.460, 0.610), (0.460, 0.610), (0.460, 0.725), (-0.460, 0.725)], "slats": 3, "frame": "PlasticGloss"}, {"points": [(-0.560, 0.330), (0.560, 0.330), (0.520, 0.480), (-0.520, 0.480)], "slats": 2, "posts": 2}],
+    "panels": [{"points": [(-0.70, 0.22), (0.70, 0.22), (0.64, 0.430), (-0.64, 0.430)], "way": -1, "material": "Plastic"}],
+    "plate": (0.520, 0.550), "back_seat": (0.52, -0.86, 0.58), "floor_y": 0.290, "roof": False, "bars": False, "more": rally_more,
+    "exhausts": {
+        "exhaust.stock": {"pipes": [[(0.20, 0.34, 0.95), (0.18, 0.26, 0.30), (0.20, 0.26, -0.90), (0.42, 0.31, -1.55)]], "tips": [((0.470, 0.310, -1.890), (0, -0.03, -1))], "tip": 0.044, "radius": 0.026, "silencer": (0.24, 0.285, -0.95, 0.070, 0.40)},
+        "exhaust.sport": {"pipes": [[(0.20, 0.34, 0.95), (0.18, 0.26, 0.30), (0.10, 0.26, -0.90), (0.0, 0.30, -1.55)]], "tips": [((-0.055, 0.315, -1.920), (0, 0, -1)), ((0.055, 0.315, -1.920), (0, 0, -1))], "tip": 0.046, "radius": 0.028},
+        "exhaust.big": {"pipes": [[(0.20, 0.34, 0.95), (0.18, 0.26, 0.30), (0.20, 0.26, -0.90), (0.44, 0.31, -1.55)]], "tips": [((0.480, 0.325, -2.020), (0.04, 0.05, -1))], "tip": 0.074, "tip_material": "Burnt", "tip_long": 0.34, "radius": 0.034},
+    },
+    "dash": (0.99, 0.110, -0.030), "bottles": (0, 0.50, -1.45), "drives": (),
+    "engine": {"from": "coupe", "at": (0, 0.57, 1.27), "size": 0.92}, "rims": "coupe", "wing_up": 0.08, "hitch": (0.460, -2.010), "bar_y": (0.30, 0.68), "tail_y": 0.28, "render_far": 0.94, "render_mid": 0.66,
+}
+
+
+def sedan_cut(g):
+    for s in (-1, 1):
+        g["groove"]([(-0.36, 0.96), (-0.36, 0.34), (-0.41, 0.29), (-0.90, 0.29), (-0.97, 0.42), (-1.07, 0.70), (-1.07, 0.96)], s)
+
+
+def sedan_more(g):
+    np, keep, beside = g["np"], g["keep"], g["beside"]
+    for s in (-1, 1):
+        door = "DoorRight" if s > 0 else "DoorLeft"
+        for z1, z0, group in ((1.02, 0.748, "Body"), (0.732, -0.262, door), (-0.278, -0.90, "Body")):  # a rubber strip against other people's doors
+            keep(g["tube"]("Strip", [(s * (beside(0.560, z) + 0.001), 0.560, z) for z in np.linspace(z1, z0, 13)], 0.013, 6), group, "Plastic")
+        hy, hz = 0.815, -0.86
+        keep(g["soft"](g["box"]("Handle", (0.018, 0.020, 0.140), (s * (beside(hy, hz) + 0.008), hy, hz)), 0.006, 2), "Body", "Plastic")
+
+
+SPECS["sedan"] = {
+    "show": (208, 206, 200), "stock": "wheels.stock,exhaust.stock,intake.stock,cooling.stock,tune.stock,plush.dog",
+    "nose": 2.24, "tail": -2.26, "axles": (1.38, -1.28), "wheel": 0.320, "wheel_y": 0.340, "tire": 0.215, "track": 0.735, "inner": 0.51, "bottom": 0.18,
+    "top_center": [(-2.26, 0.905), (-1.9, 0.935), (-1.1, 0.945), (0.8, 0.935), (1.4, 0.900), (1.95, 0.840), (2.24, 0.775)],
+    "top_edge": [(-2.26, 0.890), (-1.9, 0.915), (-1.1, 0.920), (0.8, 0.905), (1.4, 0.875), (1.95, 0.810), (2.24, 0.745)],
+    "bottom_line": [(-2.26, 0.285), (-1.7, 0.200), (1.5, 0.180), (2.24, 0.215)],
+    "width": [(-2.26, 0.810), (-1.3, 0.850), (0.0, 0.850), (1.35, 0.850), (2.24, 0.800)],
+    "bulge": (0.010, 0.014), "fold": (0.40, 0.45, 0.80), "wide": [0.930, 0.965, 0.995, 1.0, 0.990, 0.970, 0.925], "shoulder": 0.022, "corner": 0.5, "creases": {0: 0.9, 2: 0.75, 3: 0.75, 5: 0.65, 6: 0.7},
+    "nose_round": (0.09, 0.45, [0.10, 0.05, 0.0, 0.0, 0.01, 0.03, 0.05]), "tail_round": (0.07, 0.40, [0.09, 0.05, 0.0, 0.0, 0.0, 0.01, 0.03]),
+    "ridges": [(0.46, 0.010, 0.09, 0.85, 2.10)],
+    "cabin": {"roof": 1.360, "base": 0.875, "front": 0.900, "rear": -1.620, "top_front": 0.170, "top_rear": -1.010, "half": 0.770, "half_top": 0.575, "sill": 0.965, "slope": 0.030, "back_power": 1.15, "c_pillar": 0.26, "c_low": 0.95, "rear_top": 1.265, "sill_rear": 0.985, "a_pillar": 0.17, "rear_reach": -1.02, "kick": 0.02, "foot_in": 0.16, "posts": [-0.95], "curve": (0.08, 0.03), "crease": 0.45},
+    "hood": (0.680, 0.620, 0.865, 2.090), "hole": (0.150, 1.04, 1.55),
+    "door": {"front": 0.740, "rear": -0.270, "low": 0.275, "knee": 0.44},
+    "lid": (0.640, 0.660, -1.650, -2.190),
+    "lamps_front": [{"points": [(0.440, 0.590), (0.770, 0.590), (0.770, 0.690), (0.440, 0.690)], "name": "Headlight", "radius": 0.010}, {"points": [(0.560, 0.380), (0.760, 0.380), (0.760, 0.425), (0.560, 0.425)], "name": "Indicator", "has_sides": True, "radius": 0.008}],
+    "lamps_rear": [{"points": [(0.340, 0.680), (0.655, 0.680), (0.655, 0.810), (0.340, 0.810)], "name": "TailLight", "radius": 0.010}, {"points": [(0.665, 0.680), (0.830, 0.680), (0.830, 0.810), (0.665, 0.810)], "name": "Indicator", "has_sides": True, "radius": 0.010}, {"points": [(0.200, 0.700), (0.330, 0.700), (0.330, 0.790), (0.200, 0.790)], "name": "ReverseLight", "radius": 0.008}],
+    "openings": [{"points": [(-0.400, 0.595), (0.400, 0.595), (0.400, 0.685), (-0.400, 0.685)], "slats": 3, "frame": "PlasticGloss"}, {"points": [(-0.480, 0.255), (0.480, 0.255), (0.440, 0.360), (-0.440, 0.360)], "slats": 2}],
+    "panels": [], "plate": (0.470, 0.540), "back_seat": (0.38, -0.74, 0.56), "floor_y": 0.235, "handle_material": "Plastic", "extra_cut": sedan_cut, "more": sedan_more,
+    "exhausts": {
+        "exhaust.stock": {"pipes": [[(0.20, 0.32, 1.10), (0.20, 0.20, 0.45), (0.22, 0.20, -0.95), (0.44, 0.26, -1.90)]], "tips": [((0.480, 0.265, -2.270), (0, -0.04, -1))], "tip": 0.030, "radius": 0.024, "silencer": (0.26, 0.225, -1.05, 0.075, 0.45)},
+        "exhaust.sport": {"pipes": [[(0.20, 0.32, 1.10), (0.20, 0.20, 0.45), (0.22, 0.20, -0.95), (0.44, 0.26, -1.90)]], "tips": [((x, 0.270, -2.300), (0, 0, -1)) for x in (0.420, 0.525)], "tip": 0.044, "radius": 0.028},
+        "exhaust.big": {"pipes": [[(0.20, 0.32, 1.10), (0.20, 0.20, 0.45), (0.22, 0.20, -0.95), (0.44, 0.26, -1.90)]], "tips": [((0.480, 0.285, -2.420), (0.05, 0.06, -1))], "tip": 0.080, "tip_material": "Burnt", "tip_long": 0.38, "radius": 0.036},
+    },
+    "dash": (0.97, 0.045, -0.010), "bottles": (0, 0.48, -1.88), "drives": ("drive.all",),
+    "engine": {"from": "coupe", "at": (0, 0.52, 1.36), "size": 0.95}, "rims": "coupe", "hitch": (0.400, -2.410), "bar_y": (0.26, 0.62), "tail_y": 0.24, "roof": False, "render_far": 1.02,
+}
+
+
+def roadster_more(g):
+    """Behind each seat a hump in the deck and a hoop, a mirror, and a folded cover."""
+    np, keep = g["np"], g["keep"]
+    z = g["FOOT_REAR"] + 0.02
+    for s in (-1, 1):
+        x = s * 0.355
+        y = g["deck"](x, z - 0.06)
+        hoop = [(x + 0.150 * float(np.cos(a)) * (1.0 if 0.35 < a < 2.79 else 1.02), y - 0.06 + (0.255 * float(np.sin(a)) ** 0.75 if float(np.sin(a)) > 0 else 0), z - 0.02) for a in np.linspace(0, 3.14159, 21)]
+        keep(g["tube"]("Hoop", hoop, 0.017, 10), "Body", "Chrome")
+
+        def hump(a, b, c, x=x):
+            t = (c + 1) / 2  # 1 in front
+            zz = z - 0.62 + 0.55 * t
+            return x + a * 0.155 * (0.35 + 0.65 * t), g["deck"](x + a * 0.12, zz) - 0.012 + b * (0.008 + 0.075 * t ** 1.3) * (1 - 0.35 * a * a), zz
+        keep(g["cage"]("Hump", 7, [0, 0.6, 1], [-1, -0.4, 0.3, 1], hump, 2), "Body", "Paint")
+    keep(g["soft"](g["box"]("Cover", (1.06, 0.050, 0.11), (0, g["deck"](0, z - 0.05) + 0.012, z - 0.02), 0.020, 3), 0.006, 1), "Body", "Seat")
+    top = g["ROOF"] - 0.075
+    zt = g["on_cabin"](0, top, 1) - 0.070
+    keep(g["join"]("Mirror", g["soft"](g["box"]("m", (0.20, 0.055, 0.022), (0, top, zt)), 0.010, 2), g["box"]("arm", (0.014, 0.05, 0.05), (0, top + 0.02, zt + 0.028), 0.003, 1)), "Body", "PlasticGloss")
+
+
+SPECS["roadster"] = {
+    "show": (178, 26, 26), "stock": "wheels.stock,exhaust.stock,intake.stock,cooling.stock,tune.stock,plush.dog", "open": (0.17, 0.045),
+    "nose": 1.98, "tail": -1.92, "axles": (1.22, -1.12), "wheel": 0.310, "wheel_y": 0.325, "tire": 0.205, "track": 0.725, "inner": 0.49, "bottom": 0.16,
+    "top_center": [(-1.92, 0.800), (-1.4, 0.875), (-0.8, 0.890), (0.6, 0.865), (1.1, 0.830), (1.6, 0.735), (1.98, 0.590)],
+    "top_edge": [(-1.92, 0.785), (-1.15, 0.885), (-0.5, 0.835), (0.5, 0.820), (1.22, 0.855), (1.6, 0.740), (1.98, 0.560)],
+    "bottom_line": [(-1.92, 0.290), (-1.4, 0.180), (1.3, 0.160), (1.98, 0.210)],
+    "width": [(-1.92, 0.770), (-1.1, 0.845), (-0.2, 0.810), (1.2, 0.840), (1.98, 0.740)],
+    "bulge": (0.020, 0.028), "nose_round": (0.30, 0.66, [0.08, 0.02, 0.0, 0.01, 0.04, 0.08, 0.13]), "tail_round": (0.20, 0.50, [0.12, 0.05, 0.0, 0.0, 0.01, 0.04, 0.08]),
+    "ridges": [(0.0, 0.018, 0.22, 0.70, 1.80)],
+    "cabin": {"roof": 1.205, "base": 0.790, "front": 0.860, "rear": -0.780, "top_front": 0.300, "top_rear": -0.560, "half": 0.720, "half_top": 0.590, "sill": 0.905, "slope": 0.0, "back_power": 1.0, "a_pillar": 0.16, "quarter": False, "black": True, "curve": (0.07, 0.02), "foot_in": 0.02, "top": 1.150, "pillar": 0.060},
+    "hood": (0.620, 0.480, 0.830, 1.720), "hole": (0.140, 0.96, 1.36),
+    "door": {"front": 0.690, "rear": -0.440, "low": 0.255, "knee": 0.42},
+    "lid": (0.540, 0.560, -1.260, -1.800),
+    "lamps_front": [{"points": [(0.440, 0.540), (0.600, 0.540), (0.600, 0.690), (0.440, 0.690)], "name": "Headlight", "radius": 0.072}, {"points": [(0.480, 0.400), (0.590, 0.400), (0.590, 0.440), (0.480, 0.440)], "name": "Indicator", "has_sides": True, "radius": 0.016}],
+    "lamps_rear": [{"points": [(0.470, 0.610), (0.590, 0.610), (0.590, 0.725), (0.470, 0.725)], "name": "TailLight", "radius": 0.054}, {"points": [(0.615, 0.620), (0.715, 0.620), (0.715, 0.715), (0.615, 0.715)], "name": "Indicator", "has_sides": True, "radius": 0.044}, {"points": [(0.360, 0.390), (0.460, 0.390), (0.460, 0.425), (0.360, 0.425)], "name": "ReverseLight"}],
+    "openings": [{"points": [(-0.330, 0.290), (0.330, 0.290), (0.250, 0.430), (-0.250, 0.430)], "slats": 0, "posts": 0, "frame": "Chrome"}],
+    "panels": [], "plate": (0.480, 0.540), "floor_y": 0.215, "handle": 0.080, "mirror": 0.115, "mirror_size": 0.80, "mirror_up": 0.004, "handle_material": "Chrome", "mirror_material": "Chrome", "more": roadster_more, "cage": False, "roof": False, "face_half": 0.60, "wipers": (0.44, 0.02),
+    "exhausts": {
+        "exhaust.stock": {"pipes": [[(0.20, 0.30, 0.95), (0.18, 0.18, 0.30), (0.20, 0.18, -0.85), (0.38, 0.24, -1.55)]], "tips": [((0.400, 0.250, -1.930), (0, -0.03, -1)), ((0.475, 0.250, -1.925), (0, -0.03, -1))], "tip": 0.030, "radius": 0.022, "silencer": (0.23, 0.205, -0.95, 0.065, 0.40)},
+        "exhaust.sport": {"pipes": [[(0.20, 0.30, 0.95), (0.18, 0.18, 0.30), (0.10, 0.18, -0.85), (0.0, 0.23, -1.55)]], "tips": [((-0.050, 0.250, -1.960), (0, 0, -1)), ((0.050, 0.250, -1.960), (0, 0, -1))], "tip": 0.042, "radius": 0.026},
+        "exhaust.big": {"pipes": [[(0.20, 0.30, 0.95), (0.18, 0.18, 0.30), (0.20, 0.18, -0.85), (0.40, 0.24, -1.55)]], "tips": [((0.430, 0.265, -2.060), (0.04, 0.04, -1))], "tip": 0.070, "tip_material": "Burnt", "tip_long": 0.32, "radius": 0.032},
+    },
+    "dash": (0.95, -0.030, -0.010), "visors_off": 1.06, "bottles": (0, 0.43, -1.50), "drives": (), "seat": 0.94,
+    "engine": {"from": "coupe", "at": (0, 0.47, 1.18), "size": 0.86}, "rims": "coupe", "hitch": (0.380, -2.070), "bar_y": (0.24, 0.56), "tail_y": 0.22, "bar_wide": 0.86, "scoop": 0.060, "render_far": 0.90, "render_mid": 0.50,
+}
+
+
+def taxi_cut(g):
+    for s in (-1, 1):
+        g["groove"]([(-0.40, 1.02), (-0.40, 0.38), (-0.45, 0.33), (-0.98, 0.33), (-1.06, 0.46), (-1.18, 0.74), (-1.18, 1.02)], s)
+
+
+def taxi_more(g):
+    np, keep, beside, soft, box = g["np"], g["keep"], g["beside"], g["soft"], g["box"]
+    lamp_ring(g, 0.600, 0.700, 0.098)
+    blades(g, 0.420, 0.440, 0.86, 0.026)
+    for s in (-1, 1):
+        door = "DoorRight" if s > 0 else "DoorLeft"
+        # Two rows of squares along the sides.
+        spans = ((1.05, 0.778, "Body"), (0.762, -0.302, door), (-0.318, -1.10, "Body"))
+        for first, last, group in spans:
+            made = []
+            for k in range(60):
+                z0 = 1.05 - 0.065 * k
+                z1 = z0 - 0.065
+                if z0 > first + 1e-6 or z1 < last - 1e-6:
+                    z0, z1 = min(z0, first), max(z1, last)
+                    if z0 - z1 < 0.010:
+                        continue
+                y = 0.655 + (0.0325 if k % 2 else -0.0325)
+                rows = [(yy, zz) for yy in (y - 0.0325, y, y + 0.0325) for zz in (z0, (z0 + z1) / 2, z1)]
+                verts = [(s * (beside(yy, zz) + (0.0022 if group != "Body" or zz > 0 else 0.006)), yy, zz) for yy, zz in rows]
+                quad = [(r * 3 + c, r * 3 + c + 1, r * 3 + c + 4, r * 3 + c + 3) for r in (0, 1) for c in (0, 1)]
+                made.append(g["add_mesh"]("sq", verts, quad))
+            obj = g["join"]("Squares", *made)
+            if sum(p.normal.x * s for p in obj.data.polygons) < 0:
+                obj.data.flip_normals()
+            keep(obj, group, "PlasticGloss")
+        hy, hz = 0.865, -0.94
+        keep(soft(box("Handle", (0.018, 0.020, 0.150), (s * (beside(hy, hz) + 0.008), hy, hz)), 0.006, 2), "Body", "Chrome")
+    # The sign, which makes room for a duck if somebody wants one.
+    import lettering
+    with g["option"]("top.taxi"):
+        z = -0.32
+        y = g["on_roof"](0, z)
+        keep(soft(box("SignFoot", (0.54, 0.030, 0.15), (0, y + 0.006, z)), 0.008, 2), "Body", "PlasticGloss")
+        keep(g["cage"]("Sign", 7, [0, 1], [-1, 0, 1], lambda a, b, c: (a * 0.255 * (1 - 0.08 * b), y + 0.020 + 0.130 * b, z + c * 0.056 * (1 - 0.45 * b)), 1), "Body", "Screen2")
+        for way in (-1, 1):
+            text = g["join"]("Letters", *[g["prism"](p.simplify(0.0006), "z", -0.002, 0.002, "l") for l in lettering.words("TAXI", 0.074, "dela", 1.0, 0.03) for p in lettering.whole(l)])
+            for v in text.data.vertices:
+                if way > 0:
+                    v.co.x = -v.co.x
+                v.co.z += z + way * 0.0565 * (1 - 0.45 * (v.co.y + 0.063) / 0.130)
+                v.co.y += y + 0.083
+            keep(g["fix_normals"](text), "Body", "Trim")
+
+
+SPECS["taxi"] = {
+    "show": (236, 184, 28), "stock": "wheels.stock,exhaust.stock,air.stock,cooling.stock,tune.stock,plush.dog,top.taxi",
+    "nose": 2.36, "tail": -2.40, "axles": (1.50, -1.40), "wheel": 0.350, "wheel_y": 0.370, "tire": 0.215, "track": 0.775, "inner": 0.54, "bottom": 0.23,
+    "top_center": [(-2.40, 0.870), (-1.9, 0.970), (-1.1, 1.010), (0.8, 1.020), (1.4, 1.010), (2.0, 0.965), (2.36, 0.880)],
+    "top_edge": [(-2.40, 0.840), (-1.9, 0.945), (-1.1, 0.975), (0.8, 0.965), (1.5, 0.965), (2.0, 0.920), (2.36, 0.835)],
+    "bottom_line": [(-2.40, 0.340), (-1.8, 0.250), (1.6, 0.230), (2.36, 0.290)],
+    "width": [(-2.40, 0.800), (-1.4, 0.900), (0.0, 0.905), (1.5, 0.900), (2.36, 0.820)],
+    "bulge": (0.026, 0.030), "fold": (0.34, 0.42, 0.74), "wide": [0.920, 0.960, 0.990, 1.0, 0.985, 0.945, 0.860], "shoulder": 0.045,
+    "nose_round": (0.20, 0.55, [0.08, 0.02, 0.0, 0.0, 0.01, 0.04, 0.09]), "tail_round": (0.22, 0.60, [0.10, 0.03, 0.0, 0.0, 0.02, 0.07, 0.13]),
+    "ridges": [(0.0, 0.026, 0.20, 0.80, 2.25)],
+    "cabin": {"roof": 1.540, "base": 0.930, "front": 0.900, "rear": -1.760, "top_front": 0.330, "top_rear": -1.260, "half": 0.790, "half_top": 0.590, "sill": 1.045, "slope": 0.055, "back_power": 1.5, "c_pillar": 0.26, "c_low": 1.15, "rear_top": 1.430, "sill_rear": 1.085, "a_pillar": 0.16, "rear_reach": -1.10, "kick": 0.03, "foot_in": 0.20, "posts": [-1.02], "curve": (0.12, 0.07)},
+    "hood": (0.640, 0.540, 0.870, 2.180), "hole": (0.160, 1.14, 1.72),
+    "door": {"front": 0.770, "rear": -0.310, "low": 0.320, "knee": 0.48},
+    "lid": (0.560, 0.580, -1.800, -2.280),
+    "lamps_front": [{"points": [(0.508, 0.608), (0.692, 0.608), (0.692, 0.792), (0.508, 0.792)], "name": "Headlight", "radius": 0.090}, {"points": [(0.545, 0.500), (0.655, 0.500), (0.655, 0.545), (0.545, 0.545)], "name": "Indicator", "has_sides": True, "radius": 0.020}],
+    "lamps_rear": [{"points": [(0.600, 0.640), (0.720, 0.640), (0.740, 0.830), (0.640, 0.830)], "name": "TailLight", "radius": 0.030}, {"points": [(0.590, 0.555), (0.720, 0.555), (0.720, 0.625), (0.590, 0.625)], "name": "Indicator", "has_sides": True, "radius": 0.020}, {"points": [(0.440, 0.555), (0.550, 0.555), (0.550, 0.610), (0.440, 0.610)], "name": "ReverseLight", "radius": 0.016}],
+    "openings": [{"points": [(-0.400, 0.520), (0.400, 0.520), (0.330, 0.740), (-0.330, 0.740)], "slats": 5, "frame": "Chrome", "material": "Chrome"}],
+    "panels": [], "plate": (0.480, 0.580), "back_seat": (0.50, -0.98, 0.60), "floor_y": 0.285, "handle_material": "Chrome", "mirror_material": "Chrome", "extra_cut": taxi_cut, "more": taxi_more,
+    "exhausts": {
+        "exhaust.stock": {"pipes": [[(0.24, 0.34, 1.25), (0.24, 0.25, 0.55), (0.26, 0.25, -1.00), (0.48, 0.30, -2.05)]], "tips": [((0.520, 0.300, -2.400), (0.05, -0.06, -1))], "tip": 0.030, "radius": 0.026, "silencer": (0.30, 0.275, -1.10, 0.080, 0.50)},
+        "exhaust.dual": {"pipes": [[(s * 0.24, 0.34, 1.25), (s * 0.24, 0.25, 0.55), (s * 0.26, 0.25, -1.00), (s * 0.48, 0.30, -2.05)] for s in (-1, 1)], "tips": [((s * 0.520, 0.305, -2.430), (0, 0, -1)) for s in (-1, 1)], "tip": 0.046, "radius": 0.030},
+        "exhaust.big": {"pipes": [[(0.24, 0.34, 1.25), (0.24, 0.25, 0.55), (0.26, 0.25, -1.00), (0.48, 0.30, -2.05)]], "tips": [((0.520, 0.320, -2.540), (0.04, 0.05, -1))], "tip": 0.078, "tip_material": "Burnt", "tip_long": 0.36, "radius": 0.036},
+    },
+    "dash": (0.98, 0.145, 0.020), "card_in": 0.115, "bottles": (0, 0.52, -2.02), "drives": ("drive.all",),
+    "engine": {"from": "truck", "at": (0, 0.560, 1.44), "size": 0.88}, "cool_size": 0.78, "rims": "coupe", "hitch": (0.440, -2.560), "bar_y": (0.32, 0.72), "tail_y": 0.30, "roof": False, "render_far": 1.10, "render_mid": 0.72,
+}

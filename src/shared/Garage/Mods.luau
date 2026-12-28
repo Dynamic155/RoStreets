@@ -73,6 +73,8 @@ local WITHOUT: { [string]: { [string]: boolean } } = {
 	truck = { canards = true, tail = true },
 	lorry = { canards = true, tail = true, sticker = true, mascot = true, flaps = true, lashes = true },
 	offroad = { canards = true },
+	roadster = { topper = true }, -- nothing to stand on
+	rally = { flaps = true }, -- it comes with some
 }
 
 -- How they look. Where one says rainbow, it runs through all colours.
@@ -146,9 +148,19 @@ function Mods.add(car: string, book: any)
 
 	-- What would stand in the same place.
 	local settle = book.settle
-	local hasLid = car ~= "hatch" and car ~= "van" and car ~= "offroad"
+	local hasLid = not table.find({ "hatch", "van", "offroad", "kei", "wagon", "rally" }, car)
 	book.settle = function(parts: { [string]: string }, slot: string)
 		settle(parts, slot)
+		-- What came with the car makes room, and comes back when it is asked to.
+		if slot == "topper" and parts.topper ~= "" and parts.top then
+			parts.top = "top.none"
+		elseif slot == "top" and parts.top ~= "top.none" then
+			parts.topper = ""
+		elseif slot == "mascot" and parts.mascot ~= "" and parts.pod then
+			parts.pod = "pod.none"
+		elseif slot == "pod" and parts.pod ~= "pod.none" then
+			parts.mascot = ""
+		end
 		if slot == "topper" and parts.topper ~= "" and (parts.roof or "") ~= "" then
 			parts.roof = ""
 		elseif slot == "roof" and parts.roof ~= "" then

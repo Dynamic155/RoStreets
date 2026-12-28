@@ -168,6 +168,7 @@ do
 	record.story = { wind = 3, cake = 3, nap = 2, sea = 1, gran = 1 }
 	actions.take(player, "slash") late += 90
 	local prize = actions.done(player, "slash", 1)
+	check("the taxi earns a fifth more", Jobs.bonus("taxi") == 1.2 and Jobs.bonus("coupe") == 1 and Jobs.bonus(nil) == 1)
 	check("Slash gives his design away", prize.gift == "wrap.Slash" and record.garages.coupe.owned["wrap.Slash"], prize.earned)
 	record.story.slash = nil
 	actions.take(player, "slash") late += 90

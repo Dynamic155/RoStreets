@@ -43,7 +43,7 @@ local CENTER, RIGHT = Enum.TextXAlignment.Center, Enum.TextXAlignment.Right
 -- The camera for each page of the booth: eye and look in metres, in the car's own frame (x right, y up, -z ahead).
 -- Where to look from for shelves that every car has.
 local INSTEAD: { [string]: string } = {
-	tires = "wheels", canards = "front", flaps = "wheels", topper = "roof", antenna = "roof", tail = "rear", mascot = "hood", lashes = "front", charm = "plush", sticker = "plate", lamps = "front", underfx = "under", flame = "exhaust", smoke = "rear",
+	tires = "wheels", canards = "front", flaps = "wheels", topper = "roof", top = "roof", pod = "hood", antenna = "roof", tail = "rear", mascot = "hood", lashes = "front", charm = "plush", sticker = "plate", lamps = "front", underfx = "under", flame = "exhaust", smoke = "rear",
 }
 type View = { eye: Vector3, look: Vector3, fov: number?, open: { [string]: number }? }
 local VIEWS: { [string]: { [string]: View } } = {}

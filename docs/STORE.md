@@ -15,7 +15,7 @@ Tuck in behind a car to catch its slipstream, then pull out for a slingshot. Nea
 
 FEATURES
 - A new road every time: city, highway, coast, tunnels, bridges and mountain passes
-- 8 cars to buy, from a tired coupe to a supercar, one more for VIP and a secret one, all with parts, toys and wraps
+- 14 cars, from a tiny kei car to a supercar, one more for VIP and a secret one, all with parts, toys and wraps
 - 7 trailers to deliver for cash
 - Endless, time attack and police chase
 - Rooms for up to 8: cruise, race, last one driving, team goals
@@ -36,7 +36,7 @@ Tuck in, slingshot out, don't crash. Endless street driving through live traffic
 
 ## First update note
 
-V1 is here. An endless road, live traffic, slipstreaming, crash damage, eight cars, seven trailers, a workshop full of parts, and rooms to drive, race and score with friends. Tell us what to fix first.
+V1 is here. An endless road, live traffic, slipstreaming, crash damage, sixteen cars, seven trailers, a workshop full of parts, and rooms to drive, race and score with friends. Tell us what to fix first.
 
 ## Pictures
 

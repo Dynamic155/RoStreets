@@ -4,7 +4,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 
 ## 1. Must work before anybody else plays
 
-- [ ] **Play the newest version in Studio, alone.** All 10 cars, all 7 trailers, a delivery, a crash, the garage and back. The last three updates have only been through automatic tests.
+- [ ] **Play the newest version in Studio, alone.** All 16 cars, all 7 trailers, a delivery, a crash, the garage and back. The last three updates have only been through automatic tests.
 - [ ] **Look at the new light.** Day, sunset, night and morning, in and out of a tunnel, under street lamps at night.
 - [ ] **Look at the three liveries on the coupe.** Sakura, Hazard and Neko, also dented and dirty.
 - [ ] **Drive into mountains and walls on purpose.** This is where cars used to flip and fall through the map.
@@ -19,6 +19,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Do the events.** Admin menu > Money truck starts one at once. Look at the letters over the road, the bar over the truck, and the money.
 - [ ] **Work the Night Shift.** All six jobs. Are the hearts fair, is Slash too fast or too slow, does his car look right, and can the chats be read on a phone?
 - [ ] **Look at the two new cars and the new parts.** Sit in the cruiser and the concept, open every door, crash them. Try toys, lashes, stickers and tire stripes on a few cars, and coloured lamps, flames, smoke and underglow at night.
+- [ ] **Look at the six newest cars.** Kei car, old taxi, roadster, 90s sedan, wagon and rally hatch. Sit in each, open every door, crash them, and drive the roadster in the rain. Scroll the list of cars on a phone. Take a Night Shift job in the taxi: it pays 20% more.
 - [ ] **Look at the new effects.** Wind round the car in a slipstream, light behind it at night, rings, paper at gates, leaves, fireflies and sparks. Too much, too little, and does a phone keep up?
 - [ ] **Change the colour behind a livery.** Wraps, Colour behind it, on each of the eight, also with a pearl or metal finish.
 - [ ] **Turn the dials in Tuning.** Lowest, highest, and brakes all to the rear with anti-lock off.
@@ -66,4 +67,4 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 
 ## Done
 
-Driving, damage, traffic, endless road with city, highway, coast, mountains, bridges, tunnels and harbour. 8 cars, 7 trailers, deliveries, garage with parts, paint and wraps. Runs, cash, shop, passes, leaderboards, admin menu. Parties of up to 8 with races and team runs. Loading screen, sounds, settings, phone controls. Light for four times of day.
+Driving, damage, traffic, endless road with city, highway, coast, mountains, bridges, tunnels and harbour. 16 cars, 7 trailers, deliveries, garage with parts, paint and wraps. Runs, cash, shop, passes, leaderboards, admin menu. Parties of up to 8 with races and team runs. Loading screen, sounds, settings, phone controls. Light for four times of day.

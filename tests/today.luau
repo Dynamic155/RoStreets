@@ -74,7 +74,7 @@ local goal = Goal.next({ coupe = garage }, garage)
 check("a new player saves for a part that can be had soon", goal and not goal.car and goal.price < 1500, goal.name)
 garage.owned["exhaust.cannon"] = true
 goal = Goal.next({ coupe = garage }, garage)
-check("then for the cheapest car", goal.car == "van")
+check("then for the cheapest car", goal.car == "kei")
 local all = {}
 for _, car in Cars.list do all[car.id] = garage end
 check("and in the end for nothing", Goal.next(all, garage) == nil)

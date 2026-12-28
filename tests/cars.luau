@@ -49,6 +49,21 @@ local Catalog, Cars, Cargo = load("src/shared/Garage/Catalog"), load("src/shared
 local Settings, Vehicle, Panels = load("src/shared/Vehicle/Settings"), load("src/shared/Vehicle/Vehicle"), load("src/shared/Vehicle/Panels")
 local Key = roblox.Enum.KeyCode
 
+-- ---------------------------------------------------------------- What comes with a car makes room for what is bought
+local cab = Catalog.new("taxi")
+for id in Catalog.book("taxi").items do cab.owned[id] = true end
+check("a taxi comes with its sign", cab.parts.top == "top.taxi")
+assert(Catalog.fit(cab, "topper", "topper.duck"))
+check("which makes room for a duck", cab.parts.top == "top.none" and cab.parts.topper == "topper.duck")
+assert(Catalog.fit(cab, "top", "top.taxi"))
+check("and the other way round", cab.parts.top == "top.taxi" and cab.parts.topper == "")
+local stage = Catalog.new("rally")
+for id in Catalog.book("rally").items do stage.owned[id] = true end
+check("the rally hatch comes with lamps and a scoop", stage.parts.pod == "pod.four" and stage.parts.top == "top.scoop")
+assert(Catalog.fit(stage, "mascot", "mascot.cat"))
+check("the cat wants the hood for itself", stage.parts.pod == "pod.none")
+check("no roof, no roof toys and no cage", Catalog.book("roadster").slots.topper == nil and Catalog.book("roadster").slots.cage == nil)
+
 -- ---------------------------------------------------------------- What goes with what on the pickup
 local g = Catalog.new("truck")
 for id in Catalog.book("truck").items do g.owned[id] = true end
@@ -119,6 +134,13 @@ menu = load("src/client/Menu").new({ stock = stock, visuals = shown, camera = { 
 menu:open("Main")
 menu:key(Key.Down) menu:key(Key.Return)
 check("the menu leads to the cars", menu.room == "Cars" and menu.screens.Cars.title.Text == "The coupe" and menu.screens.Cars.label.Text == "Work on this one")
+do
+	local roll = menu.screens.Cars.roll
+	menu.screens.Cars.key(Key.Up)
+	check("the list rolls down to its end", roll.CanvasPosition.Y == (#Cars.list + 1 - 10) * 50, roll.CanvasPosition.Y)
+	menu.screens.Cars.key(Key.Down)
+	check("and back up again", roll.CanvasPosition.Y == 0 and menu.screens.Cars.title.Text == "The coupe")
+end
 menu:key(Key.Down)
 for _ = 1, 400 do if rigs.truck and menu.screens.Cars.label.Text:find("Buy") then break end task.wait() end
 check("the pickup rolls in to be looked at", menu.visuals == rigs.truck and menu.screens.Cars.label.Text == "Buy   $12,000" and rigs.coupe.body.folder.Parent == nil, menu.screens.Cars.lines[1].Text)

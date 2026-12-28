@@ -43,7 +43,7 @@ local actions: { [string]: (Player, any, any) -> any } = {
 			return nil
 		end
 		local before = record.story[id] or 0
-		local earned = math.floor(Jobs.pay(job, before, stars) * Offers.pay(record.garage.passes) + 0.001)
+		local earned = math.floor(Jobs.pay(job, before, stars) * Offers.pay(record.garage.passes) * Jobs.bonus(record.car) + 0.001)
 		local gift: string? = nil
 		Save.change(player, function(r)
 			if job.gift and before == 0 then

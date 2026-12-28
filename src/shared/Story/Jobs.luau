@@ -202,6 +202,11 @@ function Jobs.read(saved: any): { [string]: number }
 	return out
 end
 
+-- The old taxi gets something on top.
+function Jobs.bonus(car: any): number
+	return if car == "taxi" then 1.2 else 1
+end
+
 -- What it pays: a third of the money for every star that is new, and a little for doing it again.
 function Jobs.pay(job: Job, before: number, stars: number): number
 	return math.floor(job.cash / 3 * math.max(stars - before, 0) + (if before > 0 then job.cash * 0.08 * stars else 0) + 0.5)

@@ -11,7 +11,7 @@ local function check(name, ok, value)
 	print((if ok then "ok   " else "FAIL ") .. name, value or "")
 end
 local function build(name) return if name == "coupe" then Settings.coupe() elseif name == "truck" then Settings.truck() else Fleet.build(name) end
-local CARS = { "coupe", "truck", "hatch", "muscle", "super", "van", "offroad", "lorry", "cruiser", "neon" }
+local CARS = { "coupe", "truck", "hatch", "muscle", "super", "van", "offroad", "lorry", "cruiser", "neon", "kei", "wagon", "rally", "sedan", "roadster", "taxi" }
 
 check("nothing turned is the car as it came", next(Setup.read(nil)) == nil and next(Setup.read({ brakes = 100, bias = 0, nonsense = 5 })) == nil)
 local wild = Setup.read({ brakes = 1e9, front = -99, rear = 0 / 0, bias = "x", springs = 134 })

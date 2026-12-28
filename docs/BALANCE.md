@@ -13,10 +13,11 @@ On top of that: $1,000 once for the first drive, up to about $2,500 a day for th
 |---|---|---|---|
 | Starting money | $1,500 | | |
 | Cannon exhaust, the first goal | $900 | at once | at once |
-| Minivan, the cheapest car | $6,500 | about 15 minutes | about 5 |
+| Kei car, the cheapest | $4,000 | about 8 minutes | about 3 |
+| Minivan | $6,500 | about 15 minutes | about 5 |
 | Pickup | $12,000 | about 35 minutes | about 12 |
 | Supercar | $80,000 | about 4 hours | about 1.5 |
-| Every car | $191,500 | about 9.5 hours | about 3.5 |
+| Every car | $289,000 | about 14.5 hours | about 5 |
 
-If the test shows that new players leave before the second car: lower the minivan in `Garage/Cars.luau`, or raise `Rewards.LESSON` in
+If the test shows that new players leave before the second car: lower the kei car in `Garage/Cars.luau`, or raise `Rewards.LESSON` in
 `server/Rewards.luau`. Leave the points alone, since the leaderboards count them.
