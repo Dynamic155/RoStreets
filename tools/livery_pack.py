@@ -28,7 +28,8 @@ def pack(name, sheet, car):
     guide = np.array(Image.open(f"/tmp/livery_kit/studio/{car}_guide.png").resize((1024, 1024), Image.BOX))
     paint = (guide[..., 3] < 200).astype(np.uint8)
     near = cv2.dilate(paint, np.ones((25, 25), np.uint8)) > 0
-    plain = np.median(art[(paint > 0) & (art.min(-1) > 200)], axis=0)
+    light = art[(paint > 0) & (art.min(-1) > 200)]
+    plain = np.median(light if len(light) > 20000 else art[paint > 0], axis=0)
     art[~near] = plain
     few = Image.fromarray(art).quantize(256, method=Image.MEDIANCUT, kmeans=3, dither=Image.NONE)
     palette = bytes(few.getpalette()[:768]).ljust(768, b"\0")

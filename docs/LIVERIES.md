@@ -27,7 +27,7 @@ Tips:
 
 Hide the car colour, guide and label layers. Export a PNG with a clear background, scaled to 1024 x 1024.
 
-If the template's lines ended up in the picture itself, `python3 tools/livery_clean.py <car> <picture> <sheet.png>` takes them out. It also puts the five sides back in their place if the picture came out squeezed or shifted. Finished sheets are kept in `art/liveries/finished`.
+If the template's lines ended up in the picture itself, `python3 tools/livery_clean.py <car> <picture> <sheet.png>` takes them out. It also puts the five sides back in their place if the picture came out squeezed or shifted. For dark art with bright edges along those lines, add `trims`. Finished sheets are kept in `art/liveries/finished`.
 
 No art yet? `python3 tools/shard_livery.py <car> <sheet.png> [word]` draws a sharp blue, navy and white base for any car, to put a character of your own on.
 
@@ -57,7 +57,7 @@ It shows up on the Wraps page of that car, right after "No wrap". Scratches, dir
 
 ## Or build it into the game
 
-A livery can also go into the game itself, so that there is nothing to upload and nothing to wait for. Sakura, Hazard and Neko are done like that.
+A livery can also go into the game itself, so that there is nothing to upload and nothing to wait for. Street slash, Sakura, Hazard, Neko, Street samurai, Midnight dragon and the VIP wrap are done like that.
 
 1. Run `python3 tools/livery_pack.py <Name> <sheet.png> <car>`. It writes the picture to `src/shared/LiveryArt`.
 2. In `src/shared/Garage/Catalog.luau`, add an `item("wrap.Name", ...)` to the wraps of the car and the name to `Catalog.printed`.

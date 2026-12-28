@@ -116,20 +116,25 @@ Catalog.finishes = {
 } :: { Item }
 
 coupe.wraps = {
-	none("No wrap"), item("wrap.Stripes", "Twin stripes", 700), item("wrap.TwoTone", "Two-tone", 800), item("wrap.Project", "Project car", 400, "Doors from one donor, a hood from another"), item("wrap.Slash", "Street slash", 1200), item("wrap.Checkers", "Checkers", 1200), item("wrap.Camo", "Camo", 1000), item("wrap.Sakura", "Sakura", 2500, "Cherry blossom, and somebody who likes it"), item("wrap.Hazard", "Hazard", 3000, "Headphones on, tape everywhere"), item("wrap.Neko", "Neko", 3000, "Nine lives. Mind the traffic anyway"), vip("wrap.Royal", "Royal", "Fans in gold leaf"),
+	none("No wrap"), item("wrap.Stripes", "Twin stripes", 700), item("wrap.TwoTone", "Two-tone", 800), item("wrap.Project", "Project car", 400, "Doors from one donor, a hood from another"), item("wrap.Camo", "Camo", 1000), item("wrap.Slash", "Street slash", 1200, "The sign on the hood says fast"), item("wrap.Sakura", "Sakura", 2500, "Cherry blossom, and somebody who likes it"), item("wrap.Hazard", "Hazard", 3000, "Headphones on, tape everywhere"), item("wrap.Neko", "Neko", 3000, "Nine lives. Mind the traffic anyway"), item("wrap.Samurai", "Street samurai", 3500, "One man, one sword, one red sun"), item("wrap.Dragon", "Midnight dragon", 4000, "It goes all the way round the car"), vip("wrap.Royal", "Royal", "Gold leaf and cherry blossom"),
 } :: { Item }
 
 -- What each wrap comes printed in. The same as INKS in tools/livery.py and truck_livery.py.
 Catalog.inks = {
 	["wrap.TruckTwoTone"] = { { 138, 138, 134 }, { 178, 26, 26 } }, ["wrap.TruckRetro"] = { { 150, 68, 32 }, { 226, 102, 22 } }, ["wrap.TruckFlames"] = { { 178, 26, 26 }, { 236, 184, 28 } }, ["wrap.TruckCamo"] = { { 58, 62, 48 }, { 104, 98, 72 } },
 	["wrap.TruckBarn"] = { { 92, 48, 30 }, { 150, 88, 52 } }, ["wrap.TruckDesert"] = { { 28, 28, 30 }, { 226, 102, 22 } }, ["wrap.TruckLowrider"] = { { 28, 28, 30 }, { 204, 160, 72 } },
-	["wrap.Royal"] = { { 28, 28, 30 }, { 204, 160, 72 } },
-	["wrap.Stripes"] = { { 28, 28, 30 }, { 196, 44, 36 } }, ["wrap.TwoTone"] = { { 28, 28, 30 }, { 214, 206, 188 } }, ["wrap.Slash"] = { { 28, 28, 30 }, { 214, 62, 40 } },
-	["wrap.Checkers"] = { { 28, 28, 30 }, { 214, 62, 40 } }, ["wrap.Camo"] = { { 58, 62, 48 }, { 104, 98, 72 } }, ["wrap.Project"] = { { 52, 88, 120 }, { 128, 126, 122 } },
+	["wrap.Stripes"] = { { 28, 28, 30 }, { 196, 44, 36 } }, ["wrap.TwoTone"] = { { 28, 28, 30 }, { 214, 206, 188 } },
+	["wrap.Camo"] = { { 58, 62, 48 }, { 104, 98, 72 } }, ["wrap.Project"] = { { 52, 88, 120 }, { 128, 126, 122 } },
 } :: { [string]: { Rgb } }
 
 -- These are pictures in full colour, which have no inks to change. They are in Shared/LiveryArt, from tools/livery_pack.py.
-Catalog.printed = { ["wrap.Sakura"] = "Sakura", ["wrap.Hazard"] = "Hazard", ["wrap.Neko"] = "Neko" } :: { [string]: string }
+Catalog.printed = {
+	["wrap.Royal"] = "Royal", ["wrap.Slash"] = "Slash", ["wrap.Samurai"] = "Samurai", ["wrap.Dragon"] = "Dragon",
+	["wrap.Sakura"] = "Sakura", ["wrap.Hazard"] = "Hazard", ["wrap.Neko"] = "Neko",
+} :: { [string]: string }
+
+-- No longer sold, and what it cost. Whoever still had one gets the money back the next time they play, see server/Save.
+Catalog.retired = { ["wrap.Checkers"] = 1200 } :: { [string]: number }
 
 -- Colours that cost nothing.
 Catalog.colors = {

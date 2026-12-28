@@ -2,7 +2,9 @@
 A picture that came out squeezed or shifted is put back on the template first.
 python3 tools/livery_clean.py <car> <picture> <sheet.png> [x0,y0,x1,y1 ...]
 Boxes are on the 2048 template: the dark marks inside them, such as logos, are painted out as well. A box with "words:" in
-front has lettering that a line runs through: there the line gets the plain colour behind it, so that no ink is smeared."""
+front has lettering that a line runs through: there the line gets the plain colour behind it, so that no ink is smeared.
+"trims" is for a picture that lies on the template as it is and has a bright edge along the template's lines, as dark art
+often does: the edge goes as well. A box with "keep:" in front is left as it was drawn."""
 import os
 import sys
 
@@ -50,27 +52,30 @@ def fit(art, guide):
     return out
 
 
-def clean(car, picture, boxes, words=()):
+def clean(car, picture, boxes, words=(), trims=False, keeps=()):
     art = np.array(Image.open(picture).convert("RGB").resize((SIZE, SIZE), Image.LANCZOS))
     folder = "/tmp/livery_kit"
     for name in ("templates", "studio"):
         os.makedirs(f"{folder}/{name}", exist_ok=True)
     kit.template(car, folder, kit.raster())
     guide = np.array(Image.open(f"{folder}/studio/{car}_guide.png").convert("RGBA")).astype(int)
-    art = fit(art, guide)
+    if not trims:
+        art = fit(art, guide)
     dark = guide[..., :3].max(-1) < 90
     solid = dark & (guide[..., 3] > 150)
     # Lines are thin, glass and tires are not.
     bare = cv2.morphologyEx(solid.astype(np.uint8), cv2.MORPH_OPEN, np.ones((9, 9), np.uint8)) > 0
     line = solid & ~bare
-    bare = grow(bare, 7)
-    small = grow(line, 4)
+    bare = grow(bare, 9 if trims else 7)
+    small = grow(line, 6 if trims else 4)
     for x0, y0, x1, y1 in boxes:
         part = art[y0:y1, x0:x1].astype(int)
         small[y0:y1, x0:x1] |= grow(part.max(-1) < 175, 5)
     for x0, y0, x1, y1 in words:
         part, gap = art[y0:y1, x0:x1], grow(line, 3)[y0:y1, x0:x1]
         part[gap] = np.median(part[part.min(-1) > 190], axis=0)
+        small[y0:y1, x0:x1] = False
+    for x0, y0, x1, y1 in keeps:
         small[y0:y1, x0:x1] = False
     # Far from any paint: the colour of the nearest paint, so that nothing dark creeps in at the edges.
     _, near = cv2.distanceTransformWithLabels((bare | small).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
@@ -83,7 +88,7 @@ def clean(car, picture, boxes, words=()):
 
 if __name__ == "__main__":
     read = lambda box: [int(v) for v in box.split(",")]
-    boxes = [read(box) for box in sys.argv[4:] if not box.startswith("words:")]
+    boxes = [read(box) for box in sys.argv[4:] if box[0].isdigit()]
     words = [read(box[6:]) for box in sys.argv[4:] if box.startswith("words:")]
-    sheet = clean(sys.argv[1], sys.argv[2], boxes, words)
+    sheet = clean(sys.argv[1], sys.argv[2], boxes, words, "trims" in sys.argv[4:], [read(box[5:]) for box in sys.argv[4:] if box.startswith("keep:")])
     Image.fromarray(sheet).resize((1024, 1024), Image.BOX).save(sys.argv[3])

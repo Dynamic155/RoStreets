@@ -178,46 +178,6 @@ def two_tone():
     return side, [], front, back
 
 
-def street_slash():
-    def shard(z, y, length, height, lean, cut=0.35):
-        return Polygon([(z, y), (z + length, y + height * cut), (z + length * 0.72 + lean, y + height), (z + lean * 1.2, y + height * 0.80)])
-    side = [
-        (A, Polygon([(-2.4, 0.0), (-2.4, 0.95), (-1.30, 0.95), (-0.62, 0.10), (-0.70, 0.0)])),
-        (B, Polygon([(-1.24, 0.95), (-1.06, 0.95), (-0.36, 0.08), (-0.56, 0.08)])),
-        (A, Polygon([(-0.98, 0.95), (-0.92, 0.95), (-0.22, 0.08), (-0.29, 0.08)])),
-        (B, shard(-2.25, 0.60, 0.85, 0.20, 0.10)), (C, shard(-2.05, 0.30, 0.62, 0.10, 0.06)),
-        (A, Polygon([(0.05, 0.20), (1.02, 0.335), (0.10, 0.262)])), (B, Polygon([(0.30, 0.375), (1.05, 0.400), (0.20, 0.420)])),
-    ]
-    top = [(A, Polygon([(-2.4, -1.1), (-2.4, 1.1), (-1.30, 1.1), (-1.30, -1.1)])), (B, Polygon([(-1.26, -1.1), (-1.26, 1.1), (-1.17, 1.1), (-1.17, -1.1)]))]
-    for s_ in (-1, 1):
-        top += [(A, Polygon([(2.45, s_ * 0.10), (0.95, s_ * 0.46), (2.45, s_ * 0.36)])), (B, Polygon([(2.45, s_ * 0.42), (1.10, s_ * 0.52), (2.45, s_ * 0.50)]))]
-    front = [(A, Polygon([(s_ * 0.10, 0.95), (s_ * 0.36, 0.95), (s_ * 0.36, 0.45), (s_ * 0.22, 0.45)])) for s_ in (-1, 1)]
-    return side, top, front, [(A, rect(-1.2, 0, 1.2, 1.5))]
-
-
-def checkers():
-    def field(z_from, z_to, y_from, y_to, size, ink):
-        # Squares that shrink towards the front.
-        out, col = [], 0
-        z = z_from
-        while z < z_to:
-            t = (z - z_from) / (z_to - z_from)
-            rows = int((y_to - y_from) / size) + 2
-            keep_ = 1 - t ** 1.2
-            for row in range(rows):
-                if (row + col) % 2 == 0:
-                    half = size / 2 * keep_
-                    cz, cy = z + size / 2, y_from + (row + 0.5) * size
-                    out.append((ink, rect(cz - half, cy - half, cz + half, cy + half)))
-            z += size
-            col += 1
-        return out
-    side = field(-2.4, 0.9, 0.06, 0.95, 0.118, A) + [(B, rect(-2.3, 0.150, 2.45, 0.178))]
-    top = field(-2.4, -0.2, -0.944, 0.944, 0.118, A)
-    back = [(A, rect(-1.18 + c * 0.118, 0.06 + r_ * 0.118, -1.18 + (c + 1) * 0.118, 0.06 + (r_ + 1) * 0.118)) for c in range(20) for r_ in range(9) if (r_ + c) % 2 == 0]
-    return side, top, [(B, rect(-1.2, 0.150, 1.2, 0.178))], back
-
-
 def camo():
     rng = random.Random(5)
 
@@ -246,42 +206,13 @@ def project_car():
     return side, [(B, hood), (A, lid)], [], []
 
 
-def royal():
-    """Rows of fans that thin out towards the front, between two fine lines."""
-    def arc(x, y, r, thick, start=6, end=174):
-        points = [(x + r * math.cos(math.radians(a)), y + r * math.sin(math.radians(a))) for a in np.linspace(start, end, 22)]
-        return LineString(points).buffer(thick / 2, cap_style=2)
-
-    def fans(rows, ink_at):
-        out = []
-        for x, y, r in rows:
-            t = ink_at(x)
-            if t <= 0.05:
-                continue
-            out += [(B, arc(x, y, r * share, 0.0085 * (0.45 + 0.55 * t))) for share in (0.96, 0.70, 0.44)[: 1 + round(2 * t)]]
-        return out
-
-    side_rows = [(-2.10 + 0.24 * k + 0.12 * (row % 2), 0.245 + 0.108 * row, 0.120) for row in range(4) for k in range(15)]
-    side = fans(side_rows, lambda z: min(1.0, (0.95 - z) / 1.9))
-    line = [(-2.2, 0.735), (-1.2, 0.715), (0.2, 0.665), (1.4, 0.615), (2.4, 0.570)]
-    side += [(B, LineString(line).buffer(0.0085, cap_style=2)), (A, LineString([(z, y + 0.022) for z, y in line]).buffer(0.0045, cap_style=2))]
-    # On the hood one tall fan, open to the front.
-    top = [(B, LineString([(0.86 + r * math.cos(a), r * 0.72 * math.sin(a)) for a in np.linspace(-1.35, 1.35, 40)]).buffer(0.006 + 0.004 * (k % 2), cap_style=2)) for k, r in enumerate((0.20, 0.27, 0.46, 0.53, 0.76, 0.83, 1.08))]
-    top += [(A, LineString([(0.88 + 0.22 * math.cos(a), 0.16 * math.sin(a)), (0.88 + 1.02 * math.cos(a), 0.735 * math.sin(a))]).buffer(0.004, cap_style=2)) for a in np.linspace(-1.05, 1.05, 9)]
-    top += [(B, rect(-2.1, side_ * 0.60 - 0.007, -1.40, side_ * 0.60 + 0.007)) for side_ in (-1, 1)]
-    back = [(B, rect(-1.2, 0.728, 1.2, 0.744))]
-    return side, top, [], back
-
-
 WRAPS = {
-    "Royal": royal,
-    "Stripes": twin_stripes, "TwoTone": two_tone, "Slash": street_slash, "Checkers": checkers, "Camo": camo, "Project": project_car,
+    "Stripes": twin_stripes, "TwoTone": two_tone, "Camo": camo, "Project": project_car,
 }
 # What each is printed in to begin with. The same as in src/shared/Garage/Catalog.luau.
 SKINS = {}
 INKS = {
-    "Royal": ((28, 28, 30), (204, 160, 72)),
-    "Stripes": ((28, 28, 30), (196, 44, 36)), "TwoTone": ((28, 28, 30), (214, 206, 188)), "Slash": ((28, 28, 30), (214, 62, 40)), "Checkers": ((28, 28, 30), (214, 62, 40)),
+    "Stripes": ((28, 28, 30), (196, 44, 36)), "TwoTone": ((28, 28, 30), (214, 206, 188)),
     "Camo": ((58, 62, 48), (104, 98, 72)), "Project": ((52, 88, 120), (128, 126, 122)),
 }
 

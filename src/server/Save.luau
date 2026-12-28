@@ -195,6 +195,14 @@ function Save.load(player: Player)
 			for _, car in Cars.list do
 				if garages[car.id] ~= nil or car.price == 0 then
 					record.garages[car.id] = Catalog.read(garages[car.id], passes, car.id)
+					-- Something that was taken out of the shop is paid back. It is gone from what is saved next, so only once.
+					local had = if type(garages[car.id]) == "table" then garages[car.id].owned else nil
+					for thing, price in Catalog.retired do
+						if type(had) == "table" and had[thing] == true then
+							record.cash += price
+							changed[player] = true
+						end
+					end
 				end
 			end
 			if type(found.car) ~= "string" or not Save.drive(record, found.car) then

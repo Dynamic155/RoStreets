@@ -35,7 +35,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 
 ## 3. Polish
 
-- [ ] **Liveries for the other seven cars.** Only the coupe has full colour ones. The templates are ready.
+- [ ] **Liveries for the other seven cars.** Only the coupe has full colour ones, seven of them. The templates are ready.
 - [ ] **Boost sound.** Upload `sounds/rostreets_boost.ogg` , `rostreets_weather.ogg` and `rostreets_chase.ogg` (the siren). Until then they borrow from the other files.
 - [ ] **Music or a radio.** There is none. It has to be music that is free to use on Roblox.
 - [x] **Rain and wet roads.** Comes and goes by itself, less grip, 15% more pay. Upload `sounds/rostreets_weather.ogg` for its own sound.

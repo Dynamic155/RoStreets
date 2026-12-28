@@ -202,4 +202,15 @@ check("and so has whoever comes later", Save.get(two).badges.owner == true)
 local had = Save.get(one).cash
 Rewards.join(boss)
 check("once is enough", Save.get(one).cash == had)
+-- Checkers is no longer sold.
+stored.Player_30 = { cash = 100, runs = 3, car = "coupe", garages = { coupe = { owned = { ["wrap.Checkers"] = true, ["wrap.Slash"] = true }, paint = { wrap = "wrap.Checkers" } } } }
+local buyer = someone(30)
+Save.load(buyer)
+local kept = Save.get(buyer)
+check("who bought checkers has the money back", kept.cash == 1300 and kept.garages.coupe.paint.wrap == "" and kept.garages.coupe.owned["wrap.Slash"] and not kept.garages.coupe.owned["wrap.Checkers"], kept.cash)
+Save.leave(buyer)
+buyer = someone(30)
+Save.load(buyer)
+check("once", Save.get(buyer).cash == 1300)
+for id, name in Catalog.printed do assert(Catalog.book("coupe").items[id], id) local whole = load("src/shared/LiveryArt/" .. name) assert(whole.pieces > 0, name) end
 print("all checks passed")
