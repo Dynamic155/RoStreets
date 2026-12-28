@@ -186,6 +186,8 @@ function CarBody.new(car: Model, wheelNames: { string }, garage: any, spec: any,
 		plate = { text = "", isGold = false },
 		signs = {} :: { any },
 		paint = garage.paint,
+		shelf = nil :: any, -- the parts it was given last
+		isPictured = false, -- whether its wrap is a picture
 		sprayed = 0, -- counts paint jobs, so that an old one does not overtake a new one
 	}, CarBody)
 	self:tint(garage.paint)
@@ -477,6 +479,12 @@ end
 -- Takes parts off and puts others on. parts: the option for each slot. The car has to be whole. Yields.
 function CarBody.fit(self: any, parts: { [string]: string })
 	local wanted = Catalog.mounted(self.spec.id, parts)
+	self.shelf = parts
+	self.isPictured = pictureOf(self.paint.wrap) ~= nil
+	if self.isPictured then
+		-- Nobody wants checkers across a face.
+		wanted["band.squares"] = nil
+	end
 	self.wanted = wanted
 	-- The new ones first, so that nothing is missing for a moment.
 	self:make(function(entry)
@@ -568,6 +576,9 @@ function CarBody.respray(self: any, paint: any)
 	self:tint(paint)
 	self.damage:respray(coat(paint))
 	local number = pictureOf(paint.wrap)
+	if self.shelf and self.shelf.band and self.isPictured ~= (number ~= nil) then
+		task.spawn(self.fit, self, self.shelf)
+	end
 	if number and not Pictures.have(number) and not Pictures.isBroken(number) then
 		-- It is still on its way. Whoever has painted over it meanwhile has the last word.
 		local mine = self.sprayed

@@ -20,6 +20,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Work the Night Shift.** All six jobs. Are the hearts fair, is Slash too fast or too slow, does his car look right, and can the chats be read on a phone?
 - [ ] **Look at the two new cars and the new parts.** Sit in the cruiser and the concept, open every door, crash them. Try toys, lashes, stickers and tire stripes on a few cars, and coloured lamps, flames, smoke and underglow at night.
 - [ ] **Look at the six newest cars.** Kei car, old taxi, roadster, 90s sedan, wagon and rally hatch. Sit in each, open every door, crash them, and drive the roadster in the rain. Scroll the list of cars on a phone. Take a Night Shift job in the taxi: it pays 20% more.
+- [ ] **Look at the new wraps.** On every car, in the garage and on the road: is a face cut off by a door or a wheel, does the colour behind it change cleanly, and how long does a wrap take to appear the first time (the server sends it)? On the taxi the checkers should go when a wrap goes on.
 - [ ] **Look at the new effects.** Wind round the car in a slipstream, light behind it at night, rings, paper at gates, leaves, fireflies and sparks. Too much, too little, and does a phone keep up?
 - [ ] **Change the colour behind a livery.** Wraps, Colour behind it, on each of the eight, also with a pearl or metal finish.
 - [ ] **Turn the dials in Tuning.** Lowest, highest, and brakes all to the rear with anti-lock off.

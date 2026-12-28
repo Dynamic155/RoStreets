@@ -702,26 +702,27 @@ def taxi_more(g):
     blades(g, 0.420, 0.440, 0.86, 0.026)
     for s in (-1, 1):
         door = "DoorRight" if s > 0 else "DoorLeft"
-        # Two rows of squares along the sides.
-        spans = ((1.05, 0.778, "Body"), (0.762, -0.302, door), (-0.318, -1.10, "Body"))
-        for first, last, group in spans:
-            made = []
-            for k in range(60):
-                z0 = 1.05 - 0.065 * k
-                z1 = z0 - 0.065
-                if z0 > first + 1e-6 or z1 < last - 1e-6:
-                    z0, z1 = min(z0, first), max(z1, last)
-                    if z0 - z1 < 0.010:
-                        continue
-                y = 0.655 + (0.0325 if k % 2 else -0.0325)
-                rows = [(yy, zz) for yy in (y - 0.0325, y, y + 0.0325) for zz in (z0, (z0 + z1) / 2, z1)]
-                verts = [(s * (beside(yy, zz) + (0.0022 if group != "Body" or zz > 0 else 0.006)), yy, zz) for yy, zz in rows]
-                quad = [(r * 3 + c, r * 3 + c + 1, r * 3 + c + 4, r * 3 + c + 3) for r in (0, 1) for c in (0, 1)]
-                made.append(g["add_mesh"]("sq", verts, quad))
-            obj = g["join"]("Squares", *made)
-            if sum(p.normal.x * s for p in obj.data.polygons) < 0:
-                obj.data.flip_normals()
-            keep(obj, group, "PlasticGloss")
+        # Two rows of squares along the sides, which can come off.
+        with g["option"]("band.squares"):
+            spans = ((1.05, 0.778, "Body"), (0.762, -0.302, door), (-0.318, -1.10, "Body"))
+            for first, last, group in spans:
+                made = []
+                for k in range(60):
+                    z0 = 1.05 - 0.065 * k
+                    z1 = z0 - 0.065
+                    if z0 > first + 1e-6 or z1 < last - 1e-6:
+                        z0, z1 = min(z0, first), max(z1, last)
+                        if z0 - z1 < 0.010:
+                            continue
+                    y = 0.655 + (0.0325 if k % 2 else -0.0325)
+                    rows = [(yy, zz) for yy in (y - 0.0325, y, y + 0.0325) for zz in (z0, (z0 + z1) / 2, z1)]
+                    verts = [(s * (beside(yy, zz) + (0.0022 if group != "Body" or zz > 0 else 0.006)), yy, zz) for yy, zz in rows]
+                    quad = [(r * 3 + c, r * 3 + c + 1, r * 3 + c + 4, r * 3 + c + 3) for r in (0, 1) for c in (0, 1)]
+                    made.append(g["add_mesh"]("sq", verts, quad))
+                obj = g["join"]("Squares", *made)
+                if sum(p.normal.x * s for p in obj.data.polygons) < 0:
+                    obj.data.flip_normals()
+                keep(obj, group, "PlasticGloss")
         hy, hz = 0.865, -0.94
         keep(soft(box("Handle", (0.018, 0.020, 0.150), (s * (beside(hy, hz) + 0.008), hy, hz)), 0.006, 2), "Body", "Chrome")
     # The sign, which makes room for a duck if somebody wants one.
@@ -742,7 +743,7 @@ def taxi_more(g):
 
 
 SPECS["taxi"] = {
-    "show": (236, 184, 28), "stock": "wheels.stock,exhaust.stock,air.stock,cooling.stock,tune.stock,plush.dog,top.taxi",
+    "show": (236, 184, 28), "stock": "wheels.stock,exhaust.stock,air.stock,cooling.stock,tune.stock,plush.dog,top.taxi,band.squares",
     "nose": 2.36, "tail": -2.40, "axles": (1.50, -1.40), "wheel": 0.350, "wheel_y": 0.370, "tire": 0.215, "track": 0.775, "inner": 0.54, "bottom": 0.23,
     "top_center": [(-2.40, 0.870), (-1.9, 0.970), (-1.1, 1.010), (0.8, 1.020), (1.4, 1.010), (2.0, 0.965), (2.36, 0.880)],
     "top_edge": [(-2.40, 0.840), (-1.9, 0.945), (-1.1, 0.975), (0.8, 0.965), (1.5, 0.965), (2.0, 0.920), (2.36, 0.835)],

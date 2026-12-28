@@ -5,7 +5,7 @@ Boxes are on the 2048 template: the dark marks inside them, such as logos, are p
 front has lettering that a line runs through: there the line gets the plain colour behind it, so that no ink is smeared.
 "trims" is for a picture that lies on the template as it is and has a bright edge along the template's lines, as dark art
 often does: the edge goes as well. "stripes" is for one where the striped parts were left unpainted: they get the paint next to them,
-and so do mirrors left bare. A box with "keep:" in front is left as it was drawn."""
+and so do mirrors left bare. A box with "grey:" in front has parts that were taken for glass: they get it as well. A box with "keep:" in front is left as it was drawn."""
 import os
 import sys
 
@@ -53,7 +53,7 @@ def fit(art, guide):
     return out
 
 
-def clean(car, picture, boxes, words=(), trims=False, keeps=(), stripes=False):
+def clean(car, picture, boxes, words=(), trims=False, keeps=(), stripes=False, greys=()):
     art = np.array(Image.open(picture).convert("RGB").resize((SIZE, SIZE), Image.LANCZOS))
     folder = "/tmp/livery_kit"
     for name in ("templates", "studio"):
@@ -73,11 +73,17 @@ def clean(car, picture, boxes, words=(), trims=False, keeps=(), stripes=False):
         blue = (guide[..., 2] - guide[..., 0] > 12) & (guide[..., 3] > 20) & ~dark
         art_ = cv2.GaussianBlur(art, (0, 0), 6).astype(int)
         bare |= grow(blue & (art_.min(-1) > 110) & (art_[..., 2] - art_[..., 0] > 12), 8)
+        left = art.astype(int)
+        scrap = blue & (left[..., 0] > 125) & (left[..., 2] - left[..., 0] > 9) & (left[..., 2] - left[..., 0] < 80) & (left[..., 1] > left[..., 0])
+        bare |= grow(cv2.morphologyEx(scrap.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0, 7)
         # Small pieces that were left in the colour of the bare car, such as the mirrors.
-        pale = ((art.min(-1) > 200) & (np.ptp(art.astype(int), axis=-1) < 16)).astype(np.uint8)
+        pale = ((art.min(-1) > 150) & (np.ptp(art.astype(int), axis=-1) < 20)).astype(np.uint8)
         _, label, stats, _ = cv2.connectedComponentsWithStats((~solid & (guide[..., 3] < 20)).astype(np.uint8))
         full = np.bincount(label.ravel(), weights=pale.ravel()) / np.maximum(stats[:, cv2.CC_STAT_AREA], 1)
-        bare |= grow(((full > 0.7) & (stats[:, cv2.CC_STAT_AREA] < 12000))[label] & (label > 0), 8)
+        bare |= grow(((full > 0.6) & (stats[:, cv2.CC_STAT_AREA] < 12000))[label] & (label > 0), 8)
+    for x0, y0, x1, y1 in greys:
+        part = art[y0:y1, x0:x1].astype(int)
+        bare[y0:y1, x0:x1] |= grow((np.ptp(part, axis=-1) < 14) & (part.max(-1) > 60) & (part.max(-1) < 215), 5)
     small = grow(line, 6 if trims else 4)
     for x0, y0, x1, y1 in boxes:
         part = art[y0:y1, x0:x1].astype(int)
@@ -101,5 +107,5 @@ if __name__ == "__main__":
     read = lambda box: [int(v) for v in box.split(",")]
     boxes = [read(box) for box in sys.argv[4:] if box[0].isdigit()]
     words = [read(box[6:]) for box in sys.argv[4:] if box.startswith("words:")]
-    sheet = clean(sys.argv[1], sys.argv[2], boxes, words, "trims" in sys.argv[4:], [read(box[5:]) for box in sys.argv[4:] if box.startswith("keep:")], "stripes" in sys.argv[4:])
+    sheet = clean(sys.argv[1], sys.argv[2], boxes, words, "trims" in sys.argv[4:], [read(box[5:]) for box in sys.argv[4:] if box.startswith("keep:")], "stripes" in sys.argv[4:], [read(box[5:]) for box in sys.argv[4:] if box.startswith("grey:")])
     Image.fromarray(sheet).resize((1024, 1024), Image.BOX).save(sys.argv[3])

@@ -22,36 +22,36 @@ local ORANGE, YELLOW = { 226, 102, 22 }, { 236, 184, 28 }
 -- The same as LIST in tools/fleet_livery.py.
 FleetBooks.inks = {
 	["wrap.HatchTwoTone"] = { DARK, ORANGE }, ["wrap.HatchStripes"] = { DARK, RED }, ["wrap.HatchCheckers"] = { DARK, YELLOW }, ["wrap.HatchRally"] = { { 28, 72, 160 }, YELLOW }, ["wrap.HatchGold"] = { DARK, GOLD },
-	["wrap.MuscleTwoTone"] = { CREAM, DARK }, ["wrap.MuscleStripes"] = { { 208, 206, 200 }, { 178, 26, 26 } }, ["wrap.MuscleHockey"] = { DARK, ORANGE }, ["wrap.MuscleCheckers"] = { DARK, RED }, ["wrap.MuscleGold"] = { DARK, GOLD },
+	["wrap.MuscleTwoTone"] = { CREAM, DARK }, ["wrap.MuscleHockey"] = { DARK, ORANGE }, ["wrap.MuscleCheckers"] = { DARK, RED }, ["wrap.MuscleGold"] = { DARK, GOLD },
 	["wrap.SuperTwoTone"] = { DARK, { 104, 164, 206 } }, ["wrap.SuperStripes"] = { DARK, { 214, 62, 40 } }, ["wrap.SuperBlades"] = { DARK, { 226, 74, 128 } }, ["wrap.SuperRally"] = { DARK, { 142, 184, 40 } }, ["wrap.SuperGold"] = { DARK, GOLD },
 	["wrap.OffroadTwoTone"] = { CREAM, DARK }, ["wrap.OffroadSafari"] = { DARK, DARK }, ["wrap.OffroadRally"] = { { 150, 68, 32 }, YELLOW }, ["wrap.OffroadStripes"] = { DARK, ORANGE }, ["wrap.OffroadGold"] = { DARK, GOLD },
-	["wrap.VanTwoTone"] = { { 62, 63, 66 }, CREAM }, ["wrap.VanPanelled"] = { { 92, 48, 30 }, { 150, 92, 52 } }, ["wrap.VanStripes"] = { DARK, RED }, ["wrap.VanCheckers"] = { DARK, YELLOW }, ["wrap.VanGold"] = { DARK, GOLD },
-	["wrap.CruiserTwoTone"] = { CREAM, DARK }, ["wrap.CruiserHockey"] = { GOLD, CREAM }, ["wrap.CruiserStripes"] = { DARK, GOLD }, ["wrap.CruiserPanelled"] = { { 92, 48, 30 }, { 150, 92, 52 } }, ["wrap.CruiserGold"] = { DARK, GOLD },
-	["wrap.NeonBlades"] = { { 60, 220, 230 }, { 226, 74, 128 } }, ["wrap.NeonTwoTone"] = { DARK, { 92, 48, 130 } }, ["wrap.NeonStripes"] = { DARK, { 60, 220, 230 } }, ["wrap.NeonRally"] = { DARK, { 142, 184, 40 } }, ["wrap.NeonGold"] = { DARK, GOLD },
-	["wrap.KeiTwoTone"] = { { 214, 206, 188 }, { 150, 92, 52 } }, ["wrap.KeiPanelled"] = { { 92, 48, 30 }, { 150, 92, 52 } }, ["wrap.KeiStripes"] = { { 226, 74, 128 }, { 214, 206, 188 } }, ["wrap.KeiCheckers"] = { { 28, 28, 30 }, { 226, 74, 128 } }, ["wrap.KeiGold"] = { DARK, GOLD },
-	["wrap.WagonTwoTone"] = { { 28, 28, 30 }, { 204, 160, 72 } }, ["wrap.WagonPanelled"] = { { 92, 48, 30 }, { 150, 92, 52 } }, ["wrap.WagonStripes"] = { { 208, 206, 200 }, { 28, 28, 30 } }, ["wrap.WagonHockey"] = { { 28, 28, 30 }, { 226, 102, 22 } }, ["wrap.WagonGold"] = { DARK, GOLD },
-	["wrap.RallyRally"] = { { 236, 184, 28 }, { 214, 206, 188 } }, ["wrap.RallyTwoTone"] = { { 214, 206, 188 }, { 196, 44, 36 } }, ["wrap.RallyBlades"] = { { 28, 28, 30 }, { 236, 184, 28 } }, ["wrap.RallyStripes"] = { { 208, 206, 200 }, { 178, 26, 26 } }, ["wrap.RallyGold"] = { DARK, GOLD },
-	["wrap.SedanTwoTone"] = { { 28, 28, 30 }, { 196, 44, 36 } }, ["wrap.SedanBlades"] = { { 28, 28, 30 }, { 226, 74, 128 } }, ["wrap.SedanHockey"] = { { 28, 28, 30 }, { 104, 164, 206 } }, ["wrap.SedanStripes"] = { { 28, 28, 30 }, { 196, 44, 36 } }, ["wrap.SedanGold"] = { DARK, GOLD },
-	["wrap.RoadsterTwoTone"] = { { 214, 206, 188 }, { 28, 28, 30 } }, ["wrap.RoadsterStripes"] = { { 208, 206, 200 }, { 214, 206, 188 } }, ["wrap.RoadsterRally"] = { { 28, 28, 30 }, { 214, 206, 188 } }, ["wrap.RoadsterBlades"] = { { 28, 28, 30 }, { 226, 102, 22 } }, ["wrap.RoadsterGold"] = { DARK, GOLD },
-	["wrap.TaxiTwoTone"] = { { 28, 28, 30 }, { 214, 206, 188 } }, ["wrap.TaxiStripes"] = { { 28, 28, 30 }, { 196, 44, 36 } }, ["wrap.TaxiHockey"] = { { 28, 28, 30 }, { 214, 206, 188 } }, ["wrap.TaxiPanelled"] = { { 92, 48, 30 }, { 150, 92, 52 } }, ["wrap.TaxiGold"] = { DARK, GOLD },
+	["wrap.VanTwoTone"] = { { 62, 63, 66 }, CREAM }, ["wrap.VanStripes"] = { DARK, RED }, ["wrap.VanCheckers"] = { DARK, YELLOW }, ["wrap.VanGold"] = { DARK, GOLD },
+	["wrap.CruiserTwoTone"] = { CREAM, DARK }, ["wrap.CruiserHockey"] = { GOLD, CREAM }, ["wrap.CruiserStripes"] = { DARK, GOLD }, ["wrap.CruiserGold"] = { DARK, GOLD },
+	["wrap.NeonTwoTone"] = { DARK, { 92, 48, 130 } }, ["wrap.NeonStripes"] = { DARK, { 60, 220, 230 } }, ["wrap.NeonRally"] = { DARK, { 142, 184, 40 } }, ["wrap.NeonGold"] = { DARK, GOLD },
+	["wrap.KeiGold"] = { DARK, GOLD },
+	["wrap.WagonGold"] = { DARK, GOLD },
+	["wrap.RallyGold"] = { DARK, GOLD },
+	["wrap.SedanGold"] = { DARK, GOLD },
+	["wrap.RoadsterGold"] = { DARK, GOLD },
+	["wrap.TaxiPanelled"] = { { 92, 48, 30 }, { 150, 92, 52 } }, ["wrap.TaxiGold"] = { DARK, GOLD },
 	["wrap.LorryTwoTone"] = { CREAM, DARK }, ["wrap.LorryHaul"] = { { 26, 32, 66 }, ORANGE }, ["wrap.LorryCheckers"] = { DARK, RED }, ["wrap.LorryStripes"] = { DARK, RED }, ["wrap.LorryGold"] = { DARK, GOLD },
 } :: { [string]: { { number } } }
 
 local WRAPS: { [string]: { Item } } = {
-	hatch = { item("wrap.HatchTwoTone", "Two-tone", 700), item("wrap.HatchStripes", "Twin stripes", 700), item("wrap.HatchCheckers", "Checkers", 1200), item("wrap.HatchRally", "Rally eleven", 1600, "Mud not included") },
-	muscle = { item("wrap.MuscleTwoTone", "Two-tone", 800), item("wrap.MuscleStripes", "Twin stripes", 900, "Nose to tail, the only right way"), item("wrap.MuscleHockey", "Shoulder stroke", 1400, "Turns down behind the door"), item("wrap.MuscleCheckers", "Checkers", 1200) },
-	super = { item("wrap.SuperTwoTone", "Two-tone", 900), item("wrap.SuperStripes", "Twin stripes", 900), item("wrap.SuperBlades", "Blades", 1900, "Looks quick standing still"), item("wrap.SuperRally", "Number eleven", 1700) },
-	offroad = { item("wrap.OffroadTwoTone", "Two-tone", 700), item("wrap.OffroadSafari", "Tall grass", 1500, "Nobody will see you coming"), item("wrap.OffroadRally", "Rally eleven", 1600), item("wrap.OffroadStripes", "Twin stripes", 700) },
-	van = { item("wrap.VanTwoTone", "Two-tone", 600), item("wrap.VanPanelled", "Wood panels", 1300, "Not real wood"), item("wrap.VanStripes", "Twin stripes", 700, "They do nothing"), item("wrap.VanCheckers", "Checkers", 1200) },
-	cruiser = { item("wrap.CruiserTwoTone", "Two-tone", 900, "The way they left the factory"), item("wrap.CruiserHockey", "Gold stroke", 1500), item("wrap.CruiserStripes", "Twin stripes", 900, "Slightly inappropriate"), item("wrap.CruiserPanelled", "Wood panels", 1300, "Walnut, said the brochure") },
-	neon = { item("wrap.NeonBlades", "Blades", 1900, "Looks quick standing still"), item("wrap.NeonTwoTone", "Two-tone", 900), item("wrap.NeonStripes", "Twin stripes", 900), item("wrap.NeonRally", "Number eleven", 1700) },
-	kei = { item("wrap.KeiTwoTone", "Two-tone", 500, "Like a biscuit tin"), item("wrap.KeiPanelled", "Wood panels", 1100, "Off to the seaside"), item("wrap.KeiStripes", "Twin stripes", 600, "Worth five horses, surely"), item("wrap.KeiCheckers", "Checkers", 1000) },
-	wagon = { item("wrap.WagonTwoTone", "Two-tone", 800), item("wrap.WagonPanelled", "Wood panels", 1300, "It distracts from the exhaust"), item("wrap.WagonStripes", "Twin stripes", 900), item("wrap.WagonHockey", "Shoulder stroke", 1400) },
-	rally = { item("wrap.RallyRally", "Number eleven", 1600, "Mud not included"), item("wrap.RallyTwoTone", "Two-tone", 800), item("wrap.RallyBlades", "Blades", 1900), item("wrap.RallyStripes", "Twin stripes", 900) },
-	sedan = { item("wrap.SedanTwoTone", "Two-tone", 800, "Panda, more or less"), item("wrap.SedanBlades", "Blades", 1900, "Best seen from the side, as will happen"), item("wrap.SedanHockey", "Shoulder stroke", 1400), item("wrap.SedanStripes", "Twin stripes", 900) },
-	roadster = { item("wrap.RoadsterTwoTone", "Two-tone", 700), item("wrap.RoadsterStripes", "Twin stripes", 800, "Faster in every photograph"), item("wrap.RoadsterRally", "Number eleven", 1500), item("wrap.RoadsterBlades", "Blades", 1700) },
-	taxi = { item("wrap.TaxiTwoTone", "Two-tone", 700, "The old company colours"), item("wrap.TaxiStripes", "Twin stripes", 800), item("wrap.TaxiHockey", "Shoulder stroke", 1300), item("wrap.TaxiPanelled", "Wood panels", 1300, "Family business") },
-	lorry = { item("wrap.LorryTwoTone", "Two-tone", 900), item("wrap.LorryHaul", "Haulage firm", 1800, "SST, night and day"), item("wrap.LorryStripes", "Twin stripes", 900), item("wrap.LorryCheckers", "Checkers", 1300) },
+	hatch = { item("wrap.HatchTwoTone", "Blockout", 1400, "Tape still on"), item("wrap.HatchStripes", "Quick lines", 1500, "Worth a tenth, surely"), item("wrap.HatchCheckers", "Tape deck", 2600, "Rewind with a pencil"), item("wrap.HatchRally", "Gravel girl", 2700, "Pebbles in both shoes") },
+	muscle = { item("wrap.MuscleTwoTone", "Smoke show", 1400, "It is only paint. Mostly"), item("wrap.MuscleStripes", "Blackout", 1500, "Two stripes, one opinion"), item("wrap.MuscleHockey", "Thunder girl", 2600, "You see her first, then you hear her"), item("wrap.MuscleCheckers", "Wall of noise", 1700, "The quiet version was not available") },
+	super = { item("wrap.SuperTwoTone", "Aero lines", 1400, "This is what air looks like"), item("wrap.SuperStripes", "Shock wave", 1500, "It starts at the front wheels"), item("wrap.SuperBlades", "Cyber blade", 2600, "She sheathed it for the photo"), item("wrap.SuperRally", "Paint storm", 1700, "Do not lean on it") },
+	offroad = { item("wrap.OffroadTwoTone", "High ground", 1400, "You are here"), item("wrap.OffroadSafari", "Jungle run", 1500, "Something is looking back"), item("wrap.OffroadRally", "Mud monster", 2600, "He only wants a hug"), item("wrap.OffroadStripes", "Trail girl", 2700, "Turn left at the big pine") },
+	van = { item("wrap.VanTwoTone", "Night bus", 1400, "Last stop, everybody"), item("wrap.VanPanelled", "Snack run", 2500, "Extra dumplings"), item("wrap.VanStripes", "School of speed", 1600, "Seat belts, children"), item("wrap.VanCheckers", "Live tour", 2700, "She is with the van") },
+	cruiser = { item("wrap.CruiserTwoTone", "Velvet night", 1400, "Please do not touch"), item("wrap.CruiserHockey", "Midnight lady", 2500, "She does not wait for lights"), item("wrap.CruiserStripes", "Silver wave", 1600, "Money, in a line"), item("wrap.CruiserPanelled", "Koi pond", 2700, "They swim faster on the highway") },
+	neon = { item("wrap.NeonBlades", "Data stream", 1400, "Buffering is over"), item("wrap.NeonTwoTone", "Android", 2500, "She read the manual"), item("wrap.NeonStripes", "Pulse", 1600, "It goes with the bass"), item("wrap.NeonRally", "Glitch tag", 1700, "Not a bug") },
+	kei = { item("wrap.KeiTwoTone", "Bento", 2400, "Lunch is on the move"), item("wrap.KeiPanelled", "Cat shop", 2500, "Closed for naps"), item("wrap.KeiStripes", "Candy pop", 1600, "Zero grams of sense"), item("wrap.KeiCheckers", "Pocket racer", 2700, "Small car, big plans") },
+	wagon = { item("wrap.WagonTwoTone", "Wave rider", 1400, "Boards go on the rails"), item("wrap.WagonPanelled", "Dog day", 2500, "Head out of the window"), item("wrap.WagonStripes", "Night mission", 1600, "Nobody suspects a wagon"), item("wrap.WagonHockey", "Wolf girl", 2700, "The heater is broken, she is fine") },
+	rally = { item("wrap.RallyRally", "Stage hero", 1400, "Mud not included"), item("wrap.RallyTwoTone", "Snow stage", 1500, "Studs recommended"), item("wrap.RallyBlades", "Co-driver", 2600, "She said left"), item("wrap.RallyStripes", "Flying mud", 1700, "Wash it and it stays") },
+	sedan = { item("wrap.SedanTwoTone", "Mountain ghost", 2400, "First at every hairpin"), item("wrap.SedanBlades", "Drift queen", 2500, "She has not looked ahead in years"), item("wrap.SedanHockey", "Sideways", 1600, "Best read at an angle"), item("wrap.SedanStripes", "Tagged", 1700, "Nobody saw who did it") },
+	roadster = { item("wrap.RoadsterTwoTone", "Sea breeze", 1400, "Smells of salt"), item("wrap.RoadsterStripes", "Summer drive", 2500, "The long way round"), item("wrap.RoadsterRally", "Old school", 1600, "Your uncle nods"), item("wrap.RoadsterBlades", "Splash", 1700, "Freshly squeezed") },
+	taxi = { item("wrap.TaxiTwoTone", "Rush hour", 1400, "Everybody goes at once"), item("wrap.TaxiStripes", "Dispatch", 2500, "Two minutes away, always"), item("wrap.TaxiHockey", "Fare play", 2600, "Exact change only"), item("wrap.TaxiPanelled", "Wood panels", 1300, "Family business") },
+	lorry = { item("wrap.LorryTwoTone", "Long haul", 1400, "Coast to coast"), item("wrap.LorryHaul", "Highway queen", 2500, "Eighteen wheels in spirit"), item("wrap.LorryStripes", "Overnight express", 1700, "There by breakfast"), item("wrap.LorryCheckers", "Street freight", 1600, "Handle with style") },
 }
 
 local FRONT = {
@@ -154,9 +154,10 @@ local ROWS: { [string]: Row } = {
 	},
 	taxi = {
 		engine = "truck", rims = "coupe", body = { 236, 184, 28 },
-		front = { "bar", "splitter", "hood", "top" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser", "tow", "trailer" }, chassis = { "drive", "ride", "nitro" },
+		front = { "bar", "splitter", "hood", "top" }, sides = { "band", "fenders", "skirts" }, rear = { "spoiler", "diffuser", "tow", "trailer" }, chassis = { "drive", "ride", "nitro" },
 		slots = {
 			drive = drives("drive.rear", "Rear wheels"),
+			band = { id = "band", name = "Side band", needed = "band.squares", items = { item("band.squares", "Checkers", 0, "So they know what you are"), item("band.none", "Bare sides", 0, "For wraps with a picture on the doors") } },
 			top = { id = "top", name = "Roof sign", needed = "top.taxi", items = { item("top.taxi", "Taxi sign", 0, "Somebody will wave"), item("top.none", "Bare roof", 0, "Off duty") } },
 			exhaust = exhaust(item("exhaust.dual", "Duals", 900), item("exhaust.big", "Cannon", 1100, "Tips are down")),
 		},
@@ -217,7 +218,7 @@ function FleetBooks.build(coupe: any, truck: any): { [string]: any }
 		table.insert(wraps, vip(`wrap.{title}Gold`, "Gold leaf", "Fine lines, by hand"))
 		books[car] = {
 			slots = slots, pages = pages, wraps = wraps,
-			unseen = { ["drive.rear"] = true, ["drive.front"] = true, ["ride.stock"] = true, ["ride.low"] = true, ["ride.lift"] = true, ["pod.none"] = true, ["top.none"] = true },
+			unseen = { ["drive.rear"] = true, ["drive.front"] = true, ["ride.stock"] = true, ["ride.low"] = true, ["ride.lift"] = true, ["pod.none"] = true, ["top.none"] = true, ["band.none"] = true },
 			derived = { ["panel.whole"] = true, ["panel.cut"] = true, ["plate.front"] = true },
 			show = { wrap = `wrap.{title}Gold`, wheels = if row.rims == "truck" then "wheels.saw" else "wheels.crown" },
 			paint = {

@@ -43,7 +43,7 @@ local function file(path)
 		return file(path .. "/" .. k)
 	end })
 end
-fake.services.ReplicatedStorage = { Shared = file("src/shared"), WaitForChild = function(self, n) return if n == "Shared" then self.Shared else remote end }
+fake.services.ReplicatedStorage = { Shared = file("src/shared"), WaitForChild = function(self, n) return if n == "Shared" then self.Shared elseif n == "LiveryArt" then fake.art else remote end }
 
 local Catalog, Cars, Cargo = load("src/shared/Garage/Catalog"), load("src/shared/Garage/Cars"), load("src/shared/Vehicle/Cargo")
 local Settings, Vehicle, Panels = load("src/shared/Vehicle/Settings"), load("src/shared/Vehicle/Vehicle"), load("src/shared/Vehicle/Panels")
@@ -53,6 +53,7 @@ local Key = roblox.Enum.KeyCode
 local cab = Catalog.new("taxi")
 for id in Catalog.book("taxi").items do cab.owned[id] = true end
 check("a taxi comes with its sign", cab.parts.top == "top.taxi")
+check("and with checkers down its sides", cab.parts.band == "band.squares" and Catalog.mounted("taxi", cab.parts)["band.squares"] == true)
 assert(Catalog.fit(cab, "topper", "topper.duck"))
 check("which makes room for a duck", cab.parts.top == "top.none" and cab.parts.topper == "topper.duck")
 assert(Catalog.fit(cab, "top", "top.taxi"))

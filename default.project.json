@@ -12,6 +12,11 @@
         "$path": "src/first"
       }
     },
+    "ServerStorage": {
+      "LiveryArt": {
+        "$path": "src/art"
+      }
+    },
     "ServerScriptService": {
       "Server": {
         "$path": "src/server"

@@ -119,21 +119,33 @@ Catalog.finishes = {
 } :: { Item }
 
 coupe.wraps = {
-	none("No wrap"), item("wrap.Stripes", "Twin stripes", 700), item("wrap.TwoTone", "Two-tone", 800), item("wrap.Project", "Project car", 400, "Doors from one donor, a hood from another"), item("wrap.Camo", "Camo", 1000), item("wrap.Slash", "Street slash", 1200, "The sign on the hood says fast"), item("wrap.Sakura", "Sakura", 2500, "Cherry blossom, and somebody who likes it"), item("wrap.Hazard", "Hazard", 3000, "Headphones on, tape everywhere"), item("wrap.Neko", "Neko", 3000, "Nine lives. Mind the traffic anyway"), item("wrap.Samurai", "Street samurai", 3500, "One man, one sword, one red sun"), item("wrap.Dragon", "Midnight dragon", 4000, "It goes all the way round the car"), item("wrap.Butterfly", "Blue butterfly", 4000, "They glow a little at night, or so it seems"), vip("wrap.Royal", "Royal", "Gold leaf and cherry blossom"),
+	none("No wrap"), item("wrap.Stripes", "Racer girl", 2400, "She saw you brake"), item("wrap.TwoTone", "Graffiti", 2500, "He is always this cheeky"), item("wrap.Project", "Works racing", 1600, "Factory team, no factory"), item("wrap.Camo", "Midnight lights", 1700, "The city, a little blurred"), item("wrap.Slash", "Street slash", 1200, "The sign on the hood says fast"), item("wrap.Sakura", "Sakura", 2500, "Cherry blossom, and somebody who likes it"), item("wrap.Hazard", "Hazard", 3000, "Headphones on, tape everywhere"), item("wrap.Neko", "Neko", 3000, "Nine lives. Mind the traffic anyway"), item("wrap.Samurai", "Street samurai", 3500, "One man, one sword, one red sun"), item("wrap.Dragon", "Midnight dragon", 4000, "It goes all the way round the car"), item("wrap.Butterfly", "Blue butterfly", 4000, "They glow a little at night, or so it seems"), vip("wrap.Royal", "Royal", "Gold leaf and cherry blossom"),
 } :: { Item }
 
 -- What each wrap comes printed in. The same as INKS in tools/livery.py and truck_livery.py.
 Catalog.inks = {
-	["wrap.TruckTwoTone"] = { { 138, 138, 134 }, { 178, 26, 26 } }, ["wrap.TruckRetro"] = { { 150, 68, 32 }, { 226, 102, 22 } }, ["wrap.TruckFlames"] = { { 178, 26, 26 }, { 236, 184, 28 } }, ["wrap.TruckCamo"] = { { 58, 62, 48 }, { 104, 98, 72 } },
-	["wrap.TruckBarn"] = { { 92, 48, 30 }, { 150, 88, 52 } }, ["wrap.TruckDesert"] = { { 28, 28, 30 }, { 226, 102, 22 } }, ["wrap.TruckLowrider"] = { { 28, 28, 30 }, { 204, 160, 72 } },
-	["wrap.Stripes"] = { { 28, 28, 30 }, { 196, 44, 36 } }, ["wrap.TwoTone"] = { { 28, 28, 30 }, { 214, 206, 188 } },
-	["wrap.Camo"] = { { 58, 62, 48 }, { 104, 98, 72 } }, ["wrap.Project"] = { { 52, 88, 120 }, { 128, 126, 122 } },
 } :: { [string]: { Rgb } }
 
--- These are pictures in full colour. Only what is behind the drawing can be changed: Paint.base. They are in Shared/LiveryArt, from tools/livery_pack.py.
+-- These are pictures in full colour. Only what is behind the drawing can be changed: Paint.base. They are in src/art, from tools/livery_pack.py, and server/Art sends them.
 Catalog.printed = {
 	["wrap.Royal"] = "Royal", ["wrap.Slash"] = "Slash", ["wrap.Samurai"] = "Samurai", ["wrap.Dragon"] = "Dragon", ["wrap.Butterfly"] = "Butterfly",
-	["wrap.Sakura"] = "Sakura", ["wrap.Hazard"] = "Hazard", ["wrap.Neko"] = "Neko",
+	["wrap.Sakura"] = "Sakura", ["wrap.Hazard"] = "Hazard", ["wrap.Neko"] = "Neko", ["wrap.Stripes"] = "Stripes", ["wrap.TwoTone"] = "TwoTone",
+	["wrap.Project"] = "Project", ["wrap.Camo"] = "Camo", ["wrap.TruckTwoTone"] = "TruckTwoTone", ["wrap.TruckFlames"] = "TruckFlames", ["wrap.TruckBarn"] = "TruckBarn",
+	["wrap.TruckDesert"] = "TruckDesert", ["wrap.TruckLowrider"] = "TruckLowrider", ["wrap.TruckRetro"] = "TruckRetro", ["wrap.TruckCamo"] = "TruckCamo", ["wrap.HatchTwoTone"] = "HatchTwoTone",
+	["wrap.HatchStripes"] = "HatchStripes", ["wrap.HatchCheckers"] = "HatchCheckers", ["wrap.HatchRally"] = "HatchRally", ["wrap.HatchGold"] = "HatchGold", ["wrap.MuscleTwoTone"] = "MuscleTwoTone",
+	["wrap.MuscleStripes"] = "MuscleStripes", ["wrap.MuscleHockey"] = "MuscleHockey", ["wrap.MuscleCheckers"] = "MuscleCheckers", ["wrap.MuscleGold"] = "MuscleGold", ["wrap.SuperTwoTone"] = "SuperTwoTone",
+	["wrap.SuperStripes"] = "SuperStripes", ["wrap.SuperBlades"] = "SuperBlades", ["wrap.SuperRally"] = "SuperRally", ["wrap.SuperGold"] = "SuperGold", ["wrap.OffroadTwoTone"] = "OffroadTwoTone",
+	["wrap.OffroadSafari"] = "OffroadSafari", ["wrap.OffroadRally"] = "OffroadRally", ["wrap.OffroadStripes"] = "OffroadStripes", ["wrap.OffroadGold"] = "OffroadGold", ["wrap.VanTwoTone"] = "VanTwoTone",
+	["wrap.VanPanelled"] = "VanPanelled", ["wrap.VanStripes"] = "VanStripes", ["wrap.VanCheckers"] = "VanCheckers", ["wrap.VanGold"] = "VanGold", ["wrap.LorryTwoTone"] = "LorryTwoTone",
+	["wrap.LorryHaul"] = "LorryHaul", ["wrap.LorryCheckers"] = "LorryCheckers", ["wrap.LorryStripes"] = "LorryStripes", ["wrap.LorryGold"] = "LorryGold", ["wrap.CruiserTwoTone"] = "CruiserTwoTone",
+	["wrap.CruiserHockey"] = "CruiserHockey", ["wrap.CruiserStripes"] = "CruiserStripes", ["wrap.CruiserPanelled"] = "CruiserPanelled", ["wrap.CruiserGold"] = "CruiserGold", ["wrap.NeonBlades"] = "NeonBlades",
+	["wrap.NeonTwoTone"] = "NeonTwoTone", ["wrap.NeonStripes"] = "NeonStripes", ["wrap.NeonRally"] = "NeonRally", ["wrap.NeonGold"] = "NeonGold", ["wrap.KeiTwoTone"] = "KeiTwoTone",
+	["wrap.KeiPanelled"] = "KeiPanelled", ["wrap.KeiStripes"] = "KeiStripes", ["wrap.KeiCheckers"] = "KeiCheckers", ["wrap.KeiGold"] = "KeiGold", ["wrap.WagonTwoTone"] = "WagonTwoTone",
+	["wrap.WagonPanelled"] = "WagonPanelled", ["wrap.WagonStripes"] = "WagonStripes", ["wrap.WagonHockey"] = "WagonHockey", ["wrap.WagonGold"] = "WagonGold", ["wrap.RallyRally"] = "RallyRally",
+	["wrap.RallyTwoTone"] = "RallyTwoTone", ["wrap.RallyBlades"] = "RallyBlades", ["wrap.RallyStripes"] = "RallyStripes", ["wrap.RallyGold"] = "RallyGold", ["wrap.SedanTwoTone"] = "SedanTwoTone",
+	["wrap.SedanBlades"] = "SedanBlades", ["wrap.SedanHockey"] = "SedanHockey", ["wrap.SedanStripes"] = "SedanStripes", ["wrap.SedanGold"] = "SedanGold", ["wrap.RoadsterTwoTone"] = "RoadsterTwoTone",
+	["wrap.RoadsterStripes"] = "RoadsterStripes", ["wrap.RoadsterRally"] = "RoadsterRally", ["wrap.RoadsterBlades"] = "RoadsterBlades", ["wrap.TaxiTwoTone"] = "TaxiTwoTone", ["wrap.TaxiStripes"] = "TaxiStripes",
+	["wrap.TaxiHockey"] = "TaxiHockey",
 } :: { [string]: string }
 
 -- No longer sold, and what it cost. Whoever still had one gets the money back the next time they play, see server/Save.
@@ -224,7 +236,7 @@ truck.pages = {
 	{ id = "cabin", name = "Cabin", slots = { "seats", "harness", "cage", "plush" } }, { id = "engine", name = "Engine", slots = { "charger", "intake", "exhaust", "cooling", "tune" } }, { id = "chassis", name = "Chassis", slots = { "drive", "ride", "nitro" } },
 } :: { Page }
 truck.wraps = {
-	none("No wrap"), item("wrap.TruckBarn", "Barn find", 400, "Forty years behind a shed"), item("wrap.TruckTwoTone", "Two-tone", 700, "The way they left the factory"), item("wrap.TruckRetro", "Retro stripes", 900), item("wrap.TruckCamo", "Camo", 1000), item("wrap.TruckDesert", "Desert racer", 1600, "Read the tailgate"), item("wrap.TruckFlames", "Flames", 2000), vip("wrap.TruckLowrider", "Lowrider", "Fine lines in gold leaf"),
+	none("No wrap"), item("wrap.TruckBarn", "Rust rooster", 2600, "Up before you"), item("wrap.TruckTwoTone", "Dust devil", 1400, "There is sand in everything"), item("wrap.TruckRetro", "Sunset rows", 1500, "Same stripes as grandpa had"), item("wrap.TruckCamo", "Splinter", 1600, "They will see you anyway"), item("wrap.TruckDesert", "Dune runner", 2700, "No map, no problem"), item("wrap.TruckFlames", "Hellfire", 1500, "Keep the windows shut"), vip("wrap.TruckLowrider", "Candy rose", "Roses, gold and candy paint"),
 } :: { Item }
 truck.unseen = { ["drive.rear"] = true, ["ride.stock"] = true, ["ride.low"] = true, ["ride.lift"] = true, ["load.crates"] = true, ["load.barrels"] = true, ["load.logs"] = true, ["load.rubble"] = true, ["load.mixed"] = true }
 truck.show = { wrap = "wrap.TruckLowrider", wheels = "wheels.saw" }

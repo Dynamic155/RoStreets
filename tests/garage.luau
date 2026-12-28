@@ -48,7 +48,7 @@ end
 local remote = {}
 local slow = 0 -- frames an answer takes
 remote.InvokeServer = function(self, ...) for _ = 1, slow do task.wait() end return self.OnServerInvoke(remote.player, ...) end
-fake.services.ReplicatedStorage = { Shared = file("src/shared"), WaitForChild = function(self, n) return if n == "Shared" then self.Shared else remote end }
+fake.services.ReplicatedStorage = { Shared = file("src/shared"), WaitForChild = function(self, n) return if n == "Shared" then self.Shared elseif n == "LiveryArt" then fake.art else remote end }
 
 local Catalog, Options = load("src/shared/Garage/Catalog"), load("src/shared/Garage/Options")
 
@@ -75,7 +75,7 @@ for _, car in Cars.list do
 	for option in fs.readFile(`src/shared/{car.meshes}/Manifest.luau`):gmatch('option = "([%w%.]+)"') do modelled[option] = true end
 	for id in ids do assert(modelled[id] or book.unseen[id], id .. " has no model") count += 1 end
 	for option in modelled do assert(ids[option] or book.derived[option], option .. " is modelled but not sold") end
-	for _, wrap in book.wraps do assert(wrap.id == "" or Catalog.pictures[wrap.id] or (Catalog.printed[wrap.id] and fs.isFile(`src/shared/LiveryArt/{Catalog.printed[wrap.id]}.luau`)) or (fs.isFile(`src/shared/Wraps/{wrap.id:gsub("^wrap%.", "")}.luau`) and Catalog.inks[wrap.id]), wrap.id) end
+	for _, wrap in book.wraps do assert(wrap.id == "" or Catalog.pictures[wrap.id] or (Catalog.printed[wrap.id] and fs.isFile(`src/art/{Catalog.printed[wrap.id]}.luau`)) or (fs.isFile(`src/shared/Wraps/{wrap.id:gsub("^wrap%.", "")}.luau`) and Catalog.inks[wrap.id]), wrap.id) end
 	for _, page in book.pages do for _, slot in page.slots do assert(book.slots[slot] and not shelved[slot], slot) shelved[slot] = true end end
 	for name in book.slots do assert(shelved[name], name .. " is on no page") end
 	assert(#book.pages <= 11 and book.items[book.show.wrap] and book.items[book.show.wheels])
@@ -257,6 +257,7 @@ menu:choose(4) task.wait(0.2) menu:turnPage(5) task.wait(0.2)
 check("one that was not bought is taken off", count("Body", "bar_bash") == 0 and count("Body", "bar_hoop") == 1)
 menu:turnPage(2) menu:choose(2) frames(6)
 check("a wrap can be looked at", body.damage.options.livery ~= nil and stock.garage.paint.wrap == "")
+Save.change(player, function(r) r.cash += 1700 end) stock.cash += 1700
 menu:key(Key.Return) frames(6)
 check("bought, its colours can be changed", stock.garage.paint.wrap == "wrap.Stripes" and stock.cash == 350)
 -- The liveries that come with the game, in full colour.
@@ -267,6 +268,7 @@ do
 		new.wrap = id
 		local begun = os.clock()
 		body:respray(new)
+		for _ = 1, 100 do if body.damage.options.livery and body.damage.options.livery.pixels then break end task.wait() end
 		local base = body.damage.paint.base
 		assert(body.damage.options.livery and body.damage.options.livery.pixels, id)
 		local colors, many, sum = {}, 0, 0
@@ -332,8 +334,9 @@ do
 	body:respray(before)
 	menu:turnTab(1, true)
 end
+check("a full colour livery starts out on black", stock.garage.paint.base[1] == 20)
 menu:turnTab(2) menu:choose(12) frames(6)
-check("in any plain colour", menu.tab == 2 and stock.garage.paint.ink1[1] == 104)
+check("in any plain colour", menu.tab == 2 and stock.garage.paint.base[1] == 104)
 do
 	-- One of the full colour ones: a tab for what is behind the drawing, and it is saved.
 	local was = table.clone(stock.garage.paint)
@@ -341,7 +344,7 @@ do
 	Save.get(player).garage.owned["wrap.Dragon"] = true
 	menu:turnTab(1)
 	for i, wrap in Book.wraps do if wrap.id == "wrap.Dragon" then menu:choose(i) end end
-	check("a full colour livery starts out on black", stock.garage.paint.wrap == "wrap.Dragon" and stock.garage.paint.base[1] == 20 and menu.screens.Customize.tabs[2].Visible and menu.screens.Customize.tabs[2].Text == "Colour behind it" and not menu.screens.Customize.tabs[3].Visible)
+	check("another one keeps the colour", stock.garage.paint.wrap == "wrap.Dragon" and stock.garage.paint.base[1] == 104 and menu.screens.Customize.tabs[2].Visible and menu.screens.Customize.tabs[2].Text == "Colour behind it" and not menu.screens.Customize.tabs[3].Visible)
 	menu:turnTab(2) menu:choose(13) frames(20)
 	check("and takes any other colour", stock.garage.paint.base[1] == 28 and body.damage.options.color:ToHex():lower() == "1c48a0" and stock.garage.paint.body[1] == was.body[1])
 	menu:turnTab(1) menu:choose(1)

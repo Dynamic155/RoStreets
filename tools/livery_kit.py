@@ -15,7 +15,8 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-NAMES = {"coupe": "Coupe", "truck": "Pickup", "hatch": "Hatch", "muscle": "Muscle car", "super": "Supercar", "offroad": "Off-roader", "van": "Minivan", "lorry": "Lorry"}
+NAMES = {"coupe": "Coupe", "truck": "Pickup", "hatch": "Hatch", "muscle": "Muscle car", "super": "Supercar", "offroad": "Off-roader", "van": "Minivan", "lorry": "Lorry",
+         "cruiser": "Cruiser", "neon": "Concept", "kei": "Kei car", "wagon": "Wagon", "rally": "Rally hatch", "sedan": "90s sedan", "roadster": "Roadster", "taxi": "Old taxi"}
 BIG = 4  # templates are drawn at this many times the size of the sheet, then halved
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
@@ -81,7 +82,7 @@ def spot(tool):
 def options_of(car):
     """What is on the car as it comes."""
     out = subprocess.run(["lune", "run", "tools/stock_parts", car], capture_output=True, text=True, check=True).stdout
-    return set(out.split())
+    return set(out.split()) - {"band.squares"}  # the band of the taxi comes off when there is art
 
 
 def decode(folder, name):

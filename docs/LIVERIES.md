@@ -49,7 +49,7 @@ Add a line to `src/shared/Garage/CustomWraps.luau` (in Studio: ReplicatedStorage
 { car = "coupe", id = "NightGirl", name = "Night girl", price = 2500, note = "Drawn by Vixiie", image = 1234567890 },
 ```
 
-- `car` is coupe, truck, hatch, muscle, super, offroad, van or lorry. A livery fits one car.
+- `car` is coupe, truck, hatch, muscle, super, offroad, van, lorry, cruiser, neon, kei, wagon, rally, sedan, roadster or taxi. A livery fits one car.
 - `id` is letters and digits only. Never change it after people have bought the livery, or they lose it.
 - `image` is the number from step 3.
 
@@ -57,12 +57,14 @@ It shows up on the Wraps page of that car, right after "No wrap". Scratches, dir
 
 ## Or build it into the game
 
-A livery can also go into the game itself, so that there is nothing to upload and nothing to wait for. Street slash, Sakura, Hazard, Neko, Street samurai, Midnight dragon, Blue butterfly and the VIP wrap are done like that.
+A livery can also go into the game itself, so that there is nothing to upload and nothing to wait for. All the wraps that come with the game are done like that. Their sheets are in `art/liveries/finished` (`python3 tools/livery_pack.py HatchRally art/liveries/finished/wraps/HatchRally.webp hatch`).
 
-1. Run `python3 tools/livery_pack.py <Name> <sheet.png> <car>`. It writes the picture to `src/shared/LiveryArt`.
+The wraps of the update of 29 December 2026 were made with an image generator over the flat templates, then cleaned with `livery_clean.py <car> <picture> <sheet.png> trims stripes`. What to ask it for: keep the template exactly as it is, a pure black base, no text or brands, an original character if there is one, and that one only on the two sides.
+
+1. Run `python3 tools/livery_pack.py <Name> <sheet.png> <car>`. It writes the picture to `src/art`. The server keeps those and sends one when somebody needs it.
 2. In `src/shared/Garage/Catalog.luau`, add an `item("wrap.Name", ...)` to the wraps of the car and the name to `Catalog.printed`.
 
-The big black areas of a built-in livery are see-through, and the player picks their colour on the Wraps page under "Colour behind it". It starts out black. Which black counts as background is set in `tools/livery_open.py`: add the livery's name to `HOW`, and boxes around faces, lettering and anything else that must stay black to `KEEP`. A name that is not in `HOW` stays as it was drawn. To see it in another colour before packing: `python3 tools/livery_open.py <Name> <sheet.png> <preview.png> 178,26,26`.
+The big black areas of a built-in livery are see-through, and the player picks their colour on the Wraps page under "Colour behind it". It starts out black. Which black counts as background is set in `tools/livery_open.py`: `USUAL` fits most. For another setting add the livery's name to `HOW`, and boxes around faces, lettering and anything else that must stay black to `KEEP`. To see it in another colour before packing: `python3 tools/livery_open.py <Name> <sheet.png> <preview.png> 178,26,26`.
 
 Each one makes the place file up to about half a megabyte larger.
 

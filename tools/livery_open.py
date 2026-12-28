@@ -15,12 +15,24 @@ HOW = {
     "Slash": dict(dark=48, thick=2, reach=0), "Royal": dict(dark=46, thick=2, reach=0), "Samurai": dict(dark=46, thick=3, reach=12),
     "Dragon": dict(dark=40, thick=3, reach=8), "Butterfly": dict(dark=44, thick=3, reach=9),
 }
+# For all others.
+USUAL = dict(dark=44, thick=3, reach=9)
 # On the 1024 sheet: x0, y0, x1, y1. Faces, hair, clothes, lettering, cats and paws.
 KEEP = {
     "Sakura": [(225, 0, 650, 246), (150, 236, 470, 446), (300, 88, 405, 158), (448, 308, 560, 378), (695, 582, 768, 652)],
     "Neko": [(318, 0, 596, 246), (232, 200, 488, 446), (720, 112, 784, 180), (30, 328, 98, 388), (458, 586, 536, 676), (728, 645, 784, 710), (160, 582, 220, 642)],
     "Hazard": [(280, 24, 566, 246), (268, 236, 566, 446)],
     "Samurai": [(360, 312, 452, 446), (540, 86, 664, 246), (136, 566, 236, 694), (432, 132, 526, 190), (296, 322, 362, 392), (236, 328, 280, 372)],
+}
+# The same for figures with dark hair or clothes, but only what is inside their outline stays.
+FIGURES = {
+    "RoadsterStripes": [(300, 40, 475, 210), (365, 235, 545, 425)],
+    "TaxiStripes": [(250, 70, 545, 234), (246, 290, 553, 469)],
+    "CruiserHockey": [(430, 60, 770, 226), (300, 290, 650, 455)],
+    "RallyBlades": [(225, 85, 440, 235), (225, 290, 440, 450)],
+    "SedanBlades": [(250, 60, 560, 224), (300, 290, 590, 447)],
+    "TruckDesert": [(280, 110, 450, 246), (405, 350, 580, 462)],
+    "MuscleHockey": [(300, 40, 620, 246), (235, 250, 555, 446)],
 }
 
 
@@ -30,9 +42,7 @@ def ellipse(r):
 
 def opacity(name, art):
     """How much of each pixel is paint of the livery, 0 to 1, and its colour once the black is taken out of it."""
-    how = HOW.get(name)
-    if not how:
-        return np.ones(art.shape[:2]), art
+    how = HOW.get(name, USUAL)
     light = art.max(-1).astype(np.uint8)
     black = (light < how["dark"]).astype(np.uint8)
     field = cv2.morphologyEx(black, cv2.MORPH_OPEN, ellipse(how["thick"]))
@@ -55,7 +65,15 @@ def opacity(name, art):
     keep = np.zeros_like(open_)
     for x0, y0, x1, y1 in KEEP.get(name, ()):
         keep[y0:y1, x0:x1] = 1
-    open_ *= 1 - np.clip(cv2.GaussianBlur(keep, (0, 0), SOFT / 2) * 2, 0, 1) if keep.any() else 1
+    for x0, y0, x1, y1 in FIGURES.get(name, ()):
+        # Dark hair is still a little lighter than the black behind it, and has lighter strands.
+        lit = (light[y0:y1, x0:x1] > ink.max() + 9).astype(np.uint8)
+        lit = cv2.morphologyEx(cv2.copyMakeBorder(lit, 12, 12, 12, 12, cv2.BORDER_REPLICATE), cv2.MORPH_CLOSE, ellipse(6))[12:-12, 12:-12]
+        edges, _ = cv2.findContours(lit, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        cv2.drawContours(lit, edges, -1, 1, cv2.FILLED)
+        lit = cv2.morphologyEx(lit, cv2.MORPH_OPEN, ellipse(4))
+        keep[y0:y1, x0:x1] = np.maximum(keep[y0:y1, x0:x1], lit)
+    open_ *= 1 - np.clip(cv2.GaussianBlur(keep, (0, 0), 1.2 if name in FIGURES else SOFT / 2) * 2, 0, 1) if keep.any() else 1
     share = np.clip((light.astype(np.float32) - ink.max() - CLEAR) / (SOLID - CLEAR), 0, 1)
     share = 1 - open_ * (1 - share)
     color = (art - ink * (1 - share[..., None])) / np.maximum(share, 0.08)[..., None]

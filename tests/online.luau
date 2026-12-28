@@ -38,7 +38,7 @@ one.Parent, two.Parent = fake.services.Players, fake.services.Players
 local shared = fake.node("src/shared")
 local me = one -- whose device is asking
 fake.services.ReplicatedStorage = { Shared = shared, WaitForChild = function(_, name)
-	if name == "Shared" then return shared elseif name == "StockChanged" then return { OnClientEvent = { Connect = function() end } } end
+	if name == "Shared" then return shared elseif name == "LiveryArt" then return fake.art elseif name == "StockChanged" then return { OnClientEvent = { Connect = function() end } } end
 	return line.stub(me, name)
 end }
 local camera = { CFrame = CFrame.new(), FieldOfView = 70, ViewportSize = roblox.Vector2.new(1280, 720) }

@@ -117,8 +117,16 @@ load = function(path: string): any
 	return cache[path]
 end
 
+-- What server/Art answers, straight from the files.
+local art = { InvokeServer = function(_, name)
+	local whole, text = load("src/art/" .. name), ""
+	for i = 1, whole.pieces do text ..= load(`src/art/{name}{i}`) end
+	assert(#text == whole.letters, name)
+	return decode(text)
+end }
+
 for k, v in {
-	node = node, heard = exports.heard, services = services, preset = function(path, module) cache[path] = module end, load = load, roblox = roblox, task = task, Lighting = Lighting, root = workspace, workspace = fakeWorkspace,
+	art = art, node = node, heard = exports.heard, services = services, preset = function(path, module) cache[path] = module end, load = load, roblox = roblox, task = task, Lighting = Lighting, root = workspace, workspace = fakeWorkspace,
 	uploads = uploads, shape = fakeShape, workspace_ = fakeWorkspace, bends = bends, decode = decode, made = function() return made end, moved = function() return world_.moved end,
 } :: any do exports[k] = v end
 return exports

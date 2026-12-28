@@ -1,6 +1,6 @@
 """Puts finished liveries into the game itself, so that nothing has to be uploaded.
 python3 tools/livery_pack.py <Name> <sheet.png> <car>
-Writes src/shared/LiveryArt/<Name>.luau and its pieces. The shop's line for it is in Shared/Garage/Catalog (wraps and
+Writes src/art/<Name>.luau and its pieces. The shop's line for it is in Shared/Garage/Catalog (wraps and
 printed). Needs: pip install pillow numpy opencv-python lz4."""
 import base64
 import glob
@@ -16,7 +16,7 @@ import livery_kit as kit
 import livery_open
 
 PIECE = 170000  # letters; Studio does not take a script of more than 200,000
-OUT = "src/shared/LiveryArt"
+OUT = "src/art"  # ServerStorage in the game, see src/server/Art.luau
 
 
 def pack(name, sheet, car):

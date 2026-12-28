@@ -208,7 +208,7 @@ Every sound is our own, made by `tools/sounds.py`. Until the files in `sounds/` 
 | `src/shared/Garage/CustomWraps.luau` | Liveries of your own, which are uploaded pictures. How to make them: `docs/LIVERIES.md` |
 | `src/client/Sky.luau`, `Lamps.luau`, `Tunnel.luau` | The light: four times of day, street lamps with shadows for the nearest few, and the eye that gets used to a tunnel |
 | `docs/CHECKLIST.md` | What is left to do |
-| `src/shared/LiveryArt` | Liveries in full colour that come with the game, written by `tools/livery_pack.py` |
+| `src/art` | Liveries in full colour that come with the game, written by `tools/livery_pack.py`. They stay on the server, and `server/Art` sends one to whoever needs it |
 | `art/liveries` | Templates to draw them on, written by `tools/livery_kit.py` |
 | `src/shared/Scoring` | The rules of a run. No Roblox calls |
 | `src/shared/Damage` | Hits, dents and paint. No Roblox calls |

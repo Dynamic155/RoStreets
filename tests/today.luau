@@ -238,5 +238,5 @@ Save.leave(buyer)
 buyer = someone(30)
 Save.load(buyer)
 check("once", Save.get(buyer).cash == 1300)
-for id, name in Catalog.printed do assert(Catalog.book("coupe").items[id], id) local whole = load("src/shared/LiveryArt/" .. name) assert(whole.pieces > 0, name) end
+for id, name in Catalog.printed do local isSold = false for _, one in Cars.list do isSold = isSold or Catalog.book(one.id).items[id] ~= nil end assert(isSold, id) local whole = load("src/art/" .. name) assert(whole.pieces > 0, name) end
 print("all checks passed")
