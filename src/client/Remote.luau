@@ -9,6 +9,7 @@ local Catalog = require(Shared.Garage.Catalog)
 local Panels = require(Shared.Vehicle.Panels)
 local Passes = require(Shared.Scoring.Passes)
 local Settings = require(Shared.Vehicle.Settings)
+local Setup = require(Shared.Garage.Setup)
 local Vehicle = require(Shared.Vehicle.Vehicle)
 local Wire = require(Shared.Net.Wire)
 local Mix = require(Shared.Sounds.Mix)
@@ -52,7 +53,7 @@ function Remote.dress(self: any, member: any)
 	local look = member.look
 	local paint = look.paint or {}
 	local words = { look.car, look.plate or "", tostring(look.isVip) }
-	for _, list in { look.parts or {}, paint } do
+	for _, list in { look.parts or {}, paint, look.setup or {} } do
 		local names = {}
 		for name, value in list do
 			table.insert(names, name .. "=" .. (if type(value) == "table" then table.concat(value, ",") else tostring(value)))
@@ -76,7 +77,7 @@ function Remote.dress(self: any, member: any)
 		end
 		owned.mixer = true
 		owned[paint.finish or ""], owned[paint.wrap or ""] = true, true
-		local ok, garage: any = pcall(Catalog.read, { parts = look.parts, paint = look.paint, owned = owned }, { vip = look.isVip, glow = true, plate = true }, spec.id)
+		local ok, garage: any = pcall(Catalog.read, { parts = look.parts, paint = look.paint, owned = owned, setup = look.setup }, { vip = look.isVip, glow = true, plate = true }, spec.id)
 		if not ok then
 			garage = Catalog.new(spec.id)
 		end
@@ -91,7 +92,7 @@ function Remote.dress(self: any, member: any)
 				part.CanCollide = false
 			end
 		end
-		local vehicle = Vehicle.new(nil :: any, spec.settings(garage.parts), Settings.fullAssists())
+		local vehicle = Vehicle.new(nil :: any, Setup.apply(spec.settings(garage.parts), garage.setup), Settings.fullAssists())
 		local panels = Panels.new(spec.id)
 		local done, visuals: any = pcall(CarVisuals.new, model, spec, vehicle, panels, garage)
 		if not done then

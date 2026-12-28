@@ -39,10 +39,10 @@ function RecordsRoom.build(menu: any, tools: any)
 	local own = Style.make("Frame", sheet, { BackgroundTransparency = 1, Position = UDim2.fromOffset(32, 84), Size = UDim2.fromOffset(INNER, H - 100) })
 	local values = {}
 	for i, stat in Records.stats do
-		local y = (i - 1) * 33
+		local y = (i - 1) * 31
 		Style.words(own, stat.name, 20, Style.bold, Style.ink, 0, y, 300)
 		values[i] = Style.words(own, "", 22, Style.marker, Style.blue, 0, y, INNER, { TextXAlignment = RIGHT })
-		Style.make("Frame", own, { Position = UDim2.fromOffset(0, y + 29), Size = UDim2.fromOffset(INNER, 1), BackgroundColor3 = Style.shade })
+		Style.make("Frame", own, { Position = UDim2.fromOffset(0, y + 27), Size = UDim2.fromOffset(INNER, 1), BackgroundColor3 = Style.shade })
 	end
 
 	-- Everybody's.

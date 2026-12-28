@@ -10,6 +10,7 @@ local Underbody = require("./Underbody")
 local CargoView = require("./CargoView")
 local Cargo = require(ReplicatedStorage.Shared.Vehicle.Cargo)
 local Settings = require(ReplicatedStorage.Shared.Vehicle.Settings)
+local Setup = require(ReplicatedStorage.Shared.Garage.Setup)
 local Vehicle = require(ReplicatedStorage.Shared.Vehicle.Vehicle)
 local TrailerView = require("./TrailerView")
 local Underglow = require("./Underglow")
@@ -151,6 +152,7 @@ function CarVisuals.new(car: Model, spec: any, vehicle: any, panels: any, garage
 	local self: any = setmetatable({
 		spec = spec,
 		cargo = nil :: any, -- a CargoView, on a pickup
+		setup = garage.setup, -- from Garage/Setup
 		underbody = nil :: any,
 		trailer = nil :: any, -- a TrailerView
 		chassis = chassis,
@@ -206,7 +208,7 @@ function CarVisuals.fit(self: any, parts: { [string]: string })
 	local old = self.parts
 	self.parts = table.clone(parts)
 	if old.ride ~= parts.ride or old.drive ~= parts.drive then
-		self:rig(Vehicle.new(self.vehicle.body, self.spec.settings(parts), Settings.fullAssists()))
+		self:stand(self.setup)
 	end
 	self:plumb(parts)
 	if self.cargo and (old.load ~= parts.load or old.bed ~= parts.bed or old.exhaust ~= parts.exhaust) then
@@ -216,6 +218,12 @@ function CarVisuals.fit(self: any, parts: { [string]: string })
 		task.spawn(self.trailer.fit, self.trailer, parts.trailer or "")
 	end
 	self.body:fit(parts)
+end
+
+-- As high as its parts and its setup have it stand. For the workshop; on the road Main sees to it.
+function CarVisuals.stand(self: any, setup: any)
+	self.setup = setup
+	self:rig(Vehicle.new(self.vehicle.body, Setup.apply(self.spec.settings(self.parts), setup), Settings.fullAssists()))
 end
 
 -- Moves the flames to wherever these parts have the ends of the exhaust.

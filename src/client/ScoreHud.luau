@@ -113,7 +113,7 @@ function ScoreHud.new(onAgain: () -> (), onGarage: () -> ())
 end
 
 local COLORS: { [string]: Color3 } = {
-	["Very close"] = Style.tape, ["Slingshot"] = Style.tape, ["Checkpoint"] = Style.tape, ["Takedown"] = Style.tape, ["Got away"] = Style.tape, ["Combo lost"] = Color3.fromRGB(240, 92, 76),
+	["Very close"] = Style.tape, ["Slingshot"] = Style.tape, ["Checkpoint"] = Style.tape, ["Lane split"] = Style.tape, ["Money truck"] = Style.tape, ["Runaway"] = Style.tape, ["Demolition"] = Style.tape, ["Close calls"] = Style.tape, ["Takedown"] = Style.tape, ["Got away"] = Style.tape, ["Combo lost"] = Color3.fromRGB(240, 92, 76),
 }
 
 -- A trick: written under the combo, pushes the older ones down and fades.
@@ -127,7 +127,7 @@ function ScoreHud.pop(self: any, kind: string, points: number)
 	local label = self.popups[self.nextPopup]
 	self.nextPopup = self.nextPopup % POPUPS + 1
 	label.Text = if points > 0 then `{kind}  +{Style.count(points)}` else kind
-	label.TextColor3 = COLORS[kind] or Style.chalk
+	label.TextColor3 = COLORS[kind] or (if string.find(kind, "^Lane split") then Style.tape else Style.chalk)
 	label.Position = UDim2.fromOffset(16, 146)
 	label.TextTransparency = 0
 	local edge = label:FindFirstChildOfClass("UIStroke")
@@ -249,7 +249,7 @@ function ScoreHud.show(self: any, score: any, title: string, pay: () -> any)
 		return
 	end
 	self.number.Text = string.format("Job card %04d", answer.runs or 1)
-	self.record.Text = if answer.isBest then "Best run yet" elseif answer.kind == "Clock" then string.format("Furthest %.1f km", answer.clock / 1000) elseif answer.kind == "Chase" then `Longest chase {Style.time(answer.chase)}` else `Best run {Style.count(answer.best)}`
+	self.record.Text = if answer.isBest then "Best run yet" elseif answer.kind == "Clock" then string.format("Furthest %.1f km", answer.clock / 1000) elseif answer.kind == "Chase" then `Longest chase {Style.time(answer.chase)}` elseif answer.kind == "Highway" then `Best on the highway {Style.count(answer.highway)}` else `Best run {Style.count(answer.best)}`
 	self.balance.Text = `You have ${Style.count(answer.cash)}` .. (if (answer.more or 1) > 1 then string.format("   paid x%g", answer.more) else "")
 	self.cash.Text = `+${Style.count(answer.earned)}`
 	self.press.Scale = 1.7

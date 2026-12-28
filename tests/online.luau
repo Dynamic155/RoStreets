@@ -72,7 +72,7 @@ for name, module in {
 	Deliveries = { new = function() return blank() end },
 	Hud = { new = function() return blank({ help = {}, telemetry = {}, say = function(_, text) table.insert(said, text) end }) end },
 	Runs = { new = function(p) runs = blank({ closed = 0, isBuying = false, isOffering = false, parts = p, state = "Driving", score = score, board = { board = {}, reset = function() end }, isLocked = function() return false end, close = function() runs.closed += 1 end, leave = function() p.restart() p.garage() end }) return runs end },
-	ModeHud = { new = function() return blank() end }, Controls = { touch = false, read = function() return keys end },
+	ModeHud = { new = function() return blank() end },  EventHud = { new = function() return blank({ folder = {}, age = 0 }) end }, Controls = { touch = false, read = function() return keys end },
 	Sky = blank({ NIGHT = 2, time = 0, names = { [0] = "Day", "Sunset", "Night", "Morning" } }),
 	SpeedEffects = { new = function() return blank() end }, CarSounds = { new = function(vehicle) return blank({ vehicle = vehicle }) end },
 	PartyHud = { new = function() return blank({ show = function() results += 1 end }) end },
@@ -423,9 +423,15 @@ check("nothing left over from the room", next(first.friends) == nil)
 friend.party.room = nil
 moveFriend = function() end
 runs.state = "Driving"
-runs.isEnded, runs.isWreck, runs.escapes, runs.score = false, false, 0, { total = 0, misses = 0, slings = 0, sideways = 0, against = 0, bonus = function(self, _, points) self.total += points end }
+runs.isEnded, runs.isWreck, runs.escapes, runs.score = false, false, 0, { total = 0, misses = 0, slings = 0, sideways = 0, against = 0, wrecked = 0, bonus = function(self, _, points) self.total += points end }
 local modes = extras.modes
 menu.drive = function(_, kind) swipe.run(function() open = false parts.play(kind) end) end
+local seenWorld: any
+do
+	local real = extras.update
+	extras.update = function(self, dt, now) seenWorld = now.world return real(self, dt, now) end
+end
+local function world_() return seenWorld end
 menu:drive("Clock")
 keys.forward = 0.5
 run(3)
@@ -434,8 +440,20 @@ modes.clock.from = modes.clock.far - 799
 run(0.6)
 check("through a gate", modes.clock.gates == 1 and runs.score.total == 250)
 runs.score = table.clone(runs.score)
+runs.smash = function() return 50 end
+runs.board = runs.board or {}
+menu:drive("Highway")
+run(3)
+local modesView = extras.events
+check("onto a road that is only highway", modes.kind == "Highway" and world_().only == "Highway" and world_():profile() == "Highway" and not modes.clock, world_().root.piece.key)
+modesView.waits = 0
+run(5)
+check("where something turns up by itself", modesView.on ~= nil, modesView.on and modesView.on.id)
+local old = world_()
+runs.score = table.clone(runs.score)
 menu:drive("Chase")
 run(1)
+check("and back on the ordinary one", world_() ~= old and world_().only == nil and modesView.on == nil)
 check("from the police", modes.kind == "Chase" and modes.chase and not modes.clock)
 run(9)
 modes.chase.restFor = 0

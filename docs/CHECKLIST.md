@@ -15,6 +15,9 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Create the badges** and put their numbers in, see `BADGES.md`. 10 of 16 done.
 - [ ] **Try time attack, a police chase, last one driving with 2 or 3 people, and the crash replay.** Only tested automatically.
 - [ ] **Look at rain, a passing day, the lesson and photo mode.** All new and only tested automatically.
+- [ ] **Drive the highway.** Lane splits, how much the others move over, and the walls: slide along one, and hit one hard.
+- [ ] **Do the events.** Admin menu > Money truck starts one at once. Look at the letters over the road, the bar over the truck, and the money.
+- [ ] **Turn the dials in Tuning.** Lowest, highest, and brakes all to the rear with anti-lock off.
 - [ ] **Look at the livelier world.** Stalls and signs in town, the skyline by day and at night, bins and boxes that fly, trucks that lose their load. Watch the frame rate, on a phone above all.
 - [ ] **Feel the quicker steering at 150 to 200 km/h.** `BITE` in `src/shared/Vehicle/Vehicle.luau` sets how much (0.6 now, less is calmer).
 - [ ] **Allow the six sound files for this game** in the Creator Hub.

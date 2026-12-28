@@ -12,7 +12,7 @@ export type Bit = {
 	glows: boolean?, -- shines at night
 	isSmall: boolean?, -- phones do without
 }
-export type Break = { wide: number, long: number, weight: number, sound: string?, isWet: boolean? } -- half its size, and what hitting it costs: a share of the speed
+export type Break = { wide: number, long: number, weight: number, sound: string?, isWet: boolean?, isTall: boolean? } -- half its size, and what hitting it costs: a share of the speed
 
 local Kit = {}
 local props: { [string]: { Bit } } = {}
@@ -166,7 +166,16 @@ Kit.breaks = {
 	Barrel = { wide = 0.3, long = 0.3, weight = 0.006 }, Drum = { wide = 0.3, long = 0.3, weight = 0.012 }, BoxA = { wide = 0.3, long = 0.25, weight = 0.002 }, BoxB = { wide = 0.42, long = 0.35, weight = 0.003 }, BoxC = { wide = 0.38, long = 0.3, weight = 0.006 }, ArrowBoard = { wide = 1, long = 0.4, weight = 0.02 },
 	Post = { wide = 0.06, long = 0.06, weight = 0.002 }, HayRoll = { wide = 0.65, long = 0.75, weight = 0.03 }, HayStack = { wide = 1.2, long = 0.6, weight = 0.03 }, Scarecrow = { wide = 0.7, long = 0.15, weight = 0.008 }, SmallBoard = { wide = 0.75, long = 0.1, weight = 0.01 },
 	Cone = { wide = 0.18, long = 0.18, weight = 0.001 }, Bin = { wide = 0.25, long = 0.25, weight = 0.012 }, Hydrant = { wide = 0.15, long = 0.15, weight = 0.02, isWet = true }, Bench = { wide = 0.9, long = 0.3, weight = 0.02 }, Planter = { wide = 0.9, long = 0.4, weight = 0.03 },
+	-- These are seen from afar, and stay up until somebody comes along.
+	StreetLamp = { wide = 0.12, long = 0.12, weight = 0.03, isTall = true }, TrafficLight = { wide = 0.15, long = 0.15, weight = 0.03, isTall = true }, TrafficLightLeft = { wide = 0.15, long = 0.15, weight = 0.03, isTall = true },
+	TreeSmall = { wide = 0.2, long = 0.2, weight = 0.03, isTall = true }, TreeBloom = { wide = 0.2, long = 0.2, weight = 0.03, isTall = true }, BusStop = { wide = 2, long = 0.5, weight = 0.05, isTall = true }, Bush = { wide = 0.5, long = 0.5, weight = 0.003 },
 	Fence = { wide = 2, long = 0.06, weight = 0.008 }, SpeedSign = { wide = 0.3, long = 0.06, weight = 0.008 }, StopSign = { wide = 0.3, long = 0.06, weight = 0.008 }, WarnSign = { wide = 0.3, long = 0.06, weight = 0.008 }, Chevron = { wide = 0.4, long = 0.06, weight = 0.008 }, ChevronLeft = { wide = 0.4, long = 0.06, weight = 0.008 },
 } :: { [string]: Break }
+
+-- Points for running one of them over.
+function Kit.worth(name: string): number
+	local kind = Kit.breaks[name]
+	return if kind then math.floor((20 + kind.weight * 7000) / 10 + 0.5) * 10 else 0
+end
 
 return Kit

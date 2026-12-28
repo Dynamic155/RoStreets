@@ -19,6 +19,7 @@ local ENDS = 1.1 -- s from the end of the time to the report
 local WORTH = 200 -- points; a shorter run is not worth a word
 local WORTH_SAVING = 1500 -- points; below that nobody is asked whether to carry on
 local CLOCK_COSTS = 2.5 -- s a wreck costs against the clock
+local SQUEEZE, SPLITTING = 1.1, 60 / 3.6 -- s between the car on the left and the one on the right, and m/s, for going between them
 local PATIENCE = 20 -- s for a second chance that was paid for to arrive
 
 -- parts: hud, camera, restart (puts a fresh car on the road).
@@ -34,6 +35,8 @@ function Runs.new(parts: any)
 		garage = parts.garage or function() end, -- goes into the garage; called behind the swipe
 		onPaid = parts.onPaid or function() end, -- with the new balance
 		onNear = parts.onNear or function() end,
+		onSplit = parts.onSplit or function(_: number) end, -- how many in a row
+		squeezed = 0, squeezedAt = 0, -- which side the last close one was on: -1, 1, or 0 for none
 		-- Second chances: left() how many there are, price() in Robux or nil, buy() and use(), which yield and say whether it worked.
 		chance = parts.chance,
 		-- In a race a wreck only costs time: how many seconds, or nil outside of one.
@@ -141,10 +144,24 @@ function Runs.update(self: any, dt: number, body: any, vehicle: any, traffic: an
 	if traffic then
 		self.passes:step(dt, body, traffic.cars, function(gap: number, passing: number, car: any)
 			score:near(gap, passing, pay)
+			-- One on the left and one on the right, right after each other: that was between the lanes.
+			local aside = (car.x - body.x) * math.cos(body.h) - (car.z - body.z) * math.sin(body.h)
+			local side = if aside > 0 then 1 else -1
+			if self.squeezed == -side and score.seconds - self.squeezedAt < SQUEEZE and speed > SPLITTING then
+				self.squeezed = 0
+				self.onSplit(score:split(pay))
+			else
+				self.squeezed, self.squeezedAt = side, score.seconds
+			end
 			self.onNear(gap, car)
 		end)
 	end
 	self.board:update(score, dt)
+end
+
+-- Something beside the road gave way. Returns the points for it.
+function Runs.smash(self: any, worth: number): number
+	return if self.state == "Driving" then self.score:smash(worth, self.pay) else 0
 end
 
 -- Pulled out of a slipstream.
@@ -196,7 +213,7 @@ function Runs.wreck(self: any)
 		if self.score == score and not Swipe.isBusy then
 			local chance = self.chance
 			local left, price = if chance then chance.left() else 0, if chance then chance.price() else nil
-			if self.kind == Modes.ENDLESS and not self.isRevived and score.total >= WORTH_SAVING and (left > 0 or price) then
+			if (self.kind == Modes.ENDLESS or self.kind == Modes.HIGHWAY) and not self.isRevived and score.total >= WORTH_SAVING and (left > 0 or price) then
 				self.isOffering = true
 				self.card:show(score.total, if left > 0 then `Carry on   {left} left` else `Carry on   R$ {price}`)
 			else

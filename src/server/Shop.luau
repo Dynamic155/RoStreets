@@ -6,6 +6,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Cars = require(Shared.Garage.Cars)
 local Catalog = require(Shared.Garage.Catalog)
 local Options = require(Shared.Garage.Options)
+local Setup = require(Shared.Garage.Setup)
 local Save = require("./Save")
 
 local Shop = {}
@@ -68,6 +69,10 @@ local actions: { [string]: (Save.Record, any, any) -> boolean } = {
 	end,
 	paint = function(record, paint)
 		record.garage.paint = Catalog.paint(record.garage, paint)
+		return true
+	end,
+	setup = function(record, setup)
+		record.garage.setup = Setup.read(setup)
 		return true
 	end,
 	settings = function(record, settings)

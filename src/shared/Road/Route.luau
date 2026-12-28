@@ -18,6 +18,7 @@ type Plan = {
 	last: string,
 	scene: Scenes.State?, -- the sight this road is in the middle of
 	zone: string?, -- Works for a part of town where things are made
+	only: string?, -- this kind of road and no other, without crossings and exits
 	quiet: number?, -- pieces to go without a crossing, where turning off would lead back into the mountain
 }
 
@@ -100,8 +101,8 @@ local function finish(piece: any, frame: Frame, plan: Plan): Piece
 	piece.besideHighway = if plan.index == 0 and plan.last == "ExitLeft" then 1 elseif plan.index == 0 and plan.last == "ExitRight" then -1 else 0
 
 	local nextPlan: Plan = {
-		seed = plan.seed, index = plan.index + 1, axis = plan.axis, left = plan.left - (if piece.scene then 0 else 1), last = piece.kind,
-		scene = piece.nextScene, zone = plan.zone,
+		seed = plan.seed, index = plan.index + 1, axis = plan.axis, left = plan.left - (if piece.scene or plan.only then 0 else 1), last = piece.kind,
+		scene = piece.nextScene, zone = plan.zone, only = plan.only,
 		quiet = if piece.scene then 4 elseif plan.quiet and plan.quiet > 1 then plan.quiet - 1 else nil,
 	}
 	if piece.kind == "Change" then
@@ -170,9 +171,12 @@ local function onward(scene: Scenes.State, frame: Frame, profile: string, plan: 
 	}, frame, plan)
 end
 
--- The first piece of a world.
-function Route.start(seed: number): Piece
-	local plan: Plan = { seed = Rng.hash(seed), index = 0, axis = 0, left = 9, last = "Road" }
+-- The first piece of a world. only: a road that stays of one kind for good, such as Highway.
+function Route.start(seed: number, only: string?): Piece
+	local plan: Plan = { seed = Rng.hash(seed), index = 0, axis = 0, left = 9, last = "Road", only = only }
+	if only then
+		return finish({ kind = "Road", profile = only, path = path(100, 0, 0), key = `{only}/100/0/0` }, { x = 0, y = 0, z = 0, heading = 0 }, plan)
+	end
 	return finish({ kind = "Road", profile = "City", path = path(100, 0, 0), key = "City/100/0/0" },
 		{ x = 0, y = 0, z = 0, heading = 0 }, plan)
 end
@@ -217,7 +221,7 @@ function Route.next(exit: Exit, leftHand: boolean): Piece
 		end
 	end
 
-	if not isHigh and not plan.quiet and plan.last ~= "Cross" and plan.last ~= "Exit" and plan.left >= 1 then
+	if not plan.only and not isHigh and not plan.quiet and plan.last ~= "Cross" and plan.last ~= "Exit" and plan.left >= 1 then
 		if profile == "City" and rng:chance(0.62) then
 			local half = Profiles.asphalt(Profiles.list.City) + 5 + 5
 			return finish({ kind = "Cross", profile = "City", half = half, corner = 5, path = path(half * 2, 0, 0), key = "Cross/City" }, frame, plan)

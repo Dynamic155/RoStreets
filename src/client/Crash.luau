@@ -11,6 +11,7 @@ local CrashEffects = require("./CrashEffects")
 local M = Units.METRES_PER_STUD
 local WRECK = 15 -- m/s of sudden change that ends it at once: hitting a wall at 54 km/h
 local TOUGHNESS = 24 -- m/s of hits it takes in all
+local SOFT = 0.35 -- what is left of such a knock
 local SCRAPE_SPEED = 1.5 -- m/s
 
 local Crash = {}
@@ -37,6 +38,7 @@ function Crash.new(parts: any)
 		smoke = CrashEffects.engineSmoke(parts.chassis, Vector3.zero),
 		isSafe = false, -- nothing leaves a mark, for testing
 		harm = 0, -- 0 fine, 1 wrecked
+		softFor = 0, -- s in which knocks hurt less, for ramming somebody who is asking for it
 		isWrecked = false,
 		other = nil :: any, -- the last car it touched
 		otherFor = 0,
@@ -260,7 +262,9 @@ function Crash.update(self: any, dt: number)
 	if self.isSafe then
 		hits, scrapes = {}, {}
 	end
+	self.softFor = math.max(0, self.softFor - dt)
 	for _, hit in hits do
+		hit.speed *= if self.softFor > 0 then SOFT else 1
 		take(self, hit, origin, velocity)
 	end
 	-- One mark a frame is plenty.

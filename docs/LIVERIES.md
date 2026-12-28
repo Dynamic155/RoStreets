@@ -57,7 +57,7 @@ It shows up on the Wraps page of that car, right after "No wrap". Scratches, dir
 
 ## Or build it into the game
 
-A livery can also go into the game itself, so that there is nothing to upload and nothing to wait for. Street slash, Sakura, Hazard, Neko, Street samurai, Midnight dragon and the VIP wrap are done like that.
+A livery can also go into the game itself, so that there is nothing to upload and nothing to wait for. Street slash, Sakura, Hazard, Neko, Street samurai, Midnight dragon, Blue butterfly and the VIP wrap are done like that.
 
 1. Run `python3 tools/livery_pack.py <Name> <sheet.png> <car>`. It writes the picture to `src/shared/LiveryArt`.
 2. In `src/shared/Garage/Catalog.luau`, add an `item("wrap.Name", ...)` to the wraps of the car and the name to `Catalog.printed`.

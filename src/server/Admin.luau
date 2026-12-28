@@ -65,7 +65,7 @@ local actions: { [string]: (Save.Record, any) -> string? } = {
 	end,
 	records = function(record)
 		record.best, record.runs, record.metres, record.farthest, record.combo, record.drift = 0, 0, 0, 0, 1, 0
-		record.clock, record.chase, record.escapes = 0, 0, 0
+		record.highway, record.clock, record.chase, record.escapes = 0, 0, 0, 0
 		record.earned, record.seconds, record.wrecks, record.top, record.misses, record.slings, record.sideways, record.against = 0, 0, 0, 0, 0, 0, 0, 0
 		return "Records cleared"
 	end,

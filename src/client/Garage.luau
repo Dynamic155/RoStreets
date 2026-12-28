@@ -369,6 +369,7 @@ Garage.shots = {
 	Records = { eye = Vector3.new(0.4, 1.6, 2.4), look = Vector3.new(0.75, 1.55, -1.8), fov = 46 },
 	Shop = { eye = Vector3.new(4.2, 1.7, 4.6), look = Vector3.new(0, 0.6, 0), fov = 45 },
 	Cars = { eye = Vector3.new(4.2, 1.7, 4.6), look = Vector3.new(0, 0.6, 0), fov = 45 },
+	Tuning = { eye = Vector3.new(4.2, 1.7, 4.6), look = Vector3.new(0, 0.6, 0), fov = 45 },
 } :: { [string]: Shot }
 -- The rooms where one meets others are by the same doors.
 local BY_THE_DOORS = { "Rooms", "Join", "Lobby", "Solo" }
@@ -382,6 +383,7 @@ local STAGES: { [string]: { x: number, z: number, turn: number } } = {
 	Customize = { x = 0, z = 0, turn = 180 },
 	Shop = { x = 0, z = 0, turn = 180 },
 	Cars = { x = 0, z = 0, turn = 180 },
+	Tuning = { x = 0, z = 0, turn = 180 },
 }
 
 local AIR = 0.45 -- m between the camera and a wall
@@ -641,7 +643,7 @@ local builders: { [string]: (Set) -> () } = {
 -- Builds a set the first time it is needed.
 function Garage.open(name: string)
 	-- Some rooms are another look at one that is there already.
-	local same = ({ Shop = "Customize", Cars = "Customize", Records = "Credits", Today = "Credits", Guide = "Credits", Rooms = "Play", Solo = "Play", Join = "Play", Lobby = "Play" } :: { [string]: string })[name]
+	local same = ({ Shop = "Customize", Cars = "Customize", Tuning = "Customize", Records = "Credits", Today = "Credits", Guide = "Credits", Rooms = "Play", Solo = "Play", Join = "Play", Lobby = "Play" } :: { [string]: string })[name]
 	if same then
 		Garage.open(same)
 		sets[name] = sets[same]

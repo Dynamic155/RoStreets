@@ -17,12 +17,12 @@ local chapters: { Chapter } = {
 	},
 	{
 		name = "Points", title = "What pays", lines = {
-			{ name = "Distance and speed", text = "Every metre counts, and from 80 km/h on it counts for more." },
-			{ name = "Close passes", text = "Squeeze past another car. The closer, the better." },
+			{ name = "Distance and speed", text = "Every metre counts, and from 80 km/h on it counts for more. More traffic, night and rain pay extra." },
+			{ name = "Close passes", text = "Squeeze past another car. Right between two of them is a lane split, and more in a row pay more." },
 			{ name = "The wrong side", text = "Points for every metre among oncoming traffic, from 40 km/h." },
 			{ name = "Drifts", text = "The further sideways and the longer, the more." },
+			{ name = "Wrecking things", text = "Bins, signs, stalls, lamps and small trees. The more in one go, the better. They never end a run." },
 			{ name = "The combo", text = "Tricks in a row multiply everything, up to eight times. It fades after 6 seconds without one, and a knock ends it." },
-			{ name = "Busy roads, night and rain", text = "More traffic pays more. The night adds 10%, rain adds 15%." },
 		},
 	},
 	{
@@ -46,12 +46,12 @@ local chapters: { Chapter } = {
 	},
 	{
 		name = "Kinds", title = "Kinds of runs", lines = {
-			{ name = "Where they are", text = "Play, Singleplayer. Drive again starts the same kind once more." },
+			{ name = "Highway", text = "Nothing but highway and traffic. Go between the lanes, people move over a little. Nobody can leave the road." },
 			{ name = "Endless", text = "The road goes on until you wreck. Only this one counts for Best run and Longest run." },
 			{ name = "Time attack", text = "A gate every 800 m gives time, less each time. Close passes add a second or two. A wreck costs 2.5 seconds." },
 			{ name = "Police chase", text = "Keep out of sight for 11 seconds to lose them. Standing still beside one of them ends it." },
-			{ name = "More stars", text = "More and faster cars, and from the third star road blocks. The other side of the road stays open." },
-			{ name = "Knocking them out", text = "One hard hit does it, or several small ones. It pays, but it hurts your car as well." },
+			{ name = "More stars", text = "More and faster cars, and from the third star road blocks. One hard hit knocks one of them out." },
+			{ name = "Events", text = "On Endless and Highway something turns up now and then: a money truck to ram, a runaway to catch, a minute to wreck things." },
 		},
 	},
 	{
@@ -59,6 +59,7 @@ local chapters: { Chapter } = {
 			{ name = "First buy", text = "An exhaust or an intake. A little more power for little money." },
 			{ name = "Parts", text = "Wheels, wings, engine, gearing, nitrous. Some change how she drives, some only how she looks." },
 			{ name = "Paint and wraps", text = "Any colour can be mixed. Full-colour liveries are on the Wraps page." },
+			{ name = "Tuning", text = "Main menu, Tuning. Brakes, bias, height, springs and gearing, for free, and each car keeps its own." },
 			{ name = "Cars", text = "Eight of them. The minivan is the cheapest, the supercar the dream. Each keeps its own parts." },
 			{ name = "What to save for", text = "The paper under your cash in the menu says what is next and how much is missing." },
 		},

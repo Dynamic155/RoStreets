@@ -5,6 +5,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Cars = require(Shared.Garage.Cars)
 local Catalog = require(Shared.Garage.Catalog)
 local Options = require(Shared.Garage.Options)
+local Setup = require(Shared.Garage.Setup)
 
 local Stock = {}
 Stock.__index = Stock
@@ -164,6 +165,11 @@ end
 function Stock.paint(self: any, paint: any)
 	self.garage.paint = Catalog.paint(self.garage, paint)
 	soon(self, "paint", "paint", self.garage.paint)
+end
+
+function Stock.tune(self: any, setup: any)
+	self.garage.setup = Setup.read(setup)
+	soon(self, "setup", "setup", self.garage.setup)
 end
 
 function Stock.set(self: any, id: string, value: number)

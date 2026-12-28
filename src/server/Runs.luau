@@ -45,6 +45,7 @@ function Runs.start()
 		if type(total) ~= "number" or type(metres) ~= "number" or not Score.isPlausible(total, metres, seconds) then
 			return nil
 		end
+		total = math.min(total, Score.most(seconds))
 		local more = Offers.pay(record.garage.passes)
 		local earned = math.floor(Score.cash(total) * more + 0.001)
 		-- An admin who switched the damage off, or the like, is only trying things out.
@@ -57,6 +58,8 @@ function Runs.start()
 			isBest = false
 		elseif kind == Modes.CLOCK then
 			isBest = metres > record.clock
+		elseif kind == Modes.HIGHWAY then
+			isBest = total > record.highway
 		elseif kind == Modes.CHASE then
 			isBest = number(sent.seconds, seconds) > record.chase
 		else
@@ -81,6 +84,8 @@ function Runs.start()
 			if isEndless then
 				r.best = math.max(r.best, math.floor(total))
 				r.farthest = math.max(r.farthest, metres)
+			elseif kind == Modes.HIGHWAY then
+				r.highway = math.max(r.highway, math.floor(total))
 			elseif kind == Modes.CLOCK then
 				r.clock = math.max(r.clock, metres)
 			else
@@ -98,7 +103,7 @@ function Runs.start()
 				slings = math.floor(number(sent.slings, seconds)), sideways = number(sent.sideways, seconds), against = number(sent.against, seconds), combo = number(sent.combo, 8), earned = earned,
 			})
 		end
-		return { earned = earned, cash = record.cash, best = record.best, kind = kind, clock = record.clock, chase = record.chase, isBest = isBest, runs = record.runs, more = more }
+		return { earned = earned, cash = record.cash, best = record.best, kind = kind, highway = record.highway, clock = record.clock, chase = record.chase, isBest = isBest, runs = record.runs, more = more }
 	end
 end
 

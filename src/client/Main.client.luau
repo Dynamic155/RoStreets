@@ -12,11 +12,13 @@ local Catalog = require(Shared.Garage.Catalog)
 local Tune = require(Shared.Vehicle.Tune)
 local Deliveries = require("./Deliveries")
 local Draft = require(Shared.Scoring.Draft)
+local EventRules = require(Shared.Scoring.Events)
 local Nitro = require(Shared.Vehicle.Nitro)
 local Pedals = require(Shared.Vehicle.Pedals)
 local RobloxBody = require(Shared.RobloxBody)
 local Banks = require(Shared.Vehicle.Banks)
 local Settings = require(Shared.Vehicle.Settings)
+local Setup = require(Shared.Garage.Setup)
 local Vehicle = require(Shared.Vehicle.Vehicle)
 local Units = require(Shared.Units)
 local Config = require(Shared.Config)
@@ -73,7 +75,7 @@ local wireTraffic: () -> () = function() end
 
 -- Takes up the road that is there and lays another. from, x, z: where the others are, for somebody who comes later.
 -- Yields until one can drive on it.
-local function lay(name: string, newSeed: number, isLeft: boolean, serial: number?, from: any?, x: number?, z: number?, onProgress: ((number) -> ())?)
+local function lay(name: string, newSeed: number, isLeft: boolean, serial: number?, from: any?, x: number?, z: number?, onProgress: ((number) -> ())?, only: string?)
 	chassis.Anchored = true
 	if traffic then
 		traffic:destroy()
@@ -81,11 +83,11 @@ local function lay(name: string, newSeed: number, isLeft: boolean, serial: numbe
 	if world then
 		world:destroy()
 	end
-	local ok, road = pcall(World.new, newSeed, isLeft, from)
+	local ok, road = pcall(World.new, newSeed, isLeft, from, only)
 	if not ok then
 		-- Whatever came over the line was no road. The beginning always is.
 		warn(`Slipstream Streets: {road}`)
-		road = World.new(newSeed, isLeft)
+		road = World.new(newSeed, isLeft, nil, only)
 	end
 	world, seed, laid = road, newSeed, name
 	lastX, lastZ = x or 0, z or 12
@@ -140,7 +142,7 @@ local function rigOf(id: string, onProgress: ((number) -> ())?): Rig
 		building[id] = true
 		local spec = Cars.find(id)
 		local garage = stock.garages[id] or Catalog.new(id)
-		local new = Vehicle.new(nil :: any, spec.settings(garage.parts), Settings.fullAssists())
+		local new = Vehicle.new(nil :: any, Setup.apply(spec.settings(garage.parts), garage.setup), Settings.fullAssists())
 		local doors = Panels.new(id)
 		local ok, looks = pcall(CarVisuals.new, car, spec, new, doors, garage, onProgress)
 		building[id] = nil
@@ -534,6 +536,11 @@ end, onNear = function(gap, car)
 	extras.modes:near(gap)
 	-- Daring fills the tank.
 	nitro:reward(if gap < 0.45 then 0.16 else 0.08)
+end, onSplit = function(inRow)
+	-- Between two of them, that is something.
+	Sounds.play("gust", "World", 0.55, 1.1 + math.min(inRow, 8) * 0.05)
+	rushing:flash(1)
+	nitro:reward(0.12)
 end, helped = function(): boolean
 	return admin ~= nil and (admin.on.safe or admin.on.nitro)
 end, chance = {
@@ -620,7 +627,7 @@ end
 -- Puts the car that is shown on the road in earnest: its size, weight, springs and everything that was changed on it.
 local function wire()
 	CarShape.apply(car, rig.spec)
-	local settings = rig.spec.settings(stock.garage.parts)
+	local settings = Setup.apply(rig.spec.settings(stock.garage.parts), stock.garage.setup)
 	vehicle = Vehicle.new(RobloxBody.new(chassis, car, settings, ground), settings, vehicle.assists)
 	rig.vehicle = vehicle
 	if ground then
@@ -770,7 +777,7 @@ function goOut(isOwn: boolean?, isNext: boolean?): (boolean, string?)
 	Swipe.tell("Laying the road")
 	busy = rules.density
 	isOut = true
-	lay(`{room.code} {room.round}`, room.seed, rules.left, room.me, place, x, z)
+	lay(`{room.code} {room.round}`, room.seed, rules.left, room.me, place, x, z, nil, if rules.road == "Highway" then "Highway" else nil)
 	if not party:isIn() then
 		isOut = false
 		return false, "The room is gone"
@@ -950,16 +957,27 @@ end, play = function(kind)
 	if party and party:isIn() then
 		party:ask("leave")
 	end
-	if ownSeed and laid ~= "own" then
+	local isHighway = extras.modes.kind == "Highway"
+	if ownSeed and laid ~= (if isHighway then "highway" else "own") then
 		Swipe.tell("Laying the road")
 		busy = stock.settings.traffic
-		lay("own", ownSeed, ownLeft)
+		-- Another stretch of highway every time.
+		if isHighway then
+			lay("highway", math.random(1, 2 ^ 30), ownLeft, nil, nil, nil, nil, nil, "Highway")
+		else
+			lay("own", ownSeed, ownLeft)
+		end
 		sit(ownLeft)
 	end
 	setOff(if ownSeed then nil else workspace:GetAttribute("Spawn") :: CFrame)
 end })
 
-extras = Extras.new({ onSmash = function(strength: number)
+extras = Extras.new({ onSoft = function()
+	crash.softFor = 0.8
+end, onJolt = function(strength: number)
+	camera:jolt(strength)
+	Extras.hit(strength)
+end, onSmash = function(strength: number)
 	camera:jolt(strength * 0.5)
 	Extras.hit(strength * 0.5)
 end, stock = stock, hud = hud, runs = runs, chassis = chassis, effects = crash.effects, isNew = ownSeed ~= nil and Players.LocalPlayer:GetAttribute("lesson") == 0, onCash = function()
@@ -1115,6 +1133,7 @@ wireTraffic = function()
 	end
 	traffic.massPerKg = chassis.Mass / Settings.sprungMass(vehicle.settings)
 	traffic.onHit = function(other, _, color)
+		extras.events:hit(other)
 		crash:meet(color)
 		if others then
 			others:honk(other, 1.4)
@@ -1281,7 +1300,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	end
 	visuals.isInside = camera.isInside
 	Tunnel.update(dt, if menu:isOpen() then nil else world, chassis.Position, visuals)
-	extras:update(dt, { world = world, traffic = traffic, visuals = visuals, vehicle = vehicle, chassis = chassis, isInside = camera.isInside, score = runs.score, isLocked = runs:isLocked(), me = me })
+	extras:update(dt, { world = world, traffic = traffic, visuals = visuals, vehicle = vehicle, chassis = chassis, isInside = camera.isInside, score = runs.score, isLocked = runs:isLocked(), me = me, isOut = isOut })
 	visuals:update(dt)
 	crash:update(dt)
 	if visuals.cargo then
@@ -1441,6 +1460,13 @@ if Players.LocalPlayer:GetAttribute("IsAdmin") == true then
 			end) },
 			{ text = "Respawn", run = onRoad(function()
 				extras.renew()
+			end) },
+			{ text = "Money truck", run = onRoad(function()
+				extras.events.waits, extras.events.last = 0, "Runner"
+				local event = EventRules.find("Money")
+				if event and traffic and not extras.events.on then
+					extras.events:begin(event, traffic, me)
+				end
 			end) },
 			{ text = "150 km/h", run = onRoad(function()
 				crash:jump()

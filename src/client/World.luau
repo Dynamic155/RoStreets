@@ -16,7 +16,8 @@ local TileMesh = require(Shared.Road.TileMesh)
 local PropMesh = Shared:WaitForChild("PropMesh")
 local RoadMarks = Shared:WaitForChild("RoadMarks")
 local Colliders = require(PropMesh.Manifest)
-local Breaks = require(Shared.Road.Kit).breaks
+local Kit = require(Shared.Road.Kit)
+local Breaks = Kit.breaks
 local Kits = require("./Kits")
 local Lamps = require("./Lamps")
 local Looks = require("./Looks")
@@ -29,6 +30,7 @@ local isPhone = UserInputService.TouchEnabled and not UserInputService.KeyboardE
 local AHEAD = if isPhone then 270 else 430 -- m of road kept in front
 local BEHIND = if isPhone then 110 else 160
 local ASIDE = if isPhone then 60 else 100 -- m kept along roads not taken
+local WALL, THICK = 70, 3 -- m: the walls along a road that nobody may leave
 local NEAR = if isPhone then 35 else 120 -- m within which small things are shown
 local TURNOVER = if isPhone then 25 else 60 -- of them put up or taken away in a frame
 local KEEP = 60 -- m further before a piece is cleared, so it never flickers at the edge
@@ -218,7 +220,8 @@ local function steam(parent: Instance, frame: CFrame)
 end
 
 -- from: the exit that leads to the first piece, to come in where the others are. Without it, at the very beginning.
-function World.new(seed: number, leftHand: boolean, from: Route.Exit?)
+-- only: a road that stays of one kind, with walls that nobody sees along both sides of it.
+function World.new(seed: number, leftHand: boolean, from: Route.Exit?, only: string?)
 	local folder = Instance.new("Folder")
 	folder.Name = "Road"
 	folder.Parent = workspace
@@ -264,11 +267,12 @@ function World.new(seed: number, leftHand: boolean, from: Route.Exit?)
 	end
 
 	local root: Node = {
-		piece = if from then Route.next(from, leftHand) else Route.start(seed), parent = nil, entry = 0, children = {}, features = {}, sink = 0, isReady = false,
+		piece = if from then Route.next(from, leftHand) else Route.start(seed, only), parent = nil, entry = 0, children = {}, features = {}, sink = 0, isReady = false,
 		signals = {}, lights = {}, lamps = {}, windows = {}, breaks = {}, glows = {}, fine = {}, isNear = true, shown = 0,
 	}
 	return setmetatable({
 		leftHand = leftHand,
+		only = only,
 		folder = folder,
 		groundFolder = ground,
 		plain = plain,
@@ -339,6 +343,35 @@ local function plan(self: World, node: Node)
 		end
 	end)
 
+	-- Nobody leaves a road that is all there is. Smooth, so that a car slides along it, and without a mark on the paint.
+	if self.only then
+		table.insert(jobs, function()
+			local profile, path = Profiles.list[piece.profile], piece.path
+			local spans = math.max(1, math.ceil(path.length / (if path.straight then 50 else 9)))
+			local long = path.length / spans
+			local function wall(s: number, d: number, wide: number, deep: number)
+				local x, y, z, h = Shapes.at(path, s, d)
+				local part = Instance.new("Part")
+				part.Name = "Edge"
+				part.Anchored, part.Transparency = true, 1
+				part.CanQuery, part.CanTouch, part.CastShadow = false, false, false
+				part.CustomPhysicalProperties = PhysicalProperties.new(1, 0, 0, 100, 100)
+				part.Size = Vector3.new(wide, WALL, deep) / M
+				part.CFrame = origin * frameOf(x, y + WALL / 2 - 12, z, h)
+				part.Parent = ground
+			end
+			local reach = Profiles.outer(profile) - 0.42 + THICK / 2
+			for _, side in { -1, 1 } do
+				for i = 1, spans do
+					wall(long * (i - 0.5), side * reach, THICK, long * (1 + math.abs(path.bend) * reach / path.length) + 0.4)
+				end
+			end
+			if node.parent == nil and not self.from then
+				wall(1.6, 0, reach * 2, 0.6) -- and nobody leaves by the way they came
+			end
+		end)
+	end
+
 	-- Small, so it is only there from nearby.
 	local function fineOnly(part: BasePart)
 		table.insert(node.fine, part)
@@ -352,7 +385,29 @@ local function plan(self: World, node: Node)
 		local at = Route.toWorld(piece.frame, prop.x, prop.y, prop.z, prop.heading)
 		local ground = Surface.sample(piece, prop.x, prop.z)
 		table.insert(node.breaks, {
-			x = at.x, y = at.y, z = at.z, heading = piece.frame.heading + prop.heading, wide = kind.wide, long = kind.long, weight = kind.weight, rolls = prop.name == "Drum" or prop.name == "Barrel", isWet = kind.isWet, isOnRoad = ground ~= nil and ground.isRoad, bits = bits,
+			x = at.x, y = at.y, z = at.z, heading = piece.frame.heading + prop.heading, wide = kind.wide, long = kind.long, weight = kind.weight, rolls = prop.name == "Drum" or prop.name == "Barrel", isWet = kind.isWet, name = prop.name, worth = Kit.worth(prop.name), isOnRoad = ground ~= nil and ground.isRoad, bits = bits,
+			-- Its lamp goes out, and it changes from red to green no more.
+			gone = if kind.isTall then function(part: BasePart)
+				local lamp = table.find(node.lamps, part)
+				if lamp then
+					table.remove(node.lamps, lamp)
+					part.Material = Enum.Material.SmoothPlastic
+					local light = part:FindFirstChildOfClass("SpotLight")
+					local at = if light then table.find(node.lights, light) else nil
+					if light then
+						Lamps.remove(light)
+						light:Destroy()
+					end
+					if at then
+						table.remove(node.lights, at)
+					end
+				end
+				for i = #node.signals, 1, -1 do
+					if node.signals[i].part == part then
+						table.remove(node.signals, i)
+					end
+				end
+			end else nil,
 			-- What is written on it goes with it.
 			signs = if string.find(prop.name, "Sign") or prop.name == "SmallBoard" then function(): { BasePart }
 				-- (The world may have moved since this was built.)
@@ -431,7 +486,12 @@ local function plan(self: World, node: Node)
 				end
 				if gives then
 					table.insert(whole, part)
-					fineOnly(part)
+					if not Breaks[prop.name].isTall then
+						fineOnly(part)
+						if not node.isNear then
+							continue
+						end
+					end
 				elseif item.isFine then
 					table.insert(node.fine, part)
 					if not node.isNear then

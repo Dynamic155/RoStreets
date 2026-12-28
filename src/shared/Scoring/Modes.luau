@@ -5,8 +5,10 @@ export type Mode = { id: string, name: string, note: string }
 local Modes = {}
 
 Modes.ENDLESS, Modes.CLOCK, Modes.CHASE = "Endless", "Clock", "Chase"
+Modes.HIGHWAY = "Highway"
 Modes.list = {
 	{ id = Modes.ENDLESS, name = "Endless", note = "until it hurts" },
+	{ id = Modes.HIGHWAY, name = "Highway", note = "split the lanes" },
 	{ id = Modes.CLOCK, name = "Time attack", note = "beat the clock" },
 	{ id = Modes.CHASE, name = "Police chase", note = "do not stop" },
 } :: { Mode }

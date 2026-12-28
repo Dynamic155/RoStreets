@@ -31,6 +31,9 @@ local MOST = 8 -- the biggest combo
 local HOLD = 6 -- s a combo lasts without a new trick
 local SLOW = 50 / KMH -- below this it fades three times as fast
 local DRIFT_STEP, ONCOMING_STEP = 2, 4 -- s of each that add to the combo
+local SPLIT, SPLITS = 260, 10 -- points for going through between two cars, and how many in a row still count for more
+local ROW = 6 -- s between two of those that are in a row
+local WRECKING = 3 -- s between two things that are wrecked in one go
 local HERE, WAIT = 45, 9 -- m, s: who is still this close after this long is going round in circles
 
 function Score.new()
@@ -54,6 +57,11 @@ function Score.new()
 		tucked = 0, -- s in a slipstream, and the points for it
 		tuckedFor = 0,
 		longest = 0, -- s, the longest drift
+		splits = 0, -- times between two cars
+		inRow = 0, -- of those, one after the other, and s until that is over
+		rowFor = 0,
+		wrecked = 0, -- bins, signs and so on
+		wreck = { count = 0, points = 0, left = 0 }, -- the ones going on now
 		events = {} :: { Event },
 		trail = {} :: { vector }, -- where it was, once a second
 		trailIn = 0,
@@ -100,6 +108,14 @@ local function endDraft(self: Score)
 	self.tucked, self.tuckedFor = 0, 0
 end
 
+local function endWreck(self: Score)
+	local wreck = self.wreck
+	if wreck.count > 1 then
+		tell(self, `Wrecked {wreck.count}`, wreck.points)
+	end
+	wreck.count, wreck.points, wreck.left = 0, 0, 0
+end
+
 local function lookBack(self: Score, x: number, z: number, dt: number)
 	self.trailIn -= dt
 	if self.trailIn > 0 then
@@ -116,6 +132,16 @@ end
 function Score.step(self: Score, dt: number, now: Sample)
 	self.seconds += dt
 	lookBack(self, now.x, now.z, dt)
+	self.rowFor -= dt
+	if self.rowFor <= 0 then
+		self.inRow = 0
+	end
+	if self.wreck.count > 0 then
+		self.wreck.left -= dt
+		if self.wreck.left <= 0 then
+			endWreck(self)
+		end
+	end
 	local way = now.speed * dt
 	local kmh = now.speed * KMH
 	local worth = self.combo * now.pay * (if self.isCircling then 0.1 else 1)
@@ -184,6 +210,36 @@ function Score.near(self: Score, gap: number, speed: number, pay: number)
 	tell(self, if isTight then "Very close" else "Near miss", earn(self, "near", points))
 end
 
+-- Between two cars, one on either side. Returns how many in a row that makes.
+function Score.split(self: Score, pay: number): number
+	self.splits += 1
+	self.inRow = if self.rowFor > 0 then self.inRow + 1 else 1
+	self.rowFor = ROW
+	raise(self, 0.5)
+	local points = SPLIT * (1 + 0.15 * (math.min(self.inRow, SPLITS) - 1)) * self.combo * pay
+	tell(self, if self.inRow > 1 then `Lane split x{self.inRow}` else "Lane split", earn(self, "near", points))
+	return self.inRow
+end
+
+-- Something beside the road gave way. worth: points for it alone. The more in one go, the better. Returns what it paid.
+function Score.smash(self: Score, worth: number, pay: number): number
+	if self.isCircling then
+		return 0
+	end
+	local wreck = self.wreck
+	self.wrecked += 1
+	wreck.count += 1
+	wreck.left = WRECKING
+	if wreck.count % 4 == 0 then
+		raise(self, 0.5)
+	elseif self.combo > 1 then
+		self.left = math.max(self.left, 3)
+	end
+	local points = earn(self, "extra", worth * math.min(1 + 0.1 * (wreck.count - 1), 2) * self.combo * pay)
+	wreck.points += points
+	return points
+end
+
 -- Pulled out of a slipstream. charge: how much of it was gathered, 0 to 1.
 function Score.sling(self: Score, charge: number, pay: number)
 	endDraft(self)
@@ -216,6 +272,7 @@ function Score.finish(self: Score)
 	endDrift(self)
 	endOncoming(self)
 	endDraft(self)
+	endWreck(self)
 end
 
 -- How long the combo still lasts, 0 to 1.
@@ -228,9 +285,14 @@ function Score.cash(total: number): number
 	return math.floor(math.max(total, 0) / 10)
 end
 
--- The most a run of this length could pay for, for the server to check against.
+-- The most points a run of this length is paid for.
+function Score.most(seconds: number): number
+	return seconds * 3500 + 12000
+end
+
+-- Whether a run could be true, for the server to check against.
 function Score.isPlausible(total: number, metres: number, seconds: number): boolean
-	return total == total and metres == metres and total >= 0 and metres >= 0 and metres <= seconds * 120 + 50 and total <= seconds * 2500 + 3000
+	return total == total and metres == metres and total >= 0 and metres >= 0 and metres <= seconds * 120 + 50 and total <= 2 * Score.most(seconds)
 end
 
 return Score

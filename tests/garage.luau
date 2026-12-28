@@ -291,7 +291,7 @@ do
 	Catalog.addPictures(many)
 	fake.quiet = true
 	Catalog.addPictures({ { car = "boat", id = "A", name = "A", price = 1, image = 1 }, { car = "coupe", id = "Mine", name = "Twice", price = 1, image = 2 }, { car = "coupe", id = "Camo", name = "Taken", price = 1, image = 3 }, { car = "coupe", id = "no good", name = "B", price = 1, image = 4 } })
-	check("liveries of our own are for sale, bad lines are left out", Book.items["wrap.Mine"].price == 100 and Catalog.pictures["wrap.Mine"] == 77 and Catalog.pictures["wrap.A"] == nil and Catalog.pictures["wrap.Camo"] == nil and #Book.wraps == 21, #Book.wraps)
+	check("liveries of our own are for sale, bad lines are left out", Book.items["wrap.Mine"].price == 100 and Catalog.pictures["wrap.Mine"] == 77 and Catalog.pictures["wrap.A"] == nil and Catalog.pictures["wrap.Camo"] == nil and #Book.wraps == 22, #Book.wraps)
 	local before = table.clone(stock.garage.paint)
 	local new = table.clone(before)
 	new.wrap = "wrap.Mine"
@@ -314,7 +314,7 @@ do
 		for k, tag in menu.screens.Customize.tags do shown = shown or (tag.frame.Visible and k + menu.screens.Customize.first == pick and tag.name.Text == Book.wraps[pick].name) end
 		assert(shown, "nothing on the counter for wrap " .. pick)
 	end
-	check("a long row of wraps slides along", menu.screens.Customize.first == 11)
+	check("a long row of wraps slides along", menu.screens.Customize.first == 12)
 	for i = #Book.wraps, 1, -1 do if Catalog.pictures[Book.wraps[i].id] then table.remove(Book.wraps, i) end end
 	menu:putBack()
 	body:respray(before)
@@ -357,6 +357,20 @@ menu:go("Main") frames(8)
 check("nothing of it stays", body.paint.finish == "finish.matte" and body.plate.text == "SST 001" and lit[1] == 20)
 menu:go("Settings") menu:key(Key.Down) menu:key(Key.Right)
 check("a setting changes at once", stock.settings.traffic == 2 and applied == 1)
+do
+	local stood = 0
+	local real = visuals.stand
+	visuals.stand = function(...) stood += 1 if real then return real(...) end end
+	menu:go("Tuning")
+	local on = menu.screens.Tuning
+	on.show(1)
+	menu:key(Key.Down) menu:key(Key.Down) menu:key(Key.Down) menu:key(Key.Left) menu:key(Key.Left)
+	check("the car is let down in the tuning room", stock.garage.setup.front == -2 and stood == 2 and on.rows[4].value.Text == "-2 cm" and on.rows[1].value.Text == "100%")
+	menu:key(Key.Up) menu:key(Key.Up) menu:key(Key.Left)
+	check("and the brakes go to the back", on.rows[2].value.Text == "65% front" and stood == 2, on.rows[2].value.Text)
+	menu:key(Key.B)
+	visuals.stand = real
+end
 menu:go("Credits") menu:key(Key.B)
 check("B goes back", menu.room == "Main")
 menu:go("Settings") for button, on in pressed do if on.Activated and button == menu.screens.Settings.back then on.Activated() break end end
@@ -369,7 +383,7 @@ while next(stock.waiting) and os.clock() < until_ do task.wait(0.2) end
 menu:go("Play") menu:key(Key.Return)
 check("first one is asked what kind of run", menu.room == "Solo" and driven == 0)
 menu:key(Key.Down) menu:key(Key.Return)
-check("and out onto the road", kindOf == "Clock" and driven == 1 and not menu:isOpen() and visuals.stage == nil and fake.services.Lighting.ClockTime == 15.4)
+check("and out onto the road", kindOf == "Highway" and driven == 1 and not menu:isOpen() and visuals.stage == nil and fake.services.Lighting.ClockTime == 15.4)
 local record = Save.get(player)
 local differ = 0
 for slot, id in stock.garage.parts do if record.garage.parts[slot] ~= id then differ += 1 end end
@@ -377,7 +391,7 @@ for name, value in stock.garage.paint do
 	local other = record.garage.paint[name]
 	if type(value) == "table" then for i = 1, 3 do if value[i] ~= other[i] then differ += 1 end end elseif value ~= other then differ += 1 end
 end
-check("the server knows all of it", differ == 0 and record.garage.parts.bar == "bar.hoop" and record.garage.paint.wrap == "wrap.Stripes" and record.settings.traffic == 2 and record.cash == 350, differ)
+check("the server knows all of it", differ == 0 and record.garage.parts.bar == "bar.hoop" and record.garage.paint.wrap == "wrap.Stripes" and record.settings.traffic == 2 and record.garage.setup.front == -2 and record.garage.setup.bias == -2 and record.cash == 350, differ)
 Save.leave(player)
 local again = newPlayer(7)
 Save.load(again)

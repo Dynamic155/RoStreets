@@ -17,13 +17,12 @@ Written by `tools/guide.luau` from `src/shared/Scoring/Guide.luau`; change it th
 ## Points
 
 
-- **Distance and speed**. Every metre counts, and from 80 km/h on it counts for more.
-- **Close passes**. Squeeze past another car. The closer, the better.
+- **Distance and speed**. Every metre counts, and from 80 km/h on it counts for more. More traffic, night and rain pay extra.
+- **Close passes**. Squeeze past another car. Right between two of them is a lane split, and more in a row pay more.
 - **The wrong side**. Points for every metre among oncoming traffic, from 40 km/h.
 - **Drifts**. The further sideways and the longer, the more.
+- **Wrecking things**. Bins, signs, stalls, lamps and small trees. The more in one go, the better. They never end a run.
 - **The combo**. Tricks in a row multiply everything, up to eight times. It fades after 6 seconds without one, and a knock ends it.
-- **Busy roads, night and rain**. More traffic pays more. The night adds 10%, rain adds 15%.
-- **Bins, signs, stalls and boxes fly**. They cost a little speed and never end a run. Trees, walls and lamp posts do not move.
 
 ## Slipstream
 
@@ -48,12 +47,12 @@ Written by `tools/guide.luau` from `src/shared/Scoring/Guide.luau`; change it th
 ## Kinds
 
 
-- **Where they are**. Play, Singleplayer. Drive again starts the same kind once more.
+- **Highway**. Nothing but highway and traffic. Go between the lanes, people move over a little. Nobody can leave the road.
 - **Endless**. The road goes on until you wreck. Only this one counts for Best run and Longest run.
 - **Time attack**. A gate every 800 m gives time, less each time. Close passes add a second or two. A wreck costs 2.5 seconds.
 - **Police chase**. Keep out of sight for 11 seconds to lose them. Standing still beside one of them ends it.
-- **More stars**. More and faster cars, and from the third star road blocks. The other side of the road stays open.
-- **Knocking them out**. One hard hit does it, or several small ones. It pays, but it hurts your car as well.
+- **More stars**. More and faster cars, and from the third star road blocks. One hard hit knocks one of them out.
+- **Events**. On Endless and Highway something turns up now and then: a money truck to ram, a runaway to catch, a minute to wreck things.
 
 ## Garage
 
@@ -61,6 +60,7 @@ Written by `tools/guide.luau` from `src/shared/Scoring/Guide.luau`; change it th
 - **First buy**. An exhaust or an intake. A little more power for little money.
 - **Parts**. Wheels, wings, engine, gearing, nitrous. Some change how she drives, some only how she looks.
 - **Paint and wraps**. Any colour can be mixed. Full-colour liveries are on the Wraps page.
+- **Tuning**. Main menu, Tuning. Brakes, bias, height, springs and gearing, for free, and each car keeps its own.
 - **Cars**. Eight of them. The minivan is the cheapest, the supercar the dream. Each keeps its own parts.
 - **What to save for**. The paper under your cash in the menu says what is next and how much is missing.
 

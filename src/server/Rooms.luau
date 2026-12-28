@@ -69,7 +69,7 @@ local function lookOf(player: Player): any
 	end
 	local garage = record.garage
 	return {
-		car = record.car, parts = garage.parts, paint = garage.paint, isVip = garage.passes.vip == true,
+		car = record.car, parts = garage.parts, setup = garage.setup, paint = garage.paint, isVip = garage.passes.vip == true,
 		plate = if garage.passes.plate and record.plate ~= "" then record.plate else Offers.plateFor(player.UserId),
 	}
 end
@@ -528,7 +528,7 @@ local function isPlace(exit: any): boolean
 		return false
 	end
 	local f, p = exit.frame, exit.plan
-	return type(exit.profile) == "string" and (Profiles.list :: any)[exit.profile] ~= nil and type(p.last) == "string" and #p.last < 12 and type(exit.isSide) == "boolean"
+	return type(exit.profile) == "string" and (Profiles.list :: any)[exit.profile] ~= nil and type(p.last) == "string" and #p.last < 12 and type(exit.isSide) == "boolean" and (p.only == nil or p.only == "Highway")
 		and number(f.x, f.y, f.z, f.heading, p.seed, p.index, p.axis, p.left) and f.y >= 0 and f.y < 50
 end
 

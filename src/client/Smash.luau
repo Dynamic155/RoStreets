@@ -17,7 +17,7 @@ local SPRAY = 9 -- s
 
 -- parts: effects, chassis, camera, onHit(strength).
 function Smash.new(parts: any)
-	return setmetatable({ effects = parts.effects, chassis = parts.chassis, onHit = parts.onHit or function(_: number) end, count = 0, quietFor = 0, jets = {} :: { any }, loose = {} :: { any } }, Smash)
+	return setmetatable({ effects = parts.effects, chassis = parts.chassis, onHit = parts.onHit or function(_: number) end, onSmash = parts.onSmash or function(_: any, _: Vector3) end, count = 0, quietFor = 0, jets = {} :: { any }, loose = {} :: { any } }, Smash)
 end
 
 -- Water, straight up, from where a hydrant stood.
@@ -73,6 +73,10 @@ function Smash.burst(self: any, node: any, thing: any, velocity: Vector3, aside:
 					node.fine[i] = node.fine[#node.fine]
 					table.remove(node.fine)
 					node.shown = 0
+				end
+				local gone = thing.gone :: any
+				if gone then
+					(gone :: (BasePart) -> ())(part)
 				end
 				table.insert(parts, part)
 				table.insert(frames, part.CFrame)
@@ -130,6 +134,7 @@ function Smash.update(self: any, dt: number, world: any, me: any, cars: { any })
 						wet = Vector3.new((thing.x - world.originX) / M, thing.y / M, -(thing.z - world.originZ) / M)
 					end
 					self:burst(node, thing, velocity, aside, frame.RightVector)
+					self.onSmash(thing, Vector3.new((thing.x - world.originX) / M, thing.y / M, -(thing.z - world.originZ) / M))
 				end
 			end
 			if not hit and thing.isOnRoad and dx * dx + dz * dz < 14400 then

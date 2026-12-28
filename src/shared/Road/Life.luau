@@ -25,7 +25,52 @@ local POSTERS = { "SLIPSTREAM FM\n99.5", "NIGHT OWL\nDINER", "GRIPWELL\nTIRES", 
 -- Takes room of its own, so that nothing is put into it.
 local BIG: { [string]: number } = { Diner = 14, Motel = 19, Station = 13, Church = 12, HouseA = 10, HouseB = 9, HouseC = 9, Barn = 10, WaterTower = 5, WindTurbine = 5, Billboard = 6, FerrisWheel = 10, Factory = 20, Warehouse = 17, ContainersA = 9, ContainersB = 9, Tanks = 10, BusStop = 3, Gantry = 2 }
 
+-- The hard shoulder of a highway is where things are left behind. Whoever dares to go there may knock them over.
+local function shoulders(tools: Tools, piece: Route.Piece, isStart: boolean?)
+	local rng = Rng.new(piece.seed, 31)
+	local asphalt, long = Profiles.asphalt(Profiles.list[piece.profile]), piece.path.length
+	for _, side in { -1, 1 } do
+		local s = (if isStart then 45 else 8) + rng:range(0, 14)
+		while s < long - 22 do
+			local what, d = rng:int(1, 7), side * (asphalt - 1.25)
+			if what == 1 then
+				for i = 0, 6 do
+					tools.beside("Cone", s + i * 2.6, d - side * 0.7, 0)
+				end
+			elseif what == 2 then
+				for i = 0, 4 do
+					tools.beside("Barrel", s + i * 3, d, 0)
+				end
+			elseif what == 3 then
+				for _ = 1, 6 do
+					tools.beside(rng:pick(BOXES), s + rng:range(0, 7), d + rng:range(-0.8, 0.8), rng:range(0, 6))
+				end
+			elseif what == 4 then
+				for i = 0, 2 do
+					tools.beside("CrateStack", s + i * 2.4, d, nil)
+				end
+			elseif what == 5 then
+				for i = 0, 5 do
+					tools.beside("Drum", s + (i // 2) * 1.1, d + (i % 2 - 0.5) * 1.1, 0)
+				end
+			elseif what == 6 then
+				tools.beside("PalletStack", s, d, nil)
+				tools.beside("PalletStack", s + 2.4, d, nil)
+			else
+				tools.beside("ArrowBoard", s + 9, d, PI)
+				for i = 0, 2 do
+					tools.beside("Cone", s + i * 2.6, d - side * 0.5, 0)
+				end
+			end
+			s += rng:range(24, 48)
+		end
+	end
+end
+
 function Life.build(tools: Tools, piece: Route.Piece, props: { any }, isStart: boolean?)
+	if piece.profile == "Highway" and piece.kind == "Road" then
+		shoulders(tools, piece, isStart)
+	end
 	if piece.scene or piece.kind == "Cross" or piece.kind == "Change" or piece.profile == "Ramp" then
 		return
 	end
@@ -166,8 +211,8 @@ function Life.build(tools: Tools, piece: Route.Piece, props: { any }, isStart: b
 		end
 	end
 
-	-- Work on the edge of the road. It is all outside the lanes.
 	local isPlain = piece.kind == "Road" and not isStart
+	-- Work on the edge of the road. It is all outside the lanes.
 	if isPlain and piece.profile ~= "City" and rng:chance(0.13) and long > 70 then
 		local side, s = rng:side(), rng:range(14, long - 48)
 		local edge = asphalt + 0.35

@@ -35,6 +35,7 @@ export type Car = Body & {
 	tint: number,
 	state: string, -- Drive, or Loose once it has been hit. Chase: Chase.luau drives it
 	isPolice: boolean?, -- one of those
+	isTarget: boolean?, -- somebody to be stopped, see client/Events
 	harm: number?, -- m/s of blows it has taken, for those
 	isBack: boolean?, -- it may drive on
 	isUp: boolean?, -- on its wheels, while physics moves it
@@ -116,6 +117,7 @@ function Traffic.new(road: Road, seed: number, serial: number?)
 		byId = {} :: { [number]: Car },
 		nodes = {} :: { [number]: any }, -- pieces of the road by their number
 		onClaim = nil :: ((id: number, isGone: boolean) -> ())?, -- this device has taken over a car, or taken it away
+		splits = false, -- a highway made for driving between the lanes: closer together, and people move over
 		onlyWatches = false, -- a passenger: drives no traffic, only sees it
 		fillAt = 0, -- of the clock. Whoever comes later hears first what is on the road already.
 		clock = 0,
@@ -1078,6 +1080,26 @@ end
 
 -- ---------------------------------------------------------------- One driver's decisions
 
+-- Somebody comes up between the lanes: move over a little, away from them, and stay in lane until they are past.
+local SEES, ASIDE = 55, 0.6 -- m
+local function makeRoom(self: Traffic, car: Car)
+	for i = 0, #self.others do
+		local p: Body? = if i == 0 then self.player else self.others[i]
+		if not p or p.isTrailer or p.v < 8 then
+			continue
+		end
+		local dx, dz, sin, cos = car.x - p.x, car.z - p.z, math.sin(p.h), math.cos(p.h)
+		local ahead, side = dx * sin + dz * cos, dx * cos - dz * sin
+		if ahead > -(car.half + p.half + 3) and ahead < SEES and math.abs(side) > 1.1 and math.abs(side) < 3.4 and math.cos(car.h - p.h) > 0.9 then
+			car.dodgeTo = math.sign(side) * ASIDE
+			if car.wish == 0 then
+				car.rested = math.min(car.rested, 2)
+			end
+			return
+		end
+	end
+end
+
 local function think(self: Traffic, car: Car, dt: number)
 	plan(self, car)
 	local wanted, push = pace(car)
@@ -1120,6 +1142,8 @@ local function think(self: Traffic, car: Car, dt: number)
 	end
 	if car.around then
 		car.dodgeTo = -hand * 3.5
+	elseif self.splits and not car.change and car.dodgeTo == 0 then
+		makeRoom(self, car)
 	end
 
 	-- Someone wants to come in.
@@ -1355,7 +1379,7 @@ local function spawnOne(self: Traffic, eye: Eye, lanes: { Lane }, weights: { num
 		end
 	end
 	local speed = lane.limits[1] * 0.95
-	local least = 9 + speed * 0.9
+	local least = 9 + speed * (if self.splits then 0.45 else 0.9)
 	for _, o in self.cars do
 		local dx, dz = o.x - x, o.z - z
 		if dx * dx + dz * dz < 80 * 80 then
@@ -1368,7 +1392,7 @@ local function spawnOne(self: Traffic, eye: Eye, lanes: { Lane }, weights: { num
 			else
 				-- The same lane may carry on into the next piece, and someone beside it may be changing lanes.
 				local side = math.abs(dx * math.cos(o.h) - dz * math.sin(o.h))
-				if math.cos(o.h - lane.hs[1]) > 0.5 and side < 5.5 and math.sqrt(dx * dx + dz * dz) < least + o.half then
+				if math.cos(o.h - lane.hs[1]) > 0.5 and side < 5.5 and math.sqrt(dx * dx + dz * dz) < (if self.splits and side > 2.6 then 9 else least + o.half) then
 					return false
 				end
 			end
@@ -1405,8 +1429,8 @@ local function populate(self: Traffic, eye: Eye)
 	end
 	for i = #self.cars, 1, -1 do
 		local car = self.cars[i]
-		if car.isPolice then
-			continue -- they come and go with the chase
+		if car.isPolice or (car.isTarget and car.state ~= "Gone") then
+			continue -- they come and go with the chase, or the event
 		end
 		local d = math.sqrt((car.x - eye.x) ^ 2 + (car.z - eye.z) ^ 2)
 		-- It pools around everyone: a car stays for as long as it is near anybody, and goes when nobody would see it.
@@ -1467,6 +1491,11 @@ local function populate(self: Traffic, eye: Eye)
 				end
 			end
 			local weight = lane.length * (DENSITY :: any)[lane.profile]
+			if self.splits then
+				-- Most of them on this side of the barrier, where they can be met.
+				local _, _, _, h = Lanes.at(lane, 0)
+				weight *= if math.cos(h - node.piece.frame.heading) < 0 then 0.2 else 1.85
+			end
 			table.insert(lanes, lane)
 			table.insert(weights, weight)
 			total += weight
@@ -1593,6 +1622,79 @@ function Traffic.clearAround(self: Traffic, x: number, z: number, radius: number
 	end
 end
 
+-- Somebody who will not be stopped by one knock: back into the nearest lane that goes about their way, as fast as they are.
+local function backInLane(self: Traffic, car: Car): boolean
+	if car.loose < 0.6 or not car.isUp then
+		return false
+	end
+	local best: Lane?, bestS, bestSide, least = nil, 0, 0, 7
+	for node in self.road.active do
+		if node.piece.kind == "Cross" then
+			continue
+		end
+		for _, lane in lanesOf(self, node) do
+			local s, side = Lanes.project(lane, car.x, car.z)
+			if lane.isCross or lane.toLane == 0 or lane.closes or s < 1 or s > lane.length - 2 or s < lane.opens or math.abs(side) >= least then
+				continue
+			end
+			local _, _, _, h = Lanes.at(lane, s)
+			if math.cos(h - car.h) > 0.55 then
+				best, bestS, bestSide, least = lane, s, side, math.abs(side)
+			end
+		end
+	end
+	if not best then
+		return false
+	end
+	local v = math.clamp(car.vx * math.sin(car.h) + car.vz * math.cos(car.h), 0, 60)
+	car.state, car.lane, car.s, car.v, car.a, car.aim = "Drive", best, bestS, v, 0, 0
+	car.back, car.turns, car.route = nil, {}, { best }
+	car.change = { off = bestSide, length = math.max(16, v * 1.6), done = 0 }
+	car.dodge, car.dodgeTo, car.hazard, car.hitAt, car.loose, car.waited, car.wish = 0, 0, false, 0, 0, 0, 0
+	plan(self, car)
+	return true
+end
+
+-- Puts somebody on the road ahead who is to be caught, in a lane that goes the same way. Whoever is in that spot makes way.
+-- hurry: share of the speed limit. Nil if there is no such place just now.
+function Traffic.addTarget(self: Traffic, body: Body, kind: Kinds.Kind, near: number, far: number, hurry: number): Car?
+	local sin, cos = math.sin(body.h), math.cos(body.h)
+	local spot: Lane?, at, least = nil, 0, math.huge
+	for node in self.road.active do
+		if node.piece.kind == "Cross" then
+			continue
+		end
+		for _, lane in lanesOf(self, node) do
+			if lane.isCross or lane.closes or lane.opens > 0 or lane.toLane == 0 or lane.length < 30 then
+				continue
+			end
+			for s = 10, lane.length - 12, 12 do
+				local x, _, z, h = Lanes.at(lane, s)
+				local dx, dz = x - body.x, z - body.z
+				local d = math.sqrt(dx * dx + dz * dz)
+				local ahead = dx * sin + dz * cos
+				if d > near and d < far and d < least and ahead / d > 0.8 and math.cos(h - body.h) > 0.6 then
+					spot, at, least = lane, s, d
+				end
+			end
+		end
+	end
+	if not spot then
+		return nil
+	end
+	local x, _, z = Lanes.at(spot, at)
+	for i = #self.cars, 1, -1 do
+		local car = self.cars[i]
+		if not car.isPolice and (car.x - x) ^ 2 + (car.z - z) ^ 2 < (car.half + kind.length / 2 + 10) ^ 2 then
+			drop(self, i)
+		end
+	end
+	local car = self:add(spot, at, math.clamp(body.v * 0.8, 8, kind.top / 3.6), kind)
+	car.isTarget, car.harm = true, 0
+	car.driver.hurry, car.driver.nerve, car.driver.keen, car.driver.headway = hurry, 1, 0.05, 0.8
+	return car
+end
+
 -- After a light touch the driver carries on, if the car still stands in a lane and faces along it.
 function Traffic.recover(self: Traffic, car: Car): boolean
 	if car.isPolice then
@@ -1601,6 +1703,9 @@ function Traffic.recover(self: Traffic, car: Car): boolean
 			return true
 		end
 		return false
+	end
+	if car.isTarget then
+		return backInLane(self, car)
 	end
 	if car.hitAt > 4.5 or car.loose < 3 or car.vx * car.vx + car.vz * car.vz > 0.1 then
 		return false

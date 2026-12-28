@@ -2,6 +2,7 @@
 -- Everything the garage sells, and what is true of one player's car. No Roblox calls: colours are { r, g, b }.
 local CustomWraps = require("./CustomWraps")
 local FleetBooks = require("./FleetBooks")
+local Setup = require("./Setup")
 local Trailers = require("./Trailers")
 
 export type Item = { id: string, name: string, price: number, note: string?, pass: string? } -- pass: comes with one, instead of a price
@@ -25,7 +26,7 @@ export type Book = {
 	paint: Paint, -- as it comes
 	items: { [string]: Item }, slotOf: { [string]: string },
 }
-export type Garage = { car: string, parts: { [string]: string }, paint: Paint, owned: { [string]: boolean }, passes: { [string]: boolean } }
+export type Garage = { car: string, parts: { [string]: string }, paint: Paint, owned: { [string]: boolean }, passes: { [string]: boolean }, setup: Setup.Setup? }
 
 local Catalog = {}
 
@@ -116,7 +117,7 @@ Catalog.finishes = {
 } :: { Item }
 
 coupe.wraps = {
-	none("No wrap"), item("wrap.Stripes", "Twin stripes", 700), item("wrap.TwoTone", "Two-tone", 800), item("wrap.Project", "Project car", 400, "Doors from one donor, a hood from another"), item("wrap.Camo", "Camo", 1000), item("wrap.Slash", "Street slash", 1200, "The sign on the hood says fast"), item("wrap.Sakura", "Sakura", 2500, "Cherry blossom, and somebody who likes it"), item("wrap.Hazard", "Hazard", 3000, "Headphones on, tape everywhere"), item("wrap.Neko", "Neko", 3000, "Nine lives. Mind the traffic anyway"), item("wrap.Samurai", "Street samurai", 3500, "One man, one sword, one red sun"), item("wrap.Dragon", "Midnight dragon", 4000, "It goes all the way round the car"), vip("wrap.Royal", "Royal", "Gold leaf and cherry blossom"),
+	none("No wrap"), item("wrap.Stripes", "Twin stripes", 700), item("wrap.TwoTone", "Two-tone", 800), item("wrap.Project", "Project car", 400, "Doors from one donor, a hood from another"), item("wrap.Camo", "Camo", 1000), item("wrap.Slash", "Street slash", 1200, "The sign on the hood says fast"), item("wrap.Sakura", "Sakura", 2500, "Cherry blossom, and somebody who likes it"), item("wrap.Hazard", "Hazard", 3000, "Headphones on, tape everywhere"), item("wrap.Neko", "Neko", 3000, "Nine lives. Mind the traffic anyway"), item("wrap.Samurai", "Street samurai", 3500, "One man, one sword, one red sun"), item("wrap.Dragon", "Midnight dragon", 4000, "It goes all the way round the car"), item("wrap.Butterfly", "Blue butterfly", 4000, "They glow a little at night, or so it seems"), vip("wrap.Royal", "Royal", "Gold leaf and cherry blossom"),
 } :: { Item }
 
 -- What each wrap comes printed in. The same as INKS in tools/livery.py and truck_livery.py.
@@ -129,7 +130,7 @@ Catalog.inks = {
 
 -- These are pictures in full colour, which have no inks to change. They are in Shared/LiveryArt, from tools/livery_pack.py.
 Catalog.printed = {
-	["wrap.Royal"] = "Royal", ["wrap.Slash"] = "Slash", ["wrap.Samurai"] = "Samurai", ["wrap.Dragon"] = "Dragon",
+	["wrap.Royal"] = "Royal", ["wrap.Slash"] = "Slash", ["wrap.Samurai"] = "Samurai", ["wrap.Dragon"] = "Dragon", ["wrap.Butterfly"] = "Butterfly",
 	["wrap.Sakura"] = "Sakura", ["wrap.Hazard"] = "Hazard", ["wrap.Neko"] = "Neko",
 } :: { [string]: string }
 
@@ -468,6 +469,7 @@ function Catalog.read(saved: any, passes: any, car: string?): Garage
 		end
 	end
 	garage.paint = Catalog.paint(garage, saved.paint)
+	garage.setup = Setup.read(saved.setup)
 	return garage
 end
 

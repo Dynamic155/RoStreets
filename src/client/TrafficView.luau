@@ -152,7 +152,7 @@ function TrafficView.new(world: any, seed: number, density: number, serial: numb
 	folder.Name = "Traffic"
 	folder.Parent = workspace
 	local traffic = Traffic.new(world, seed, serial)
-	traffic.density = density
+	traffic.density, traffic.splits = density, world.only ~= nil
 	if isPhone then
 		traffic.near, traffic.far = 190, 330
 	end
@@ -203,8 +203,9 @@ function TrafficView.destroy(self: any)
 end
 
 function TrafficView.setDensity(self: any, density: number)
-	local most = if isPhone then 22 else 44
-	self.traffic.density = density
+	-- A highway of its own has more of them.
+	local most = (if isPhone then 22 else 44) * (if self.world.only then 1.25 else 1)
+	self.traffic.density = density * (if self.world.only then 1.4 else 1)
 	-- Fewer on a device that struggles.
 	self.traffic.most = math.floor(most * math.clamp(density, 0.5, 1.6) * (0.55 + 0.45 * Quality.share))
 	if density <= 0 then
@@ -446,7 +447,7 @@ function TrafficView.feel(self: any, car: any, look: any, cf: CFrame, at: CFrame
 	if not hit or hit.speed < 1.4 then
 		return
 	end
-	if car.isPolice then
+	if car.isPolice or car.isTarget then
 		car.hitAt = math.max(car.hitAt, hit.speed)
 	end
 	dent(self, car, look, at, velocity, vector.create(hit.point.x, hit.point.y, -hit.point.z), vector.create(hit.push.x, hit.push.y, -hit.push.z), hit.speed)
@@ -753,6 +754,16 @@ function TrafficView.beforePhysics(self: any, body: any, dt: number, onTouch: ((
 				loosen(self, car, math.sqrt((car.vx - wreck.vx) ^ 2 + (car.vz - wreck.vz) ^ 2))
 			end
 		end
+	end
+end
+
+-- Done for, wherever it is: physics has it from now on, and it smokes.
+function TrafficView.destroyed(self: any, car: any)
+	loosen(self, car, 20)
+	local look = self.looks[car]
+	if look and look.hull and not look.smoke then
+		look.smoke = CrashEffects.engineSmoke(look.hull, Vector3.new(0, 0.5, -(car.kind.length / 2 - 0.7) / M))
+		look.smoke.Rate = 26
 	end
 end
 

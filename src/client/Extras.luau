@@ -10,11 +10,13 @@ local Owner = require(Shared.Scoring.Owner)
 local Backdrop = require("./Backdrop")
 local Bugs = require("./Bugs")
 local Chaos = require("./Chaos")
+local Events = require("./Events")
 local FirstDrive = require("./FirstDrive")
 local Meeting = require("./Meeting")
 local Modes = require("./Modes")
 local News = require("./News")
 local Photo = require("./Photo")
+local Pops = require("./Pops")
 local Quality = require("./Quality")
 local Rain = require("./Rain")
 local Replay = require("./Replay")
@@ -22,6 +24,7 @@ local Rumble = require("./Rumble")
 local Sky = require("./Sky")
 local Sounds = require("./Sounds")
 local Smash = require("./Smash")
+local Style = require("./Style")
 local Swipe = require("./Swipe")
 local Tunnel = require("./Tunnel")
 
@@ -38,7 +41,13 @@ function Extras.new(parts: any)
 		bugs = Bugs.new(parts.facts or function() return {} end), isUp = false, -- a first picture has been drawn
 		lesson = nil :: any, wasRaining = false, wasNight = nil :: boolean?,
 	}, Extras)
-	self.smash = Smash.new({ effects = parts.effects, chassis = parts.chassis, onHit = parts.onSmash })
+	self.smash = Smash.new({ effects = parts.effects, chassis = parts.chassis, onHit = parts.onSmash, onSmash = function(thing: any, at: Vector3)
+		local points = parts.runs:smash(thing.worth or 20)
+		if points > 0 then
+			Pops.show(at, `+{math.floor(points + 0.5)}`, if points >= 400 then Style.tape else nil, math.clamp(24 + points / 30, 26, 46))
+		end
+	end })
+	self.events = Events.new({ hud = parts.hud, runs = parts.runs, effects = parts.effects, onSoft = parts.onSoft, onJolt = parts.onJolt })
 	self.chaos = Chaos.new({ effects = parts.effects, smash = self.smash, onSay = function(text: string)
 		parts.hud:say(text, 2.5)
 	end })
@@ -140,7 +149,10 @@ function Extras.update(self: any, dt: number, now: any)
 			local others = if now.traffic then now.traffic.traffic.cars else {}
 			self.smash:update(dt, now.world, now.me, others)
 			self.chaos:update(dt, now.world, now.me, others)
+			-- In a room everybody would have to see the same truck, so there are none there.
+			self.events:update(dt, now.traffic, now.me, chassis, now.isOut or self.lesson ~= nil or self.modes.kind == "Chase" or self.modes.kind == "Clock")
 		end
+		Pops.update(dt, chassis.AssemblyLinearVelocity * 0.72)
 		Backdrop.update(dt, chassis.Position, chassis.AssemblyLinearVelocity, now.world.originX, now.world.originZ, Tunnel.isUnder, self.modes.kind == "Chase" and self.modes.chase ~= nil and self.modes.chase.heat >= 2)
 	end
 	visuals.wet = Rain.wet
@@ -180,6 +192,8 @@ end
 function Extras.shift(self: any, move: Vector3)
 	self.replay:shift(move)
 	Backdrop.shift(move)
+	Pops.shift(move)
+	self.events:shift(move)
 end
 
 -- Every frame in the garage.
@@ -187,6 +201,8 @@ function Extras.idle(self: any)
 	self.isUp = true
 	Rain.stop()
 	Backdrop.hide()
+	Pops.clear()
+	self.events:hide()
 	Rumble.stop()
 	self.wasRaining, self.wasNight = false, nil
 	if self.lesson then

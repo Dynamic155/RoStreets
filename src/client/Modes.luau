@@ -182,7 +182,7 @@ end
 
 -- Every frame on the road alone. progress: how far along the road the car is.
 function Modes.update(self: any, dt: number, world: any, view: any, me: any, progress: number)
-	if self.kind == Rules.ENDLESS then
+	if self.kind == Rules.ENDLESS or self.kind == Rules.HIGHWAY then
 		return
 	end
 	local runs = self.runs

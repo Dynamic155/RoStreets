@@ -22,6 +22,7 @@ local LobbyRoom = require("./LobbyRoom")
 local RecordsRoom = require("./RecordsRoom")
 local ShopRoom = require("./ShopRoom")
 local TodayRoom = require("./TodayRoom")
+local TuneRoom = require("./TuneRoom")
 local Style = require("./Style")
 local Views = require("./Views")
 local Sky = require("./Sky")
@@ -269,7 +270,7 @@ local function buildList(self: any, name: string, title: string, titleSize: numb
 		Style.edge(Style.words(top, words, titleSize, Style.marker, Style.chalk, MARGIN - 6 + (i - 1) * 70, 36 + (i - 1) * titleSize * 1.0, 700, { Rotation = -2 }), 2)
 	end
 	local isLong = #entries > 6
-	on.list = column(top, entries, y, if #entries > 8 then 36 elseif #entries > 7 then 40 elseif isLong then 44 else 50, if #entries > 8 then 46 elseif #entries > 7 then 52 elseif isLong then 59 else 68, function(i)
+	on.list = column(top, entries, y, if #entries > 9 then 34 elseif #entries > 8 then 36 elseif #entries > 7 then 40 elseif isLong then 44 else 50, if #entries > 9 then 43 elseif #entries > 8 then 46 elseif #entries > 7 then 52 elseif isLong then 59 else 68, function(i)
 		on.list.choose(i)
 	end, function(i)
 		local run = entries[i].run
@@ -317,6 +318,7 @@ local function build(self: any, name: string)
 			{ name = "Play", note = "one more run", run = function() self:go("Play") end },
 			{ name = "Cars", note = "keys on the hook", run = function() self:go("Cars") end },
 			{ name = "Customize", note = "she needs work", run = function() self:go("Customize") end },
+			{ name = "Tuning", note = "brakes, height, springs", run = function() self:go("Tuning") end },
 			{ name = "Shop", note = "for Robux", run = function() self:go("Shop") end },
 			{ name = "Today", note = "three small jobs", run = function() self:go("Today") end },
 			{ name = "Records", note = "who is the fastest?", run = function() self:go("Records") end },
@@ -376,6 +378,8 @@ local function build(self: any, name: string)
 		LobbyRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Cars" then
 		CarsRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
+	elseif name == "Tuning" then
+		TuneRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Shop" then
 		ShopRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Guide" then
@@ -1017,14 +1021,14 @@ function Menu.look(self: any, isAtOnce: boolean?)
 		-- Trailers have a hall of their own.
 		self.visuals.trailer.isOut, isAtOnce = isTowing, true
 	end
-	if name ~= "Customize" and name ~= "Shop" and name ~= "Cars" then
+	if name ~= "Customize" and name ~= "Shop" and name ~= "Cars" and name ~= "Tuning" then
 		local frame, share = Garage.shot(name, nil, nil, self.visuals.spec.far)
 		self.camera:hold(frame, Garage.lens(Garage.shots[name].fov, share), isAtOnce)
 		return
 	end
 	local what, page = "", bookOf(self).pages[self.page]
 	local views = VIEWS[self.visuals.spec.id] or Views.of(self.visuals.spec.id)
-	local view = views.shop
+	local view: any = if name == "Tuning" then { eye = views.sides.eye * 1.28, look = views.sides.look } else views.shop
 	if name == "Shop" then
 		local key = Offers.order[self.screens.Shop.list.at]
 		view = if key == "glow" then views.under elseif key == "plate" then views.plate else views.shop
@@ -1059,7 +1063,7 @@ function Menu.look(self: any, isAtOnce: boolean?)
 	end
 	local frame, share = Garage.view(name, self.visuals.spec.far, isTowing, eye, view.look)
 	-- Aims a little to the left of the car and below it, so that it stands clear of the writing.
-	self.camera:hold(frame * CFrame.Angles(math.rad(-4), math.rad(7), 0), Garage.lens(45, share), isAtOnce)
+	self.camera:hold(frame * CFrame.Angles(math.rad(-4), math.rad(if name == "Tuning" then 15 else 7), 0), Garage.lens(45, share), isAtOnce)
 end
 
 local function enter(self: any, name: string)
@@ -1233,7 +1237,7 @@ function Menu.update(self: any, dt: number)
 	if self.sprayIn <= 0 then
 		self:spray()
 	end
-	if (self.room == "Customize" or self.room == "Shop" or self.room == "Cars") and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+	if (self.room == "Customize" or self.room == "Shop" or self.room == "Cars" or self.room == "Tuning") and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
 		local delta = UserInputService:GetMouseDelta()
 		self.spin -= delta.X * 0.006
