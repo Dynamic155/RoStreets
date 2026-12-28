@@ -25,6 +25,7 @@ function Modes.new(parts: any)
 		runs = parts.runs,
 		board = ModeHud.new(),
 		kind = Rules.ENDLESS,
+		onGate = function(_place: CFrame, _half: number) end, -- driven through
 		score = nil :: any, -- of the run that this belongs to
 		clock = nil :: Rules.Clock?,
 		chase = nil :: any,
@@ -116,6 +117,14 @@ end
 
 Modes.stand = stand
 
+-- The gate that has just been driven through goes off.
+function Modes.boom(self: any)
+	local gate = self.gate
+	if gate and gate.folder.Parent then
+		self.onGate(gate.line.CFrame, gate.line.Size.X / 2)
+	end
+end
+
 local function beat(self: any, dt: number, world: any, progress: number)
 	local clock = self.clock :: Rules.Clock
 	local before = clock.left
@@ -123,6 +132,7 @@ local function beat(self: any, dt: number, world: any, progress: number)
 	if given and points then
 		self.board:more(given)
 		self.runs.score:bonus("Checkpoint", points)
+		self:boom()
 		Sounds.play("buy", nil, 0.7)
 	elseif clock.left < 10 and math.ceil(clock.left) < math.ceil(before) then
 		Sounds.play("tick", nil, 1, if clock.left < 4 then 1.25 else 1)

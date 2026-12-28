@@ -27,6 +27,7 @@ local TuneRoom = require("./TuneRoom")
 local Style = require("./Style")
 local Views = require("./Views")
 local Sky = require("./Sky")
+local Burst = require("./Burst")
 local Sounds = require("./Sounds")
 local Swipe = require("./Swipe")
 
@@ -146,9 +147,33 @@ function Menu.tag(self: any)
 	self:count()
 end
 
+-- The figure on the tag runs up or down to what it is now.
+function Menu.roll(self: any, cash: number)
+	local from = self.shownCash or cash
+	self.shownCash, self.rolls = cash, (self.rolls or 0) + 1
+	local mine = self.rolls
+	if from == cash or not self.gui.Enabled then
+		self.money.Text = `${Style.count(cash)}`
+		return
+	end
+	self.money.Parent.Rotation = 7
+	Style.move(self.money.Parent, 0.5, { Rotation = 2.5 }, Enum.EasingStyle.Back)
+	task.spawn(function()
+		local start = os.clock()
+		while self.rolls == mine do
+			local t = math.min((os.clock() - start) / 0.7, 1)
+			self.money.Text = `${Style.count(from + (cash - from) * (1 - (1 - t) ^ 3))}`
+			if t >= 1 then
+				return
+			end
+			task.wait()
+		end
+	end)
+end
+
 function Menu.count(self: any)
 	local cash = self.stock.cash
-	self.money.Text = `${Style.count(cash)}`
+	self:roll(cash)
 	local goal = Goal.next(self.stock.garages, self.stock.garage)
 	self.want.Visible = goal ~= nil and self.room == "Main"
 	if goal then
@@ -996,6 +1021,7 @@ function Menu.take(self: any)
 	self.isBuying = false
 	if ok then
 		Sounds.play("buy")
+		Burst.play(0.5, 0.45, 28)
 		if what == "finish" or what == "wrap" then
 			local paint = table.clone(self.stock.garage.paint)
 			paint[what] = thing.id
@@ -1101,6 +1127,9 @@ local function enter(self: any, name: string)
 		begin()
 	end
 	on.root.Visible = true
+	-- Everything slides into its place while the swipe goes off.
+	on.root.Position = UDim2.fromOffset(-46, 0)
+	Style.move(on.root, 0.45, { Position = UDim2.fromOffset(0, 0) })
 	self:count()
 	self:look(true)
 end

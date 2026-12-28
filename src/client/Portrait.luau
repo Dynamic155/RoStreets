@@ -187,14 +187,13 @@ local DRAW: { [string]: (add: (Piece) -> (), mood: string) -> () } = {
 	end,
 }
 
--- A picture of somebody in a round frame. Returns the frame, and a function that changes the face.
+-- A picture of somebody, square. Returns the frame, and a function that changes the face.
 function Portrait.new(parent: Instance, who: string, size: number, props: { [string]: any }?): (any, (string) -> ())
-	-- A group cuts off what sticks out of its round corners; an ordinary frame would only do so along straight edges.
+	-- A group cuts off everything that sticks out, turned pieces too; an ordinary frame would let those through.
 	local frame = Style.make("CanvasGroup", parent, { Size = UDim2.fromOffset(size, size), BackgroundColor3 = WHITE, ClipsDescendants = true })
 	for name, value in props or {} do
 		frame[name] = value
 	end
-	Style.make("UICorner", frame, { CornerRadius = UDim.new(0.5, 0) })
 	local shown = ""
 	local z = frame.ZIndex
 	local function show(mood: string)
@@ -222,6 +221,24 @@ function Portrait.new(parent: Instance, who: string, size: number, props: { [str
 	end
 	show("calm")
 	return frame, show
+end
+
+-- The same as a snapshot: a white edge, wider at the bottom, and a bit of tape if it hangs somewhere. Returns the snapshot
+-- and what changes the face. size: of the picture itself.
+function Portrait.photo(parent: Instance, who: string, size: number, color: { number }, props: { [string]: any }?, isTaped: boolean?): (any, (string) -> ())
+	local edge = math.max(3, math.floor(size * 0.07 + 0.5))
+	local photo = Style.make("Frame", parent, { Size = UDim2.fromOffset(size + edge * 2, size + edge * 3), BackgroundColor3 = rgb(250, 248, 240) })
+	for name, value in props or {} do
+		photo[name] = value
+	end
+	local z = photo.ZIndex
+	Style.make("Frame", photo, { ZIndex = z - 1, Position = UDim2.fromOffset(2, 3), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.7 })
+	Style.make("Frame", photo, { ZIndex = z, Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(250, 248, 240) })
+	local _, look = Portrait.new(photo, who, size, { Position = UDim2.fromOffset(edge, edge), ZIndex = z, BackgroundColor3 = rgb(color[1], color[2], color[3]) })
+	if isTaped then
+		Style.strip(photo, Style.tape, #who, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 1), Size = UDim2.fromOffset(size * 0.5, math.max(9, size * 0.17)), Rotation = 4, ZIndex = z + 1 })
+	end
+	return photo, look
 end
 
 function Portrait.has(who: string): boolean

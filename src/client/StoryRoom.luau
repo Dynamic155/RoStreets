@@ -1,5 +1,5 @@
 --!strict
--- The phone of the smallest odd-job company in town: who has written, what they want, and the button to take the job.
+-- What came in for the smallest odd-job company in town: who has rung, what they want, and the button to take the job.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Jobs = require(Shared.Story.Jobs)
 local People = require(Shared.Story.People)
@@ -13,17 +13,12 @@ local StoryRoom = {}
 
 local Key = Enum.KeyCode
 local rgb = Color3.fromRGB
-local CENTER = Enum.TextXAlignment.Center
-local CASE, PAGE, PINK, GOLD, LILAC, GONE = rgb(58, 50, 74), rgb(250, 243, 250), rgb(255, 104, 136), rgb(255, 190, 60), rgb(236, 226, 246), rgb(212, 204, 216)
-local WHITE = Color3.new(1, 1, 1)
-local CARD, STEP = 78, 86
-local WIDE, TALL = 420, 660 -- of the phone
-local TEXT, LINE = 19, 21
-
-local function round(target: any, by: number): any
-	Style.make("UICorner", target, { CornerRadius = UDim.new(0, by) })
-	return target
-end
+local RIGHT = Enum.TextXAlignment.Right
+local GOLD, SLIP = rgb(238, 176, 52), rgb(246, 243, 233)
+local STEP, FIRST = 82, 134
+local W, H = 500, 660 -- of the sheet
+local INNER, ROOM = W - 64, 386 -- and of what is on it; ROOM is how high the chat is
+local TEXT, LINE = 20, 21
 
 -- How many lines words take in so much room, and how wide the longest is. Letters are counted a little too wide.
 function StoryRoom.wrap(text: string, room: number, size: number): (number, number)
@@ -52,85 +47,93 @@ end
 function StoryRoom.build(menu: any, tools: any)
 	local on = tools.screen(menu, "Story")
 	local side = tools.corner(menu, on, 0, 0, 480, 720)
-	Style.edge(Style.words(side, "Night Shift", 56, Style.marker, Style.chalk, 40, 22, 420, { Rotation = -2 }), 2)
-	local total = Style.words(side, "", 21, Style.bold, Style.chalk, 46, 92, 400)
+	Style.edge(Style.words(side, "Night Shift", 60, Style.marker, Style.chalk, 58, 24, 420, { Rotation = -2 }), 2)
+	local total = Style.words(side, "", 21, Style.marker, Style.tape, 64, 96, 400, { Rotation = -1 })
 	Style.edge(total)
+	-- Who has rung: a snapshot each, with the tape behind the one that is being read.
+	local tape = Style.strip(side, Style.tape, 12, { Position = UDim2.fromOffset(42, FIRST), Size = UDim2.fromOffset(424, STEP - 6), Rotation = -0.6, Visible = false })
 	local rows: { any } = {}
 	local choose: (number, boolean?) -> ()
 	for i, job in Jobs.list do
-		local card = round(Style.make("TextButton", side, { Position = UDim2.fromOffset(40, 128 + (i - 1) * STEP), Size = UDim2.fromOffset(400, CARD), BackgroundTransparency = 0, BackgroundColor3 = PAGE }), 22)
-		local c = People[job.who].color
-		local face = Portrait.new(card, job.who, 58, { Position = UDim2.fromOffset(10, 10), BackgroundColor3 = rgb(c[1], c[2], c[3]) })
-		local lock = round(Style.make("Frame", card, { Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(58, 58), BackgroundColor3 = GONE }), 99)
-		Style.words(lock, "?", 36, Style.black, WHITE, 0, 8, 58, { TextXAlignment = CENTER })
-		local name = Style.words(card, "", 23, Style.black, Style.ink, 82, 10, 210)
-		local short = Style.words(card, "", 18, Style.text, Style.ink, 82, 40, 230)
+		local card = Style.make("TextButton", side, { Position = UDim2.fromOffset(58, FIRST + (i - 1) * STEP), Size = UDim2.fromOffset(400, STEP - 6), ZIndex = 2 })
+		local tilt = if i % 2 == 0 then 2.5 else -3
+		local face = Portrait.photo(card, job.who, 52, People[job.who].color, { Position = UDim2.fromOffset(6, 6), Rotation = tilt, ZIndex = 4 })
+		local lock = Style.make("Frame", card, { Position = UDim2.fromOffset(6, 6), Size = UDim2.fromOffset(60, 64), Rotation = tilt, BackgroundColor3 = Style.shade, ZIndex = 3 })
+		Style.words(lock, "?", 38, Style.marker, Style.ink, 0, 8, 60, { TextXAlignment = Enum.TextXAlignment.Center, TextTransparency = 0.35, ZIndex = 4 })
+		local name = Style.words(card, "", 30, Style.black, Style.chalk, 84, 6, 220, { ZIndex = 3 })
+		local short = Style.words(card, "", 18, Style.bold, Style.chalk, 84, 42, 240, { ZIndex = 3 })
+		local edges = { Style.edge(name), Style.edge(short) }
 		local stars = {}
 		for k = 1, 3 do
-			local box, paint = NightHud.star(card, 400 - 92 + (k - 1) * 30, 39, 28, 1)
+			local box, paint = NightHud.star(card, 326 + (k - 1) * 29, 38, 28, 4)
 			stars[k] = { box = box, paint = paint }
 		end
-		local new = round(Style.make("Frame", card, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 6, 0, -8), Size = UDim2.fromOffset(54, 26), BackgroundColor3 = PINK, Rotation = 6, ZIndex = 3 }), 13)
-		Style.words(new, "new!", 17, Style.black, WHITE, 0, 2, 54, { TextXAlignment = CENTER, ZIndex = 4 })
+		local new = Style.words(card, "new", 26, Style.marker, Style.red, 330, 18, 80, { Rotation = -8, ZIndex = 5 })
+		Style.make("UIStroke", new, { Color = Style.chalk, Thickness = 2 })
 		card.Activated:Connect(function()
 			choose(i)
 		end)
-		rows[i] = { card = card, face = face, lock = lock, name = name, short = short, stars = stars, new = new }
+		rows[i] = { card = card, face = face, lock = lock, name = name, short = short, stars = stars, new = new, edges = edges }
 	end
 
-	-- The phone itself.
-	local place = tools.corner(menu, on, 0, 0.5, 940, 700)
-	local phone = round(Style.make("Frame", place, { Position = UDim2.fromOffset(486, 20), Size = UDim2.fromOffset(WIDE, TALL), BackgroundColor3 = CASE }), 44)
-	-- Two round ears, because the boss chose it.
-	for _, x in { 78, WIDE - 78 } do
-		round(Style.make("Frame", phone, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(x, 8), Size = UDim2.fromOffset(62, 62), Rotation = 45, BackgroundColor3 = CASE, ZIndex = 0 }), 14)
-	end
-	local page = round(Style.make("Frame", phone, { Position = UDim2.fromOffset(14, 14), Size = UDim2.fromOffset(WIDE - 28, TALL - 28), BackgroundColor3 = PAGE }), 32)
-	local W = WIDE - 28
-	local head = Style.make("Frame", page, { Size = UDim2.fromOffset(W, 78), BackgroundColor3 = LILAC, ZIndex = 3 })
-	round(head, 32)
-	local who = Style.words(head, "", 25, Style.black, Style.ink, 86, 12, 280, { ZIndex = 4 })
-	local about = Style.words(head, "", 17, Style.text, Style.ink, 86, 42, 290, { ZIndex = 4 })
-	local chat = Style.make("ScrollingFrame", page, {
-		BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 84), Size = UDim2.fromOffset(W, 442), ScrollBarThickness = 4, ScrollBarImageColor3 = CASE, ScrollingDirection = Enum.ScrollingDirection.Y, ElasticBehavior = Enum.ElasticBehavior.Never, CanvasSize = UDim2.fromOffset(0, 442),
+	-- The sheet with the messages.
+	local place = tools.corner(menu, on, 0, 0.5, 1000, 700)
+	local sheet = Style.make("Frame", place, { Position = UDim2.fromOffset(480, 20), Size = UDim2.fromOffset(W, H), BackgroundColor3 = Style.paper })
+	Style.make("Frame", sheet, { ZIndex = 0, Position = UDim2.fromOffset(7, 8), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.shade, Rotation = -1 })
+	Style.make("Frame", sheet, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.paper })
+	local head = Style.make("Frame", sheet, { BackgroundTransparency = 1, Size = UDim2.fromOffset(W, 92), ZIndex = 3 })
+	local who = Style.words(head, "", 38, Style.black, Style.ink, 124, 12, 330, { ZIndex = 4 })
+	local about = Style.words(head, "", 18, Style.marker, Style.blue, 124, 56, 350, { ZIndex = 4 })
+	Style.make("Frame", sheet, { Position = UDim2.fromOffset(32, 90), Size = UDim2.fromOffset(INNER, 4), BackgroundColor3 = Style.ink, ZIndex = 2 })
+	local chat = Style.make("ScrollingFrame", sheet, {
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(32, 98), Size = UDim2.fromOffset(INNER, ROOM), ScrollBarThickness = 5, ScrollBarImageColor3 = Style.ink, ScrollingDirection = Enum.ScrollingDirection.Y, ElasticBehavior = Enum.ElasticBehavior.Never, CanvasSize = UDim2.fromOffset(0, ROOM),
 	})
-	local ask = Style.words(page, "", 18, Style.bold, Style.ink, 0, 532, W, { TextXAlignment = CENTER })
-	local go = round(Style.make("TextButton", page, { Position = UDim2.fromOffset(36, 564), Size = UDim2.fromOffset(W - 72, 54), BackgroundTransparency = 0, BackgroundColor3 = PINK }), 27)
-	local goes = Style.words(go, "Take the job", 26, Style.black, WHITE, 0, 10, W - 72, { TextXAlignment = CENTER })
-	on.rows, on.chat, on.go, on.phone = rows, chat, go, phone
+	Style.make("Frame", sheet, { Position = UDim2.fromOffset(32, 490), Size = UDim2.fromOffset(INNER, 4), BackgroundColor3 = Style.ink })
+	local ask = Style.words(sheet, "", 21, Style.bold, Style.ink, 32, 502, INNER)
+	local pays = Style.words(sheet, "", 25, Style.marker, Style.blue, 32, 499, INNER, { TextXAlignment = RIGHT })
+	local go = Style.make("TextButton", sheet, { Position = UDim2.fromOffset(32, 548), Size = UDim2.fromOffset(INNER, 66) })
+	local strip = Style.strip(go, Style.ink, 9, { Size = UDim2.fromScale(1, 1) })
+	local goes = Style.words(go, "Take the job", 32, Style.black, Style.chalk, 26, 11, 300, { ZIndex = 2 })
+	Style.words(go, if menu.isTouch then "" else "Enter", 22, Style.bold, Style.tape, 26, 19, INNER - 52, { ZIndex = 2, TextXAlignment = RIGHT })
+	go.MouseEnter:Connect(function()
+		Style.paint(strip, Style.red)
+	end)
+	go.MouseLeave:Connect(function()
+		Style.paint(strip, Style.ink)
+	end)
+	on.rows, on.chat, on.go, on.sheet = rows, chat, go, sheet
 
 	local done: { [string]: number } = {}
 	local at, shows, known = 0, 0, false
 	local headFace: any = nil
 
-	-- One bubble. Returns how far down it reaches.
-	local function bubble(line: Jobs.Line, y: number): number
+	-- One slip of paper. isSame: from whoever wrote the last one. Returns how far down it reaches.
+	local function slip(line: Jobs.Line, y: number, isSame: boolean): number
 		local isYou = line.who == "you"
-		local x = if isYou then 0 else 54
-		if not isYou then
-			local c = People[line.who].color
-			Portrait.new(chat, line.who, 38, { Position = UDim2.fromOffset(10, y), BackgroundColor3 = rgb(c[1], c[2], c[3]) })
-		end
 		local made: any
 		local bottom: number
+		if not isYou and not isSame then
+			Portrait.photo(chat, line.who, 38, People[line.who].color, { Position = UDim2.fromOffset(0, y), ZIndex = 3 })
+		end
 		if line.face then
 			-- A sticker.
-			local c = People[line.who].color
-			made = round(Style.make("Frame", chat, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(112, 112), BackgroundColor3 = WHITE }), 99)
-			local _, look = Portrait.new(made, line.who, 104, { Position = UDim2.fromOffset(4, 4), BackgroundColor3 = rgb(c[1], c[2], c[3]) })
+			local photo, look = Portrait.photo(chat, line.who, 88, People[line.who].color, { Position = UDim2.fromOffset(60, y + 6), ZIndex = 3 }, true)
 			look(line.face)
-			bottom = y + 112 + 9
+			made, bottom = photo, y + 124
 		else
 			local text = line.text or ""
-			local lines, wide = StoryRoom.wrap(text, 256, TEXT)
-			local w, h = math.min(wide * 1.06, 262) + 34, lines * LINE + 18
-			local c = People[line.who]
-			made = round(Style.make("Frame", chat, { Position = UDim2.fromOffset(if isYou then W - w - 14 else x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = if isYou then PINK else rgb(c.color[1], c.color[2], c.color[3]) }), 18)
-			Style.words(made, text, TEXT, Style.bold, if isYou then WHITE else Style.ink, 16, 8, w - 24, { Size = UDim2.fromOffset(w - 24, h - 14), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Center })
-			bottom = y + h + 9
+			local lines, wide = StoryRoom.wrap(text, 296, TEXT)
+			local w, h = math.min(wide * 1.06, 304) + 40, lines * LINE + 17
+			made = Style.make("Frame", chat, { BackgroundTransparency = 1, Position = UDim2.fromOffset(if isYou then INNER - w - 10 else 54, y), Size = UDim2.fromOffset(w, h), ZIndex = 2 })
+			Style.strip(made, if isYou then Style.tape else SLIP, #text, { Size = UDim2.fromScale(1, 1), ZIndex = 2 })
+			Style.words(made, text, TEXT, Style.bold, Style.ink, 20, 7, w - 30, { Size = UDim2.fromOffset(w - 30, h - 14), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 3 })
+			bottom = y + h + 8
+			if not isYou and not isSame then
+				bottom = math.max(bottom, y + 56)
+			end
 		end
-		local scale = Style.make("UIScale", made, { Scale = 0.6 })
-		Style.move(scale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+		local scale = Style.make("UIScale", made, { Scale = 0.75 })
+		Style.move(scale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
 		return bottom
 	end
 
@@ -144,7 +147,7 @@ function StoryRoom.build(menu: any, tools: any)
 			end
 		end
 		chat.CanvasPosition = Vector2.zero
-		chat.CanvasSize = UDim2.fromOffset(0, 442)
+		chat.CanvasSize = UDim2.fromOffset(0, ROOM)
 		task.spawn(function()
 			local y = 10
 			for i, line in job.chat do
@@ -154,9 +157,9 @@ function StoryRoom.build(menu: any, tools: any)
 				if shows ~= mine then
 					return
 				end
-				y = bubble(line, y)
-				chat.CanvasSize = UDim2.fromOffset(0, math.max(442, y + 8))
-				local down = Vector2.new(0, math.max(0, y + 8 - 442))
+				y = slip(line, y, i > 1 and job.chat[i - 1].who == line.who)
+				chat.CanvasSize = UDim2.fromOffset(0, math.max(ROOM, y + 8))
+				local down = Vector2.new(0, math.max(0, y + 8 - ROOM))
 				if isSlow then
 					Sounds.play("tick", nil, 0.6, if line.who == "you" then 1.1 else 1.35)
 					Style.move(chat, 0.2, { CanvasPosition = down })
@@ -175,13 +178,17 @@ function StoryRoom.build(menu: any, tools: any)
 			row.face.Visible, row.lock.Visible = isOpen, not isOpen
 			row.name.Text = if isOpen then People[job.who].name else "Unknown number"
 			row.short.Text = if isOpen then job.short elseif sum < job.needs then `rings at {job.needs} stars` else "rings after the one above"
-			row.name.TextTransparency, row.short.TextTransparency = if isOpen then 0 else 0.45, if isOpen then 0 else 0.35
-			for k, star in row.stars do
-				star.box.Visible = isOpen
-				star.paint(if k <= have then GOLD else GONE)
+			local isHere = i == at
+			row.name.TextColor3 = if isHere then Style.ink elseif isOpen then Style.chalk else Style.grey
+			row.short.TextColor3 = row.name.TextColor3
+			for _, edge in row.edges do
+				edge.Enabled = not isHere
 			end
 			row.new.Visible = known and isOpen and have == 0
-			row.card.BackgroundColor3 = if i == at then rgb(255, 222, 150) elseif isOpen then PAGE else rgb(226, 220, 230)
+			for k, star in row.stars do
+				star.box.Visible = isOpen and not row.new.Visible
+				star.paint(if k <= have then (if isHere then Style.red else GOLD) elseif isHere then rgb(190, 160, 92) else rgb(96, 90, 82))
+			end
 		end
 	end
 
@@ -195,22 +202,28 @@ function StoryRoom.build(menu: any, tools: any)
 			return
 		end
 		at = i
-		if not isQuiet then
-			Sounds.play("click")
+		local to = { Position = UDim2.fromOffset(42, FIRST + (i - 1) * STEP), Rotation = if i % 2 == 0 then 0.6 else -0.6 }
+		if isQuiet or not tape.Visible then
+			tape.Position, tape.Rotation = to.Position, to.Rotation
+		else
+			Style.move(tape, 0.18, to)
+			Sounds.play("hover", nil, 0.7)
 		end
+		tape.Visible = true
 		local person = People[job.who]
 		who.Text, about.Text = person.name, person.about
 		if headFace then
 			headFace:Destroy()
 		end
-		local face, look = Portrait.new(head, job.who, 60, { Position = UDim2.fromOffset(16, 9), ZIndex = 4, BackgroundColor3 = rgb(person.color[1], person.color[2], person.color[3]) })
+		local face, look = Portrait.photo(head, job.who, 72, person.color, { Position = UDim2.fromOffset(30, -8), Rotation = -4, ZIndex = 5 }, true)
 		headFace = face
 		look("happy")
 		local km = string.format("%.1f km", job.metres / 1000)
 		if menu.stock.settings.mph == 1 then
 			km = string.format("%.1f mi", job.metres / 1609.344)
 		end
-		ask.Text = `{job.kind}, {km}, up to ${Style.count(job.cash)}`
+		ask.Text = `{job.kind}, {km}`
+		pays.Text = `up to ${Style.count(job.cash)}`
 		goes.Text = if job.kind == "Race" then "Bring it on" elseif (done[job.id] or 0) > 0 then "Take it again" else "Take the job"
 		write(job, (done[job.id] or 0) == 0)
 		draw()

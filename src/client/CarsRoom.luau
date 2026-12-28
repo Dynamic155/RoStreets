@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Cars = require(Shared.Garage.Cars)
 local Tune = require(Shared.Vehicle.Tune)
+local Burst = require("./Burst")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
@@ -118,6 +119,9 @@ function CarsRoom.build(menu: any, tools: any): any
 		local ok = if isOwned then stock:drive(car.id) else stock:buyCar(car.id)
 		isBusy = false
 		Sounds.play(if ok then (if isOwned then "fit" else "buy") else "no")
+		if ok and not isOwned then
+			Burst.play(0.5, 0.4, 60)
+		end
 		if menu.room == "Cars" then
 			on.refresh()
 		else

@@ -5,6 +5,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Catalog = require(Shared.Garage.Catalog)
 local Offers = require(Shared.Garage.Offers)
 local Market = require("./Market")
+local Burst = require("./Burst")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
@@ -176,6 +177,7 @@ function ShopRoom.build(menu: any, tools: any)
 		busy = false
 		if isBought then
 			Sounds.play("buy")
+			Burst.play(0.5, 0.4, 50)
 			say(if Offers.passes[key] then nil else "Thank you!")
 		end
 		on.refresh()

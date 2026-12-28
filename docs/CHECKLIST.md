@@ -18,6 +18,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Drive the highway.** Lane splits, how much the others move over, and the walls: slide along one, and hit one hard.
 - [ ] **Do the events.** Admin menu > Money truck starts one at once. Look at the letters over the road, the bar over the truck, and the money.
 - [ ] **Work the Night Shift.** All six jobs. Are the hearts fair, is Slash too fast or too slow, does his car look right, and can the chats be read on a phone?
+- [ ] **Look at the new effects.** Wind round the car in a slipstream, light behind it at night, rings, paper at gates, leaves, fireflies and sparks. Too much, too little, and does a phone keep up?
 - [ ] **Change the colour behind a livery.** Wraps, Colour behind it, on each of the eight, also with a pearl or metal finish.
 - [ ] **Turn the dials in Tuning.** Lowest, highest, and brakes all to the rear with anti-lock off.
 - [ ] **Look at the livelier world.** Stalls and signs in town, the skyline by day and at night, bins and boxes that fly, trucks that lose their load. Watch the frame rate, on a phone above all.

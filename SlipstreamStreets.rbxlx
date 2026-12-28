@@ -4652,7 +4652,7 @@ Options.list = {
 	{ id = "mph", name = "Speed in", about = "What the dial reads", start = 0, choices = { { "km/h", 0 }, { "mph", 1 } } },
 	{ id = "shake", name = "Camera shake", about = "Knocks, crashes and nitrous", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
 	{ id = "replay", name = "Crash replay", about = "The big crash once more, slowly", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
-	{ id = "rush", name = "Speed effects", about = "Streaks, dust and dark edges at speed", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
+	{ id = "rush", name = "Speed effects", about = "Streaks, wind, leaves and scraps of paper", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
 	{ id = "wide", name = "Field of view", about = "How much you see beside the car", start = 0, choices = { { "Narrow", -8 }, { "Normal", 0 }, { "Wide", 10 } } },
 	{ id = "rumble", name = "Controller rumble", about = "Feel the road and the knocks in a gamepad", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
 	off("Steering help", "steering", "Turns no further than the tires can hold"),
@@ -30011,6 +30011,95 @@ return Bugs
         </Item>
         <Item class="ModuleScript" referent="1314">
           <Properties>
+            <string name="Name">Burst</string>
+            <string name="Source"><![CDATA[--!strict
+-- Scraps of coloured paper that fly across the screen when something is worth it: a purchase, a record, a star. A few
+-- frames that are used over and over.
+local Players = game:GetService("Players")
+local Style = require("./Style")
+
+local Burst = {}
+
+local MOST = 60
+local COLORS = { Style.tape, Style.red, Style.blue, Style.chalk, Color3.fromRGB(238, 176, 52) }
+type Scrap = { frame: any, x: number, y: number, vx: number, vy: number, spin: number, turn: number, age: number, lasts: number, wide: number, high: number }
+local scraps: { Scrap } = {}
+local nextOne = 1
+local gui: any = nil
+local isRunning = false
+
+local function run()
+	isRunning = true
+	local last = os.clock()
+	while true do
+		task.wait()
+		local now = os.clock()
+		local dt = math.min(now - last, 0.05)
+		last = now
+		local isAny = false
+		for _, s in scraps do
+			if s.age < s.lasts then
+				s.age += dt
+				isAny = true
+				local drag = math.exp(-2.6 * dt)
+				s.vx *= drag
+				s.vy = s.vy * drag + 1.9 * dt
+				s.x += s.vx * dt
+				s.y += s.vy * dt
+				s.turn += s.spin * dt
+				-- Paper turns over as it falls: it gets thin and wide again.
+				local flat = math.abs(math.cos(s.age * 7 + s.spin))
+				s.frame.Position = UDim2.fromScale(s.x + math.sin(s.age * 5 + s.spin) * 0.006, s.y)
+				s.frame.Size = UDim2.fromOffset(s.wide, math.max(2, s.high * flat))
+				s.frame.Rotation = s.turn
+				s.frame.BackgroundTransparency = math.clamp((s.age / s.lasts - 0.7) / 0.3, 0, 1)
+				if s.age >= s.lasts then
+					s.frame.Visible = false
+				end
+			end
+		end
+		if not isAny then
+			isRunning = false
+			gui.Enabled = false
+			return
+		end
+	end
+end
+
+-- x, y: where from, 0 to 1 of the screen.
+function Burst.play(x: number, y: number, count: number)
+	if not gui then
+		gui = Style.screen("Burst", 60, { IgnoreGuiInset = true })
+		gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	end
+	gui.Enabled = true
+	for _ = 1, math.min(count, MOST) do
+		local s = scraps[nextOne]
+		if not s then
+			s = { frame = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 30 }), x = 0, y = 0, vx = 0, vy = 0, spin = 0, turn = 0, age = 1, lasts = 1, wide = 8, high = 12 }
+			scraps[nextOne] = s
+		end
+		nextOne = nextOne % MOST + 1
+		local way, fast = math.random() * 2 * math.pi, 0.25 + math.random() * 0.75
+		s.x, s.y = x, y
+		s.vx, s.vy = math.cos(way) * fast * 0.62, math.sin(way) * fast - 0.45
+		s.spin, s.turn = (math.random() - 0.5) * 700, math.random(0, 360)
+		s.age, s.lasts = 0, 1.1 + math.random() * 0.9
+		s.wide, s.high = math.random(7, 13), math.random(9, 18)
+		s.frame.BackgroundColor3 = COLORS[math.random(1, #COLORS)]
+		s.frame.Visible = true
+	end
+	if not isRunning then
+		task.spawn(run)
+	end
+end
+
+return Burst
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="1315">
+          <Properties>
             <string name="Name">CarBody</string>
             <string name="Source"><![CDATA[--!strict
 -- Builds a modelled car from its mesh data and moves it with the chassis. Which car: see Shared/Garage/Cars.
@@ -30617,7 +30706,7 @@ return CarBody
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1315">
+        <Item class="ModuleScript" referent="1316">
           <Properties>
             <string name="Name">CarDamage</string>
             <string name="Source"><![CDATA[--!strict
@@ -31277,7 +31366,7 @@ return CarDamage
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1316">
+        <Item class="ModuleScript" referent="1317">
           <Properties>
             <string name="Name">CarSounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -31538,7 +31627,7 @@ return CarSounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1317">
+        <Item class="ModuleScript" referent="1318">
           <Properties>
             <string name="Name">CarVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -32031,7 +32120,7 @@ return CarVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1318">
+        <Item class="ModuleScript" referent="1319">
           <Properties>
             <string name="Name">CargoView</string>
             <string name="Source"><![CDATA[--!strict
@@ -32162,7 +32251,7 @@ return CargoView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1319">
+        <Item class="ModuleScript" referent="1320">
           <Properties>
             <string name="Name">CarsRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -32171,6 +32260,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Cars = require(Shared.Garage.Cars)
 local Tune = require(Shared.Vehicle.Tune)
+local Burst = require("./Burst")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
@@ -32285,6 +32375,9 @@ function CarsRoom.build(menu: any, tools: any): any
 		local ok = if isOwned then stock:drive(car.id) else stock:buyCar(car.id)
 		isBusy = false
 		Sounds.play(if ok then (if isOwned then "fit" else "buy") else "no")
+		if ok and not isOwned then
+			Burst.play(0.5, 0.4, 60)
+		end
 		if menu.room == "Cars" then
 			on.refresh()
 		else
@@ -32344,7 +32437,7 @@ return CarsRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1320">
+        <Item class="ModuleScript" referent="1321">
           <Properties>
             <string name="Name">ChanceCard</string>
             <string name="Source"><![CDATA[--!strict
@@ -32406,7 +32499,7 @@ return ChanceCard
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1321">
+        <Item class="ModuleScript" referent="1322">
           <Properties>
             <string name="Name">Chaos</string>
             <string name="Source"><![CDATA[--!strict
@@ -32544,7 +32637,7 @@ return Chaos
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1322">
+        <Item class="ModuleScript" referent="1323">
           <Properties>
             <string name="Name">ChaseCamera</string>
             <string name="Source"><![CDATA[--!strict
@@ -32757,7 +32850,7 @@ return ChaseCamera
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1323">
+        <Item class="ModuleScript" referent="1324">
           <Properties>
             <string name="Name">Controls</string>
             <string name="Source"><![CDATA[--!strict
@@ -32818,7 +32911,7 @@ return Controls
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1324">
+        <Item class="ModuleScript" referent="1325">
           <Properties>
             <string name="Name">Crash</string>
             <string name="Source"><![CDATA[--!strict
@@ -33139,7 +33232,7 @@ return Crash
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1325">
+        <Item class="ModuleScript" referent="1326">
           <Properties>
             <string name="Name">CrashEffects</string>
             <string name="Source"><![CDATA[--!strict
@@ -33355,7 +33448,7 @@ return CrashEffects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1326">
+        <Item class="ModuleScript" referent="1327">
           <Properties>
             <string name="Name">Deliveries</string>
             <string name="Source"><![CDATA[--!strict
@@ -33533,7 +33626,7 @@ return Deliveries
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1327">
+        <Item class="ModuleScript" referent="1328">
           <Properties>
             <string name="Name">EventHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -33684,7 +33777,7 @@ return EventHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1328">
+        <Item class="ModuleScript" referent="1329">
           <Properties>
             <string name="Name">Events</string>
             <string name="Source"><![CDATA[--!strict
@@ -34038,7 +34131,7 @@ return Events
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1329">
+        <Item class="ModuleScript" referent="1330">
           <Properties>
             <string name="Name">Extras</string>
             <string name="Source"><![CDATA[--!strict
@@ -34053,9 +34146,11 @@ local Jobs = require(Shared.Story.Jobs)
 local Owner = require(Shared.Scoring.Owner)
 local Backdrop = require("./Backdrop")
 local Bugs = require("./Bugs")
+local Burst = require("./Burst")
 local Chaos = require("./Chaos")
 local Events = require("./Events")
 local FirstDrive = require("./FirstDrive")
+local Fx = require("./Fx")
 local Meeting = require("./Meeting")
 local Modes = require("./Modes")
 local News = require("./News")
@@ -34090,6 +34185,11 @@ function Extras.new(parts: any)
 		parts.onCash()
 		self:want()
 	end, again = parts.onJob, phone = parts.onPhone, garage = parts.onGarage })
+	self.fx, self.effects = Fx.new(), parts.effects
+	self.night.fx = self.fx
+	self.modes.onGate = function(place: CFrame, half: number)
+		self.fx:cheer(place, half)
+	end
 	self.smash = Smash.new({ effects = parts.effects, chassis = parts.chassis, onHit = parts.onSmash, onSmash = function(thing: any, at: Vector3)
 		local points = parts.runs:smash(thing.worth or 20)
 		if points > 0 then
@@ -34184,6 +34284,7 @@ function Extras.settings(self: any, set: any)
 	self.replay.isWanted = set.replay == 1
 	Quality.set(set.quality)
 	Rumble.amount = set.rumble
+	self.fx.amount = set.rush
 end
 
 -- What is being saved for, on the board of the run. Call it whenever cash or cars have changed.
@@ -34198,6 +34299,30 @@ Extras.grip = Rain.grip
 Extras.pay = Rain.pay
 function Extras.isRaining(): boolean
 	return Rain.rain > 0.2
+end
+
+-- Past somebody, by a hand's breadth.
+function Extras.near(self: any, gap: number, car: any)
+	local me = self.me
+	if me and car then
+		local aside = (car.x - me.x) * math.cos(me.h) - (car.z - me.z) * math.sin(me.h)
+		self.fx:slivers(if aside > 0 then 1 else -1, if gap < 0.45 then 9 else 5, if gap < 0.45 then Style.tape else nil)
+	end
+end
+function Extras.split(self: any)
+	self.fx:slivers(-1, 8, Style.tape)
+	self.fx:slivers(1, 8, Style.tape)
+	self.fx:hoopla(Style.tape, 0.5)
+end
+-- Out of somebody's slipstream.
+function Extras.sling(self: any, charge: number)
+	self.fx:slivers(0, math.floor(6 + 12 * charge), nil)
+	self.fx:hoopla(Color3.fromRGB(214, 232, 255), charge)
+end
+-- Something was won.
+function Extras.cheer(self: any)
+	self.fx:confetti(self.fx.at + Vector3.new(0, 6, 0), self.fx.velocity * 0.9, 50, 42)
+	Burst.play(0.5, 0.3, 40)
 end
 
 function Extras.hit(strength: number)
@@ -34220,6 +34345,14 @@ function Extras.update(self: any, dt: number, now: any)
 			self.chaos:update(dt, now.world, now.me, others)
 			-- In a room everybody would have to see the same truck, so there are none there.
 			self.events:update(dt, now.traffic, now.me, chassis, now.isOut or self.lesson ~= nil or self:job() ~= nil or self.modes.kind == "Chase" or self.modes.kind == "Clock")
+		end
+		self.me = now.me
+		if not now.isWatching then
+			local isCoast = now.world:scene() == "Coast"
+			self.fx:update(dt, {
+				chassis = chassis, visuals = visuals, vehicle = vehicle, isInside = now.isInside, profile = if isCoast then "Coast" else now.world:profile(), isUnder = Tunnel.isUnder, isRaining = Rain.rain > 0.2, isNight = Sky.time == Sky.NIGHT,
+				combo = if now.score then now.score.combo or 1 else 1, isLocked = now.isLocked, effects = self.effects,
+			})
 		end
 		Pops.update(dt, chassis.AssemblyLinearVelocity * 0.72)
 		Backdrop.update(dt, chassis.Position, chassis.AssemblyLinearVelocity, now.world.originX, now.world.originZ, Tunnel.isUnder, self.modes.kind == "Chase" and self.modes.chase ~= nil and self.modes.chase.heat >= 2)
@@ -34264,6 +34397,7 @@ function Extras.shift(self: any, move: Vector3)
 	Pops.shift(move)
 	self.events:shift(move)
 	self.night:shiftWorld(move)
+	self.fx:shift(move)
 end
 
 -- Every frame in the garage.
@@ -34272,6 +34406,7 @@ function Extras.idle(self: any)
 	Rain.stop()
 	Backdrop.hide()
 	Pops.clear()
+	self.fx:clear()
 	self.events:hide()
 	Rumble.stop()
 	self.wasRaining, self.wasNight = false, nil
@@ -34306,7 +34441,7 @@ return Extras
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1330">
+        <Item class="ModuleScript" referent="1331">
           <Properties>
             <string name="Name">FirstDrive</string>
             <string name="Source"><![CDATA[--!strict
@@ -34481,7 +34616,7 @@ return FirstDrive
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1331">
+        <Item class="ModuleScript" referent="1332">
           <Properties>
             <string name="Name">ForceLines</string>
             <string name="Source"><![CDATA[--!strict
@@ -34586,7 +34721,406 @@ return ForceLines
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1332">
+        <Item class="ModuleScript" referent="1333">
+          <Properties>
+            <string name="Name">Fx</string>
+            <string name="Source"><![CDATA[--!strict
+-- The small pleasures of driving: wind that curls round the car, light that is drawn out behind it, rings when it is
+-- shot forward, scraps of paper when something is won, leaves it whirls up, and hearts from whoever sits in the back.
+-- Everything is made of plain parts and the pictures Roblox brings along, and used over and over.
+local UserInputService = game:GetService("UserInputService")
+local Quality = require("./Quality")
+local Style = require("./Style")
+
+local Fx = {}
+Fx.__index = Fx
+
+local M = 0.28
+local isPhone = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local MOST = if isPhone then 36 else 90 -- scraps in the air
+local rgb = Color3.fromRGB
+local PARTY = { Style.tape, rgb(226, 58, 48), rgb(66, 140, 226), rgb(250, 248, 240), rgb(255, 190, 60), rgb(240, 130, 170) }
+-- What lies beside each kind of road: by day.
+local LITTER: { [string]: { Color3 } } = {
+	City = { rgb(232, 228, 216), rgb(204, 176, 128), rgb(214, 140, 60) },
+	Rural = { rgb(126, 160, 70), rgb(222, 150, 56), rgb(190, 96, 46) },
+	Coast = { rgb(244, 178, 200), rgb(250, 220, 228), rgb(150, 180, 90) },
+}
+local OUT_OF_SIGHT = CFrame.new(0, -900, 0)
+
+type Scrap = { part: Part, at: Vector3, v: Vector3, turn: CFrame, spin: Vector3, age: number, lasts: number, falls: number, drag: number, sways: number, isGlow: boolean }
+
+local function ghost(name: string): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored, part.Transparency, part.Size = true, 1, Vector3.one
+	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+	return part
+end
+
+function Fx.new()
+	local folder = Instance.new("Folder")
+	folder.Name = "Fx"
+	folder.Parent = workspace
+	-- Rings stand across the way the car goes.
+	local hoop = ghost("Ring")
+	local ring = Instance.new("ParticleEmitter")
+	ring.Texture = "rbxasset://textures/particles/explosion01_shockwave_main.dds"
+	ring.Enabled, ring.Rate = false, 0
+	ring.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
+	ring.EmissionDirection = Enum.NormalId.Front
+	ring.SpreadAngle = Vector2.zero
+	ring.LightEmission = 1
+	ring.Lifetime = NumberRange.new(0.42)
+	ring.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(0.5, 0.6), NumberSequenceKeypoint.new(1, 1) })
+	ring.Parent = hoop
+	hoop.CFrame = OUT_OF_SIGHT
+	hoop.Parent = folder
+	return setmetatable({
+		folder = folder, hoop = hoop, ring = ring,
+		scraps = {} :: { Scrap }, nextOne = 1, parts = {} :: { Part }, frames = {} :: { CFrame },
+		notes = {} :: { any }, nextNote = 1,
+		chassis = nil :: BasePart?, spec = nil :: any, wind = {} :: { any }, tails = {} :: { any }, windy = 0,
+		at = Vector3.zero, velocity = Vector3.zero, frame = CFrame.identity,
+		combo = 1, leafIn = 0, flyIn = 0, sparkIn = 0, amount = 1,
+	}, Fx)
+end
+
+-- ---------------------------------------------------------------- Scraps
+
+local function scrap(self: any, at: Vector3, v: Vector3, size: Vector3, color: Color3, lasts: number, falls: number, drag: number, sways: number, isGlow: boolean?)
+	local s: Scrap = self.scraps[self.nextOne]
+	if not s then
+		local part = ghost("Scrap")
+		part.CFrame = OUT_OF_SIGHT
+		part.Parent = self.folder
+		s = { part = part, at = at, v = v, turn = CFrame.identity, spin = Vector3.zero, age = 0, lasts = 0, falls = 0, drag = 0, sways = 0, isGlow = false }
+		self.scraps[self.nextOne] = s
+	end
+	self.nextOne = self.nextOne % MOST + 1
+	s.at, s.v, s.age, s.lasts, s.falls, s.drag, s.sways, s.isGlow = at, v, 0, lasts, falls, drag, sways, isGlow == true
+	if s.sways > 0 then
+		s.turn = CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
+		s.spin = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 18
+	else
+		s.turn = if v.Magnitude > 0.1 then CFrame.lookAt(Vector3.zero, v) else CFrame.identity
+		s.spin = Vector3.zero
+	end
+	s.part.Size, s.part.Color = size, color
+	s.part.Material = if isGlow then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	s.part.Transparency = if isGlow then 0.35 else 0
+end
+
+local function some(self: any, count: number): number
+	return math.floor(count * Quality.share * (if isPhone then 0.6 else 1) * self.amount + 0.5)
+end
+
+-- Coloured paper, thrown up. along: how fast it is carried, studs/s.
+function Fx.confetti(self: any, at: Vector3, along: Vector3, count: number, up: number?)
+	for _ = 1, some(self, count) do
+		local way = Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 34 + Vector3.new(0, (up or 34) * (0.55 + math.random() * 0.6), 0)
+		scrap(self, at, along + way, Vector3.new(0.5, 0.04, 0.32) * (0.8 + math.random() * 0.7), PARTY[math.random(1, #PARTY)], 1.6 + math.random() * 1.2, 26, 1.5, 5)
+	end
+end
+
+-- Both posts of a gate go off.
+function Fx.cheer(self: any, place: CFrame, half: number)
+	for _, side in { -1, 1 } do
+		self:confetti((place * CFrame.new(side * half * 0.8, 6, 0)).Position, self.velocity * 0.75, 30, 40)
+	end
+	self:hoopla(Style.tape, 1)
+end
+
+-- Bright slivers of air that shoot past. side: -1 left, 1 right, 0 all round.
+function Fx.slivers(self: any, side: number, count: number, color: Color3?)
+	local shell = if self.spec then self.spec.shell / M else vector.create(3, 2.5, 8)
+	for _ = 1, some(self, count) do
+		local x = if side == 0 then (math.random() * 2 - 1) * shell.x * 1.5 else side * (shell.x + 0.3 + math.random() * 0.8)
+		local place = self.frame * Vector3.new(x, 0.6 + math.random() * shell.y * 2, -shell.z * (0.4 + math.random()))
+		scrap(self, place, self.velocity * 0.35, Vector3.new(0.07, 0.07, 3 + math.random() * 4), color or Style.chalk, 0.22 + math.random() * 0.16, 0, 0, 0, true)
+	end
+end
+
+-- A ring that opens round the car and flies along with it. strength: 0 to 1.
+function Fx.hoopla(self: any, color: Color3, strength: number)
+	local v = self.velocity
+	if self.amount <= 0 or v.Magnitude < 8 then
+		return
+	end
+	local ring: ParticleEmitter = self.ring
+	self.hoop.CFrame = CFrame.lookAt(self.at + Vector3.new(0, 2, 0) + v.Unit * 6, self.at + Vector3.new(0, 2, 0) + v.Unit * 7)
+	ring.Color = ColorSequence.new(color)
+	ring.Speed = NumberRange.new(v.Magnitude * 0.82)
+	ring.Size = NumberSequence.new(5, 14 + 16 * strength)
+	ring:Emit(1)
+end
+
+-- ---------------------------------------------------------------- What passengers think
+
+local function note(self: any): any
+	local n = self.notes[self.nextNote]
+	if not n then
+		local part = ghost("Note")
+		part.Size = Vector3.one * 0.2
+		local gui = Style.make("BillboardGui", part, { AlwaysOnTop = true, LightInfluence = 0, MaxDistance = 400, Size = UDim2.fromScale(1.7, 1.7), Enabled = false })
+		local pieces = {}
+		for i, side in { -1, 1 } do
+			pieces[i] = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5 + side * 0.2, 0.38), Size = UDim2.fromScale(0.48, 0.48) })
+			Style.make("UICorner", pieces[i], { CornerRadius = UDim.new(0.5, 0) })
+		end
+		pieces[3] = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.54), Size = UDim2.fromScale(0.49, 0.49), Rotation = 45 })
+		part.Parent = self.folder
+		n = { part = part, gui = gui, pieces = pieces, age = 9, isGood = true, x = 0, sway = 0 }
+		self.notes[self.nextNote] = n
+	end
+	self.nextNote = self.nextNote % 8 + 1
+	return n
+end
+
+-- A heart out of the roof: a red one goes up, a grey one drops behind.
+function Fx.heart(self: any, isGood: boolean)
+	local n = note(self)
+	n.age, n.isGood, n.x, n.sway = 0, isGood, (math.random() - 0.5) * 3, math.random() * 6
+	for _, piece in n.pieces do
+		piece.BackgroundColor3 = if isGood then rgb(232, 62, 74) else rgb(120, 116, 112)
+		piece.BackgroundTransparency = 0
+	end
+	n.gui.Enabled = true
+end
+
+-- ---------------------------------------------------------------- What hangs on the car
+
+local function trail(chassis: BasePart, a: Vector3, b: Vector3, color: Color3, glow: number): any
+	local one, two = Instance.new("Attachment"), Instance.new("Attachment")
+	one.Position, two.Position = a, b
+	one.Parent, two.Parent = chassis, chassis
+	local t = Instance.new("Trail")
+	t.Attachment0, t.Attachment1 = one, two
+	t.Color = ColorSequence.new(color)
+	t.FaceCamera = true
+	t.LightEmission, t.LightInfluence = glow, 1 - glow
+	t.MinLength = 0.3
+	t.Enabled = false
+	t.Parent = chassis
+	return { trail = t, one = one, two = two }
+end
+
+-- Another car, or the first one.
+local function dress(self: any, chassis: BasePart, spec: any, origin: CFrame, body: any)
+	for _, list in { self.wind, self.tails } do
+		for _, t in list do
+			t.trail:Destroy()
+			t.one:Destroy()
+			t.two:Destroy()
+		end
+		table.clear(list)
+	end
+	self.chassis, self.spec = chassis, spec
+	local s, middle = spec.shell / M, spec.middle / M
+	local thin = Vector3.new(0, 0.14, 0)
+	-- Where its lamps are, or about there.
+	local wide, high, back = s.x * 0.74, middle.y * 0.95, -middle.z + s.z * 0.99
+	for _, piece in if body then body.groups.Body else {} do
+		if piece.part.Name == "Body_TailLight" then
+			local at, size = piece.offset.Position, piece.part.Size
+			wide, high, back = math.max(size.X / 2 - 0.6, 1), at.Y, at.Z + size.Z / 2
+		end
+	end
+	for _, side in { -1, 1 } do
+		-- Off the roof, and off the flanks.
+		local roof = origin * Vector3.new(side * s.x * 0.62, middle.y + s.y * 0.96, -middle.z + s.z * 0.12)
+		local flank = origin * Vector3.new(side * (s.x + 0.1), middle.y * 0.95, -middle.z + s.z * 0.55)
+		table.insert(self.wind, trail(chassis, roof, roof + thin, rgb(236, 242, 250), 0.6))
+		table.insert(self.wind, trail(chassis, flank, flank + thin, rgb(236, 242, 250), 0.6))
+		local lamp = origin * Vector3.new(side * wide, high, back)
+		table.insert(self.tails, trail(chassis, lamp - thin, lamp + thin * 1.5, rgb(255, 44, 36), 1))
+	end
+end
+
+-- ---------------------------------------------------------------- Every frame
+
+export type Now = {
+	chassis: BasePart, visuals: any, vehicle: any, isInside: boolean, profile: string?, isUnder: boolean, isRaining: boolean, isNight: boolean, combo: number, isLocked: boolean, effects: any,
+}
+
+function Fx.update(self: any, dt: number, now: Now)
+	local chassis, vehicle = now.chassis, now.vehicle
+	local spec, origin = now.visuals.spec, now.visuals.origin
+	if self.chassis ~= chassis or self.spec ~= spec then
+		dress(self, chassis, spec, origin, now.visuals.body)
+	end
+	local v = chassis.AssemblyLinearVelocity
+	self.frame, self.velocity, self.at = chassis.CFrame * origin, v, chassis.CFrame.Position
+	local speed = v.Magnitude * M
+
+	-- Wind: thick while tucked in behind somebody, or shot forward.
+	local wake = math.max(vehicle.wake or 0, (vehicle.sling or 0) * 1.1, (vehicle.nitro or 0) * 0.8, math.clamp((speed - 50) / 40, 0, 0.6))
+	self.windy += (wake * self.amount - self.windy) * (1 - math.exp(-5 * dt))
+	local windy = if now.isInside or speed < 12 then 0 else self.windy
+	for _, t in self.wind do
+		local isOn = windy > 0.12
+		t.trail.Enabled = isOn
+		if isOn then
+			-- In steps, so that it is not written every frame.
+			local step = math.ceil(math.min(windy, 1) * 4)
+			if t.step ~= step then
+				t.step = step
+				t.trail.Transparency = NumberSequence.new(1 - 0.13 * step, 1)
+				t.trail.Lifetime = 0.12 + 0.05 * step
+			end
+		end
+	end
+	local drawn = if now.visuals.headlights and not now.isInside and self.amount > 0 then math.clamp((speed - 20) / 35, 0, 1) + (vehicle.nitro or 0) * 0.5 else 0
+	for _, t in self.tails do
+		t.trail.Enabled = drawn > 0.08
+		local step = math.ceil(math.min(drawn, 1) * 4)
+		if t.step ~= step then
+			t.step = step
+			t.trail.Transparency = NumberSequence.new(0.75 - 0.1 * step, 1)
+			t.trail.Lifetime = 0.05 + 0.06 * step
+		end
+	end
+
+	-- A combo that has grown by another five.
+	if now.combo < self.combo then
+		self.combo = now.combo
+	elseif math.floor(now.combo / 5) > math.floor(self.combo / 5) and not now.isLocked then
+		self.combo = now.combo
+		self:hoopla(Style.tape, 0.8)
+		self:confetti(self.at + Vector3.new(0, 5, 0), v * 0.9, 16)
+	else
+		self.combo = now.combo
+	end
+
+	-- The floor of the car on the road: sparks behind it.
+	self.sparkIn -= dt
+	if speed > 14 and self.sparkIn <= 0 and now.effects then
+		for _, wheel in vehicle.wheels do
+			local axle = wheel.axle
+			if wheel.isGrounded and wheel.springLength < axle.shortest + (axle.longest - axle.shortest) * 0.06 then
+				self.sparkIn = 0.07
+				local at = self.frame * Vector3.new(wheel.side * 2, 0.3, if axle.position > 0 then -spec.shell.z / M * 0.7 else spec.shell.z / M * 0.7)
+				now.effects:sparkle(at, -v.Unit + Vector3.new(0, 0.35, 0), v * 0.6, 7)
+				break
+			end
+		end
+	end
+
+	-- Leaves and scraps of paper whirl up behind.
+	self.leafIn -= dt
+	local litter = LITTER[now.profile or ""]
+	if litter and speed > 15 and self.leafIn <= 0 and not now.isRaining and not now.isUnder and self.amount > 0 then
+		self.leafIn = (0.32 - 0.2 * math.clamp((speed - 15) / 40, 0, 1)) / math.max(Quality.share * (if isPhone then 0.5 else 1), 0.2) * (0.5 + math.random())
+		local side = if math.random() < 0.5 then -1 else 1
+		local at = self.frame * Vector3.new(side * (spec.shell.x / M + math.random() * 2), 0.4, spec.shell.z / M + 1)
+		scrap(self, at, v * (0.35 + math.random() * 0.2) + self.frame.RightVector * side * (3 + math.random() * 7) + Vector3.new(0, 9 + math.random() * 9, 0), Vector3.new(0.42, 0.04, 0.3) * (0.7 + math.random() * 0.7), litter[math.random(1, #litter)], 1.3 + math.random() * 0.9, 17, 1.3, 7)
+	end
+	-- Fireflies beside a dark country road.
+	self.flyIn -= dt
+	if now.isNight and now.profile == "Rural" and self.flyIn <= 0 and not now.isRaining and not now.isUnder and self.amount > 0 then
+		self.flyIn = 0.16 / math.max(Quality.share, 0.2)
+		local side = if math.random() < 0.5 then -1 else 1
+		local ahead = if speed > 3 then v.Unit else self.frame.LookVector
+		local aside = Vector3.new(-ahead.Z, 0, ahead.X)
+		local at = self.at + ahead * (70 + math.random() * 130 + speed * 3) + aside * side * (26 + math.random() * 40) + Vector3.new(0, 1 + math.random() * 6, 0)
+		scrap(self, at, Vector3.new(math.random() - 0.5, math.random() * 0.5, math.random() - 0.5) * 5, Vector3.one * 0.3, rgb(214, 255, 120), 3 + math.random() * 2, 0, 0, 0, true)
+	end
+
+	-- Everything in the air.
+	local parts, frames = self.parts, self.frames
+	table.clear(parts)
+	table.clear(frames)
+	for _, s: Scrap in self.scraps do
+		if s.age >= s.lasts then
+			continue
+		end
+		s.age += dt
+		if s.age >= s.lasts then
+			s.part.Transparency = 1
+			table.insert(parts, s.part)
+			table.insert(frames, OUT_OF_SIGHT)
+			continue
+		end
+		if s.drag > 0 then
+			s.v *= math.exp(-s.drag * dt)
+		end
+		s.v -= Vector3.new(0, s.falls * dt, 0)
+		if s.sways > 0 then
+			-- Paper does not fall like a stone.
+			s.v = Vector3.new(s.v.X, math.max(s.v.Y, -9), s.v.Z)
+			s.at += Vector3.new(math.sin(s.age * 6 + s.spin.X) * s.sways * dt, 0, math.cos(s.age * 5 + s.spin.Y) * s.sways * dt)
+			local spin = s.spin * dt
+			s.turn *= CFrame.Angles(spin.X, spin.Y, spin.Z)
+		end
+		s.at += s.v * dt
+		local left = 1 - s.age / s.lasts
+		if left < 0.3 then
+			s.part.Transparency = 1 - left / 0.3 * (if s.isGlow then 0.65 else 1)
+		end
+		table.insert(parts, s.part)
+		table.insert(frames, CFrame.new(s.at) * s.turn)
+	end
+	if #parts > 0 then
+		workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+	for _, n in self.notes do
+		if n.age < 1.5 then
+			n.age += dt
+			local t = math.min(n.age / 1.5, 1)
+			local rise = if n.isGood then 2 + 6 * t else 3 + 3 * t - 9 * t * t
+			local behind = if n.isGood then 1 + 2 * t else 2 + 14 * t
+			n.part.CFrame = CFrame.new(self.frame * Vector3.new(n.x + math.sin(n.age * 5 + n.sway) * 0.7, (spec.middle.y + spec.shell.y) / M + rise, behind))
+			local size = if t < 0.15 then t / 0.15 * 1.3 elseif t < 0.3 then 1.3 - 0.3 * (t - 0.15) / 0.15 else 1
+			n.gui.Size = UDim2.fromScale(1.7 * size, 1.7 * size)
+			for _, piece in n.pieces do
+				piece.BackgroundTransparency = math.clamp((t - 0.65) / 0.35, 0, 1)
+			end
+			if t >= 1 then
+				n.gui.Enabled = false
+			end
+		end
+	end
+end
+
+-- The world has moved, studs.
+function Fx.shift(self: any, move: Vector3)
+	for _, s in self.scraps do
+		s.at += move
+	end
+	for _, list in { self.wind, self.tails } do
+		for _, t in list do
+			t.trail:Clear()
+		end
+	end
+	self.ring:Clear()
+end
+
+function Fx.clear(self: any)
+	for _, s in self.scraps do
+		if s.age < s.lasts then
+			s.age = s.lasts
+			s.part.Transparency = 1
+			s.part.CFrame = OUT_OF_SIGHT
+		end
+	end
+	for _, n in self.notes do
+		n.age = 9
+		n.gui.Enabled = false
+	end
+	for _, list in { self.wind, self.tails } do
+		for _, t in list do
+			t.trail.Enabled = false
+			t.trail:Clear()
+		end
+	end
+	self.combo, self.windy = 1, 0
+end
+
+return Fx
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="1334">
           <Properties>
             <string name="Name">Garage</string>
             <string name="Source"><![CDATA[--!strict
@@ -35330,7 +35864,7 @@ return Garage
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1333">
+        <Item class="ModuleScript" referent="1335">
           <Properties>
             <string name="Name">GuideRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -35431,7 +35965,7 @@ return GuideRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1334">
+        <Item class="ModuleScript" referent="1336">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[--!strict
@@ -35685,7 +36219,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1335">
+        <Item class="ModuleScript" referent="1337">
           <Properties>
             <string name="Name">Kits</string>
             <string name="Source"><![CDATA[--!strict
@@ -35752,7 +36286,7 @@ return Kits
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1336">
+        <Item class="ModuleScript" referent="1338">
           <Properties>
             <string name="Name">Lamps</string>
             <string name="Source"><![CDATA[--!strict
@@ -35840,7 +36374,7 @@ return Lamps
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1337">
+        <Item class="ModuleScript" referent="1339">
           <Properties>
             <string name="Name">LobbyRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -36166,7 +36700,7 @@ return LobbyRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1338">
+        <Item class="ModuleScript" referent="1340">
           <Properties>
             <string name="Name">Looks</string>
             <string name="Source"><![CDATA[--!strict
@@ -36264,7 +36798,7 @@ return Looks
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="1339">
+        <Item class="LocalScript" referent="1341">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -36816,11 +37350,13 @@ end, onNear = function(gap, car)
 		others:honk(car)
 	end
 	extras.modes:near(gap)
+	extras:near(gap, car)
 	extras.night:near()
 	-- Daring fills the tank.
 	nitro:reward(if gap < 0.45 then 0.16 else 0.08)
 end, onSplit = function(inRow)
 	-- Between two of them, that is something.
+	extras:split()
 	Sounds.play("gust", "World", 0.55, 1.1 + math.min(inRow, 8) * 0.05)
 	rushing:flash(1)
 	nitro:reward(0.12)
@@ -37354,6 +37890,7 @@ if party then
 					if is.rank == 1 then
 						partyHud:say(`Last one driving!   +${Style.count(is.prize or 0)}`, 5)
 						Sounds.play("buy")
+						extras:cheer()
 					else
 						partyHud:say(`Out, as number {is.rank}   +${Style.count(is.prize or 0)}`, 4)
 						task.delay(3.5, lookOn, room.round)
@@ -37361,6 +37898,9 @@ if party then
 				elseif is and is.finished and was and not was.finished then
 					hud:say(`{({ "First", "Second", "Third" })[is.rank] or `Number {is.rank}`}!   +${Style.count(is.prize or 0)}`, 4)
 					Sounds.play("buy")
+					if is.rank <= 3 then
+						extras:cheer()
+					end
 				end
 			end
 		end
@@ -37682,6 +38222,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 			if charge then
 				runs:sling(charge)
 				extras.modes:sling(charge)
+				extras:sling(charge)
 				nitro:reward(0.12 * charge)
 				rushing:flash(0.6 + 0.4 * charge)
 				camera:jolt(0.12 + 0.12 * charge)
@@ -37960,7 +38501,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1340">
+        <Item class="ModuleScript" referent="1342">
           <Properties>
             <string name="Name">Market</string>
             <string name="Source"><![CDATA[--!strict
@@ -38041,7 +38582,7 @@ return Market
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1341">
+        <Item class="ModuleScript" referent="1343">
           <Properties>
             <string name="Name">Meeting</string>
             <string name="Source"><![CDATA[--!strict
@@ -38217,7 +38758,7 @@ return Meeting
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1342">
+        <Item class="ModuleScript" referent="1344">
           <Properties>
             <string name="Name">Menu</string>
             <string name="Source"><![CDATA[--!strict
@@ -38249,6 +38790,7 @@ local TuneRoom = require("./TuneRoom")
 local Style = require("./Style")
 local Views = require("./Views")
 local Sky = require("./Sky")
+local Burst = require("./Burst")
 local Sounds = require("./Sounds")
 local Swipe = require("./Swipe")
 
@@ -38368,9 +38910,33 @@ function Menu.tag(self: any)
 	self:count()
 end
 
+-- The figure on the tag runs up or down to what it is now.
+function Menu.roll(self: any, cash: number)
+	local from = self.shownCash or cash
+	self.shownCash, self.rolls = cash, (self.rolls or 0) + 1
+	local mine = self.rolls
+	if from == cash or not self.gui.Enabled then
+		self.money.Text = `${Style.count(cash)}`
+		return
+	end
+	self.money.Parent.Rotation = 7
+	Style.move(self.money.Parent, 0.5, { Rotation = 2.5 }, Enum.EasingStyle.Back)
+	task.spawn(function()
+		local start = os.clock()
+		while self.rolls == mine do
+			local t = math.min((os.clock() - start) / 0.7, 1)
+			self.money.Text = `${Style.count(from + (cash - from) * (1 - (1 - t) ^ 3))}`
+			if t >= 1 then
+				return
+			end
+			task.wait()
+		end
+	end)
+end
+
 function Menu.count(self: any)
 	local cash = self.stock.cash
-	self.money.Text = `${Style.count(cash)}`
+	self:roll(cash)
 	local goal = Goal.next(self.stock.garages, self.stock.garage)
 	self.want.Visible = goal ~= nil and self.room == "Main"
 	if goal then
@@ -39218,6 +39784,7 @@ function Menu.take(self: any)
 	self.isBuying = false
 	if ok then
 		Sounds.play("buy")
+		Burst.play(0.5, 0.45, 28)
 		if what == "finish" or what == "wrap" then
 			local paint = table.clone(self.stock.garage.paint)
 			paint[what] = thing.id
@@ -39323,6 +39890,9 @@ local function enter(self: any, name: string)
 		begin()
 	end
 	on.root.Visible = true
+	-- Everything slides into its place while the swipe goes off.
+	on.root.Position = UDim2.fromOffset(-46, 0)
+	Style.move(on.root, 0.45, { Position = UDim2.fromOffset(0, 0) })
 	self:count()
 	self:look(true)
 end
@@ -39483,7 +40053,7 @@ return Menu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1343">
+        <Item class="ModuleScript" referent="1345">
           <Properties>
             <string name="Name">MeshFactory</string>
             <string name="Source"><![CDATA[--!strict
@@ -39794,7 +40364,7 @@ return MeshFactory
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1344">
+        <Item class="ModuleScript" referent="1346">
           <Properties>
             <string name="Name">ModeHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -39896,7 +40466,7 @@ return ModeHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1345">
+        <Item class="ModuleScript" referent="1347">
           <Properties>
             <string name="Name">Modes</string>
             <string name="Source"><![CDATA[--!strict
@@ -39926,6 +40496,7 @@ function Modes.new(parts: any)
 		runs = parts.runs,
 		board = ModeHud.new(),
 		kind = Rules.ENDLESS,
+		onGate = function(_place: CFrame, _half: number) end, -- driven through
 		score = nil :: any, -- of the run that this belongs to
 		clock = nil :: Rules.Clock?,
 		chase = nil :: any,
@@ -40017,6 +40588,14 @@ end
 
 Modes.stand = stand
 
+-- The gate that has just been driven through goes off.
+function Modes.boom(self: any)
+	local gate = self.gate
+	if gate and gate.folder.Parent then
+		self.onGate(gate.line.CFrame, gate.line.Size.X / 2)
+	end
+end
+
 local function beat(self: any, dt: number, world: any, progress: number)
 	local clock = self.clock :: Rules.Clock
 	local before = clock.left
@@ -40024,6 +40603,7 @@ local function beat(self: any, dt: number, world: any, progress: number)
 	if given and points then
 		self.board:more(given)
 		self.runs.score:bonus("Checkpoint", points)
+		self:boom()
 		Sounds.play("buy", nil, 0.7)
 	elseif clock.left < 10 and math.ceil(clock.left) < math.ceil(before) then
 		Sounds.play("tick", nil, 1, if clock.left < 4 then 1.25 else 1)
@@ -40124,7 +40704,7 @@ return Modes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1346">
+        <Item class="ModuleScript" referent="1348">
           <Properties>
             <string name="Name">News</string>
             <string name="Source"><![CDATA[--!strict
@@ -40190,7 +40770,7 @@ return News
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1347">
+        <Item class="ModuleScript" referent="1349">
           <Properties>
             <string name="Name">Night</string>
             <string name="Source"><![CDATA[--!strict
@@ -40224,6 +40804,7 @@ function Night.new(parts: any)
 		hud = parts.hud, runs = parts.runs, modes = parts.modes, stock = parts.stock, onCash = parts.onCash or function() end, parts = parts,
 		job = nil :: any, metres = 0, shift = nil :: any, rival = nil :: any, friend = nil :: any, folder = nil :: any, clock = 0, isLeft = true,
 		vx = 0, vz = 0, along = 0, side = 0, wasAhead = nil :: boolean?, isShown = false, isTaken = false,
+		fx = nil :: any, felt = 0, heartIn = 0,
 	}, Night)
 	self.screen = NightHud.new({
 		again = function()
@@ -40279,7 +40860,11 @@ function Night.key(self: any, key: Enum.KeyCode): boolean
 	if key == Key.R or key == Key.ButtonSelect or key == Key.ButtonX then
 		self:again()
 	elseif key == Key.Return or key == Key.Space or key == Key.ButtonA then
-		self.parts.phone()
+		if self.screen.isLost == true then
+			self:again()
+		else
+			self.parts.phone()
+		end
 	elseif key == Key.G or key == Key.M or key == Key.B or key == Key.ButtonB then
 		self.parts.garage()
 	end
@@ -40308,6 +40893,7 @@ local function begin(self: any, world: any, progress: number)
 	local job = self.job
 	self.shift = Shift.new(job, progress, self.metres - progress)
 	self.vx, self.vz, self.along, self.side = 0, 0, 0, 0
+	self.felt, self.heartIn = self.shift.mood, 0
 	self.screen:meet(job.who, job.kind == "Race")
 	self.screen:say(job.begin, if job.kind == "Race" then "wow" else "happy")
 	if job.kind == "Race" then
@@ -40350,28 +40936,31 @@ end
 local function finish(self: any)
 	local shift, job, runs = self.shift, self.job, self.runs
 	local stars = shift:stars()
+	if stars > 0 then
+		self.modes:boom()
+	end
 	runs:halt()
 	self.isShown = true
 	self.modes:quit() -- the gate
 	Sounds.play(if stars > 0 then "bank" else "no")
 	task.spawn(function()
-		self.screen:finish(job, stars, shift:goals(), if stars > 0 then job.bye[stars] else job.lost, function(): string
+		self.screen:finish(job, stars, shift:goals(), if stars > 0 then job.bye[stars] else job.lost, function(): (string, string)
 			if stars == 0 then
-				return "Nobody pays for that. Once more?"
+				return "", "Nobody pays for that. Once more?"
 			elseif runs.isTest or not self.isTaken then
-				return if runs.isTest then "Not counted, admin help was on" else "Not saved, the company could not be reached"
+				return "", if runs.isTest then "Not counted, admin help was on" else "Not saved, the company could not be reached"
 			end
 			local answer = StoryLine.ask("done", job.id, stars)
 			if not answer then
-				return "Not saved, the company could not be reached"
+				return "", "Not saved, the company could not be reached"
 			end
 			self.stock.cash = answer.cash
 			self.onCash()
 			if answer.gift then
 				task.spawn(self.stock.ask, self.stock, "look")
-				return `+${Style.count(answer.earned)}  and his design for the coupe!`
+				return `+${Style.count(answer.earned)}`, "And his design for the coupe. It is in the paint booth"
 			end
-			return `+${Style.count(answer.earned)}{if answer.isNew then "" else "  (stars you had already)"}`
+			return `+${Style.count(answer.earned)}`, if answer.isNew then `You have ${Style.count(answer.cash)}` else "New stars pay more"
 		end)
 	end)
 end
@@ -40431,6 +41020,15 @@ function Night.update(self: any, dt: number, world: any, view: any, me: any, pro
 		end
 		shift:step(dt, { speed = math.sqrt(me.vx * me.vx + me.vz * me.vz), along = self.along, side = self.side, isHorn = isHorn, at = progress })
 	end
+	-- Hearts out of the roof as they like it more, and grey ones as they like it less.
+	if self.fx and not rival then
+		self.heartIn -= dt
+		local by = shift.mood - self.felt
+		if math.abs(by) >= 4 and self.heartIn <= 0 then
+			self.fx:heart(by > 0)
+			self.heartIn, self.felt = 0.45, shift.mood
+		end
+	end
 	-- One thing at a time; the newest counts.
 	local line = shift.said[#shift.said]
 	if line then
@@ -40466,16 +41064,17 @@ return Night
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1348">
+        <Item class="ModuleScript" referent="1350">
           <Properties>
             <string name="Name">NightHud</string>
             <string name="Source"><![CDATA[--!strict
 -- What a job of Night Shift adds to the screen: the passenger's face with what they say, hearts, how far it still is, and
--- in the end a card with the stars. Rounder than the rest of the game, because it is the soft side of it.
+-- in the end a job card with the stars. Snapshots, tape and paper, like everything else in the workshop.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local People = require(Shared.Story.People)
+local Burst = require("./Burst")
 local Portrait = require("./Portrait")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
@@ -40485,9 +41084,9 @@ NightHud.__index = NightHud
 
 local CENTER, RIGHT = Enum.TextXAlignment.Center, Enum.TextXAlignment.Right
 local rgb = Color3.fromRGB
-local HEART, EMPTY, GOLD, CREAM = rgb(255, 104, 136), rgb(214, 204, 212), rgb(255, 196, 70), rgb(255, 250, 242)
+local HEART, EMPTY, GOLD = rgb(214, 52, 56), rgb(92, 86, 80), rgb(238, 176, 52)
 local HEARTS = 5
-local W = 560
+local W, PAGE = 580, 440
 
 local function round(target: any, by: number)
 	Style.make("UICorner", target, { CornerRadius = UDim.new(0, by) })
@@ -40533,7 +41132,7 @@ local function star(parent: any, x: number, y: number, size: number, z: number):
 		end
 	end
 end
-NightHud.star = star
+NightHud.star, NightHud.heart = star, heart
 
 -- on: again(), phone(), garage().
 function NightHud.new(on: any)
@@ -40541,59 +41140,103 @@ function NightHud.new(on: any)
 	local gui = Style.screen("Night", 8, { Enabled = false })
 	-- On a phone the dials are at the top, so it hangs a little lower there.
 	local top = if isTouch then 120 else 12
-	local board = Style.corner(gui, 0.5, 0, W, top + 190)
-	local bubble = round(Style.make("Frame", board, { Position = UDim2.fromOffset(86, top + 4), Size = UDim2.fromOffset(W - 86, 74), BackgroundColor3 = CREAM }), 22)
-	local tail = Style.make("Frame", board, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(92, top + 44), Size = UDim2.fromOffset(18, 18), Rotation = 45, BackgroundColor3 = CREAM })
-	local words = Style.words(bubble, "", 21, Style.bold, Style.ink, 24, 8, W - 86 - 44, { Size = UDim2.fromOffset(W - 86 - 44, 58), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 2 })
+	local board = Style.corner(gui, 0.5, 0, W, top + 170)
+	local holder = Style.make("Frame", board, { BackgroundTransparency = 1, Position = UDim2.fromOffset(4, top + 2), Size = UDim2.fromOffset(100, 110), Rotation = -4, ZIndex = 4 })
+	-- What they say, on a strip of torn paper.
+	local bubble = Style.make("Frame", board, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromOffset(94, top + 40), Size = UDim2.fromOffset(W - 100, 68), Rotation = 0.6, ZIndex = 2 })
+	Style.strip(bubble, Style.shade, 23, { Position = UDim2.fromOffset(4, 5), Size = UDim2.fromScale(1, 1), ZIndex = 1 })
+	Style.strip(bubble, Style.paper, 22, { Size = UDim2.fromScale(1, 1), ZIndex = 2 })
+	local words = Style.words(bubble, "", 22, Style.bold, Style.ink, 30, 5, W - 152, { Size = UDim2.fromOffset(W - 152, 58), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 3 })
 	local grow = Style.make("UIScale", bubble, {})
-	local ring = round(Style.make("Frame", board, { Position = UDim2.fromOffset(-6, top - 6), Size = UDim2.fromOffset(96, 96), BackgroundColor3 = CREAM, ZIndex = 2 }), 99)
 	-- Below: hearts on the left, the way on the right.
-	local low = round(Style.make("Frame", board, { Position = UDim2.fromOffset(94, top + 86), Size = UDim2.fromOffset(W - 94, 34), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.35 }), 17)
+	local low = Style.make("Frame", board, { BackgroundTransparency = 1, Position = UDim2.fromOffset(122, top + 82), Size = UDim2.fromOffset(W - 128, 34) })
 	local hearts = {}
 	for i = 1, HEARTS do
-		hearts[i] = heart(low, 12 + (i - 1) * 27, 5, 24, 3)
+		heart(low, (i - 1) * 28 - 2, 1, 28, 2)(Style.ink)
+		hearts[i] = heart(low, (i - 1) * 28, 3, 24, 3)
 	end
-	local count = Style.words(low, "", 20, Style.bold, Style.chalk, 14, 4, 190, { ZIndex = 3 })
-	local far = Style.words(low, "", 20, Style.bold, Style.chalk, 0, 4, W - 94 - 16, { TextXAlignment = RIGHT, ZIndex = 3 })
-	local back = round(Style.make("Frame", low, { Position = UDim2.fromOffset(164, 14), Size = UDim2.fromOffset(200, 7), BackgroundColor3 = rgb(110, 104, 112), ZIndex = 3 }), 4)
-	local fill = round(Style.make("Frame", back, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GOLD, ZIndex = 4 }), 4)
-	local other = round(Style.make("Frame", back, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromOffset(13, 13), BackgroundColor3 = Style.red, ZIndex = 5, Visible = false }), 99)
+	local count = Style.words(low, "", 24, Style.marker, Style.chalk, 0, 0, 190, { ZIndex = 3 })
+	Style.edge(count)
+	local far = Style.words(low, "", 21, Style.bold, Style.chalk, 0, 2, W - 128, { TextXAlignment = RIGHT, ZIndex = 3 })
+	Style.edge(far)
+	local back = Style.make("Frame", low, { Position = UDim2.fromOffset(158, 11), Size = UDim2.fromOffset(210, 10), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.35, ZIndex = 3 })
+	local fill = Style.make("Frame", back, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.tape, ZIndex = 4 })
+	local other = Style.make("Frame", back, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromOffset(15, 15), Rotation = 45, BackgroundColor3 = Style.red, ZIndex = 5, Visible = false })
 
-	-- The card at the end.
-	local card = round(Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(620, 520), BackgroundColor3 = CREAM, Visible = false, ZIndex = 10 }), 34)
+	-- The card at the end: the same job card as after any other run.
+	local card = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(PAGE + 72, 620), BackgroundColor3 = Style.paper, Rotation = -1.4, Visible = false, ZIndex = 10 })
 	Style.fit(gui, card)
-	local title = Style.words(card, "", 32, Style.black, Style.ink, 0, 24, 620, { TextXAlignment = CENTER, ZIndex = 11 })
+	Style.make("Frame", card, { ZIndex = 8, Position = UDim2.fromOffset(7, 8), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.shade, Rotation = 1.1 })
+	Style.make("Frame", card, { ZIndex = 9, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.paper })
+	local function rule(y: number, thick: number, color: Color3)
+		Style.make("Frame", card, { Position = UDim2.fromOffset(36, y), Size = UDim2.fromOffset(PAGE, thick), BackgroundColor3 = color, ZIndex = 11 })
+	end
+	local title = Style.words(card, "", 44, Style.black, Style.ink, 36, 18, 330, { ZIndex = 11 })
+	local number = Style.words(card, "", 18, Style.text, Style.ink, 36, 32, PAGE, { TextXAlignment = RIGHT, ZIndex = 11 })
+	rule(78, 4, Style.ink)
 	local stars = {}
 	for i = 1, 3 do
-		local box, paint = star(card, 310 + (i - 2) * 120, if i == 2 then 118 else 128, if i == 2 then 112 else 92, 11)
+		local box, paint = star(card, 256 + (i - 2) * 118, if i == 2 then 140 else 146, if i == 2 then 108 else 90, 11)
+		box.Rotation = (i - 2) * 9
 		stars[i] = { box = box, paint = paint, scale = Style.make("UIScale", box, {}) }
 	end
-	local said = round(Style.make("Frame", card, { Position = UDim2.fromOffset(150, 196), Size = UDim2.fromOffset(430, 84), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 11 }), 22)
-	local saying = Style.words(said, "", 21, Style.bold, Style.ink, 20, 8, 390, { Size = UDim2.fromOffset(390, 68), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 12 })
+	local saying = Style.words(card, "", 23, Style.marker, Style.blue, 164, 214, 312, { Size = UDim2.fromOffset(312, 96), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 12 })
 	local goals = {}
 	for i = 1, 3 do
-		local y = 296 + (i - 1) * 30
-		local dot = round(Style.make("Frame", card, { Position = UDim2.fromOffset(150, y + 5), Size = UDim2.fromOffset(18, 18), BackgroundColor3 = EMPTY, ZIndex = 11 }), 99)
-		goals[i] = { dot = dot, text = Style.words(card, "", 20, Style.text, Style.ink, 180, y, 380, { ZIndex = 11 }) }
+		local y = 334 + (i - 1) * 27
+		rule(y - 3, 1, Style.shade)
+		goals[i] = { text = Style.words(card, "", 19, Style.text, Style.ink, 36, y, 300, { ZIndex = 11 }), mark = Style.words(card, "", 21, Style.marker, Style.red, 36, y - 1, PAGE, { TextXAlignment = RIGHT, ZIndex = 11 }) }
 	end
-	local pay = Style.words(card, "", 30, Style.marker, Style.blue, 0, 392, 620, { TextXAlignment = CENTER, ZIndex = 11 })
-	local buttons = {}
-	for i, item in { { "Again", "again", rgb(255, 214, 120), "R" }, { "Back to the phone", "phone", HEART, "Enter" }, { "Garage", "garage", rgb(206, 198, 222), "G" } } do
-		local wide = if i == 2 then 230 else 150
-		local button = round(Style.make("TextButton", card, { Position = UDim2.fromOffset(({ 30, 194, 438 })[i], 446), Size = UDim2.fromOffset(wide, 50), BackgroundTransparency = 0, BackgroundColor3 = item[3], ZIndex = 11 }), 25)
-		Style.words(button, item[1] :: string, 21, Style.black, if i == 2 then Style.chalk else Style.ink, 0, 11, wide, { TextXAlignment = CENTER, ZIndex = 12 })
-		button.Activated:Connect(function()
-			Sounds.play("click")
-			on[item[2] :: string]()
+	rule(416, 4, Style.ink)
+	local stamp = Style.make("Frame", card, { BackgroundTransparency = 1, Position = UDim2.fromOffset(38, 432), Size = UDim2.fromOffset(180, 56), Rotation = -6, Visible = false, ZIndex = 12 })
+	Style.make("UIStroke", stamp, { Color = Style.red, Thickness = 4, LineJoinMode = Enum.LineJoinMode.Miter })
+	local press = Style.make("UIScale", stamp, {})
+	local pay = Style.words(stamp, "", 36, Style.black, Style.red, 0, 5, 180, { TextXAlignment = CENTER, ZIndex = 12 })
+	local note = Style.words(card, "", 18, Style.text, Style.ink, 236, 432, 240, { Size = UDim2.fromOffset(240, 56), TextWrapped = true, TextXAlignment = RIGHT, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 11 })
+	local self: any = {}
+	local function press_(what: string)
+		Sounds.play("click")
+		on[what]()
+	end
+	local main = Style.make("TextButton", card, { Position = UDim2.fromOffset(36, 504), Size = UDim2.fromOffset(PAGE, 58), ZIndex = 11 })
+	local strip = Style.strip(main, Style.ink, 9, { Size = UDim2.fromScale(1, 1), ZIndex = 11 })
+	local mainText = Style.words(main, "", 29, Style.black, Style.chalk, 26, 9, 320, { ZIndex = 12 })
+	local mainKey = Style.words(main, "", 21, Style.bold, Style.tape, 26, 16, PAGE - 52, { TextXAlignment = RIGHT, ZIndex = 12 })
+	main.MouseEnter:Connect(function()
+		Style.paint(strip, Style.red)
+	end)
+	main.MouseLeave:Connect(function()
+		Style.paint(strip, Style.ink)
+	end)
+	main.Activated:Connect(function()
+		press_(if self.isLost then "again" else "phone")
+	end)
+	local function link(x: number, align: Enum.TextXAlignment, run: () -> ()): any
+		local label = Style.make("TextButton", card, { Position = UDim2.fromOffset(x, 572), Size = UDim2.fromOffset(200, 34), TextSize = 19, TextColor3 = Style.ink, TextXAlignment = align, ZIndex = 11 })
+		label.MouseEnter:Connect(function()
+			label.TextColor3 = Style.red
 		end)
-		buttons[i] = button
+		label.MouseLeave:Connect(function()
+			label.TextColor3 = Style.ink
+		end)
+		label.Activated:Connect(run)
+		return label
 	end
+	local second = link(36, Enum.TextXAlignment.Left, function()
+		press_(if self.isLost then "phone" else "again")
+	end)
+	link(276, RIGHT, function()
+		press_("garage")
+	end).Text = if isTouch then "Garage" else "Garage   G"
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-	return setmetatable({
-		gui = gui, board = board, bubble = bubble, tail = tail, words = words, grow = grow, ring = ring, low = low, hearts = hearts, count = count, far = far, back = back, fill = fill, other = other,
-		card = card, title = title, stars = stars, said = said, saying = saying, goals = goals, pay = pay,
-		who = "", face = nil :: any, look = nil :: any, saidFor = 0, mood = -1, cardFace = nil :: any, isMph = false, shows = 0,
-	}, NightHud)
+	for key, value in {
+		gui = gui, board = board, bubble = bubble, words = words, grow = grow, holder = holder, low = low, hearts = hearts, count = count, far = far, back = back, fill = fill, other = other,
+		card = card, title = title, number = number, stars = stars, saying = saying, goals = goals, pay = pay, stamp = stamp, press = press, note = note, mainText = mainText, mainKey = mainKey, second = second,
+		who = "", saidFor = 0, mood = -1, isMph = false, isLost = false, isTouch = isTouch, shows = 0,
+	} :: { [string]: any } do
+		self[key] = value
+	end
+	return setmetatable(self, NightHud)
 end
 
 -- Somebody new is on the back seat, or in the other car.
@@ -40603,14 +41246,9 @@ function NightHud.meet(self: any, who: string, isRace: boolean)
 		if self.face then
 			self.face:Destroy()
 		end
-		self.face, self.look = Portrait.new(self.ring, who, 84, { Position = UDim2.fromOffset(6, 6), ZIndex = 3 })
-		local c = People[who].color
-		self.face.BackgroundColor3 = rgb(c[1], c[2], c[3])
+		self.face, self.look = Portrait.photo(self.holder, who, 82, People[who].color, { ZIndex = 5 }, true)
 	end
 	self.mood = -1
-	for _, paint in self.hearts do
-		paint(EMPTY)
-	end
 	for _, child in self.low:GetChildren() do
 		if child:IsA("Frame") and child ~= self.back then
 			child.Visible = not isRace
@@ -40620,17 +41258,22 @@ function NightHud.meet(self: any, who: string, isRace: boolean)
 	self.other.Visible = isRace
 	self.card.Visible = false
 	self.shows += 1
-	self.bubble.Visible, self.tail.Visible = false, false
+	self.bubble.Visible = false
 	self.board.Visible = true
 	self.gui.Enabled = true
+	-- The snapshot is stuck on with a slap.
+	self.holder.Rotation = 14
+	Style.move(self.holder, 0.4, { Rotation = -4 }, Enum.EasingStyle.Back)
 end
 
 function NightHud.say(self: any, text: string, face: string?)
 	self.words.Text = text
 	self.saidFor = 2.2 + #text * 0.045
-	self.bubble.Visible, self.tail.Visible = true, true
-	self.grow.Scale = 0.7
-	Style.move(self.grow, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+	self.bubble.Visible = true
+	self.grow.Scale = 0.8
+	Style.move(self.grow, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
+	self.holder.Rotation = 2
+	Style.move(self.holder, 0.35, { Rotation = -4 }, Enum.EasingStyle.Back)
 	if face then
 		self.look(face)
 	end
@@ -40641,7 +41284,7 @@ end
 function NightHud.update(self: any, dt: number, shift: any, rivalShare: number?, ahead: number?)
 	self.saidFor -= dt
 	if self.saidFor <= 0 and self.bubble.Visible then
-		self.bubble.Visible, self.tail.Visible = false, false
+		self.bubble.Visible = false
 	end
 	local share = 1 - shift.left / shift.metres
 	self.fill.Size = UDim2.fromScale(math.clamp(share, 0, 1), 1)
@@ -40650,7 +41293,7 @@ function NightHud.update(self: any, dt: number, shift: any, rivalShare: number?,
 		self.other.Position = UDim2.fromScale(math.clamp(rivalShare, 0, 1), 0.5)
 		local far = ahead or 0
 		self.count.Text = if far >= 0 then `1st   +{math.floor(far)} m` else `2nd   {math.ceil(far)} m`
-		self.count.TextColor3 = if far >= 0 then GOLD else Style.chalk
+		self.count.TextColor3 = if far >= 0 then Style.tape else Style.chalk
 		self.look(if self.saidFor > 0 then (if far >= 0 then "wow" else "happy") else "calm")
 		return
 	end
@@ -40666,37 +41309,41 @@ function NightHud.update(self: any, dt: number, shift: any, rivalShare: number?,
 	self.look(if shift.mood > 66 then "happy" elseif shift.mood > 33 then "calm" else "sad")
 end
 
--- It is over. says: what they say about it. Yields until everything is on the card.
-function NightHud.finish(self: any, job: any, stars: number, goals: { any }, says: string, pay: () -> string)
+-- It is over. says: what they say about it. pay: yields, and gives what goes on the stamp and what is written beside it.
+function NightHud.finish(self: any, job: any, stars: number, goals: { any }, says: string, pay: () -> (string, string))
 	self.shows += 1
 	local mine = self.shows
 	self.board.Visible = false
-	self.title.Text = if stars == 0 then "So close!" elseif stars == 3 then "Perfect!" elseif stars == 2 then "Well done!" else "It is done!"
-	self.saying.Text, self.pay.Text = says, ""
+	self.isLost = stars == 0
+	self.title.Text = if stars == 0 then "So close" elseif stars == 3 then "Perfect" elseif stars == 2 then "Well done" else "It is done"
+	self.number.Text = `{job.kind} for {People[job.who].name}`
+	self.saying.Text, self.pay.Text, self.note.Text = says, "", ""
+	self.stamp.Visible = false
+	local again, phone = "Once more", "Back to the phone"
+	self.mainText.Text = if stars == 0 then again else phone
+	self.mainKey.Text = if self.isTouch then "" else "Enter"
+	self.second.Text = if self.isTouch then (if stars == 0 then phone else again) elseif stars == 0 then phone else `{again}   R`
 	if self.cardFace then
 		self.cardFace:Destroy()
 	end
 	local look
-	self.cardFace, look = Portrait.new(self.card, job.who, 110, { Position = UDim2.fromOffset(26, 184), ZIndex = 12 })
-	local c = People[job.who].color
-	self.cardFace.BackgroundColor3 = rgb(c[1], c[2], c[3])
+	self.cardFace, look = Portrait.photo(self.card, job.who, 90, People[job.who].color, { Position = UDim2.fromOffset(42, 206), Rotation = -4, ZIndex = 13 }, true)
 	look(if stars == 0 then "sad" elseif stars == 1 then "calm" else "happy")
 	for i, goal in self.goals do
-		goal.text.Text = goals[i].text
-		goal.dot.BackgroundColor3 = if goals[i].isDone then rgb(120, 206, 130) else EMPTY
+		goal.text.Text, goal.mark.Text = goals[i].text, ""
 	end
 	for _, one in self.stars do
-		one.paint(EMPTY)
-		one.scale.Scale = 0.8
+		one.paint(Style.shade)
+		one.scale.Scale = 0.85
 	end
-	self.card.Position = UDim2.fromScale(0.5, 1.6)
+	self.card.Position, self.card.Rotation = UDim2.fromScale(0.5, 1.6), 7
 	self.card.Visible, self.gui.Enabled = true, true
-	Style.move(self.card, 0.55, { Position = UDim2.fromScale(0.5, 0.5) }, Enum.EasingStyle.Back)
-	local text: string? = nil
+	Style.move(self.card, 0.5, { Position = UDim2.fromScale(0.5, 0.5), Rotation = -1.4 })
+	local text: string?, note = nil, ""
 	task.spawn(function()
-		text = pay()
+		text, note = pay()
 	end)
-	task.wait(0.6)
+	task.wait(0.5)
 	for i = 1, stars do
 		if self.shows ~= mine then
 			return
@@ -40706,17 +41353,35 @@ function NightHud.finish(self: any, job: any, stars: number, goals: { any }, say
 		one.scale.Scale = 1.7
 		Style.move(one.scale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
 		Sounds.play("bank", nil, 0.8, 0.9 + i * 0.18)
-		task.wait(0.32)
+		Burst.play(0.5 + (i - 2) * 0.09, 0.32, if i == 3 then 26 else 8)
+		task.wait(0.3)
+	end
+	-- Ticked off by hand.
+	for i, goal in self.goals do
+		if self.shows ~= mine then
+			return
+		end
+		goal.mark.Text = if goals[i].isDone then "yes" else "no"
+		goal.mark.TextColor3 = if goals[i].isDone then Style.blue else Style.red
+		Sounds.play("tick", nil, 0.7, 0.95 + math.random() * 0.1)
+		task.wait(0.12)
 	end
 	local start = os.clock()
 	while not text and os.clock() - start < 8 do
 		task.wait()
 	end
-	if self.shows == mine then
-		self.pay.Text = text or ""
-		if stars > 0 then
-			Sounds.play("buy")
-		end
+	if self.shows ~= mine then
+		return
+	end
+	self.note.Text = note
+	if text and text ~= "" then
+		self.pay.Text = text
+		self.press.Scale = 1.7
+		self.stamp.Visible = true
+		Style.move(self.press, 0.14, { Scale = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		task.delay(0.1, function()
+			Sounds.play("stamp")
+		end)
 	end
 end
 
@@ -40730,7 +41395,7 @@ return NightHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1349">
+        <Item class="ModuleScript" referent="1351">
           <Properties>
             <string name="Name">Party</string>
             <string name="Source"><![CDATA[--!strict
@@ -41073,7 +41738,7 @@ return Party
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1350">
+        <Item class="ModuleScript" referent="1352">
           <Properties>
             <string name="Name">PartyHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -41330,7 +41995,7 @@ return PartyHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1351">
+        <Item class="ModuleScript" referent="1353">
           <Properties>
             <string name="Name">Photo</string>
             <string name="Source"><![CDATA[--!strict
@@ -41514,7 +42179,7 @@ return Photo
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1352">
+        <Item class="ModuleScript" referent="1354">
           <Properties>
             <string name="Name">Pictures</string>
             <string name="Source"><![CDATA[--!strict
@@ -41614,7 +42279,7 @@ return Pictures
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1353">
+        <Item class="ModuleScript" referent="1355">
           <Properties>
             <string name="Name">Pops</string>
             <string name="Source"><![CDATA[--!strict
@@ -41695,7 +42360,7 @@ return Pops
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1354">
+        <Item class="ModuleScript" referent="1356">
           <Properties>
             <string name="Name">Portrait</string>
             <string name="Source"><![CDATA[--!strict
@@ -41887,14 +42552,13 @@ local DRAW: { [string]: (add: (Piece) -> (), mood: string) -> () } = {
 	end,
 }
 
--- A picture of somebody in a round frame. Returns the frame, and a function that changes the face.
+-- A picture of somebody, square. Returns the frame, and a function that changes the face.
 function Portrait.new(parent: Instance, who: string, size: number, props: { [string]: any }?): (any, (string) -> ())
-	-- A group cuts off what sticks out of its round corners; an ordinary frame would only do so along straight edges.
+	-- A group cuts off everything that sticks out, turned pieces too; an ordinary frame would let those through.
 	local frame = Style.make("CanvasGroup", parent, { Size = UDim2.fromOffset(size, size), BackgroundColor3 = WHITE, ClipsDescendants = true })
 	for name, value in props or {} do
 		frame[name] = value
 	end
-	Style.make("UICorner", frame, { CornerRadius = UDim.new(0.5, 0) })
 	local shown = ""
 	local z = frame.ZIndex
 	local function show(mood: string)
@@ -41924,6 +42588,24 @@ function Portrait.new(parent: Instance, who: string, size: number, props: { [str
 	return frame, show
 end
 
+-- The same as a snapshot: a white edge, wider at the bottom, and a bit of tape if it hangs somewhere. Returns the snapshot
+-- and what changes the face. size: of the picture itself.
+function Portrait.photo(parent: Instance, who: string, size: number, color: { number }, props: { [string]: any }?, isTaped: boolean?): (any, (string) -> ())
+	local edge = math.max(3, math.floor(size * 0.07 + 0.5))
+	local photo = Style.make("Frame", parent, { Size = UDim2.fromOffset(size + edge * 2, size + edge * 3), BackgroundColor3 = rgb(250, 248, 240) })
+	for name, value in props or {} do
+		photo[name] = value
+	end
+	local z = photo.ZIndex
+	Style.make("Frame", photo, { ZIndex = z - 1, Position = UDim2.fromOffset(2, 3), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.7 })
+	Style.make("Frame", photo, { ZIndex = z, Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(250, 248, 240) })
+	local _, look = Portrait.new(photo, who, size, { Position = UDim2.fromOffset(edge, edge), ZIndex = z, BackgroundColor3 = rgb(color[1], color[2], color[3]) })
+	if isTaped then
+		Style.strip(photo, Style.tape, #who, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 1), Size = UDim2.fromOffset(size * 0.5, math.max(9, size * 0.17)), Rotation = 4, ZIndex = z + 1 })
+	end
+	return photo, look
+end
+
 function Portrait.has(who: string): boolean
 	return DRAW[who] ~= nil
 end
@@ -41932,7 +42614,7 @@ return Portrait
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1355">
+        <Item class="ModuleScript" referent="1357">
           <Properties>
             <string name="Name">Progress</string>
             <string name="Source"><![CDATA[--!strict
@@ -41959,7 +42641,7 @@ return Progress
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1356">
+        <Item class="ModuleScript" referent="1358">
           <Properties>
             <string name="Name">Quality</string>
             <string name="Source"><![CDATA[--!strict
@@ -42022,7 +42704,7 @@ return Quality
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1357">
+        <Item class="ModuleScript" referent="1359">
           <Properties>
             <string name="Name">Rain</string>
             <string name="Source"><![CDATA[--!strict
@@ -42268,7 +42950,7 @@ return Rain
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1358">
+        <Item class="ModuleScript" referent="1360">
           <Properties>
             <string name="Name">RecordsRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -42448,7 +43130,7 @@ return RecordsRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1359">
+        <Item class="ModuleScript" referent="1361">
           <Properties>
             <string name="Name">Remote</string>
             <string name="Source"><![CDATA[--!strict
@@ -42852,7 +43534,7 @@ return Remote
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1360">
+        <Item class="ModuleScript" referent="1362">
           <Properties>
             <string name="Name">Replay</string>
             <string name="Source"><![CDATA[--!strict
@@ -43193,7 +43875,7 @@ return Replay
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1361">
+        <Item class="ModuleScript" referent="1363">
           <Properties>
             <string name="Name">Rumble</string>
             <string name="Source"><![CDATA[--!strict
@@ -43252,7 +43934,7 @@ return Rumble
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1362">
+        <Item class="ModuleScript" referent="1364">
           <Properties>
             <string name="Name">Runs</string>
             <string name="Source"><![CDATA[--!strict
@@ -43646,13 +44328,14 @@ return Runs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1363">
+        <Item class="ModuleScript" referent="1365">
           <Properties>
             <string name="Name">ScoreHud</string>
             <string name="Source"><![CDATA[--!strict
 -- The score while driving, and the job card when a run is over.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local Burst = require("./Burst")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
@@ -43910,6 +44593,7 @@ function ScoreHud.show(self: any, score: any, title: string, pay: () -> any)
 	if answer.isBest then
 		task.delay(0.35, function()
 		Sounds.play("buy")
+		Burst.play(0.5, 0.3, 50)
 	end)
 	end
 	self.stamp.Visible = true
@@ -43920,7 +44604,7 @@ return ScoreHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1364">
+        <Item class="ModuleScript" referent="1366">
           <Properties>
             <string name="Name">ShopRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -43930,6 +44614,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Catalog = require(Shared.Garage.Catalog)
 local Offers = require(Shared.Garage.Offers)
 local Market = require("./Market")
+local Burst = require("./Burst")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
@@ -44101,6 +44786,7 @@ function ShopRoom.build(menu: any, tools: any)
 		busy = false
 		if isBought then
 			Sounds.play("buy")
+			Burst.play(0.5, 0.4, 50)
 			say(if Offers.passes[key] then nil else "Thank you!")
 		end
 		on.refresh()
@@ -44163,7 +44849,7 @@ return ShopRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1365">
+        <Item class="ModuleScript" referent="1367">
           <Properties>
             <string name="Name">Sky</string>
             <string name="Source"><![CDATA[--!strict
@@ -44433,7 +45119,7 @@ return Sky
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1366">
+        <Item class="ModuleScript" referent="1368">
           <Properties>
             <string name="Name">Smash</string>
             <string name="Source"><![CDATA[--!strict
@@ -44644,7 +45330,7 @@ return Smash
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1367">
+        <Item class="ModuleScript" referent="1369">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -44845,7 +45531,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1368">
+        <Item class="ModuleScript" referent="1370">
           <Properties>
             <string name="Name">SpeedEffects</string>
             <string name="Source"><![CDATA[--!strict
@@ -44988,7 +45674,7 @@ return SpeedEffects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1369">
+        <Item class="ModuleScript" referent="1371">
           <Properties>
             <string name="Name">Stock</string>
             <string name="Source"><![CDATA[--!strict
@@ -45174,7 +45860,7 @@ return Stock
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1370">
+        <Item class="ModuleScript" referent="1372">
           <Properties>
             <string name="Name">StoryLine</string>
             <string name="Source"><![CDATA[--!strict
@@ -45195,11 +45881,11 @@ return StoryLine
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1371">
+        <Item class="ModuleScript" referent="1373">
           <Properties>
             <string name="Name">StoryRoom</string>
             <string name="Source"><![CDATA[--!strict
--- The phone of the smallest odd-job company in town: who has written, what they want, and the button to take the job.
+-- What came in for the smallest odd-job company in town: who has rung, what they want, and the button to take the job.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Jobs = require(Shared.Story.Jobs)
 local People = require(Shared.Story.People)
@@ -45213,17 +45899,12 @@ local StoryRoom = {}
 
 local Key = Enum.KeyCode
 local rgb = Color3.fromRGB
-local CENTER = Enum.TextXAlignment.Center
-local CASE, PAGE, PINK, GOLD, LILAC, GONE = rgb(58, 50, 74), rgb(250, 243, 250), rgb(255, 104, 136), rgb(255, 190, 60), rgb(236, 226, 246), rgb(212, 204, 216)
-local WHITE = Color3.new(1, 1, 1)
-local CARD, STEP = 78, 86
-local WIDE, TALL = 420, 660 -- of the phone
-local TEXT, LINE = 19, 21
-
-local function round(target: any, by: number): any
-	Style.make("UICorner", target, { CornerRadius = UDim.new(0, by) })
-	return target
-end
+local RIGHT = Enum.TextXAlignment.Right
+local GOLD, SLIP = rgb(238, 176, 52), rgb(246, 243, 233)
+local STEP, FIRST = 82, 134
+local W, H = 500, 660 -- of the sheet
+local INNER, ROOM = W - 64, 386 -- and of what is on it; ROOM is how high the chat is
+local TEXT, LINE = 20, 21
 
 -- How many lines words take in so much room, and how wide the longest is. Letters are counted a little too wide.
 function StoryRoom.wrap(text: string, room: number, size: number): (number, number)
@@ -45252,85 +45933,93 @@ end
 function StoryRoom.build(menu: any, tools: any)
 	local on = tools.screen(menu, "Story")
 	local side = tools.corner(menu, on, 0, 0, 480, 720)
-	Style.edge(Style.words(side, "Night Shift", 56, Style.marker, Style.chalk, 40, 22, 420, { Rotation = -2 }), 2)
-	local total = Style.words(side, "", 21, Style.bold, Style.chalk, 46, 92, 400)
+	Style.edge(Style.words(side, "Night Shift", 60, Style.marker, Style.chalk, 58, 24, 420, { Rotation = -2 }), 2)
+	local total = Style.words(side, "", 21, Style.marker, Style.tape, 64, 96, 400, { Rotation = -1 })
 	Style.edge(total)
+	-- Who has rung: a snapshot each, with the tape behind the one that is being read.
+	local tape = Style.strip(side, Style.tape, 12, { Position = UDim2.fromOffset(42, FIRST), Size = UDim2.fromOffset(424, STEP - 6), Rotation = -0.6, Visible = false })
 	local rows: { any } = {}
 	local choose: (number, boolean?) -> ()
 	for i, job in Jobs.list do
-		local card = round(Style.make("TextButton", side, { Position = UDim2.fromOffset(40, 128 + (i - 1) * STEP), Size = UDim2.fromOffset(400, CARD), BackgroundTransparency = 0, BackgroundColor3 = PAGE }), 22)
-		local c = People[job.who].color
-		local face = Portrait.new(card, job.who, 58, { Position = UDim2.fromOffset(10, 10), BackgroundColor3 = rgb(c[1], c[2], c[3]) })
-		local lock = round(Style.make("Frame", card, { Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(58, 58), BackgroundColor3 = GONE }), 99)
-		Style.words(lock, "?", 36, Style.black, WHITE, 0, 8, 58, { TextXAlignment = CENTER })
-		local name = Style.words(card, "", 23, Style.black, Style.ink, 82, 10, 210)
-		local short = Style.words(card, "", 18, Style.text, Style.ink, 82, 40, 230)
+		local card = Style.make("TextButton", side, { Position = UDim2.fromOffset(58, FIRST + (i - 1) * STEP), Size = UDim2.fromOffset(400, STEP - 6), ZIndex = 2 })
+		local tilt = if i % 2 == 0 then 2.5 else -3
+		local face = Portrait.photo(card, job.who, 52, People[job.who].color, { Position = UDim2.fromOffset(6, 6), Rotation = tilt, ZIndex = 4 })
+		local lock = Style.make("Frame", card, { Position = UDim2.fromOffset(6, 6), Size = UDim2.fromOffset(60, 64), Rotation = tilt, BackgroundColor3 = Style.shade, ZIndex = 3 })
+		Style.words(lock, "?", 38, Style.marker, Style.ink, 0, 8, 60, { TextXAlignment = Enum.TextXAlignment.Center, TextTransparency = 0.35, ZIndex = 4 })
+		local name = Style.words(card, "", 30, Style.black, Style.chalk, 84, 6, 220, { ZIndex = 3 })
+		local short = Style.words(card, "", 18, Style.bold, Style.chalk, 84, 42, 240, { ZIndex = 3 })
+		local edges = { Style.edge(name), Style.edge(short) }
 		local stars = {}
 		for k = 1, 3 do
-			local box, paint = NightHud.star(card, 400 - 92 + (k - 1) * 30, 39, 28, 1)
+			local box, paint = NightHud.star(card, 326 + (k - 1) * 29, 38, 28, 4)
 			stars[k] = { box = box, paint = paint }
 		end
-		local new = round(Style.make("Frame", card, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 6, 0, -8), Size = UDim2.fromOffset(54, 26), BackgroundColor3 = PINK, Rotation = 6, ZIndex = 3 }), 13)
-		Style.words(new, "new!", 17, Style.black, WHITE, 0, 2, 54, { TextXAlignment = CENTER, ZIndex = 4 })
+		local new = Style.words(card, "new", 26, Style.marker, Style.red, 330, 18, 80, { Rotation = -8, ZIndex = 5 })
+		Style.make("UIStroke", new, { Color = Style.chalk, Thickness = 2 })
 		card.Activated:Connect(function()
 			choose(i)
 		end)
-		rows[i] = { card = card, face = face, lock = lock, name = name, short = short, stars = stars, new = new }
+		rows[i] = { card = card, face = face, lock = lock, name = name, short = short, stars = stars, new = new, edges = edges }
 	end
 
-	-- The phone itself.
-	local place = tools.corner(menu, on, 0, 0.5, 940, 700)
-	local phone = round(Style.make("Frame", place, { Position = UDim2.fromOffset(486, 20), Size = UDim2.fromOffset(WIDE, TALL), BackgroundColor3 = CASE }), 44)
-	-- Two round ears, because the boss chose it.
-	for _, x in { 78, WIDE - 78 } do
-		round(Style.make("Frame", phone, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(x, 8), Size = UDim2.fromOffset(62, 62), Rotation = 45, BackgroundColor3 = CASE, ZIndex = 0 }), 14)
-	end
-	local page = round(Style.make("Frame", phone, { Position = UDim2.fromOffset(14, 14), Size = UDim2.fromOffset(WIDE - 28, TALL - 28), BackgroundColor3 = PAGE }), 32)
-	local W = WIDE - 28
-	local head = Style.make("Frame", page, { Size = UDim2.fromOffset(W, 78), BackgroundColor3 = LILAC, ZIndex = 3 })
-	round(head, 32)
-	local who = Style.words(head, "", 25, Style.black, Style.ink, 86, 12, 280, { ZIndex = 4 })
-	local about = Style.words(head, "", 17, Style.text, Style.ink, 86, 42, 290, { ZIndex = 4 })
-	local chat = Style.make("ScrollingFrame", page, {
-		BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 84), Size = UDim2.fromOffset(W, 442), ScrollBarThickness = 4, ScrollBarImageColor3 = CASE, ScrollingDirection = Enum.ScrollingDirection.Y, ElasticBehavior = Enum.ElasticBehavior.Never, CanvasSize = UDim2.fromOffset(0, 442),
+	-- The sheet with the messages.
+	local place = tools.corner(menu, on, 0, 0.5, 1000, 700)
+	local sheet = Style.make("Frame", place, { Position = UDim2.fromOffset(480, 20), Size = UDim2.fromOffset(W, H), BackgroundColor3 = Style.paper })
+	Style.make("Frame", sheet, { ZIndex = 0, Position = UDim2.fromOffset(7, 8), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.shade, Rotation = -1 })
+	Style.make("Frame", sheet, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.paper })
+	local head = Style.make("Frame", sheet, { BackgroundTransparency = 1, Size = UDim2.fromOffset(W, 92), ZIndex = 3 })
+	local who = Style.words(head, "", 38, Style.black, Style.ink, 124, 12, 330, { ZIndex = 4 })
+	local about = Style.words(head, "", 18, Style.marker, Style.blue, 124, 56, 350, { ZIndex = 4 })
+	Style.make("Frame", sheet, { Position = UDim2.fromOffset(32, 90), Size = UDim2.fromOffset(INNER, 4), BackgroundColor3 = Style.ink, ZIndex = 2 })
+	local chat = Style.make("ScrollingFrame", sheet, {
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(32, 98), Size = UDim2.fromOffset(INNER, ROOM), ScrollBarThickness = 5, ScrollBarImageColor3 = Style.ink, ScrollingDirection = Enum.ScrollingDirection.Y, ElasticBehavior = Enum.ElasticBehavior.Never, CanvasSize = UDim2.fromOffset(0, ROOM),
 	})
-	local ask = Style.words(page, "", 18, Style.bold, Style.ink, 0, 532, W, { TextXAlignment = CENTER })
-	local go = round(Style.make("TextButton", page, { Position = UDim2.fromOffset(36, 564), Size = UDim2.fromOffset(W - 72, 54), BackgroundTransparency = 0, BackgroundColor3 = PINK }), 27)
-	local goes = Style.words(go, "Take the job", 26, Style.black, WHITE, 0, 10, W - 72, { TextXAlignment = CENTER })
-	on.rows, on.chat, on.go, on.phone = rows, chat, go, phone
+	Style.make("Frame", sheet, { Position = UDim2.fromOffset(32, 490), Size = UDim2.fromOffset(INNER, 4), BackgroundColor3 = Style.ink })
+	local ask = Style.words(sheet, "", 21, Style.bold, Style.ink, 32, 502, INNER)
+	local pays = Style.words(sheet, "", 25, Style.marker, Style.blue, 32, 499, INNER, { TextXAlignment = RIGHT })
+	local go = Style.make("TextButton", sheet, { Position = UDim2.fromOffset(32, 548), Size = UDim2.fromOffset(INNER, 66) })
+	local strip = Style.strip(go, Style.ink, 9, { Size = UDim2.fromScale(1, 1) })
+	local goes = Style.words(go, "Take the job", 32, Style.black, Style.chalk, 26, 11, 300, { ZIndex = 2 })
+	Style.words(go, if menu.isTouch then "" else "Enter", 22, Style.bold, Style.tape, 26, 19, INNER - 52, { ZIndex = 2, TextXAlignment = RIGHT })
+	go.MouseEnter:Connect(function()
+		Style.paint(strip, Style.red)
+	end)
+	go.MouseLeave:Connect(function()
+		Style.paint(strip, Style.ink)
+	end)
+	on.rows, on.chat, on.go, on.sheet = rows, chat, go, sheet
 
 	local done: { [string]: number } = {}
 	local at, shows, known = 0, 0, false
 	local headFace: any = nil
 
-	-- One bubble. Returns how far down it reaches.
-	local function bubble(line: Jobs.Line, y: number): number
+	-- One slip of paper. isSame: from whoever wrote the last one. Returns how far down it reaches.
+	local function slip(line: Jobs.Line, y: number, isSame: boolean): number
 		local isYou = line.who == "you"
-		local x = if isYou then 0 else 54
-		if not isYou then
-			local c = People[line.who].color
-			Portrait.new(chat, line.who, 38, { Position = UDim2.fromOffset(10, y), BackgroundColor3 = rgb(c[1], c[2], c[3]) })
-		end
 		local made: any
 		local bottom: number
+		if not isYou and not isSame then
+			Portrait.photo(chat, line.who, 38, People[line.who].color, { Position = UDim2.fromOffset(0, y), ZIndex = 3 })
+		end
 		if line.face then
 			-- A sticker.
-			local c = People[line.who].color
-			made = round(Style.make("Frame", chat, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(112, 112), BackgroundColor3 = WHITE }), 99)
-			local _, look = Portrait.new(made, line.who, 104, { Position = UDim2.fromOffset(4, 4), BackgroundColor3 = rgb(c[1], c[2], c[3]) })
+			local photo, look = Portrait.photo(chat, line.who, 88, People[line.who].color, { Position = UDim2.fromOffset(60, y + 6), ZIndex = 3 }, true)
 			look(line.face)
-			bottom = y + 112 + 9
+			made, bottom = photo, y + 124
 		else
 			local text = line.text or ""
-			local lines, wide = StoryRoom.wrap(text, 256, TEXT)
-			local w, h = math.min(wide * 1.06, 262) + 34, lines * LINE + 18
-			local c = People[line.who]
-			made = round(Style.make("Frame", chat, { Position = UDim2.fromOffset(if isYou then W - w - 14 else x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = if isYou then PINK else rgb(c.color[1], c.color[2], c.color[3]) }), 18)
-			Style.words(made, text, TEXT, Style.bold, if isYou then WHITE else Style.ink, 16, 8, w - 24, { Size = UDim2.fromOffset(w - 24, h - 14), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Center })
-			bottom = y + h + 9
+			local lines, wide = StoryRoom.wrap(text, 296, TEXT)
+			local w, h = math.min(wide * 1.06, 304) + 40, lines * LINE + 17
+			made = Style.make("Frame", chat, { BackgroundTransparency = 1, Position = UDim2.fromOffset(if isYou then INNER - w - 10 else 54, y), Size = UDim2.fromOffset(w, h), ZIndex = 2 })
+			Style.strip(made, if isYou then Style.tape else SLIP, #text, { Size = UDim2.fromScale(1, 1), ZIndex = 2 })
+			Style.words(made, text, TEXT, Style.bold, Style.ink, 20, 7, w - 30, { Size = UDim2.fromOffset(w - 30, h - 14), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 3 })
+			bottom = y + h + 8
+			if not isYou and not isSame then
+				bottom = math.max(bottom, y + 56)
+			end
 		end
-		local scale = Style.make("UIScale", made, { Scale = 0.6 })
-		Style.move(scale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+		local scale = Style.make("UIScale", made, { Scale = 0.75 })
+		Style.move(scale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
 		return bottom
 	end
 
@@ -45344,7 +46033,7 @@ function StoryRoom.build(menu: any, tools: any)
 			end
 		end
 		chat.CanvasPosition = Vector2.zero
-		chat.CanvasSize = UDim2.fromOffset(0, 442)
+		chat.CanvasSize = UDim2.fromOffset(0, ROOM)
 		task.spawn(function()
 			local y = 10
 			for i, line in job.chat do
@@ -45354,9 +46043,9 @@ function StoryRoom.build(menu: any, tools: any)
 				if shows ~= mine then
 					return
 				end
-				y = bubble(line, y)
-				chat.CanvasSize = UDim2.fromOffset(0, math.max(442, y + 8))
-				local down = Vector2.new(0, math.max(0, y + 8 - 442))
+				y = slip(line, y, i > 1 and job.chat[i - 1].who == line.who)
+				chat.CanvasSize = UDim2.fromOffset(0, math.max(ROOM, y + 8))
+				local down = Vector2.new(0, math.max(0, y + 8 - ROOM))
 				if isSlow then
 					Sounds.play("tick", nil, 0.6, if line.who == "you" then 1.1 else 1.35)
 					Style.move(chat, 0.2, { CanvasPosition = down })
@@ -45375,13 +46064,17 @@ function StoryRoom.build(menu: any, tools: any)
 			row.face.Visible, row.lock.Visible = isOpen, not isOpen
 			row.name.Text = if isOpen then People[job.who].name else "Unknown number"
 			row.short.Text = if isOpen then job.short elseif sum < job.needs then `rings at {job.needs} stars` else "rings after the one above"
-			row.name.TextTransparency, row.short.TextTransparency = if isOpen then 0 else 0.45, if isOpen then 0 else 0.35
-			for k, star in row.stars do
-				star.box.Visible = isOpen
-				star.paint(if k <= have then GOLD else GONE)
+			local isHere = i == at
+			row.name.TextColor3 = if isHere then Style.ink elseif isOpen then Style.chalk else Style.grey
+			row.short.TextColor3 = row.name.TextColor3
+			for _, edge in row.edges do
+				edge.Enabled = not isHere
 			end
 			row.new.Visible = known and isOpen and have == 0
-			row.card.BackgroundColor3 = if i == at then rgb(255, 222, 150) elseif isOpen then PAGE else rgb(226, 220, 230)
+			for k, star in row.stars do
+				star.box.Visible = isOpen and not row.new.Visible
+				star.paint(if k <= have then (if isHere then Style.red else GOLD) elseif isHere then rgb(190, 160, 92) else rgb(96, 90, 82))
+			end
 		end
 	end
 
@@ -45395,22 +46088,28 @@ function StoryRoom.build(menu: any, tools: any)
 			return
 		end
 		at = i
-		if not isQuiet then
-			Sounds.play("click")
+		local to = { Position = UDim2.fromOffset(42, FIRST + (i - 1) * STEP), Rotation = if i % 2 == 0 then 0.6 else -0.6 }
+		if isQuiet or not tape.Visible then
+			tape.Position, tape.Rotation = to.Position, to.Rotation
+		else
+			Style.move(tape, 0.18, to)
+			Sounds.play("hover", nil, 0.7)
 		end
+		tape.Visible = true
 		local person = People[job.who]
 		who.Text, about.Text = person.name, person.about
 		if headFace then
 			headFace:Destroy()
 		end
-		local face, look = Portrait.new(head, job.who, 60, { Position = UDim2.fromOffset(16, 9), ZIndex = 4, BackgroundColor3 = rgb(person.color[1], person.color[2], person.color[3]) })
+		local face, look = Portrait.photo(head, job.who, 72, person.color, { Position = UDim2.fromOffset(30, -8), Rotation = -4, ZIndex = 5 }, true)
 		headFace = face
 		look("happy")
 		local km = string.format("%.1f km", job.metres / 1000)
 		if menu.stock.settings.mph == 1 then
 			km = string.format("%.1f mi", job.metres / 1609.344)
 		end
-		ask.Text = `{job.kind}, {km}, up to ${Style.count(job.cash)}`
+		ask.Text = `{job.kind}, {km}`
+		pays.Text = `up to ${Style.count(job.cash)}`
 		goes.Text = if job.kind == "Race" then "Bring it on" elseif (done[job.id] or 0) > 0 then "Take it again" else "Take the job"
 		write(job, (done[job.id] or 0) == 0)
 		draw()
@@ -45477,7 +46176,7 @@ return StoryRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1372">
+        <Item class="ModuleScript" referent="1374">
           <Properties>
             <string name="Name">Style</string>
             <string name="Source"><![CDATA[--!strict
@@ -45624,7 +46323,7 @@ return Style
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1373">
+        <Item class="ModuleScript" referent="1375">
           <Properties>
             <string name="Name">Suspension</string>
             <string name="Source"><![CDATA[--!strict
@@ -45732,7 +46431,7 @@ return Suspension
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1374">
+        <Item class="ModuleScript" referent="1376">
           <Properties>
             <string name="Name">Swipe</string>
             <string name="Source"><![CDATA[--!strict
@@ -45822,7 +46521,7 @@ return Swipe
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1375">
+        <Item class="ModuleScript" referent="1377">
           <Properties>
             <string name="Name">TodayRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -45973,7 +46672,7 @@ return TodayRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1376">
+        <Item class="ModuleScript" referent="1378">
           <Properties>
             <string name="Name">TrafficSounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -46121,7 +46820,7 @@ return TrafficSounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1377">
+        <Item class="ModuleScript" referent="1379">
           <Properties>
             <string name="Name">TrafficView</string>
             <string name="Source"><![CDATA[--!strict
@@ -46934,7 +47633,7 @@ return TrafficView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1378">
+        <Item class="ModuleScript" referent="1380">
           <Properties>
             <string name="Name">TrailerView</string>
             <string name="Source"><![CDATA[--!strict
@@ -47229,7 +47928,7 @@ return TrailerView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1379">
+        <Item class="ModuleScript" referent="1381">
           <Properties>
             <string name="Name">TuneRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -47379,7 +48078,7 @@ return TuneRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1380">
+        <Item class="ModuleScript" referent="1382">
           <Properties>
             <string name="Name">Tunnel</string>
             <string name="Source"><![CDATA[--!strict
@@ -47424,7 +48123,7 @@ return Tunnel
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1381">
+        <Item class="ModuleScript" referent="1383">
           <Properties>
             <string name="Name">Underbody</string>
             <string name="Source"><![CDATA[--!strict
@@ -47628,7 +48327,7 @@ return Underbody
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1382">
+        <Item class="ModuleScript" referent="1384">
           <Properties>
             <string name="Name">Underglow</string>
             <string name="Source"><![CDATA[--!strict
@@ -47684,7 +48383,7 @@ return Underglow
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1383">
+        <Item class="ModuleScript" referent="1385">
           <Properties>
             <string name="Name">Views</string>
             <string name="Source"><![CDATA[--!strict
@@ -47776,7 +48475,7 @@ return Views
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="1384">
+        <Item class="ModuleScript" referent="1386">
           <Properties>
             <string name="Name">World</string>
             <string name="Source"><![CDATA[--!strict
@@ -48896,7 +49595,7 @@ return World
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="1385">
+  <Item class="Workspace" referent="1387">
     <Properties>
       <string name="Name">Workspace</string>
       <token name="UseFixedSimulation">2</token>
@@ -48904,11 +49603,11 @@ return World
       <bool name="NeedsPivotMigration">false</bool>
       <bool name="StreamingEnabled">false</bool>
     </Properties>
-    <Item class="Terrain" referent="1386">
+    <Item class="Terrain" referent="1388">
       <Properties>
         <string name="Name">Terrain</string>
       </Properties>
-      <Item class="Clouds" referent="1387">
+      <Item class="Clouds" referent="1389">
         <Properties>
           <string name="Name">Clouds</string>
           <Color3 name="Color">

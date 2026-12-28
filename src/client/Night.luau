@@ -29,6 +29,7 @@ function Night.new(parts: any)
 		hud = parts.hud, runs = parts.runs, modes = parts.modes, stock = parts.stock, onCash = parts.onCash or function() end, parts = parts,
 		job = nil :: any, metres = 0, shift = nil :: any, rival = nil :: any, friend = nil :: any, folder = nil :: any, clock = 0, isLeft = true,
 		vx = 0, vz = 0, along = 0, side = 0, wasAhead = nil :: boolean?, isShown = false, isTaken = false,
+		fx = nil :: any, felt = 0, heartIn = 0,
 	}, Night)
 	self.screen = NightHud.new({
 		again = function()
@@ -84,7 +85,11 @@ function Night.key(self: any, key: Enum.KeyCode): boolean
 	if key == Key.R or key == Key.ButtonSelect or key == Key.ButtonX then
 		self:again()
 	elseif key == Key.Return or key == Key.Space or key == Key.ButtonA then
-		self.parts.phone()
+		if self.screen.isLost == true then
+			self:again()
+		else
+			self.parts.phone()
+		end
 	elseif key == Key.G or key == Key.M or key == Key.B or key == Key.ButtonB then
 		self.parts.garage()
 	end
@@ -113,6 +118,7 @@ local function begin(self: any, world: any, progress: number)
 	local job = self.job
 	self.shift = Shift.new(job, progress, self.metres - progress)
 	self.vx, self.vz, self.along, self.side = 0, 0, 0, 0
+	self.felt, self.heartIn = self.shift.mood, 0
 	self.screen:meet(job.who, job.kind == "Race")
 	self.screen:say(job.begin, if job.kind == "Race" then "wow" else "happy")
 	if job.kind == "Race" then
@@ -155,28 +161,31 @@ end
 local function finish(self: any)
 	local shift, job, runs = self.shift, self.job, self.runs
 	local stars = shift:stars()
+	if stars > 0 then
+		self.modes:boom()
+	end
 	runs:halt()
 	self.isShown = true
 	self.modes:quit() -- the gate
 	Sounds.play(if stars > 0 then "bank" else "no")
 	task.spawn(function()
-		self.screen:finish(job, stars, shift:goals(), if stars > 0 then job.bye[stars] else job.lost, function(): string
+		self.screen:finish(job, stars, shift:goals(), if stars > 0 then job.bye[stars] else job.lost, function(): (string, string)
 			if stars == 0 then
-				return "Nobody pays for that. Once more?"
+				return "", "Nobody pays for that. Once more?"
 			elseif runs.isTest or not self.isTaken then
-				return if runs.isTest then "Not counted, admin help was on" else "Not saved, the company could not be reached"
+				return "", if runs.isTest then "Not counted, admin help was on" else "Not saved, the company could not be reached"
 			end
 			local answer = StoryLine.ask("done", job.id, stars)
 			if not answer then
-				return "Not saved, the company could not be reached"
+				return "", "Not saved, the company could not be reached"
 			end
 			self.stock.cash = answer.cash
 			self.onCash()
 			if answer.gift then
 				task.spawn(self.stock.ask, self.stock, "look")
-				return `+${Style.count(answer.earned)}  and his design for the coupe!`
+				return `+${Style.count(answer.earned)}`, "And his design for the coupe. It is in the paint booth"
 			end
-			return `+${Style.count(answer.earned)}{if answer.isNew then "" else "  (stars you had already)"}`
+			return `+${Style.count(answer.earned)}`, if answer.isNew then `You have ${Style.count(answer.cash)}` else "New stars pay more"
 		end)
 	end)
 end
@@ -235,6 +244,15 @@ function Night.update(self: any, dt: number, world: any, view: any, me: any, pro
 			end
 		end
 		shift:step(dt, { speed = math.sqrt(me.vx * me.vx + me.vz * me.vz), along = self.along, side = self.side, isHorn = isHorn, at = progress })
+	end
+	-- Hearts out of the roof as they like it more, and grey ones as they like it less.
+	if self.fx and not rival then
+		self.heartIn -= dt
+		local by = shift.mood - self.felt
+		if math.abs(by) >= 4 and self.heartIn <= 0 then
+			self.fx:heart(by > 0)
+			self.heartIn, self.felt = 0.45, shift.mood
+		end
 	end
 	-- One thing at a time; the newest counts.
 	local line = shift.said[#shift.said]

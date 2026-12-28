@@ -547,11 +547,13 @@ end, onNear = function(gap, car)
 		others:honk(car)
 	end
 	extras.modes:near(gap)
+	extras:near(gap, car)
 	extras.night:near()
 	-- Daring fills the tank.
 	nitro:reward(if gap < 0.45 then 0.16 else 0.08)
 end, onSplit = function(inRow)
 	-- Between two of them, that is something.
+	extras:split()
 	Sounds.play("gust", "World", 0.55, 1.1 + math.min(inRow, 8) * 0.05)
 	rushing:flash(1)
 	nitro:reward(0.12)
@@ -1085,6 +1087,7 @@ if party then
 					if is.rank == 1 then
 						partyHud:say(`Last one driving!   +${Style.count(is.prize or 0)}`, 5)
 						Sounds.play("buy")
+						extras:cheer()
 					else
 						partyHud:say(`Out, as number {is.rank}   +${Style.count(is.prize or 0)}`, 4)
 						task.delay(3.5, lookOn, room.round)
@@ -1092,6 +1095,9 @@ if party then
 				elseif is and is.finished and was and not was.finished then
 					hud:say(`{({ "First", "Second", "Third" })[is.rank] or `Number {is.rank}`}!   +${Style.count(is.prize or 0)}`, 4)
 					Sounds.play("buy")
+					if is.rank <= 3 then
+						extras:cheer()
+					end
 				end
 			end
 		end
@@ -1413,6 +1419,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 			if charge then
 				runs:sling(charge)
 				extras.modes:sling(charge)
+				extras:sling(charge)
 				nitro:reward(0.12 * charge)
 				rushing:flash(0.6 + 0.4 * charge)
 				camera:jolt(0.12 + 0.12 * charge)

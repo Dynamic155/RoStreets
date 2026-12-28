@@ -2,6 +2,7 @@
 -- The score while driving, and the job card when a run is over.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local Burst = require("./Burst")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
@@ -259,6 +260,7 @@ function ScoreHud.show(self: any, score: any, title: string, pay: () -> any)
 	if answer.isBest then
 		task.delay(0.35, function()
 		Sounds.play("buy")
+		Burst.play(0.5, 0.3, 50)
 	end)
 	end
 	self.stamp.Visible = true

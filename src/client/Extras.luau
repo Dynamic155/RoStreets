@@ -10,9 +10,11 @@ local Jobs = require(Shared.Story.Jobs)
 local Owner = require(Shared.Scoring.Owner)
 local Backdrop = require("./Backdrop")
 local Bugs = require("./Bugs")
+local Burst = require("./Burst")
 local Chaos = require("./Chaos")
 local Events = require("./Events")
 local FirstDrive = require("./FirstDrive")
+local Fx = require("./Fx")
 local Meeting = require("./Meeting")
 local Modes = require("./Modes")
 local News = require("./News")
@@ -47,6 +49,11 @@ function Extras.new(parts: any)
 		parts.onCash()
 		self:want()
 	end, again = parts.onJob, phone = parts.onPhone, garage = parts.onGarage })
+	self.fx, self.effects = Fx.new(), parts.effects
+	self.night.fx = self.fx
+	self.modes.onGate = function(place: CFrame, half: number)
+		self.fx:cheer(place, half)
+	end
 	self.smash = Smash.new({ effects = parts.effects, chassis = parts.chassis, onHit = parts.onSmash, onSmash = function(thing: any, at: Vector3)
 		local points = parts.runs:smash(thing.worth or 20)
 		if points > 0 then
@@ -141,6 +148,7 @@ function Extras.settings(self: any, set: any)
 	self.replay.isWanted = set.replay == 1
 	Quality.set(set.quality)
 	Rumble.amount = set.rumble
+	self.fx.amount = set.rush
 end
 
 -- What is being saved for, on the board of the run. Call it whenever cash or cars have changed.
@@ -155,6 +163,30 @@ Extras.grip = Rain.grip
 Extras.pay = Rain.pay
 function Extras.isRaining(): boolean
 	return Rain.rain > 0.2
+end
+
+-- Past somebody, by a hand's breadth.
+function Extras.near(self: any, gap: number, car: any)
+	local me = self.me
+	if me and car then
+		local aside = (car.x - me.x) * math.cos(me.h) - (car.z - me.z) * math.sin(me.h)
+		self.fx:slivers(if aside > 0 then 1 else -1, if gap < 0.45 then 9 else 5, if gap < 0.45 then Style.tape else nil)
+	end
+end
+function Extras.split(self: any)
+	self.fx:slivers(-1, 8, Style.tape)
+	self.fx:slivers(1, 8, Style.tape)
+	self.fx:hoopla(Style.tape, 0.5)
+end
+-- Out of somebody's slipstream.
+function Extras.sling(self: any, charge: number)
+	self.fx:slivers(0, math.floor(6 + 12 * charge), nil)
+	self.fx:hoopla(Color3.fromRGB(214, 232, 255), charge)
+end
+-- Something was won.
+function Extras.cheer(self: any)
+	self.fx:confetti(self.fx.at + Vector3.new(0, 6, 0), self.fx.velocity * 0.9, 50, 42)
+	Burst.play(0.5, 0.3, 40)
 end
 
 function Extras.hit(strength: number)
@@ -177,6 +209,14 @@ function Extras.update(self: any, dt: number, now: any)
 			self.chaos:update(dt, now.world, now.me, others)
 			-- In a room everybody would have to see the same truck, so there are none there.
 			self.events:update(dt, now.traffic, now.me, chassis, now.isOut or self.lesson ~= nil or self:job() ~= nil or self.modes.kind == "Chase" or self.modes.kind == "Clock")
+		end
+		self.me = now.me
+		if not now.isWatching then
+			local isCoast = now.world:scene() == "Coast"
+			self.fx:update(dt, {
+				chassis = chassis, visuals = visuals, vehicle = vehicle, isInside = now.isInside, profile = if isCoast then "Coast" else now.world:profile(), isUnder = Tunnel.isUnder, isRaining = Rain.rain > 0.2, isNight = Sky.time == Sky.NIGHT,
+				combo = if now.score then now.score.combo or 1 else 1, isLocked = now.isLocked, effects = self.effects,
+			})
 		end
 		Pops.update(dt, chassis.AssemblyLinearVelocity * 0.72)
 		Backdrop.update(dt, chassis.Position, chassis.AssemblyLinearVelocity, now.world.originX, now.world.originZ, Tunnel.isUnder, self.modes.kind == "Chase" and self.modes.chase ~= nil and self.modes.chase.heat >= 2)
@@ -221,6 +261,7 @@ function Extras.shift(self: any, move: Vector3)
 	Pops.shift(move)
 	self.events:shift(move)
 	self.night:shiftWorld(move)
+	self.fx:shift(move)
 end
 
 -- Every frame in the garage.
@@ -229,6 +270,7 @@ function Extras.idle(self: any)
 	Rain.stop()
 	Backdrop.hide()
 	Pops.clear()
+	self.fx:clear()
 	self.events:hide()
 	Rumble.stop()
 	self.wasRaining, self.wasNight = false, nil
