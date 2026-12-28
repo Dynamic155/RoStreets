@@ -346,6 +346,8 @@ do
 	check("and takes any other colour", stock.garage.paint.base[1] == 28 and body.damage.options.color:ToHex():lower() == "1c48a0" and stock.garage.paint.body[1] == was.body[1])
 	menu:turnTab(1) menu:choose(1)
 	stock:paint(was) menu:putBack() menu:turnTab(1, true) frames(6)
+	stock.garage.owned["wrap.Dragon"] = nil -- the rest of this expects it to be for sale
+	Save.get(player).garage.owned["wrap.Dragon"] = nil
 end
 for page = 1, #Book.pages do
 	menu:turnPage(page)
