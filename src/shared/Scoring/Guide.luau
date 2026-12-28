@@ -46,7 +46,7 @@ local chapters: { Chapter } = {
 	},
 	{
 		name = "Kinds", title = "Kinds of runs", lines = {
-			{ name = "Night Shift", text = "Odd jobs from the phone. Hearts show what the passenger thinks of your driving. A wreck costs hearts and 2.5 seconds, and stars bring new callers." },
+			{ name = "Night Shift", text = "Odd jobs from the phone. Hearts show what the passenger thinks of your driving. Stars bring new callers." },
 			{ name = "Highway", text = "Nothing but highway and traffic. Go between the lanes, people move over a little. Nobody can leave the road." },
 			{ name = "Endless", text = "The road goes on until you wreck. Only this one counts for Best run and Longest run." },
 			{ name = "Time attack", text = "A gate every 800 m gives time, less each time. Close passes add a second or two. A wreck costs 2.5 seconds." },
