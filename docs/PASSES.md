@@ -32,7 +32,7 @@ The price on Roblox is the one that counts. The game asks for it and shows it.
 ## Texts for the pages
 
 - **2x Cash:** Every run pays double, for good. Works together with the night bonus and VIP.
-- **VIP:** Crown wheels, candy paint, the royal wrap and gold on black number plates. Runs pay 20% more and nitrous refills 25% faster.
+- **VIP:** The cruiser, a long car of its own. Crown wheels, a crown for the roof, candy paint, the royal wrap and gold on black number plates. Runs pay 20% more and nitrous refills 25% faster.
 - **Underglow:** Neon light under your car, in 15 colours. With the colour mixer from the workshop, any colour.
 - **Custom plate:** Write your own number plate, up to eight letters. Change it as often as you like.
 - **Cash packs:** Cash to spend in the workshop.

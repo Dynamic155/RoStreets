@@ -17,7 +17,7 @@ def lua(value, inner=False):
 
 with open("src/shared/Garage/Fleet.luau", "w") as f:
     f.write("--!strict\n-- Written by tools/fleet_facts.py: where everything is on the cars that tools/fleet.py models. In metres.\n-- low, high, pipes, tubes and everything called ...At, eye, bonnet and smoke have z backwards; the rest has z ahead.\nlocal v = vector.create\nlocal Fleet: { [string]: any } = {}\n")
-    for name in ("hatch", "muscle", "super", "offroad", "van", "lorry"):
+    for name in ("hatch", "muscle", "super", "offroad", "van", "lorry", "cruiser", "neon"):
         data = json.load(open(f"tools/.fleet/{name}.json"))
         data.pop("views", None)
         f.write(f"Fleet.{name} = {{\n" + "".join(f"\t{k} = {lua(x)},\n" for k, x in data.items()) + "}\n")

@@ -2,7 +2,7 @@
 
 An endless driving game for Roblox: a road that builds itself, live traffic in both directions, and points for distance, speed and near misses.
 
-**Now:** eight cars and seven trailers on an endless road through city, country, highway, mountains, tunnels and harbours, with live traffic in both directions, crashes that dent, scratch and wreck, scored runs and deliveries that pay cash. Alone, or in rooms of up to eight.
+**Now:** ten cars and seven trailers on an endless road through city, country, highway, mountains, tunnels and harbours, with live traffic in both directions, crashes that dent, scratch and wreck, scored runs and deliveries that pay cash. Alone, or in rooms of up to eight.
 **Next:** the list in [docs/LAUNCH.md](docs/LAUNCH.md), then the public.
 
 ## Play it

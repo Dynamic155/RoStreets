@@ -77,7 +77,7 @@ function Remote.dress(self: any, member: any)
 		end
 		owned.mixer = true
 		owned[paint.finish or ""], owned[paint.wrap or ""] = true, true
-		local ok, garage: any = pcall(Catalog.read, { parts = look.parts, paint = look.paint, owned = owned, setup = look.setup }, { vip = look.isVip, glow = true, plate = true }, spec.id)
+		local ok, garage: any = pcall(Catalog.read, { parts = look.parts, paint = look.paint, owned = owned, setup = look.setup }, { vip = look.isVip, glow = true, plate = true, met = true }, spec.id)
 		if not ok then
 			garage = Catalog.new(spec.id)
 		end

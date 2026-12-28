@@ -2,6 +2,7 @@
 -- Everything the garage sells, and what is true of one player's car. No Roblox calls: colours are { r, g, b }.
 local CustomWraps = require("./CustomWraps")
 local FleetBooks = require("./FleetBooks")
+local Mods = require("./Mods")
 local Setup = require("./Setup")
 local Trailers = require("./Trailers")
 
@@ -297,6 +298,9 @@ for id, book in Catalog.books do
 		end
 	end
 end
+for id, book in Catalog.books do
+	Mods.add(id, book)
+end
 -- Liveries of our own, which are pictures on Roblox. By the wrap's id: the number of the picture.
 Catalog.pictures = {} :: { [string]: number }
 function Catalog.addPictures(list: { CustomWraps.CustomWrap })
@@ -339,9 +343,9 @@ function Catalog.book(car: string?): Book
 	return Catalog.books[car or "coupe"] or coupe
 end
 
--- What is bought once for every car: finishes, the colour mixer and the light trailers.
+-- What is bought once for every car: finishes, the colour mixer, toys, lights and the light trailers.
 function Catalog.isShared(id: string): boolean
-	return id == Catalog.mixer.id or string.find(id, "^finish%.") ~= nil or string.find(id, "^trailer%.") ~= nil
+	return id == Catalog.mixer.id or string.find(id, "^finish%.") ~= nil or string.find(id, "^trailer%.") ~= nil or Mods.isShared(id)
 end
 
 local function copyOf(paint: Paint): Paint

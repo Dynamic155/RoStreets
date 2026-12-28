@@ -49,6 +49,16 @@ local LOOKS: { [string]: Look } = {
 	ReverseLight = { color = rgb(180, 180, 180), material = Plastic, reflectance = 0.08 },
 	Headlight = { color = rgb(200, 205, 210), material = Plastic, reflectance = 0.2 },
 	Marker = { color = rgb(168, 96, 18), material = Plastic, reflectance = 0.1 }, -- small amber lamps on a roof
+	-- Toys and stickers.
+	White = { color = rgb(238, 236, 228), material = Plastic },
+	Pink = { color = rgb(244, 136, 176), material = Plastic },
+	Red = { color = rgb(204, 34, 30), material = Plastic, reflectance = 0.05 },
+	Yellow = { color = rgb(250, 202, 50), material = Plastic },
+	Orange = { color = rgb(240, 128, 36), material = Plastic },
+	Green = { color = rgb(112, 184, 84), material = Enum.Material.Fabric },
+	Purple = { color = rgb(142, 96, 200), material = Enum.Material.Fabric },
+	Gold = { color = rgb(224, 178, 84), material = Metal, reflectance = 0.25 },
+	Screen2 = { color = rgb(255, 214, 128), material = Enum.Material.Neon },
 }
 
 -- How each finish looks. flake and pearl are painted into the picture, the rest is up to the material.
@@ -86,7 +96,7 @@ type Fitted = { pieces: { { group: string, piece: Piece, isLetters: boolean? } }
 
 -- What a crash can bend. Seats, wheels and dials keep their shape.
 local SOFT = { Body = true, DoorLeft = true, DoorRight = true, Hood = true, Boot = true, PopLeft = true, PopRight = true }
-local FIRM = { Seat = true, SeatAccent = true, Carpet = true, Gauge = true, GaugeMark = true, Plush = true, Screen = true, Bottle = true }
+local FIRM = { Seat = true, SeatAccent = true, Carpet = true, Gauge = true, GaugeMark = true, Plush = true, Screen = true, Bottle = true, White = true, Pink = true, Red = true, Yellow = true, Orange = true, Green = true, Purple = true, Gold = true, Screen2 = true }
 
 local function toColor(c: { number }): Color3
 	return rgb(c[1], c[2], c[3])

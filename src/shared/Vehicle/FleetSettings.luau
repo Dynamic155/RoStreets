@@ -44,6 +44,18 @@ local ROWS: { [string]: Row } = {
 		drive = { 0, 1 }, allDrive = { 0.32, 0.68 }, grip = 1.26, load = 3800, soft = 0.92,
 		torque = 540, idle = 1000, revs = 8400, curve = EAGER, spin = 0.11, ratios = { 3.05, 2.12, 1.62, 1.29, 1.05, 0.86 }, reverse = 3.0, final = 3.75, up = 7800, down_ = 3900,
 	},
+	cruiser = {
+		mass = 1980, box = vector.create(1.8, 1.0, 5.2), com = vector.create(0, 0.50, 0.12), circle = 12.8, brakes = 6400, hand = 11500, drag = 0.74, down = { 0.26, 0.34 },
+		axles = { 1.72, -1.62 }, track = 1.63, radius = 0.360, hub = 0.375, wheel = 25, unsprung = 44, bounce = { 1.35, 1.4 }, travel = 0.14, stiff = 15,
+		drive = { 0, 1 }, allDrive = { 0.40, 0.60 }, grip = 1.11, load = 4900, soft = 1.10,
+		torque = 860, idle = 650, revs = 6000, curve = LAZY, spin = 0.20, ratios = { 3.10, 2.15, 1.52, 1.14, 0.88, 0.70 }, reverse = 3.0, final = 3.35, up = 5500, down_ = 2500,
+	},
+	neon = {
+		mass = 1420, box = vector.create(1.8, 0.80, 3.8), com = vector.create(0, 0.40, -0.13), circle = 11.2, brakes = 5200, hand = 8600, drag = 0.60, down = { 0.80, 1.10 },
+		axles = { 1.40, -1.32 }, track = 1.68, radius = 0.355, hub = 0.358, wheel = 19, unsprung = 34, bounce = { 1.95, 2.05 }, travel = 0.085, stiff = 23,
+		drive = { 0, 1 }, allDrive = { 0.32, 0.68 }, grip = 1.21, load = 3800, soft = 0.94,
+		torque = 500, idle = 900, revs = 8000, curve = EAGER, spin = 0.10, ratios = { 3.30, 2.35, 1.80, 1.44, 1.18, 0.98, 0.82 }, reverse = 3.0, final = 3.70, up = 7500, down_ = 3900,
+	},
 	offroad = {
 		mass = 2120, box = vector.create(1.75, 1.30, 3.9), com = vector.create(0, 0.80, 0.06), circle = 11.6, brakes = 6400, hand = 11000, drag = 1.16, down = { 0.12, 0.12 },
 		axles = { 1.36, -1.34 }, track = 1.54, radius = 0.405, hub = 0.445, wheel = 32, unsprung = 60, bounce = { 1.45, 1.55 }, travel = 0.15, stiff = 13,

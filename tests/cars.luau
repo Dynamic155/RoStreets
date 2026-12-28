@@ -131,7 +131,7 @@ check("the coupe is as it was", record.garages.coupe.parts.wheels == "wheels.ste
 
 -- ---------------------------------------------------------------- Working on it
 menu:key(Key.Return)
-check("then worked on", menu.room == "Customize" and #menu.screens.Customize.list.entries == 9)
+check("then worked on", menu.room == "Customize" and #menu.screens.Customize.list.entries == 11)
 local truck = rigs.truck
 local function count(group, pattern)
 	local n = 0
@@ -303,6 +303,32 @@ do
 				it:fit(parts)
 				n += 1
 			end
+		end
+		do -- lamps, flames, smoke and the light underneath
+			local parts = Catalog.new(spec.id).parts
+			parts.lamps, parts.flame, parts.smoke, parts.underfx = "lamps.pink", "flame.green", "smoke.blue", "underfx.breathe"
+			it:light({ 60, 220, 230 })
+			it:fit(parts)
+			it.stage, it.demo = CFrame.new(), "lamps"
+			for _ = 1, 60 do it:update(1 / 60) end
+			local lens = it.body.byMaterial.Headlight[1]
+			assert(lens.Color.G < 0.7 and lens.Color.R > 0.95 and it.beams[1].Enabled and it.beams[1].Color.G < 0.8, "pink lamps")
+			assert(it.flames[1].Color.Keypoints[1].Value.G > 0.95 and it.wheels[3].smoke.Color.Keypoints[1].Value.B > 0.95, "green flames and blue smoke")
+			local least, most = 9, 0
+			for _ = 1, 260 do it:update(1 / 60) local b = it.under.lights[1].Brightness least, most = math.min(least, b), math.max(most, b) end
+			assert(least < 1.2 and most > 4.6, "breathing")
+			it.demo = "flame" it:update(1 / 60)
+			assert(it.flames[1].Enabled, "flames for show")
+			parts.underfx, parts.flame, parts.smoke = "underfx.rainbow", "flame.rainbow", "smoke.rainbow"
+			it:fit(parts)
+			it.demo = "smoke"
+			for _ = 1, 30 do it:update(1 / 60) end
+			assert(it.under.tubes[1].Color ~= it.under.tubes[3].Color and it.wheels[3].smoke.Rate > 0, "rainbow")
+			it.demo = nil
+			it:fit(Catalog.new(spec.id).parts)
+			it:light({ 0, 0, 0 })
+			it:update(1 / 60)
+			assert(it.under.tubes[1].Transparency == 1 and it.lampColor.G > 0.95 and it.smokeColor.R > 0.8, "and all of it plain again")
 		end
 		it:fit(Catalog.new(spec.id).parts)
 		it.stage = CFrame.new()

@@ -79,7 +79,7 @@ local all = {}
 for _, car in Cars.list do all[car.id] = garage end
 check("and in the end for nothing", Goal.next(all, garage) == nil)
 local collector for _, badge in Badges.list do if badge.id == "collector" then collector = badge end end
-check("the badge for every car asks for as many as there are", collector.goal == #Cars.list)
+check("the badge for every car asks for as many as there are", (function() local n = 0 for _, car in Cars.list do n += if car.pass then 0 else 1 end return n end)() == collector.goal)
 
 -- ---------------------------------------------------------------- The server
 local stored = {}
@@ -96,6 +96,7 @@ local storage = setmetatable({}, { __index = function(_, k)
 	if k == "Shared" then return setmetatable({}, { __index = function(_, folder) return setmetatable({}, { __index = function(_, name) return { __path = `src/shared/{folder}/{name}` } end }) end }) end
 	return nil
 end })
+rawset(storage, "FindFirstChild", function(_, name) return remotes[name] end)
 rawset(storage, "WaitForChild", function(self, name) return if name == "Shared" then self.Shared else remotes[name] end)
 fake.services.ReplicatedStorage = storage
 local awarded, funnel, economy, broken, asked = {}, {}, 0, false, 0
@@ -202,6 +203,31 @@ check("and so has whoever comes later", Save.get(two).badges.owner == true)
 local had = Save.get(one).cash
 Rewards.join(boss)
 check("once is enough", Save.get(one).cash == had)
+-- The concept comes with it, and the cruiser with VIP.
+do
+	local shop = {}
+	local before = fake.newInstance
+	fake.newInstance = function(class) return if class == "RemoteFunction" then shop else nil end
+	load("src/server/Shop").start()
+	fake.newInstance = before
+	local function ask(p, action, id) task.wait(1.1) return shop.OnServerInvoke(p, action, id) end
+	local late = someone(23)
+	Save.load(late)
+	check("not without having met them", ask(late, "buyCar", "neon").ok == false and not Save.get(late).garages.neon)
+	local answer = ask(two, "buyCar", "neon")
+	check("whoever met the owner has a car waiting", answer.ok == true and answer.car == "neon" and Save.get(two).garage.car == "neon" and Save.get(two).garage.passes.met)
+	check("but not the one for VIP", ask(two, "buyCar", "cruiser").ok == false)
+	Save.change(two, function(r) Save.setPasses(r, { vip = true }) end)
+	check("until they have it", ask(two, "buyCar", "cruiser").ok == true and Save.get(two).car == "cruiser" and Save.get(two).garage.passes.met == true)
+	Save.change(two, function(r) Save.setPasses(r, {}) end)
+	local r = Save.get(two)
+	check("without VIP it stays in the garage", r.car ~= "cruiser" and r.garages.cruiser and ask(two, "drive", "cruiser").ok == false and ask(two, "drive", "neon").ok == true, r.car)
+	Save.leave(two)
+	table.remove(here, table.find(here, two))
+	two = someone(22)
+	Save.load(two)
+	check("and it is all still there the next day", Save.get(two).car == "neon" and Save.get(two).garage.passes.met and Save.get(two).garages.cruiser ~= nil and Save.get(late).garages.cruiser == nil)
+end
 -- Checkers is no longer sold.
 stored.Player_30 = { cash = 100, runs = 3, car = "coupe", garages = { coupe = { owned = { ["wrap.Checkers"] = true, ["wrap.Slash"] = true }, paint = { wrap = "wrap.Checkers" } } } }
 local buyer = someone(30)

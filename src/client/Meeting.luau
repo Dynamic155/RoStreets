@@ -126,7 +126,7 @@ function Meeting.play(cash: number)
 		Sounds.play("drop", nil, 0.45 + i * 0.1, 1.1 + i * 0.08)
 		shake(4 + i * 2)
 	end
-	local line = Style.words(wall, "The one who built all this", 30, Style.text, Style.chalk, 476, 326, 480, { TextTransparency = 1 })
+	local line = Style.words(wall, "The one who built all this. There is a car for you in the garage", 26, Style.text, Style.chalk, 476, 326, 480, { TextTransparency = 1 })
 	Style.edge(line)
 	Style.move(line, 0.4, { TextTransparency = 0 })
 	rest(2.9)

@@ -13,6 +13,7 @@ export type Car = {
 	id: string,
 	name: string,
 	price: number,
+	pass: string?, -- comes with that instead of a price: "vip", or "met" for whoever has met the owner
 	note: string,
 	facts: { string },
 	meshes: string, -- folder in Shared
@@ -102,7 +103,7 @@ Cars.list = {
 } :: { Car }
 
 -- The others, whose sizes come from their models.
-type Rest = { id: string, name: string, price: number, note: string, facts: { string }, seats: number, far: number }
+type Rest = { id: string, name: string, price: number, note: string, facts: { string }, seats: number, far: number, pass: string? }
 local REST: { Rest } = {
 	{ id = "van", name = "The minivan", price = 6500, note = "seats seven, fears nothing", facts = { "Front-wheel drive, room for friends", "Tows more than you would think" }, seats = 4, far = 1.14 },
 	{ id = "hatch", name = "The hatch", price = 9000, note = "small, light and up for it", facts = { "Front-wheel drive, revs to 7,600", "Turns in like nothing else" }, seats = 3, far = 0.96 },
@@ -110,6 +111,8 @@ local REST: { Rest } = {
 	{ id = "muscle", name = "The muscle car", price = 24000, note = "all shoulder and no subtlety", facts = { "Big V8 up front, rear wheels behind it", "Goes sideways if you look at it" }, seats = 2, far = 1.08 },
 	{ id = "lorry", name = "The lorry", price = 42000, note = "eight gears and a bed", facts = { "Pulls the big trailers", "Eight gears, 135 km/h and no hurry" }, seats = 1, far = 1.75 },
 	{ id = "super", name = "The supercar", price = 80000, note = "low, loud and behind you", facts = { "V8 behind the seats, six gears", "0 to 100 in under four seconds" }, seats = 1, far = 1.02 },
+	{ id = "cruiser", name = "The cruiser", price = 0, pass = "vip", note = "the back seat has a view", facts = { "Five and a half metres, and a chrome cat", "Big V8, quieter than it should be" }, seats = 3, far = 1.24 },
+	{ id = "neon", name = "The concept", price = 0, pass = "met", note = "it is from next Thursday", facts = { "Light in every seam, in your cabin glow", "V8 behind the seats, seven gears" }, seats = 1, far = 1.02 },
 }
 
 for _, one in REST do
@@ -129,7 +132,7 @@ for _, one in REST do
 	end
 	local pipes = at.pipes
 	table.insert(Cars.list, {
-		id = id, name = one.name, price = one.price, note = one.note, facts = one.facts,
+		id = id, name = one.name, price = one.price, pass = one.pass, note = one.note, facts = one.facts,
 		meshes = string.upper(string.sub(id, 1, 1)) .. string.sub(id, 2) .. "Mesh",
 		settings = function(parts)
 			return FleetSettings.build(id, parts)

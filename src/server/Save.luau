@@ -111,7 +111,9 @@ end
 
 -- Takes another car. Returns whether there is one like that.
 function Save.drive(record: Record, id: string): boolean
-	local garage = record.garages[id]
+	local pass = Cars.find(id).pass
+	-- Some come with a pass and stay in the garage without it.
+	local garage = if pass and not record.garage.passes[pass] then nil else record.garages[id]
 	if garage then
 		record.car, record.garage = id, garage
 	end
@@ -138,10 +140,15 @@ end
 
 -- What the player owns on Roblox has changed. Whatever needs something else comes off, on every car.
 function Save.setPasses(record: Record, passes: { [string]: boolean })
+	passes = table.clone(passes)
+	passes.met = passes.met or record.met == 1 or nil
+	record.garage.passes = passes
 	for id, garage in record.garages do
 		record.garages[id] = Catalog.read(garage, passes, id)
 	end
-	Save.drive(record, record.car)
+	if not Save.drive(record, record.car) then
+		Save.drive(record, "coupe")
+	end
 end
 
 -- Reads what is stored and puts this server's name on it, after waiting for any other to be done. Yields.
@@ -193,10 +200,11 @@ function Save.load(player: Player)
 					(record :: any)[name] = found[name]
 				end
 			end
+			passes.met = passes.met or record.met == 1 or nil
 			-- Before there was a second car, there was only the garage of the first.
 			local garages = if type(found.garages) == "table" then found.garages else { coupe = found.garage }
 			for _, car in Cars.list do
-				if garages[car.id] ~= nil or car.price == 0 then
+				if garages[car.id] ~= nil or (car.price == 0 and not car.pass) then
 					record.garages[car.id] = Catalog.read(garages[car.id], passes, car.id)
 					-- Something that was taken out of the shop is paid back. It is gone from what is saved next, so only once.
 					local had = if type(garages[car.id]) == "table" then garages[car.id].owned else nil

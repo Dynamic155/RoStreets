@@ -110,6 +110,12 @@ local function settled(self: any)
 	end
 end
 
+-- Whether a car that comes with a pass may be had.
+function Stock.may(self: any, car: string): boolean
+	local pass = Cars.find(car).pass
+	return pass == nil or self.garage.passes[pass] == true
+end
+
 function Stock.has(self: any, car: string): boolean
 	return self.garages[car] ~= nil
 end
@@ -125,7 +131,7 @@ end
 
 -- Buys a car and takes it. Yields.
 function Stock.buyCar(self: any, car: string): boolean
-	if self:has(car) or self.cash < Cars.find(car).price then
+	if self:has(car) or self.cash < Cars.find(car).price or not self:may(car) then
 		return false
 	end
 	settled(self)

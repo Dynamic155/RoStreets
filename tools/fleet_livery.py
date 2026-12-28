@@ -208,6 +208,8 @@ LIST = {  # car: name of the wrap, what draws it, its two inks. The names and in
     "offroad": [("OffroadTwoTone", two_tone, CREAM, DARK_), ("OffroadSafari", safari, DARK_, DARK_), ("OffroadRally", rally, (150, 68, 32), (236, 184, 28)), ("OffroadStripes", stripes, DARK_, (226, 102, 22)), ("OffroadGold", gold, DARK_, (204, 160, 72))],
     "van": [("VanTwoTone", two_tone, (62, 63, 66), CREAM), ("VanPanelled", panelled, (92, 48, 30), (150, 92, 52)), ("VanStripes", stripes, DARK_, RED), ("VanCheckers", checkers, DARK_, (236, 184, 28)), ("VanGold", gold, DARK_, (204, 160, 72))],
     "lorry": [("LorryTwoTone", two_tone, CREAM, DARK_), ("LorryHaul", haul, (26, 32, 66), (226, 102, 22)), ("LorryCheckers", checkers, DARK_, RED), ("LorryStripes", stripes, DARK_, RED), ("LorryGold", gold, DARK_, (204, 160, 72))],
+    "cruiser": [("CruiserTwoTone", two_tone, CREAM, DARK_), ("CruiserHockey", hockey, (204, 160, 72), CREAM), ("CruiserStripes", stripes, DARK_, (204, 160, 72)), ("CruiserPanelled", panelled, (92, 48, 30), (150, 92, 52)), ("CruiserGold", gold, DARK_, (204, 160, 72))],
+    "neon": [("NeonBlades", blades, (60, 220, 230), (226, 74, 128)), ("NeonTwoTone", two_tone, DARK_, (92, 48, 130)), ("NeonStripes", stripes, DARK_, (60, 220, 230)), ("NeonRally", rally, DARK_, (142, 184, 40)), ("NeonGold", gold, DARK_, (204, 160, 72))],
 }
 
 if __name__ == "__main__":

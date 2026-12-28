@@ -55,7 +55,7 @@ function CarsRoom.build(menu: any, tools: any): any
 		local parts = if garage then garage.parts else nil
 		local settings = car.settings(parts)
 		title.Text = car.name
-		price.Text = if garage then "yours" else `${Style.count(car.price)}`
+		price.Text = if garage then "yours" elseif car.pass then (if stock:may(car.id) then "for you" elseif car.pass == "vip" then "VIP" else "a secret") else `${Style.count(car.price)}`
 		local text = { `{Tune.horsepower(settings.engine, Tune.of(parts or {}))} hp, {Style.count(settings.mass)} kg` }
 		for _, fact in car.facts do
 			table.insert(text, fact)
@@ -66,10 +66,19 @@ function CarsRoom.build(menu: any, tools: any): any
 		local isLive = true
 		if isBusy or isRolling then
 			label.Text, isLive = if isBusy then "One moment" else "Rolling her in", false
+		elseif car.pass and not stock:may(car.id) then
+			-- Comes with something that cannot be had for money, or not for this kind of money.
+			if car.pass == "vip" then
+				label.Text = "Comes with VIP"
+			else
+				label.Text, isLive = "Meet the owner first", false
+			end
 		elseif garage then
 			label.Text = if stock.car == car.id then "Work on this one" else "Take this one"
 		elseif stock.cash < car.price then
 			label.Text, isLive = `${Style.count(car.price - stock.cash)} short`, false
+		elseif car.pass then
+			label.Text = "She is yours, take her"
 		else
 			label.Text = `Buy   ${Style.count(car.price)}`
 		end
@@ -110,7 +119,11 @@ function CarsRoom.build(menu: any, tools: any): any
 			menu:go("Customize")
 			return
 		end
-		if not isOwned and stock.cash < car.price then
+		if not stock:may(car.id) and car.pass == "vip" then
+			menu:go("Shop")
+			return
+		end
+		if not stock:may(car.id) or (not isOwned and stock.cash < car.price) then
 			Sounds.play("no")
 			return
 		end
@@ -139,7 +152,7 @@ function CarsRoom.build(menu: any, tools: any): any
 			try()
 		end
 	end
-	on.list = tools.column(side, entries, 128, 36, 54, choose, function(i)
+	on.list = tools.column(side, entries, 122, 33, 50, choose, function(i)
 		if i > #Cars.list then
 			menu:go("Main", true)
 		end

@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Badges = require(Shared.Scoring.Badges)
 local Daily = require(Shared.Scoring.Daily)
 local Owner = require(Shared.Scoring.Owner)
+local Cars = require(Shared.Garage.Cars)
 local Metrics = require("./Metrics")
 local Save = require("./Save")
 
@@ -99,7 +100,13 @@ local function meet(player: Player)
 	if record and record.met == 0 and player.UserId ~= Owner.id then
 		Save.change(player, function(r)
 			r.met = 1
+			-- Which comes with a car.
+			Save.setPasses(r, r.garage.passes)
 		end)
+		local changed = ReplicatedStorage:FindFirstChild("StockChanged") :: RemoteEvent?
+		if changed then
+			changed:FireClient(player)
+		end
 		Rewards.check(player)
 	end
 end
@@ -207,8 +214,9 @@ function Rewards.start()
 			return nil
 		end
 		local cars = 0
-		for _ in record.garages do
-			cars += 1
+		for id in record.garages do
+			-- Those that come with a pass are extra.
+			cars += if Cars.find(id).pass then 0 else 1
 		end
 		return { now = os.time(), daily = record.daily, badges = record.badges, streak = record.streak, cars = cars }
 	end

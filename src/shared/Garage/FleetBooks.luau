@@ -26,6 +26,8 @@ FleetBooks.inks = {
 	["wrap.SuperTwoTone"] = { DARK, { 104, 164, 206 } }, ["wrap.SuperStripes"] = { DARK, { 214, 62, 40 } }, ["wrap.SuperBlades"] = { DARK, { 226, 74, 128 } }, ["wrap.SuperRally"] = { DARK, { 142, 184, 40 } }, ["wrap.SuperGold"] = { DARK, GOLD },
 	["wrap.OffroadTwoTone"] = { CREAM, DARK }, ["wrap.OffroadSafari"] = { DARK, DARK }, ["wrap.OffroadRally"] = { { 150, 68, 32 }, YELLOW }, ["wrap.OffroadStripes"] = { DARK, ORANGE }, ["wrap.OffroadGold"] = { DARK, GOLD },
 	["wrap.VanTwoTone"] = { { 62, 63, 66 }, CREAM }, ["wrap.VanPanelled"] = { { 92, 48, 30 }, { 150, 92, 52 } }, ["wrap.VanStripes"] = { DARK, RED }, ["wrap.VanCheckers"] = { DARK, YELLOW }, ["wrap.VanGold"] = { DARK, GOLD },
+	["wrap.CruiserTwoTone"] = { CREAM, DARK }, ["wrap.CruiserHockey"] = { GOLD, CREAM }, ["wrap.CruiserStripes"] = { DARK, GOLD }, ["wrap.CruiserPanelled"] = { { 92, 48, 30 }, { 150, 92, 52 } }, ["wrap.CruiserGold"] = { DARK, GOLD },
+	["wrap.NeonBlades"] = { { 60, 220, 230 }, { 226, 74, 128 } }, ["wrap.NeonTwoTone"] = { DARK, { 92, 48, 130 } }, ["wrap.NeonStripes"] = { DARK, { 60, 220, 230 } }, ["wrap.NeonRally"] = { DARK, { 142, 184, 40 } }, ["wrap.NeonGold"] = { DARK, GOLD },
 	["wrap.LorryTwoTone"] = { CREAM, DARK }, ["wrap.LorryHaul"] = { { 26, 32, 66 }, ORANGE }, ["wrap.LorryCheckers"] = { DARK, RED }, ["wrap.LorryStripes"] = { DARK, RED }, ["wrap.LorryGold"] = { DARK, GOLD },
 } :: { [string]: { { number } } }
 
@@ -35,6 +37,8 @@ local WRAPS: { [string]: { Item } } = {
 	super = { item("wrap.SuperTwoTone", "Two-tone", 900), item("wrap.SuperStripes", "Twin stripes", 900), item("wrap.SuperBlades", "Blades", 1900, "Looks quick standing still"), item("wrap.SuperRally", "Number eleven", 1700) },
 	offroad = { item("wrap.OffroadTwoTone", "Two-tone", 700), item("wrap.OffroadSafari", "Tall grass", 1500, "Nobody will see you coming"), item("wrap.OffroadRally", "Rally eleven", 1600), item("wrap.OffroadStripes", "Twin stripes", 700) },
 	van = { item("wrap.VanTwoTone", "Two-tone", 600), item("wrap.VanPanelled", "Wood panels", 1300, "Not real wood"), item("wrap.VanStripes", "Twin stripes", 700, "They do nothing"), item("wrap.VanCheckers", "Checkers", 1200) },
+	cruiser = { item("wrap.CruiserTwoTone", "Two-tone", 900, "The way they left the factory"), item("wrap.CruiserHockey", "Gold stroke", 1500), item("wrap.CruiserStripes", "Twin stripes", 900, "Slightly inappropriate"), item("wrap.CruiserPanelled", "Wood panels", 1300, "Walnut, said the brochure") },
+	neon = { item("wrap.NeonBlades", "Blades", 1900, "Looks quick standing still"), item("wrap.NeonTwoTone", "Two-tone", 900), item("wrap.NeonStripes", "Twin stripes", 900), item("wrap.NeonRally", "Number eleven", 1700) },
 	lorry = { item("wrap.LorryTwoTone", "Two-tone", 900), item("wrap.LorryHaul", "Haulage firm", 1800, "SST, night and day"), item("wrap.LorryStripes", "Twin stripes", 900), item("wrap.LorryCheckers", "Checkers", 1300) },
 }
 
@@ -63,7 +67,7 @@ local function exhaust(...: Item): Slot
 	return { id = "exhaust", name = "Exhaust", needed = "exhaust.stock", items = { item("exhaust.stock", "Stock pipes", 0), ... } }
 end
 
-type Row = { slots: { [string]: Slot }, front: { string }, sides: { string }, rear: { string }, roof: { string }?, chassis: { string }, body: { number }, engine: string, rims: string }
+type Row = { glow: { number }?, isMid: boolean?, slots: { [string]: Slot }, front: { string }, sides: { string }, rear: { string }, roof: { string }?, chassis: { string }, body: { number }, engine: string, rims: string }
 
 local ROWS: { [string]: Row } = {
 	hatch = {
@@ -79,8 +83,18 @@ local ROWS: { [string]: Row } = {
 			exhaust = exhaust(item("exhaust.dual", "Dual twins", 1000), item("exhaust.side", "Side pipes", 2300, "Along the sills, right by your feet")),
 		},
 	},
+	cruiser = {
+		engine = "truck", rims = "coupe", body = { 46, 14, 34 },
+		front = { "bar", "splitter", "hood" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser", "tow", "trailer" }, chassis = { "drive", "ride", "nitro" },
+		slots = { drive = drives("drive.rear", "Rear wheels"), exhaust = exhaust(item("exhaust.dual", "Dual twins", 1000), item("exhaust.side", "Side pipes", 2300, "Chrome, along the sills")) },
+	},
+	neon = {
+		engine = "truck", rims = "coupe", body = { 24, 24, 34 }, glow = { 60, 220, 230 }, isMid = true,
+		front = { "splitter", "hood" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser" }, chassis = { "drive", "ride", "nitro" },
+		slots = { drive = drives("drive.rear", "Rear wheels"), exhaust = exhaust(item("exhaust.center", "Centre three", 1900), item("exhaust.high", "High twins", 2600, "Up between the lamps, burnt blue")) },
+	},
 	super = {
-		engine = "truck", rims = "coupe", body = { 178, 26, 26 },
+		isMid = true, engine = "truck", rims = "coupe", body = { 178, 26, 26 },
 		front = { "splitter", "hood", "roof" }, sides = { "fenders", "skirts" }, rear = { "spoiler", "diffuser" }, chassis = { "drive", "ride", "nitro" },
 		slots = {
 			drive = drives("drive.rear", "Rear wheels"), roof = { id = "roof", name = "Roof", items = { none("Bare roof"), item("roof.scoop", "Roof scoop", 1800, "Feeds the engine behind you") } },
@@ -157,7 +171,7 @@ function FleetBooks.build(coupe: any, truck: any): { [string]: any }
 			derived = { ["panel.whole"] = true, ["panel.cut"] = true, ["plate.front"] = true },
 			show = { wrap = `wrap.{title}Gold`, wheels = if row.rims == "truck" then "wheels.saw" else "wheels.crown" },
 			paint = {
-				body = row.body, rims = { 150, 151, 154 }, details = { 44, 44, 47 }, glow = { 255, 176, 92 }, under = { 20, 20, 22 },
+				body = row.body, rims = { 150, 151, 154 }, details = { 44, 44, 47 }, glow = row.glow or { 255, 176, 92 }, under = { 20, 20, 22 },
 				finish = "finish.gloss", wrap = "", ink1 = { 28, 28, 30 }, ink2 = { 196, 44, 36 }, base = { 20, 20, 22 },
 			},
 			mounted = function(parts: { [string]: string }, on: { [string]: boolean })
@@ -174,12 +188,12 @@ function FleetBooks.build(coupe: any, truck: any): { [string]: any }
 						parts.intake = "intake.stock"
 					end
 					-- Behind the seats it has nothing to do with the hood.
-					if parts.charger == "blower.roots" and parts.hood == "hood.scoop" and car ~= "super" then
+					if parts.charger == "blower.roots" and parts.hood == "hood.scoop" and not row.isMid then
 						parts.hood = ""
 					end
 				elseif slot == "intake" and parts.intake == "intake.trumpets" then
 					parts.charger = ""
-				elseif slot == "hood" and parts.hood == "hood.scoop" and parts.charger == "blower.roots" and car ~= "super" then
+				elseif slot == "hood" and parts.hood == "hood.scoop" and parts.charger == "blower.roots" and not row.isMid then
 					parts.charger = ""
 				elseif slot == "bar" and parts.bar ~= "" and parts.splitter == "splitter.race" then
 					parts.splitter = ""

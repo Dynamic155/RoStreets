@@ -15,7 +15,7 @@ Tuck in behind a car to catch its slipstream, then pull out for a slingshot. Nea
 
 FEATURES
 - A new road every time: city, highway, coast, tunnels, bridges and mountain passes
-- 8 cars, from a tired coupe to a supercar, all with parts and wraps
+- 8 cars to buy, from a tired coupe to a supercar, one more for VIP and a secret one, all with parts, toys and wraps
 - 7 trailers to deliver for cash
 - Endless, time attack and police chase
 - Rooms for up to 8: cruise, race, last one driving, team goals

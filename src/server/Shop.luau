@@ -53,6 +53,10 @@ local actions: { [string]: (Save.Record, any, any) -> boolean } = {
 		if type(id) ~= "string" or not Cars.exists(id) or record.garages[id] then
 			return false
 		end
+		local pass = Cars.find(id).pass
+		if pass and not record.garage.passes[pass] then
+			return false
+		end
 		local price = Cars.find(id).price
 		if record.cash < price then
 			return false

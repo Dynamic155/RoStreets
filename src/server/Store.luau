@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Offers = require(Shared.Garage.Offers)
+local Owner = require(Shared.Scoring.Owner)
 local Save = require("./Save")
 
 local Store = {}
@@ -21,7 +22,8 @@ local revived: { [Player]: boolean } = {} -- has carried on in this run
 
 -- Yields.
 local function passesOf(player: Player): { [string]: boolean }
-	local has: { [string]: boolean } = {}
+	-- Whoever built the game has met the owner every day.
+	local has: { [string]: boolean } = { met = if testing[player] or player.UserId == Owner.id then true else nil :: any }
 	for key, offer in Offers.passes do
 		if testing[player] or (bought[player] and bought[player][key]) then
 			has[key] = true

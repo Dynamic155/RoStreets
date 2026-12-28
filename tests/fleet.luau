@@ -53,6 +53,8 @@ local WANTED = {
 	hatch = { hp = { 200, 240 }, sprint = { 5.5, 8 }, top = { 215, 260 }, brake = { 0.9, 1.35 }, lean = { 0.8, 5 }, side = { 0.75, 1.15 } },
 	muscle = { hp = { 380, 480 }, sprint = { 4, 6 }, top = { 250, 310 }, brake = { 0.9, 1.35 }, lean = { 1, 5 }, side = { 0.75, 1.15 } },
 	super = { hp = { 500, 620 }, sprint = { 2.8, 4.4 }, top = { 290, 350 }, brake = { 1.05, 1.95 }, lean = { 0.3, 3 }, side = { 0.9, 1.4 } },
+	cruiser = { hp = { 470, 640 }, sprint = { 3.8, 5.6 }, top = { 265, 325 }, brake = { 0.9, 1.35 }, lean = { 1, 6 }, side = { 0.75, 1.15 } },
+	neon = { hp = { 460, 580 }, sprint = { 2.9, 4.6 }, top = { 285, 350 }, brake = { 1.05, 1.9 }, lean = { 0.3, 3 }, side = { 0.9, 1.4 } },
 	offroad = { hp = { 230, 330 }, sprint = { 6, 10 }, top = { 170, 215 }, brake = { 0.75, 1.1 }, lean = { 1.5, 8 }, side = { 0.55, 1 } },
 	van = { hp = { 200, 290 }, sprint = { 6.5, 10 }, top = { 195, 240 }, brake = { 0.8, 1.1 }, lean = { 1.5, 7 }, side = { 0.6, 1.05 } },
 	lorry = { hp = { 520, 780 }, sprint = { 7, 17 }, top = { 125, 136 }, brake = { 0.6, 1.0 }, lean = { 0.8, 8 }, side = { 0.45, 0.9 } },

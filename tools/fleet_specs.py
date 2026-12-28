@@ -299,3 +299,150 @@ SPECS["lorry"] = {
     "pivots": {"Hood": (0, 1.685, 2.70), "Boot": (1.19, 1.605, 0.96)}, "boot_axis": "Z", "boot_open": 80, "hood_open": -80, "render_far": 1.75, "render_mid": 1.45,
     "tubes": [[(-0.98, 0.36, 0.86), (-0.98, 0.36, -0.30)], [(0.98, 0.36, 0.86), (0.98, 0.36, -0.30)], [(-0.80, 0.66, 2.55), (0.80, 0.66, 2.55)], [(-0.80, 0.36, -2.10), (0.80, 0.36, -2.10)]],
 }
+
+
+def ribbon(g, points, radius=0.007, group="Body", material="Glow", name="Seam"):
+    """A thin tube of light that lies half in the skin."""
+    g["keep"](g["tube"](name, points, radius, 6), group, material)
+
+
+def cruiser_cut(g):
+    for s in (-1, 1):  # the doors at the back, which stay shut
+        g["groove"]([(-0.52, 0.98), (-0.52, 0.36), (-0.57, 0.31), (-1.16, 0.31), (-1.24, 0.44), (-1.34, 0.72), (-1.34, 0.98)], s)
+
+
+def cruiser_more(g):
+    np, keep, box, join, tube, cage = (g[k] for k in ("np", "keep", "box", "join", "tube", "cage"))
+    beside, on_body, deck, soft = g["beside"], g["on_body"], g["deck"], g["soft"]
+    for s in (-1, 1):
+        # One long line of chrome from lamp to lamp, another along the sill, and handles for the doors at the back.
+        for y, radius in ((0.700, 0.0085), (0.345, 0.0110)):
+            first, last = (2.30, -2.36) if y > 0.6 else (1.22, -1.12)
+            door = "DoorRight" if s > 0 else "DoorLeft"  # what is on the door opens with it
+            for z1, z0, group in ((first, 0.778, "Body"), (0.762, -0.422, door), (-0.438, last, "Body")):
+                keep(tube("Line", [(s * (beside(y, z) + 0.001), y, z) for z in np.linspace(z1, z0, 17)], radius, 6), group, "Chrome")
+        hy, hz = 0.845, -1.10
+        keep(soft(box("Handle", (0.018, 0.020, 0.150), (s * (beside(hy, hz) + 0.008), hy, hz)), 0.006, 2), "Body", "Chrome")
+        # Three slots behind the front wheel, because it breathes a lot of air.
+        keep(join("Ports", *[g["cylinder"]("p", 0.024, *sorted((s * (beside(0.775, z) - 0.010), s * (beside(0.775, z) + 0.006))), "x", (0, 0.775, z), 18) for z in (1.06, 0.98, 0.90)]), "Body", "Chrome")
+    # The bumpers: two long blades.
+    for way, y, z_reach in ((1, 0.405, 0.80), (-1, 0.430, 0.78)):
+        pts = [(x, y, on_body(x, y, way) + way * 0.020) for x in np.linspace(-z_reach, z_reach, 33)]
+        # Round the corners and a little way along the flanks.
+        zc = pts[0][2] - way * 0.16
+        ends = [[(s * (beside(y, zc - way * d) + 0.016), y, zc - way * d) for d in (0.0, 0.10, 0.22)] for s in (-1, 1)]
+        def corner(s):
+            """Outside the corner itself, felt from within."""
+            out = []
+            for t in np.linspace(0.25, 1.15, 6):
+                start, d = g["Vector"]((s * 0.55, y, pts[0][2] - way * 0.42)), g["Vector"]((s * float(np.sin(t)), 0, way * float(np.cos(t))))
+                hit = g["tree"].ray_cast(start, d)[0]
+                if hit and abs(hit.x) > 0.80 and (hit.z - ends[0][0][2]) * way > 0.02:
+                    out.append(tuple(hit + d * 0.018))
+            return out
+        keep(tube("Blade", ends[0][::-1] + corner(-1)[::-1] + pts + corner(1) + ends[1], 0.020, 10), "Body", "Chrome")
+    # The company's cat, in chrome, on the nose. It looks where you are going.
+    z = 2.36
+    y = deck(0, z) - 0.004
+    ball = lambda n, c, r: cage(n, 5, [0, 0.25, 0.5, 0.75, 1], [-1, -0.5, 0, 0.5, 1], lambda a, b, d: tuple(np.array(c) + np.array((a, b * 2 - 1, d)) / max(1e-6, float(np.sqrt(a * a + (b * 2 - 1) ** 2 + d * d))) * np.array(r)), 1)
+    cat = [ball("b", (0, y + 0.034, z - 0.012), (0.021, 0.034, 0.030)), ball("h", (0, y + 0.078, z + 0.010), (0.021, 0.019, 0.019)), g["cylinder"]("foot", 0.026, y - 0.004, y + 0.005, "y", (0, 0, z - 0.008), 20)]
+    for s in (-1, 1):
+        cat.append(g["prism"](g["Polygon"]([(s * 0.004, y + 0.090), (s * 0.019, y + 0.086), (s * 0.015, y + 0.112)]), "z", z + 0.004, z + 0.013, "ear"))
+    cat.append(tube("tail", [(0, y + 0.012, z - 0.040), (0, y + 0.024, z - 0.058), (0, y + 0.050, z - 0.062), (0, y + 0.064, z - 0.052)], 0.005, 6))
+    keep(join("Mascot", *cat), "Hood", "Chrome")
+
+
+SPECS["cruiser"] = {
+    "show": (46, 14, 34), "stock": "wheels.stock,exhaust.stock,air.stock,cooling.stock,tune.stock,plush.dog",
+    "nose": 2.72, "tail": -2.70, "axles": (1.72, -1.62), "wheel": 0.360, "wheel_y": 0.375, "tire": 0.245, "track": 0.815, "inner": 0.56, "bottom": 0.21,
+    "top_center": [(-2.70, 0.860), (-2.2, 0.935), (-1.2, 0.985), (0.8, 0.990), (1.6, 0.975), (2.3, 0.945), (2.72, 0.900)],
+    "top_edge": [(-2.70, 0.895), (-2.2, 0.930), (-1.2, 0.935), (0.8, 0.925), (1.7, 0.930), (2.4, 0.915), (2.72, 0.880)],
+    "bottom_line": [(-2.70, 0.330), (-2.1, 0.230), (1.9, 0.210), (2.72, 0.270)],
+    "width": [(-2.70, 0.850), (-1.6, 0.935), (0.0, 0.945), (1.7, 0.935), (2.72, 0.880)],
+    "bulge": (0.008, 0.018), "fold": (0.36, 0.42, 0.78), "wide": [0.915, 0.955, 0.990, 1.0, 0.990, 0.965, 0.900],
+    "nose_round": (0.10, 0.45, [0.10, 0.05, 0.01, 0.0, 0.0, 0.0, 0.02]), "tail_round": (0.10, 0.45, [0.12, 0.06, 0.02, 0.0, 0.0, 0.02, 0.05]),
+    "ridges": [(0.42, 0.014, 0.10, 0.80, 2.60), (0.0, 0.012, 0.10, 0.80, 2.60)],
+    "cabin": {"roof": 1.425, "base": 0.915, "front": 0.900, "rear": -2.020, "top_front": 0.160, "top_rear": -1.300, "half": 0.815, "half_top": 0.590, "sill": 1.005, "slope": 0.040, "back_power": 1.15, "c_pillar": 0.34, "c_low": 0.90, "rear_top": 1.320, "sill_rear": 1.030, "a_pillar": 0.18, "rear_reach": -1.30, "kick": 0.03, "foot_in": 0.18, "posts": [-0.50 - 0.02]},
+    "hood": (0.700, 0.640, 0.850, 2.500), "hole": (0.170, 1.24, 1.92),
+    "door": {"front": 0.770, "rear": -0.430, "low": 0.300, "knee": 0.46},
+    "lid": (0.660, 0.690, -2.060, -2.620),
+    "lamps_front": [{"points": [(0.500, 0.620), (0.640, 0.620), (0.640, 0.760), (0.500, 0.760)], "name": "Headlight", "radius": 0.066}, {"points": [(0.665, 0.622), (0.800, 0.622), (0.800, 0.757), (0.665, 0.757)], "name": "Headlight", "radius": 0.064}, {"points": [(0.520, 0.545), (0.800, 0.545), (0.800, 0.580), (0.520, 0.580)], "name": "Indicator", "has_sides": True}],
+    "lamps_rear": [{"points": [(0.640, 0.500), (0.815, 0.500), (0.830, 0.835), (0.690, 0.835)], "name": "TailLight", "radius": 0.020}, {"points": [(0.070, 0.640), (0.600, 0.640), (0.600, 0.665), (0.070, 0.665)], "name": "TailLight", "radius": 0.006}, {"points": [(0.530, 0.500), (0.625, 0.500), (0.625, 0.560), (0.530, 0.560)], "name": "Indicator", "has_sides": True}, {"points": [(0.420, 0.500), (0.515, 0.500), (0.515, 0.560), (0.420, 0.560)], "name": "ReverseLight"}],
+    "openings": [{"points": [(-0.400, 0.480), (0.400, 0.480), (0.360, 0.835), (-0.360, 0.835)], "slats": 1, "posts": 13, "frame": "Chrome", "material": "Chrome"}, {"points": [(-0.480, 0.295), (0.480, 0.295), (0.450, 0.355), (-0.450, 0.355)], "slats": 1}],
+    "panels": [], "plate": (0.440, 0.560), "back_seat": (0.430, -1.02, 0.60), "floor_y": 0.260, "handle": 0.095, "handle_material": "Chrome", "mirror_material": "Chrome",
+    "extra_cut": cruiser_cut, "more": cruiser_more,
+    "exhausts": {
+        "exhaust.stock": {"pipes": [[(s * 0.26, 0.32, 1.45), (s * 0.24, 0.23, 0.70), (s * 0.26, 0.22, -1.10), (s * 0.52, 0.28, -2.30)] for s in (-1, 1)], "tips": [((s * 0.560, 0.285, -2.660), (s * 0.03, -0.03, -1)) for s in (-1, 1)], "tip": 0.036, "radius": 0.028},
+        "exhaust.dual": {"pipes": [[(s * 0.26, 0.32, 1.45), (s * 0.24, 0.23, 0.70), (s * 0.26, 0.22, -1.10), (s * 0.52, 0.28, -2.30)] for s in (-1, 1)], "tips": [((s * x, 0.285, -2.700), (0, 0, -1)) for s in (-1, 1) for x in (0.500, 0.615)], "tip": 0.048, "radius": 0.032},
+        "exhaust.side": {"pipes": [[(s * 0.30, 0.34, 1.35), (s * 0.50, 0.27, 1.15), (s * 0.93, 0.215, 0.95), (s * 0.965, 0.215, 0.50), (s * 0.965, 0.215, -0.85)] for s in (-1, 1)], "tips": [((s * 0.985, 0.215, -1.040), (s * 0.35, 0, -1)) for s in (-1, 1)], "tip": 0.050, "radius": 0.042, "material": "Chrome"},
+    },
+    "dash": (1.02, 0.060, 0.02), "bottles": (0, 0.52, -2.30), "drives": ("drive.all",),
+    "engine": {"from": "truck", "at": (0, 0.520, 1.62), "size": 0.92}, "cool_size": 0.80, "rims": "coupe", "hitch": (0.410, -2.840), "bar_y": (0.30, 0.70), "tail_y": 0.30, "roof": False, "scoop": 0.075, "render_far": 1.22,
+}
+
+
+def neon_cut(g):
+    for side in (-1, 1):  # a deep channel in each flank that leads the air to the back
+        poly = g["rounded"]([(-0.86, 0.36), (-0.58, 0.33), (-0.40, 0.52), (-0.60, 0.66), (-0.86, 0.70)], 0.02)
+        g["cut"](g["shell"], g["prism"](poly, "x", *sorted((side * 0.6, side * 2))))
+        g["keep"](g["prism"](poly.buffer(0.02), "x", *sorted((side * 0.80, side * 0.81)), "Duct"), "Body", "Trim")
+
+
+def neon_more(g):
+    """Light in every seam."""
+    np, keep = g["np"], g["keep"]
+    beside, on_body, deck, on_roof = g["beside"], g["on_body"], g["deck"], g["on_roof"]
+    for s in (-1, 1):
+        # Low along the sill, and one that climbs over the rear wheel to the lamp.
+        ribbon(g, [(s * (beside(0.205, z) + 0.001), 0.205, z) for z in np.linspace(0.90, -0.84, 25)], 0.009)
+        up = lambda z: 0.450 + 0.265 * (0.5 - 0.5 * np.cos(np.clip((0.60 - z) / 1.45, 0, 1) * np.pi))
+        ribbon(g, [(s * (beside(up(z), z) + 0.001), up(z), z) for z in np.linspace(0.80, -0.33, 21)], 0.006, "DoorRight" if s > 0 else "DoorLeft")
+        ribbon(g, [(s * (beside(up(z), z) + 0.001), up(z), z) for z in np.linspace(-0.90, -1.90, 21)], 0.006)
+        # Round the wheels.
+        for zc in g["AXLES"]:
+            r = g["WELL"] + 0.022
+            line = []
+            for t in np.radians(np.linspace(14, 166, 27)):
+                y, z = g["WHEEL_Y"] + 0.012 + r * np.sin(t), zc + r * np.cos(t)
+                if y < g["top_edge"](z) - 0.05:
+                    line.append((s * (beside(y, z) + 0.001), y, z))
+            ribbon(g, line, 0.006)
+        # Down the hood, and on the deck behind the cabin.
+        ribbon(g, [(s * (0.560 - 0.16 * t), deck(s * (0.560 - 0.16 * t), 1.10 + 0.80 * t) + 0.001, 1.10 + 0.80 * t) for t in np.linspace(0.05, 0.95, 17)], 0.005, "Hood")
+    # Two fins that stand on the shoulders at the back, bridged by nothing at all.
+    for s in (-1, 1):
+        zz = [(-1.52, 0.0), (-1.80, 0.16), (-2.16, 0.215), (-2.20, 0.200), (-2.10, 0.0)]
+        x = s * 0.700
+        base = lambda z: deck(x, max(z, -2.06)) - 0.02
+        poly = g["Polygon"]([(z, base(z) + h) for z, h in zz])
+        keep(g["soft"](g["prism"](poly, "x", *sorted((x, x + s * 0.016)), "Fin"), 0.004, 1), "Body", "PlasticGloss")
+        ribbon(g, [(x + s * 0.008, base(z) + h + 0.002, z) for z, h in zz[:3]], 0.005)
+
+
+SPECS["neon"] = {
+    "show": (24, 24, 34), "stock": "wheels.aero,exhaust.stock,air.stock,cooling.stock,tune.stock,plush.dog",
+    "nose": 2.24, "tail": -2.16, "axles": (1.40, -1.32), "wheel": 0.355, "wheel_y": 0.358, "tire": 0.265, "track": 0.840, "inner": 0.710, "bottom": 0.13, "well_gap": 0.045,
+    "top_center": [(-2.16, 0.760), (-1.6, 0.835), (-0.9, 0.860), (0.6, 0.790), (1.1, 0.740), (1.7, 0.600), (2.24, 0.415)],
+    "top_edge": [(-2.16, 0.745), (-1.35, 0.860), (-0.7, 0.820), (0.4, 0.755), (1.40, 0.850), (1.8, 0.690), (2.24, 0.390)],
+    "bottom_line": [(-2.16, 0.330), (-1.6, 0.170), (1.4, 0.130), (2.24, 0.150)],
+    "width": [(-2.16, 0.900), (-1.32, 0.995), (-0.3, 0.905), (0.5, 0.905), (1.40, 0.975), (2.24, 0.860)],
+    "bulge": (0.016, 0.030), "fold": (0.30, 0.36, 0.70), "wide": [0.900, 0.940, 1.0, 0.990, 0.955, 0.930, 0.860], "shoulder": 0.022,
+    "nose_round": (0.40, 0.80, [0.0, 0.0, 0.03, 0.04, 0.08, 0.12, 0.16]), "tail_round": (0.06, 0.40, [0.22, 0.14, 0.03, 0.01, 0.0, 0.0, 0.02]), "corner": 0.5, "creases": {0: 0.9, 2: 0.85, 3: 0.85, 5: 0.7, 6: 0.75},
+    "ridges": [(0.62, 0.014, 0.08, 0.95, 2.05)],
+    "cabin": {"roof": 1.135, "base": 0.690, "front": 1.150, "rear": -1.080, "top_front": 0.020, "top_rear": -0.480, "half": 0.790, "half_top": 0.505, "sill": 0.840, "slope": 0.020, "back_power": 1.0, "c_pillar": 0.26, "rear_top": 1.060, "sill_rear": 0.955, "sill_front": 0.800, "a_pillar": 0.26, "curve": (0.27, 0.04), "quarter": False, "black": True, "rear_reach": -0.52, "crease": 0.5, "foot_in": 0.13},
+    "hood": (0.640, 0.420, 1.110, 1.960), "hole": (0.165, -1.62, -1.05), "mid": True,
+    "door": {"front": 0.880, "rear": -0.360, "low": 0.230, "knee": 0.40},
+    "lid": (0.560, 0.600, -1.060, -2.020),
+    "lamps_front": [{"points": [(0.0, 0.452), (0.620, 0.478), (0.860, 0.560), (0.860, 0.578), (0.620, 0.498), (0.0, 0.470)], "name": "Headlight", "radius": 0.004}, {"points": [(0.600, 0.330), (0.800, 0.360), (0.800, 0.385), (0.600, 0.355)], "name": "Indicator", "has_sides": True, "radius": 0.006}],
+    "lamps_rear": [{"points": [(0.0, 0.668), (0.760, 0.668), (0.880, 0.560), (0.900, 0.572), (0.775, 0.692), (0.0, 0.692)], "name": "TailLight", "radius": 0.004}, {"points": [(0.480, 0.610), (0.720, 0.610), (0.700, 0.632), (0.480, 0.632)], "name": "Indicator", "has_sides": True, "radius": 0.006}, {"points": [(0.340, 0.610), (0.460, 0.610), (0.460, 0.632), (0.340, 0.632)], "name": "ReverseLight", "radius": 0.006}],
+    "openings": [{"points": [(-0.420, 0.200), (0.420, 0.200), (0.360, 0.290), (-0.360, 0.290)], "slats": 2}, {"points": [(0.500, 0.200), (0.800, 0.215), (0.760, 0.300), (0.560, 0.290)], "slats": 1}, {"points": [(-0.800, 0.215), (-0.500, 0.200), (-0.560, 0.290), (-0.760, 0.300)], "slats": 1}],
+    "panels": [{"points": [(-0.80, 0.13), (0.80, 0.13), (0.66, 0.400), (-0.66, 0.400)], "way": -1, "material": "PlasticGloss"}],
+    "plate": (0.345, 0.480), "floor_y": 0.180, "handle": 0.085, "mirror": 0.150, "mirror_size": 0.60, "mirror_material": "PlasticGloss", "handle_material": "PlasticGloss", "extra_cut": neon_cut, "more": neon_more, "face_half": 0.74, "lip_y": 0.18,
+    "exhausts": {
+        "exhaust.stock": {"pipes": [[(s * 0.24, 0.38, -1.40), (s * 0.18, 0.34, -1.75), (s * 0.070, 0.32, -1.98)] for s in (-1, 1)], "tips": [((s * 0.070, 0.310, -2.120), (0, 0, -1)) for s in (-1, 1)], "tip": 0.050, "radius": 0.030, "tip_material": "PlasticGloss"},
+        "exhaust.center": {"pipes": [[(s * 0.24, 0.38, -1.40), (s * 0.18, 0.34, -1.75), (s * 0.075, 0.32, -1.98)] for s in (-1, 1)], "tips": [((x, 0.310, -2.160), (0, 0.03, -1)) for x in (-0.110, 0, 0.110)], "tip": 0.050, "radius": 0.030, "tip_material": "Burnt"},
+        "exhaust.high": {"pipes": [[(s * 0.24, 0.38, -1.40), (s * 0.30, 0.46, -1.75), (s * 0.24, 0.53, -1.95)] for s in (-1, 1)], "tips": [((s * 0.250, 0.545, -2.180), (0, 0.06, -1)) for s in (-1, 1)], "tip": 0.054, "radius": 0.032, "tip_material": "Burnt", "tip_long": 0.24},
+    },
+    "dash": (0.98, -0.125, -0.005), "inside": (0.96, 0.90, 0.95, -0.030, 0.015), "visors_off": 1.02, "bottles": (0, 0.35, 1.45), "drives": ("drive.all",),
+    "engine": {"from": "truck", "at": (0, 0.410, -1.33), "size": 0.86, "backwards": True}, "cool_size": 0.60, "cooler": (0, -0.24, 1.98), "rims": "coupe", "bar_y": (0.20, 0.48), "tail_y": 0.24, "bars": False, "roof": False, "scoop": 0.055, "wing_up": 0.18, "render_far": 1.02, "render_mid": 0.48,
+}

@@ -28,7 +28,7 @@ function Goal.next(cars: { [string]: any }, garage: any): any
 	end
 	local best: any = nil
 	for _, car in Cars.list do
-		if not cars[car.id] and (not best or car.price < best.price) then
+		if not cars[car.id] and not car.pass and (not best or car.price < best.price) then
 			best = { name = car.name, price = car.price, car = car.id }
 		end
 	end

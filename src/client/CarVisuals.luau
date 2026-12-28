@@ -10,6 +10,7 @@ local Underbody = require("./Underbody")
 local CargoView = require("./CargoView")
 local Cargo = require(ReplicatedStorage.Shared.Vehicle.Cargo)
 local Settings = require(ReplicatedStorage.Shared.Vehicle.Settings)
+local Mods = require(ReplicatedStorage.Shared.Garage.Mods)
 local Setup = require(ReplicatedStorage.Shared.Garage.Setup)
 local Vehicle = require(ReplicatedStorage.Shared.Vehicle.Vehicle)
 local TrailerView = require("./TrailerView")
@@ -185,6 +186,7 @@ function CarVisuals.new(car: Model, spec: any, vehicle: any, panels: any, garage
 	}, CarVisuals)
 	self:rig(vehicle)
 	self:plumb(garage.parts)
+	self:tint(garage.parts)
 	self.parts = table.clone(garage.parts)
 	if spec.bed then
 		self.cargo = CargoView.new(body.folder, Cargo.new((spec.bed :: any)(garage.parts)))
@@ -211,6 +213,7 @@ function CarVisuals.fit(self: any, parts: { [string]: string })
 		self:stand(self.setup)
 	end
 	self:plumb(parts)
+	self:tint(parts)
 	if self.cargo and (old.load ~= parts.load or old.bed ~= parts.bed or old.exhaust ~= parts.exhaust) then
 		task.spawn(self.reload, self)
 	end
@@ -224,6 +227,63 @@ end
 function CarVisuals.stand(self: any, setup: any)
 	self.setup = setup
 	self:rig(Vehicle.new(self.vehicle.body, Setup.apply(self.spec.settings(self.parts), setup), Settings.fullAssists()))
+end
+
+-- What the shelves "lamps", "flame", "smoke" and "underfx" do.
+function CarVisuals.tint(self: any, parts: { [string]: string })
+	local function color(c: any): Color3?
+		return if type(c) == "table" then Color3.fromRGB(c[1], c[2], c[3]) else nil
+	end
+	local lamp = color(Mods.lamps[parts.lamps or ""])
+	self.lampColor = lamp or Color3.fromRGB(255, 250, 235)
+	for _, beam in self.beams do
+		beam.Color = if lamp then Color3.new(1, 1, 1):Lerp(lamp, 0.75) else Color3.fromRGB(255, 240, 212)
+	end
+	local fire: any = Mods.flames[parts.flame or ""]
+	self.isFireRainbow = fire == Mods.RAINBOW
+	local hot, cool = Color3.fromRGB(120, 170, 255), Color3.fromRGB(255, 150, 70)
+	if type(fire) == "table" then
+		hot, cool = color(fire[1]) :: Color3, color(fire[2]) :: Color3
+	end
+	self.fireColor = if type(fire) == "table" then hot else nil
+	for _, flame in self.flames do
+		flame.Color = ColorSequence.new(hot, cool)
+	end
+	local smoke: any = Mods.smokes[parts.smoke or ""]
+	self.isSmokeRainbow = smoke == Mods.RAINBOW
+	self.smokeColor = color(smoke) or SMOKE
+	for _, w in self.wheels do
+		w.isSoft = nil -- gets its colour again
+	end
+	self.under:show(if (parts.underfx or "") ~= "" then parts.underfx else nil)
+end
+
+-- Runs whatever is set to rainbow through its colours.
+local function rainbow(self: any, dt: number)
+	if not self.isFireRainbow and not self.isSmokeRainbow then
+		return
+	end
+	self.hue = ((self.hue or 0) + dt * 0.35) % 1
+	self.hueWait = (self.hueWait or 0) - dt
+	if self.hueWait > 0 then
+		return
+	end
+	self.hueWait = 0.08
+	if self.isFireRainbow then
+		self.fireColor = Color3.fromHSV(self.hue, 0.7, 1)
+		for i, flame in self.flames do
+			local one: Color3, other: Color3 = Color3.fromHSV((self.hue + i * 0.2) % 1, 0.7, 1), Color3.fromHSV((self.hue + i * 0.2 + 0.2) % 1, 0.8, 1)
+			flame.Color = ColorSequence.new(one, other)
+		end
+	end
+	if self.isSmokeRainbow then
+		self.smokeColor = Color3.fromHSV(self.hue, 0.45, 1)
+		for _, w in self.wheels do
+			if not w.isSoft then
+				w.smoke.Color = ColorSequence.new(self.smokeColor :: Color3)
+			end
+		end
+	end
 end
 
 -- Moves the flames to wherever these parts have the ends of the exhaust.
@@ -309,9 +369,10 @@ local function updateLights(self: any, dt: number)
 	local vehicle = self.vehicle
 	-- Below walking pace the car holds itself, which should not show as braking.
 	local braking = vehicle.input.brake > 0.05 and (math.abs(vehicle.speedForward) > 0.5 or vehicle.input.brake > 0.5)
-	self.pop = MathUtil.moveTowards(self.pop, if self.headlights then 1 else 0, POP_SPEED * dt)
-	local shining = self.headlights and self.pop > 0.7
-	light(self, "Headlight", if shining then Color3.fromRGB(255, 250, 235) else Color3.fromRGB(200, 205, 210), shining)
+	local isLit = self.headlights or self.demo == "lamps" or self.demo == "lashes"
+	self.pop = MathUtil.moveTowards(self.pop, if isLit then 1 else 0, POP_SPEED * dt)
+	local shining = isLit and self.pop > 0.7
+	light(self, "Headlight", if shining then self.lampColor else Color3.fromRGB(200, 205, 210), shining)
 	for _, beam in self.beams do
 		beam.Enabled = shining
 	end
@@ -400,13 +461,15 @@ function CarVisuals.update(self: any, dt: number)
 	end
 	local body = self.body
 	local steering = 0
-	local push = if stage then 0 else self.vehicle.nitro
+	local push = if stage then (if self.demo == "flame" then 1 else 0) else self.vehicle.nitro
+	rainbow(self, dt)
+	self.under:step(dt, if stage then 0 else math.abs(self.vehicle.speedForward))
 	for _, flame in self.flames do
 		flame.Enabled = push > 0.2 and not flame:GetAttribute("Spare")
 	end
 	self.bang = math.max(0, self.bang - dt)
 	self.flash.Enabled = push > 0.2 or self.bang > 0
-	self.flash.Color = if self.bang > 0 then Color3.fromRGB(255, 170, 90) else Color3.fromRGB(130, 160, 255)
+	self.flash.Color = if self.fireColor then self.fireColor elseif self.bang > 0 then Color3.fromRGB(255, 170, 90) else Color3.fromRGB(130, 160, 255)
 	local hubs: { CFrame } = {}
 	for i, w in self.wheels do
 		local wheel = w.wheel
@@ -438,10 +501,14 @@ function CarVisuals.update(self: any, dt: number)
 		local isSoft = not stage and wheel.isGrounded and wheel.surfaceRolling > 0.005
 		if isSoft ~= w.isSoft then
 			w.isSoft = isSoft
-			w.smoke.Color = ColorSequence.new(if isSoft then DUST else SMOKE)
+			local dust: Color3 = if isSoft then DUST else self.smokeColor
+			w.smoke.Color = ColorSequence.new(dust)
 		end
 		local thrown = if stage or isSoft or not wheel.isGrounded then 0 else self.wet * math.clamp(math.abs(self.vehicle.speedForward) - 9, 0, 40) * 0.9
 		w.smoke.Rate = if thrown > 0 then thrown * THICK + slide * 30 * THICK elseif isSoft then math.clamp(math.abs(self.vehicle.speedForward) * 1.1 - 3, 0, 30) * THICK else slide * 62 * THICK
+		if stage and self.demo == "smoke" and wheel.axle.position < 0 then
+			w.smoke.Rate = 26 * THICK
+		end
 		w.inner.CFrame = ground * CFrame.new(-0.36, 0, 0)
 		w.outer.CFrame = ground * CFrame.new(0.36, 0, 0)
 		w.mark.Enabled = slide > 0.05 and not isSoft

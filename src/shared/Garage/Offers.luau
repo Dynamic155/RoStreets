@@ -10,7 +10,7 @@ local Offers = {}
 -- Bought once, kept for good.
 Offers.passes = {
 	cash = { id = 2134066290, name = "2x Cash", robux = 249, note = "every run, for good", lines = { "Every run pays double.", "Works together with the night bonus and VIP." } },
-	vip = { id = 2134112443, name = "VIP", robux = 399, note = "the back room", lines = { "Forged crown wheels, candy paint and the royal wrap.", "Gold on black number plates.", "Runs pay 20% more, and nitrous refills 25% faster." } },
+	vip = { id = 2134112443, name = "VIP", robux = 399, note = "the back room", lines = { "The cruiser, with a chrome cat on its nose.", "Crown wheels, roof crown, candy paint, royal wrap.", "Gold plates. Runs pay 20% more, nitrous fills faster." } },
 	glow = { id = 2133545888, name = "Underglow", robux = 149, note = "for the night shift", lines = { "Neon under the car, in any of 15 colours.", "With the colour mixer, any colour at all." } },
 	plate = { id = 2134212332, name = "Custom plate", robux = 99, note = "say it with eight letters", lines = { "Your own words on the number plates.", "Change them as often as you like." } },
 } :: { [string]: Offer }

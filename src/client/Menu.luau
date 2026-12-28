@@ -41,6 +41,10 @@ local rgb = Color3.fromRGB
 local CENTER, RIGHT = Enum.TextXAlignment.Center, Enum.TextXAlignment.Right
 
 -- The camera for each page of the booth: eye and look in metres, in the car's own frame (x right, y up, -z ahead).
+-- Where to look from for shelves that every car has.
+local INSTEAD: { [string]: string } = {
+	tires = "wheels", canards = "front", flaps = "wheels", topper = "roof", antenna = "roof", tail = "rear", mascot = "hood", lashes = "front", charm = "plush", sticker = "plate", lamps = "front", underfx = "under", flame = "exhaust", smoke = "rear",
+}
 type View = { eye: Vector3, look: Vector3, fov: number?, open: { [string]: number }? }
 local VIEWS: { [string]: { [string]: View } } = {}
 VIEWS.coupe = {
@@ -50,6 +54,8 @@ VIEWS.coupe = {
 	front = { eye = Vector3.new(-1.7, 0.95, -4.7), look = Vector3.new(0, 0.50, -1.4) },
 	hood = { eye = Vector3.new(-1.7, 1.75, -3.9), look = Vector3.new(0, 0.70, -1.0) },
 	sides = { eye = Vector3.new(-4.3, 0.85, -1.2), look = Vector3.new(0, 0.50, 0) },
+	roof = { eye = Vector3.new(-2.6, 2.1, -3.5), look = Vector3.new(0, 1.15, -0.1) },
+	charm = { eye = Vector3.new(-0.7, 1.38, -2.0), look = Vector3.new(0, 1.0, -0.45) },
 	rear = { eye = Vector3.new(-2.4, 1.35, 4.4), look = Vector3.new(0, 0.72, 1.4) },
 	cabin = { eye = Vector3.new(-2.2, 1.35, 0.55), look = Vector3.new(0.1, 0.75, -0.35), open = { DoorLeft = 1.05 } },
 	banner = { eye = Vector3.new(-1.3, 1.45, -3.6), look = Vector3.new(0, 1.0, -0.2) },
@@ -570,7 +576,8 @@ function Menu.buildBooth(self: any)
 	for i, page in bookOf(self).pages do
 		entries[i] = { name = page.name }
 	end
-	on.list = column(side, entries, 48, 32, 47, function() end, function(i)
+	local step = math.min(47, math.floor(426 / #entries))
+	on.list = column(side, entries, 48, math.min(32, math.floor(step * 0.7)), step, function() end, function(i)
 		self:turnPage(i)
 	end)
 
@@ -579,7 +586,7 @@ function Menu.buildBooth(self: any)
 	on.low = low
 	on.tabs, on.tags, on.chips = {}, {}, {}
 	on.line = Style.make("Frame", low, { Size = UDim2.fromOffset(60, 5), Position = UDim2.fromOffset(MARGIN, 68), BackgroundColor3 = Style.red, Rotation = -1 })
-	for i = 1, 6 do
+	for i = 1, 8 do
 		local tab = Style.make("TextButton", low, { TextSize = 21, FontFace = Style.bold, Position = UDim2.fromOffset(MARGIN + (i - 1) * 140, 36), Size = UDim2.fromOffset(130, 32), TextXAlignment = Enum.TextXAlignment.Left })
 		Style.edge(tab)
 		tab.Activated:Connect(function()
@@ -864,7 +871,7 @@ function Menu.refresh(self: any)
 			local isPicked = i == self.pick
 			local isOn = current(self, what) == thing.id
 			tag.name.Text = thing.name
-			tag.price.Text = if isOn then "on the car" elseif thing.pass then (if Catalog.owns(garage, thing.id) then "yours" else "VIP") elseif Catalog.owns(garage, thing.id) then (if thing.price > 0 then "yours" else "free") else `${Style.count(thing.price)}`
+			tag.price.Text = if isOn then "on the car" elseif thing.pass then (if Catalog.owns(garage, thing.id) then "yours" elseif thing.pass == "glow" then "with a pass" else "VIP") elseif Catalog.owns(garage, thing.id) then (if thing.price > 0 then "yours" else "free") else `${Style.count(thing.price)}`
 			tag.price.TextColor3 = if isOn then Style.blue elseif thing.pass or Catalog.owns(garage, thing.id) or self.stock.cash >= thing.price then Style.ink else Style.red
 			tag.frame.BackgroundColor3 = if isPicked then Style.tape else Style.paper
 			Style.move(tag.frame, 0.15, { Position = UDim2.fromOffset(tag.x, if isPicked then 74 else 88), Rotation = if isPicked then -2 else 0 })
@@ -1056,6 +1063,7 @@ function Menu.look(self: any, isAtOnce: boolean?)
 		-- Trailers have a hall of their own.
 		self.visuals.trailer.isOut, isAtOnce = isTowing, true
 	end
+	self.visuals.demo = nil
 	if name ~= "Customize" and name ~= "Shop" and name ~= "Cars" and name ~= "Tuning" then
 		local frame, share = Garage.shot(name, nil, nil, self.visuals.spec.far)
 		self.camera:hold(frame, Garage.lens(Garage.shots[name].fov, share), isAtOnce)
@@ -1069,7 +1077,11 @@ function Menu.look(self: any, isAtOnce: boolean?)
 		view = if key == "glow" then views.under elseif key == "plate" then views.plate else views.shop
 	elseif name == "Customize" then
 		what = tabsOf(self, page)[self.tab][2]
-		view = views[what] or views[page.id]
+		view = views[what] or views[INSTEAD[what] or ""] or views[page.id] or views.shop
+		-- What sits on the dashboard is seen from ahead.
+		if what == "plush" and self.visuals.spec.id == "coupe" and self.trying and self.trying.parts.plush ~= "" and self.trying.parts.plush ~= "plush.cat" then
+			view = views.charm
+		end
 	end
 	if what == "trailer" then
 		view = Views.trailer(self.visuals.spec.hitch, Trailers.find(self.trying and self.trying.parts.trailer))
@@ -1081,6 +1093,8 @@ function Menu.look(self: any, isAtOnce: boolean?)
 		view = views.blower
 	end
 	self.visuals.opened = view.open or {}
+	-- Lamps are only worth looking at while they are on, and so are flames and smoke.
+	self.visuals.demo = if what == "lamps" or what == "lashes" or what == "flame" or what == "smoke" then what else nil
 	self.view = view
 	local stage = Garage.stage(name, self.visuals.spec.far, isTowing) :: CFrame
 	self.visuals.stage = stage
@@ -1186,6 +1200,7 @@ function Menu.open(self: any, name: string?)
 end
 
 function Menu.close(self: any)
+	self.visuals.demo = nil
 	local on: any = self.screens[self.room or ""]
 	if on then
 		on.root.Visible = false

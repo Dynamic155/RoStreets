@@ -1,6 +1,7 @@
 --!strict
 -- What there is to be proud of. Each counts something that is saved anyway, pays once, and can have a badge on Roblox:
 -- its number goes behind badge (docs/BADGES.md says how). While that is 0 it is still in the game itself.
+local Cars = require("../Garage/Cars")
 local Owner = require("./Owner")
 
 export type Badge = { id: string, name: string, about: string, key: string, goal: number, cash: number, badge: number }
@@ -45,7 +46,7 @@ Badges.list = {
 	one("haulier", "Haulier", "Deliver 25 loads", "deliveries", 25, 3000),
 	one("winner", "First past the post", "Win a race against somebody", "wins", 1, 1000),
 	one("pair", "Two sets of keys", "Own two cars", "cars", 2, 500),
-	one("collector", "Full garage", "Own every car", "cars", 8, 10000),
+	one("collector", "Full garage", "Own every car that is for sale", "cars", 8, 10000),
 	one("owner", "Met the owner", `Be on the same server as {Owner.name}`, "met", 1, 2500),
 	one("week", "Regular", "Come back 7 days in a row", "streak", 7, 2000),
 } :: { Badge }
@@ -54,8 +55,9 @@ Badges.list = {
 function Badges.progress(badge: Badge, record: any): number
 	if badge.key == "cars" then
 		local n = 0
-		for _ in record.garages do
-			n += 1
+		for id in record.garages do
+			-- Those that come with a pass are extra.
+			n += if Cars.find(id).pass then 0 else 1
 		end
 		return n
 	end

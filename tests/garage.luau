@@ -69,7 +69,7 @@ for _, car in Cars.list do
 			end
 		end
 		assert(slot.needed == nil or slot.items[1].id == slot.needed)
-		assert(slot.id == name and #slot.items <= 10, name)
+		assert(slot.id == name and #slot.items <= 20, name)
 	end
 	local modelled, count = {}, 0
 	for option in fs.readFile(`src/shared/{car.meshes}/Manifest.luau`):gmatch('option = "([%w%.]+)"') do modelled[option] = true end
@@ -78,7 +78,7 @@ for _, car in Cars.list do
 	for _, wrap in book.wraps do assert(wrap.id == "" or Catalog.pictures[wrap.id] or (Catalog.printed[wrap.id] and fs.isFile(`src/shared/LiveryArt/{Catalog.printed[wrap.id]}.luau`)) or (fs.isFile(`src/shared/Wraps/{wrap.id:gsub("^wrap%.", "")}.luau`) and Catalog.inks[wrap.id]), wrap.id) end
 	for _, page in book.pages do for _, slot in page.slots do assert(book.slots[slot] and not shelved[slot], slot) shelved[slot] = true end end
 	for name in book.slots do assert(shelved[name], name .. " is on no page") end
-	assert(#book.pages <= 9 and book.items[book.show.wrap] and book.items[book.show.wheels])
+	assert(#book.pages <= 11 and book.items[book.show.wrap] and book.items[book.show.wheels])
 	check(`every part of {car.name} is modelled, sold and on a page`, true, count)
 end
 for load_ in Cargo.loads do assert(Catalog.book("truck").items[load_], load_ .. " is not sold") end
