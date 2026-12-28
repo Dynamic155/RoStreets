@@ -158,7 +158,7 @@ function FleetBooks.build(coupe: any, truck: any): { [string]: any }
 			show = { wrap = `wrap.{title}Gold`, wheels = if row.rims == "truck" then "wheels.saw" else "wheels.crown" },
 			paint = {
 				body = row.body, rims = { 150, 151, 154 }, details = { 44, 44, 47 }, glow = { 255, 176, 92 }, under = { 20, 20, 22 },
-				finish = "finish.gloss", wrap = "", ink1 = { 28, 28, 30 }, ink2 = { 196, 44, 36 },
+				finish = "finish.gloss", wrap = "", ink1 = { 28, 28, 30 }, ink2 = { 196, 44, 36 }, base = { 20, 20, 22 },
 			},
 			mounted = function(parts: { [string]: string }, on: { [string]: boolean })
 				local isBlown = parts.charger == "blower.roots"

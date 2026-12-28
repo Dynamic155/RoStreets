@@ -277,7 +277,19 @@ do
 		end
 		assert(many > 100 and not seen[sum], id .. " is not much of a picture")
 		seen[sum] = true
-		check("a printed livery goes on at once, s", os.clock() - begun < 2, os.clock() - begun)
+		-- What is behind the drawing has a colour of its own.
+		local function count(c) local n, all, v = 0, 0, body.damage.paint.views[3] for y = 0, v.h - 1, 3 do for x = 0, v.w - 1, 3 do all += 1 local at = ((v.v + y) * 1024 + v.u + x) * 4 if buffer.readu8(base, at) == c[1] and buffer.readu8(base, at + 1) == c[2] and buffer.readu8(base, at + 2) == c[3] then n += 1 end end end return n / all end
+		local gloss = table.clone(new)
+		gloss.finish, gloss.body, gloss.base = "finish.gloss", { 1, 250, 3 }, { 20, 20, 22 }
+		body:respray(gloss)
+		base = body.damage.paint.base
+		local black = count({ 20, 20, 22 })
+		assert(black > 0.04 and black < 0.8 and count({ 1, 250, 3 }) == 0, `{id} has {black} behind it`)
+		gloss.base = { 178, 26, 26 }
+		body:respray(gloss)
+		base = body.damage.paint.base
+		assert(count({ 178, 26, 26 }) >= black * 0.99 and count({ 20, 20, 22 }) < 0.01, id)
+		check("a printed livery goes on at once, s", os.clock() - begun < 6, os.clock() - begun)
 	end
 	body:respray(before)
 end
@@ -322,6 +334,19 @@ do
 end
 menu:turnTab(2) menu:choose(12) frames(6)
 check("in any plain colour", menu.tab == 2 and stock.garage.paint.ink1[1] == 104)
+do
+	-- One of the full colour ones: a tab for what is behind the drawing, and it is saved.
+	local was = table.clone(stock.garage.paint)
+	stock.garage.owned["wrap.Dragon"] = true
+	Save.get(player).garage.owned["wrap.Dragon"] = true
+	menu:turnTab(1)
+	for i, wrap in Book.wraps do if wrap.id == "wrap.Dragon" then menu:choose(i) end end
+	check("a full colour livery starts out on black", stock.garage.paint.wrap == "wrap.Dragon" and stock.garage.paint.base[1] == 20 and menu.screens.Customize.tabs[2].Visible and menu.screens.Customize.tabs[2].Text == "Colour behind it" and not menu.screens.Customize.tabs[3].Visible)
+	menu:turnTab(2) menu:choose(13) frames(20)
+	check("and takes any other colour", stock.garage.paint.base[1] == 28 and body.damage.options.color:ToHex():lower() == "1c48a0" and stock.garage.paint.body[1] == was.body[1])
+	menu:turnTab(1) menu:choose(1)
+	stock:paint(was) menu:putBack() menu:turnTab(1, true) frames(6)
+end
 for page = 1, #Book.pages do
 	menu:turnPage(page)
 	for tab = 1, 5 do menu:turnTab(tab) for pick = 1, 17 do menu:choose(pick) end end

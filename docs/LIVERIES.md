@@ -62,6 +62,8 @@ A livery can also go into the game itself, so that there is nothing to upload an
 1. Run `python3 tools/livery_pack.py <Name> <sheet.png> <car>`. It writes the picture to `src/shared/LiveryArt`.
 2. In `src/shared/Garage/Catalog.luau`, add an `item("wrap.Name", ...)` to the wraps of the car and the name to `Catalog.printed`.
 
+The big black areas of a built-in livery are see-through, and the player picks their colour on the Wraps page under "Colour behind it". It starts out black. Which black counts as background is set in `tools/livery_open.py`: add the livery's name to `HOW`, and boxes around faces, lettering and anything else that must stay black to `KEEP`. A name that is not in `HOW` stays as it was drawn. To see it in another colour before packing: `python3 tools/livery_open.py <Name> <sheet.png> <preview.png> 178,26,26`.
+
 Each one makes the place file up to about half a megabyte larger.
 
 ## Whose art

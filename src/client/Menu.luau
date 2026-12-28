@@ -484,6 +484,7 @@ end
 
 local PAINT_TABS = { { "Body", "body" }, { "Finish", "finish" }, { "Wheels", "rims" }, { "Details", "details" }, { "Cabin glow", "glow" }, { "Underglow", "under" } }
 local WRAP_TABS = { { "Wrap", "wrap" }, { "First colour", "ink1" }, { "Second colour", "ink2" } }
+local PRINTED_TABS = { { "Wrap", "wrap" }, { "Colour behind it", "base" } }
 local TAGS, CHIPS = 10, #Catalog.colors + 1
 
 local function same(a: { number }, b: { number }): boolean
@@ -504,7 +505,7 @@ local function tabsOf(self: any, page: Catalog.Page): { { any } }
 	if page.id == "paint" then
 		return PAINT_TABS
 	elseif page.id == "wraps" then
-		return WRAP_TABS
+		return if Catalog.printed[self.stock.garage.paint.wrap] then PRINTED_TABS else WRAP_TABS
 	end
 	local tabs = {}
 	for i, id in page.slots do
@@ -765,7 +766,7 @@ function Menu.turnTab(self: any, i: number, isNew: boolean?)
 	local page = bookOf(self).pages[self.page]
 	local tabs = tabsOf(self, page)
 	-- Colours for a wrap only make sense with a wrap on.
-	local count = if page.id == "wraps" and (self.stock.garage.paint.wrap == "" or Catalog.pictures[self.stock.garage.paint.wrap] or Catalog.printed[self.stock.garage.paint.wrap]) then 1 else #tabs
+	local count = if page.id == "wraps" and (self.stock.garage.paint.wrap == "" or Catalog.pictures[self.stock.garage.paint.wrap]) then 1 else #tabs
 	i = math.clamp(i, 1, count)
 	if i == self.tab and not isNew then
 		return
@@ -900,6 +901,10 @@ function Menu.choose(self: any, i: number)
 			wear(self, true)
 			if Catalog.owns(stock.garage, id) then
 				stock:paint(trying.paint)
+				if what == "wrap" then
+					self:turnTab(1, true) -- each kind of wrap has other colours to choose
+					return
+				end
 			end
 		else
 			trying.parts[what] = id

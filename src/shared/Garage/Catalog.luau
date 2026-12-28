@@ -14,6 +14,7 @@ export type Paint = {
 	under: Rgb, -- the light under the car, black for none
 	finish: string, wrap: string,
 	ink1: Rgb, ink2: Rgb, -- what the wrap is printed in
+	base: Rgb, -- behind a livery in full colour, where it leaves the car bare
 }
 -- What can be done to one of the cars.
 export type Book = {
@@ -128,7 +129,7 @@ Catalog.inks = {
 	["wrap.Camo"] = { { 58, 62, 48 }, { 104, 98, 72 } }, ["wrap.Project"] = { { 52, 88, 120 }, { 128, 126, 122 } },
 } :: { [string]: { Rgb } }
 
--- These are pictures in full colour, which have no inks to change. They are in Shared/LiveryArt, from tools/livery_pack.py.
+-- These are pictures in full colour. Only what is behind the drawing can be changed: Paint.base. They are in Shared/LiveryArt, from tools/livery_pack.py.
 Catalog.printed = {
 	["wrap.Royal"] = "Royal", ["wrap.Slash"] = "Slash", ["wrap.Samurai"] = "Samurai", ["wrap.Dragon"] = "Dragon", ["wrap.Butterfly"] = "Butterfly",
 	["wrap.Sakura"] = "Sakura", ["wrap.Hazard"] = "Hazard", ["wrap.Neko"] = "Neko",
@@ -152,7 +153,7 @@ coupe.unseen = {}
 coupe.show = { wrap = "wrap.Royal", wheels = "wheels.crown" }
 coupe.paint = {
 	body = { 208, 206, 200 }, rims = { 150, 151, 154 }, details = { 44, 44, 47 }, glow = { 255, 176, 92 }, under = { 20, 20, 22 },
-	finish = "finish.gloss", wrap = "", ink1 = { 28, 28, 30 }, ink2 = { 196, 44, 36 },
+	finish = "finish.gloss", wrap = "", ink1 = { 28, 28, 30 }, ink2 = { 196, 44, 36 }, base = { 20, 20, 22 },
 }
 -- A push bar takes the place of the bumper, and shows what was behind it. A supercharger does not fit under a whole hood.
 coupe.derived = { ["bumper.front"] = true, ["bumper.none"] = true, ["panel.whole"] = true, ["panel.cut"] = true }
@@ -228,7 +229,7 @@ truck.unseen = { ["drive.rear"] = true, ["ride.stock"] = true, ["ride.low"] = tr
 truck.show = { wrap = "wrap.TruckLowrider", wheels = "wheels.saw" }
 truck.paint = {
 	body = { 26, 32, 66 }, rims = { 176, 178, 182 }, details = { 62, 63, 66 }, glow = { 255, 176, 92 }, under = { 20, 20, 22 },
-	finish = "finish.gloss", wrap = "", ink1 = { 28, 28, 30 }, ink2 = { 196, 44, 36 },
+	finish = "finish.gloss", wrap = "", ink1 = { 28, 28, 30 }, ink2 = { 196, 44, 36 }, base = { 20, 20, 22 },
 }
 truck.derived = { ["panel.whole"] = true, ["panel.cut"] = true }
 function truck.mounted(parts, on)
@@ -399,7 +400,7 @@ function Catalog.isFree(color: Rgb): boolean
 	return false
 end
 
-local COLORS = { "body", "rims", "details", "glow", "under", "ink1", "ink2" }
+local COLORS = { "body", "rims", "details", "glow", "under", "ink1", "ink2", "base" }
 
 -- Makes a paint job out of whatever was sent or saved. Anything not owned or not understood stays as it was.
 function Catalog.paint(garage: Garage, sent: any): Paint

@@ -1,2 +1,2 @@
 -- Written by tools/livery_pack.py. A livery in full colour, in pieces.
-return { pieces = 3, letters = 507380 }
+return { pieces = 3, letters = 367924 }

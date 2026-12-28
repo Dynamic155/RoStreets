@@ -1,6 +1,6 @@
 --!strict
 --!native
--- Opens a livery that tools/livery_pack.py packed: 256 colours, then a number for every pixel, squeezed with LZ4.
+-- Opens a livery that tools/livery_pack.py packed: 256 colours with an opacity each, then a number for every pixel, squeezed with LZ4.
 local Unpack = {}
 
 local function squeezed(from: buffer, i: number, size: number): buffer
@@ -53,10 +53,10 @@ end
 function Unpack.picture(packed: buffer, size: number): buffer
 	local colors = table.create(256, 0)
 	for k = 0, 255 do
-		colors[k + 1] = 0xFF000000 + buffer.readu8(packed, k * 3 + 2) * 65536 + buffer.readu8(packed, k * 3 + 1) * 256 + buffer.readu8(packed, k * 3)
+		colors[k + 1] = buffer.readu32(packed, k * 4)
 	end
 	local count = size * size
-	local numbers, pixels = squeezed(packed, 768, count), buffer.create(count * 4)
+	local numbers, pixels = squeezed(packed, 1024, count), buffer.create(count * 4)
 	for k = 0, count - 1 do
 		buffer.writeu32(pixels, k * 4, colors[buffer.readu8(numbers, k) + 1])
 	end

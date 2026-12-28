@@ -99,6 +99,8 @@ end
 
 -- The picture, inks and sparkle of a paint job.
 local function coat(paint: any): (Color3, any, any)
+	-- One of our liveries is laid over a colour of its own, not over what the body had before.
+	local under = if Catalog.printed[paint.wrap] and paint.base then paint.base else paint.body
 	local livery: any = nil
 	local number = pictureOf(paint.wrap)
 	local pixels = if number then Pictures.have(number) else nil
@@ -121,13 +123,13 @@ local function coat(paint: any): (Color3, any, any)
 		local pearl: { number }? = nil
 		if finish.isPearl then
 			-- A third of the way round the colour wheel, and brighter.
-			local h, sat, v = toColor(paint.body):ToHSV()
+			local h, sat, v = toColor(under):ToHSV()
 			local other = Color3.fromHSV((h + 0.30) % 1, math.clamp(sat * 0.6 + 0.25, 0, 1), math.clamp(v * 0.7 + 0.4, 0, 1))
 			pearl = { math.round(other.R * 255), math.round(other.G * 255), math.round(other.B * 255) }
 		end
 		sparkle = { flake = finish.flake, pearl = pearl }
 	end
-	return toColor(paint.body), livery, sparkle
+	return toColor(under), livery, sparkle
 end
 
 -- spec: which car, from Shared/Garage/Cars. garage: which parts are fitted and how it is painted, as in
