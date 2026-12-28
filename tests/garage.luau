@@ -291,7 +291,7 @@ do
 	Catalog.addPictures(many)
 	fake.quiet = true
 	Catalog.addPictures({ { car = "boat", id = "A", name = "A", price = 1, image = 1 }, { car = "coupe", id = "Mine", name = "Twice", price = 1, image = 2 }, { car = "coupe", id = "Camo", name = "Taken", price = 1, image = 3 }, { car = "coupe", id = "no good", name = "B", price = 1, image = 4 } })
-	check("liveries of our own are for sale, bad lines are left out", Book.items["wrap.Mine"].price == 100 and Catalog.pictures["wrap.Mine"] == 77 and Catalog.pictures["wrap.A"] == nil and Catalog.pictures["wrap.Camo"] == nil and #Book.wraps == 20, #Book.wraps)
+	check("liveries of our own are for sale, bad lines are left out", Book.items["wrap.Mine"].price == 100 and Catalog.pictures["wrap.Mine"] == 77 and Catalog.pictures["wrap.A"] == nil and Catalog.pictures["wrap.Camo"] == nil and #Book.wraps == 21, #Book.wraps)
 	local before = table.clone(stock.garage.paint)
 	local new = table.clone(before)
 	new.wrap = "wrap.Mine"
@@ -314,7 +314,7 @@ do
 		for k, tag in menu.screens.Customize.tags do shown = shown or (tag.frame.Visible and k + menu.screens.Customize.first == pick and tag.name.Text == Book.wraps[pick].name) end
 		assert(shown, "nothing on the counter for wrap " .. pick)
 	end
-	check("a long row of wraps slides along", menu.screens.Customize.first == 10)
+	check("a long row of wraps slides along", menu.screens.Customize.first == 11)
 	for i = #Book.wraps, 1, -1 do if Catalog.pictures[Book.wraps[i].id] then table.remove(Book.wraps, i) end end
 	menu:putBack()
 	body:respray(before)
