@@ -12,7 +12,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Play on a real phone for ten minutes.** Heat, stutters, buttons that are too small.
 - [ ] **Buy one pass and one cash pack** with a second account, leave, come back, and check that both are still there.
 - [ ] **Check that cash and cars are saved** after leaving in the middle of a run.
-- [ ] **Create the badges** and put their numbers in, see `BADGES.md`. 5 of 15 done.
+- [ ] **Create the badges** and put their numbers in, see `BADGES.md`. 10 of 16 done.
 - [ ] **Try time attack, a police chase, last one driving with 2 or 3 people, and the crash replay.** Only tested automatically.
 - [ ] **Look at rain, a passing day, the lesson and photo mode.** All new and only tested automatically.
 - [ ] **Allow the six sound files for this game** in the Creator Hub.
@@ -24,7 +24,9 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [x] **A clear next goal on screen.** Under the score while driving and under the cash in the menu.
 - [ ] **Balance the money.** Worked out, not yet timed with real players. See `BALANCE.md`.
 - [x] **Numbers about players.** How far new players get, how runs go, where cash comes from and goes. Look under Analytics in the Creator Hub.
-- [x] **Badges.** 15 in the game, with pictures. They still have to be created on Roblox, see `BADGES.md`.
+- [x] **Badges.** 16 in the game, with pictures. They still have to be created on Roblox, see `BADGES.md`.
+- [x] **Bug reports.** Main menu > Report a bug, or B on the road. Read them in the admin menu > Bugs.
+- [x] **Meeting the owner.** A badge and an animation for whoever is on the same server as you.
 - [x] **A reason to come back tomorrow.** Three small jobs a day, and a gift that grows for seven days.
 - [x] **Picture quality setting.** Automatic, Best and Fast.
 - [x] **Low-end phone pass.** Automatic takes away traffic, scenery, drops and lamps when it stutters. Try it on a real phone.

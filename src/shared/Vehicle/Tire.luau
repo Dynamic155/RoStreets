@@ -46,9 +46,18 @@ end
 
 export type Tire = typeof(Tire.new(nil :: any))
 
+-- A new one, off the shelf.
+function Tire.reset(self: Tire)
+	self.temperature, self.gas, self.condition = 48, 40, 1
+	Tire.update(self, 0, 0, 0)
+end
+
 -- heat: watts rubbed into the tread. Call once per step.
 function Tire.update(self: Tire, heat: number, speed: number, dt: number)
 	local s = self.settings
+	if heat ~= heat then
+		heat = 0 -- one such number would stay in the rubber for good
+	end
 	local cooling = (self.temperature - AMBIENT) * (16 + 1.1 * speed)
 	self.temperature = math.clamp(self.temperature + (heat - cooling) / HEAT_CAPACITY * dt, AMBIENT, 170)
 	self.gas += (self.temperature - self.gas) * math.min(dt / 45, 1)

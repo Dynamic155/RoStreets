@@ -310,6 +310,7 @@ task.delay(1, function()
 end)
 
 local function reset(to: CFrame?)
+	extras.replay:stop() -- it puts the car back where it lay, so before anything else
 	local p = Units.toCar(chassis.CFrame.Position)
 	if world and isLost() then
 		p = vector.create(lastX - world.originX, 0, lastZ - world.originZ)
@@ -329,8 +330,8 @@ local function reset(to: CFrame?)
 	panels:reset()
 	nitro:refill()
 	draft:clear()
-	extras.replay:stop()
 	extras.replay:clear()
+	pedals = Pedals.new()
 	crash:repair()
 	visuals:reload()
 	visuals.trailer:reset()
@@ -443,6 +444,13 @@ local actions: { [Enum.KeyCode]: () -> () } = {
 			rushing:hide(true)
 		end)
 	end,
+	[Enum.KeyCode.B] = function()
+		if vehicle.speedForward > 3 and not rider then
+			hud:say("Stop first, then tell us what broke")
+		else
+			extras.bugs:open()
+		end
+	end,
 	[Enum.KeyCode.H] = function()
 		hud.help.Visible = not hud.help.Visible
 	end,
@@ -463,6 +471,7 @@ hud = Hud.new(Controls.touch, {
 	{ text = "Photo", run = actions[Enum.KeyCode.O] },
 	{ text = "New run", run = again },
 	{ text = "Garage", run = actions[Enum.KeyCode.M] },
+	{ text = "Bug", run = actions[Enum.KeyCode.B] },
 })
 
 jobs = Deliveries.new({ hud = hud, onPaid = function(cash)
@@ -491,7 +500,7 @@ function goIndoors()
 end
 crash = Crash.new({ car = rig.spec, vehicle = vehicle, chassis = chassis, visuals = visuals, camera = camera, panels = panels, hud = hud })
 runs = Runs.new({ hud = hud, camera = camera, restart = function()
-	reset()
+	extras.renew()
 end, garage = function()
 	goIndoors()
 end, onLeave = function(): boolean
@@ -931,6 +940,8 @@ end)
 menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, showCar = showCar, party = party, join = function()
 	outAs = ""
 	task.spawn(tend)
+end, report = function()
+	extras.bugs:open()
 end, learn = function()
 	extras:learn()
 	applySettings()
@@ -952,11 +963,31 @@ extras = Extras.new({ stock = stock, hud = hud, runs = runs, chassis = chassis, 
 	menu:count()
 end, onLearned = function()
 	applySettings()
+end, facts = function()
+	local eye = workspace.CurrentCamera
+	return {
+		car = rig.spec.id, run = `{extras.modes.kind}, {runs.state}{if isOut then ", in a room" else ""}`, at = string.format("%d, %d", me.x, me.z),
+		road = `{seed or "none"} {if world then world:profile() else "test"}`, speed = string.format("%d km/h", vehicle.speedForward * 3.6), damage = string.format("%d%%", crash.harm * 100),
+		device = if UserInputService.TouchEnabled then "phone or tablet" elseif UserInputService.GamepadEnabled then "computer with a pad" else "computer",
+		fps = math.floor(1 / math.max(RunService.RenderStepped:Wait(), 1e-3)), memory = string.format("%d MB", game:GetService("Stats"):GetTotalMemoryUsageMb()),
+		screen = if eye then string.format("%d x %d", eye.ViewportSize.X, eye.ViewportSize.Y) else nil,
+	}
 end, onQuality = function()
 	if traffic then
 		traffic:setDensity(busy)
 	end
 end })
+
+-- After a wreck: not the old car swept clean, but another one just like it. Tires, springs, weight and the helpers of the
+-- driver are all as they would be coming out of the garage.
+extras.renew = function()
+	chassis.Anchored = true
+	local set = stock.settings
+	vehicle.assists = { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
+	wire()
+	fitEngine()
+	reset()
+end
 
 -- Out of it, while others still drive: into the seat beside one of them. round: the one it was about.
 local function lookOn(round: number)
@@ -1192,7 +1223,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		ride(dt)
 		return
 	end
-	keys = if isHeld() then { forward = 0, backward = 0, handbrake = 1, steer = 0, nitro = 0, analog = false } elseif isParked or runs:isLocked() then { forward = 0, backward = 0, handbrake = 0, steer = 0, nitro = 0, analog = false } else Controls.read()
+	keys = if isHeld() then { forward = 0, backward = 0, handbrake = 1, steer = 0, nitro = 0, analog = false } elseif isParked or runs:isLocked() or extras.bugs.isOpen then { forward = 0, backward = 0, handbrake = 0, steer = 0, nitro = 0, analog = false } else Controls.read()
 	if isParked then
 		-- The road waits. The car is shown in the garage, whole and freshly painted.
 		menu:update(dt)
@@ -1406,7 +1437,7 @@ if Players.LocalPlayer:GetAttribute("IsAdmin") == true then
 				crash:repair()
 			end) },
 			{ text = "Respawn", run = onRoad(function()
-				reset()
+				extras.renew()
 			end) },
 			{ text = "150 km/h", run = onRoad(function()
 				crash:jump()
@@ -1440,6 +1471,12 @@ if Players.LocalPlayer:GetAttribute("IsAdmin") == true then
 			paint.wrap = if number then `image:{number}` else paint.wrap
 			admin:say(if number then "Fetching it..." else "Back to your own paint")
 			visuals.body:respray(paint)
+		end,
+		onBugs = function()
+			extras.bugs:look()
+		end,
+		onMeet = function()
+			extras:meet(2500)
 		end,
 		facts = function(): string
 			local score = runs.score
@@ -1522,6 +1559,10 @@ UserInputService.InputBegan:Connect(function(input, handled)
 		extras.replay:stop()
 		return
 	end
+	if extras.bugs.isOpen then
+		extras.bugs:key(input.KeyCode)
+		return
+	end
 	if Extras.photo.isOn then
 		if not handled then
 			Extras.photo.key(input.KeyCode)
@@ -1530,6 +1571,10 @@ UserInputService.InputBegan:Connect(function(input, handled)
 	end
 	if input.KeyCode == Enum.KeyCode.P and admin and not handled then
 		admin:toggle()
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.B and runs.state == "Over" and not handled and not menu:isOpen() then
+		extras.bugs:open() -- after a wreck there is time for it
 		return
 	end
 	if isHorn(input.KeyCode) and not handled and not menu:isOpen() then

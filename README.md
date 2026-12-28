@@ -83,7 +83,9 @@ A room has a code of five letters, up to eight players, and a host who decides a
 ## Weather, days and what there is to do
 
 - **Weather** (`Shared/Day/Weather.luau`) and the **passing day** (`Shared/Day/Clock.luau`) are worked out from the server's clock, so a room sees the same sky without a message. A wet road holds up to 22% less. `client/Rain.luau` draws it, `client/World.luau` makes the asphalt shine and lays the puddles, `client/Sky.luau` greys the light.
-- **Rewards** (`server/Rewards.luau`): 15 badges (`Scoring/Badges.luau`), three jobs a day and a gift for coming back (`Scoring/Daily.luau`). Putting the badges on Roblox: `docs/BADGES.md`.
+- **Rewards** (`server/Rewards.luau`): 16 badges (`Scoring/Badges.luau`), three jobs a day and a gift for coming back (`Scoring/Daily.luau`). Putting the badges on Roblox: `docs/BADGES.md`.
+- **Bug reports** (`server/Reports.luau`, `client/Bugs.luau`): what players write goes through Roblox's filter into the data store `Reports`; the newest 300 are kept and only admins can read them.
+- **Meeting the owner** (`client/Meeting.luau`): who that is stands in `Scoring/Owner.luau`.
 - **The tutorial** is `client/FirstDrive.luau`, eight prompts on the road, for new players and from the menu; and the book `client/GuideRoom.luau` with the pages in `Scoring/Guide.luau`. After changing those run `lune run tools/guide`.
 - **`client/Extras.luau`** ties the weather, lesson, photo mode, picture quality and rumble to the drive, so that `Main` stays readable.
 - **Numbers** about players go to Roblox's own Analytics page: how far new players get, where cash comes from and goes. See `server/Metrics.luau`.

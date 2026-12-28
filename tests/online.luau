@@ -455,6 +455,13 @@ run(7)
 check("and then it is over", over and not replay.isOn and not chassis.Anchored)
 runs.isWreck = true
 run(1)
+local worn = menu.visuals.vehicle
+for _, wheel in worn.wheels do wheel.tire.temperature, wheel.bent = 170, 2 end
+worn.assists = { steering = 0, traction = 0, drift = 0, brakes = 0 }
+runs.parts.restart()
+local fresh = menu.visuals.vehicle
+check("after a wreck there is another car, not the old one", fresh ~= worn and not chassis.Anchored)
+check("on its own tires, with straight wheels and the driver's helpers on", fresh.wheels[1].tire.temperature < 60 and fresh.wheels[4].bent == 0 and fresh.assists.steering > 0, fresh.wheels[1].tire.temperature)
 extras.modes:quit()
 local cops = 0
 for _, car in load("src/client/TrafficView") and modes.view.traffic.cars do cops += if car.isPolice then 1 else 0 end

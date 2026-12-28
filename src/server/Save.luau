@@ -35,6 +35,7 @@ export type Record = {
 	clock: number, -- m, the furthest against the clock
 	chase: number, -- s, the longest from the police
 	escapes: number, -- how often they were left behind
+	met: number, -- 1 once they have been on the same server as the owner
 	lesson: number, -- 1 once the first drive has been explained
 	streak: number, -- days in a row
 	giftDay: number, -- when the last gift for coming back was given
@@ -82,7 +83,7 @@ end)
 
 local function blank(): Record
 	local garage = Catalog.new()
-	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, earned = 0, seconds = 0, wrecks = 0, top = 0, misses = 0, slings = 0, sideways = 0, against = 0, rain = 0, deliveries = 0, wins = 0, clock = 0, chase = 0, escapes = 0, lesson = 0, streak = 0, giftDay = 0, daily = Daily.fresh(0), badges = {}, car = garage.car, garages = { [garage.car] = garage }, garage = garage, settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
+	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, earned = 0, seconds = 0, wrecks = 0, top = 0, misses = 0, slings = 0, sideways = 0, against = 0, rain = 0, deliveries = 0, wins = 0, clock = 0, chase = 0, escapes = 0, met = 0, lesson = 0, streak = 0, giftDay = 0, daily = Daily.fresh(0), badges = {}, car = garage.car, garages = { [garage.car] = garage }, garage = garage, settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
 end
 
 local function try(action: () -> any): (boolean, any)

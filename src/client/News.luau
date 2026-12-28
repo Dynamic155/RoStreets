@@ -8,7 +8,7 @@ local News = {}
 
 export type Item = { kind: string, name: string, cash: number }
 
-local TITLES: { [string]: string } = { badge = "Badge", task = "Job of the day", gift = "Welcome back", lesson = "First drive" }
+local TITLES: { [string]: string } = { badge = "Badge", task = "Job of the day", gift = "Welcome back", lesson = "First drive", owner = "On this server" }
 local STAYS = 3.4 -- s
 local queue: { Item } = {}
 local isShowing = false

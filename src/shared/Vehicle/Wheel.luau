@@ -90,7 +90,13 @@ function Wheel.reset(self: Wheel)
 	self.springLength, self.hubSpeed = self.axle.rest, 0
 	self.angularVelocity, self.shownAngularVelocity = 0, 0
 	self.leanAlong, self.leanAcross, self.squash = 0, 0, 0
-	self.forceAlong, self.forceAcross = 0, 0
+	self.forceAlong, self.forceAcross, self.suspensionForce = 0, 0, 0
+	self.isGrounded, self.load, self.slip, self.slipRatio, self.slipAngle = false, 0, 0, 0, 0
+	self.forwardSpeed, self.sideSpeed, self.heat = 0, 0, 0
+	self.driveTorque, self.brakeTorque, self.steerAngle, self.bent = 0, 0, 0, 0
+	self.surfaceGrip, self.surfaceRolling = 1, 0
+	self.isSpinning, self.isLocked, self.isAntiLockActive = false, false, false
+	self.tire:reset()
 end
 
 -- Reads the road the wheel will cover in this step.

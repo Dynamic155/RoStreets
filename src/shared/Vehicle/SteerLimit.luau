@@ -27,6 +27,10 @@ end
 
 export type SteerLimit = typeof(SteerLimit.new(1, 1, 1, 1))
 
+function SteerLimit.reset(self: SteerLimit)
+	self.reach, self.lag = BASE_REACH, 0
+end
+
 function SteerLimit.limit(
 	self: SteerLimit,
 	steer: number,

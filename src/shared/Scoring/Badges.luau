@@ -1,6 +1,8 @@
 --!strict
 -- What there is to be proud of. Each counts something that is saved anyway, pays once, and can have a badge on Roblox:
 -- its number goes behind badge (docs/BADGES.md says how). While that is 0 it is still in the game itself.
+local Owner = require("./Owner")
+
 export type Badge = { id: string, name: string, about: string, key: string, goal: number, cash: number, badge: number }
 
 local Badges = {}
@@ -12,16 +14,17 @@ local IDS: { [string]: number } = {
 	pair = 3704226165893690,
 	winner = 348063431152195,
 	shave = 3500099062619240,
-	sling = 0,
-	combo = 0,
-	drift = 0,
-	rain = 0,
+	sling = 631929636647698,
+	combo = 4090986499799487,
+	drift = 2403969545712636,
+	rain = 2082625129962126,
 	wrong = 0,
 	fifty = 0,
 	far = 0,
 	week = 0,
 	haulier = 0,
 	collector = 0,
+	owner = 1847114141135901,
 }
 
 local function one(id: string, name: string, about: string, key: string, goal: number, cash: number): Badge
@@ -43,6 +46,7 @@ Badges.list = {
 	one("winner", "First past the post", "Win a race against somebody", "wins", 1, 1000),
 	one("pair", "Two sets of keys", "Own two cars", "cars", 2, 500),
 	one("collector", "Full garage", "Own every car", "cars", 8, 10000),
+	one("owner", "Met the owner", `Be on the same server as {Owner.name}`, "met", 1, 2500),
 	one("week", "Regular", "Come back 7 days in a row", "streak", 7, 2000),
 } :: { Badge }
 

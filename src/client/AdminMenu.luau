@@ -33,6 +33,8 @@ function AdminMenu.new(parts: any)
 		remote = ReplicatedStorage:WaitForChild("Admin") :: RemoteFunction,
 		facts = parts.facts,
 		onSwitch = parts.onSwitch or function() end,
+		onBugs = parts.onBugs or function() end, -- the reports that have come in
+		onMeet = parts.onMeet or function() end, -- what players see who meet the owner
 		onLivery = parts.onLivery or function(_: string?) end,
 		-- What is switched on. Read by whoever it concerns.
 		on = { safe = false, nitro = false, info = false, telemetry = false, wakes = false, forces = false, passes = false } :: { [string]: boolean },
@@ -81,9 +83,18 @@ function AdminMenu.new(parts: any)
 		Style.make("Frame", card, { Position = UDim2.fromOffset(PAD, y + 21), Size = UDim2.fromOffset(INNER, 2), BackgroundColor3 = Style.ink })
 	end
 
-	Style.words(card, "Admin", 32, Style.black, Style.ink, PAD, 10, 200)
+	Style.words(card, "Admin", 32, Style.black, Style.ink, PAD, 10, 130)
 	button("Close", WIDE - PAD - 70, 16, 70, function()
 		self:toggle()
+	end)
+
+	button("Bugs", WIDE - PAD - 146, 16, 70, function()
+		self:toggle()
+		task.spawn(self.onBugs)
+	end)
+	button("Meet me", WIDE - PAD - 236, 16, 84, function()
+		self:toggle()
+		task.spawn(self.onMeet)
 	end)
 
 	heading("Player", 56)

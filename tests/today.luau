@@ -88,6 +88,8 @@ fake.services.DataStoreService = { GetDataStore = function() return {
 } end }
 fake.services.RunService = { IsStudio = function() return false end }
 local players = {}
+players.GetPlayers = function() return {} end
+players.GetPlayerByUserId = function() return nil end
 fake.services.Players = players
 local remotes = {}
 local storage = setmetatable({}, { __index = function(_, k)
@@ -96,10 +98,10 @@ local storage = setmetatable({}, { __index = function(_, k)
 end })
 rawset(storage, "WaitForChild", function(self, name) return if name == "Shared" then self.Shared else remotes[name] end)
 fake.services.ReplicatedStorage = storage
-local awarded, funnel, economy, broken = {}, {}, 0, false
+local awarded, funnel, economy, broken, asked = {}, {}, 0, false, 0
 fake.services.BadgeService = {
 	UserHasBadgeAsync = function(_, _, id) return awarded[id] == true end,
-	AwardBadgeAsync = function(_, _, id) if broken then error("down") end awarded[id] = true return true end,
+	AwardBadgeAsync = function(_, _, id) asked += 1 if broken then error("down") end awarded[id] = true return true end,
 }
 fake.services.AnalyticsService = {
 	LogOnboardingFunnelStepEvent = function(_, _, step, name) table.insert(funnel, step .. name) end,
@@ -149,6 +151,10 @@ Rewards.check(player)
 task.wait(0.1)
 check("a badge that Roblox does not take now still counts here", record.badges.combo)
 broken = false
+local combo for _, badge in Badges.list do if badge.id == "combo" then combo = badge end end
+check("it is not there yet", not awarded[combo.badge])
+task.wait(2.3)
+check("and Roblox is asked again a moment later", awarded[combo.badge] == true)
 
 local big = { runs = 4, total = 50000, metres = 13000, seconds = 700, misses = 30, slings = 8, sideways = 30, against = 60, combo = 6, earned = 5000 }
 cash = record.cash
@@ -173,4 +179,27 @@ Save.load(old)
 Rewards.join(old)
 check("whoever played before needs no lesson", Save.get(old).lesson == 1 and Save.get(old).badges.first == true and Save.get(old).badges.nonsense == nil)
 check("money is accounted for", economy > 8, economy)
+
+-- ---------------------------------------------------------------- Meeting the owner
+local Owner = load("src/shared/Scoring/Owner")
+local here = {}
+players.GetPlayers = function() return here end
+players.GetPlayerByUserId = function(_, id) for _, p in here do if p.UserId == id then return p end end return nil end
+local function come(id)
+	local p = someone(id)
+	table.insert(here, p)
+	Save.load(p)
+	Rewards.join(p)
+	return p
+end
+local one, two = come(21), nil
+check("without the owner nobody has met them", not Save.get(one).badges.owner)
+local boss = come(Owner.id)
+check("when the owner comes, everybody there has", Save.get(one).badges.owner == true and told[#told].news[1].kind == "owner" and told[#told].news[1].cash == 2500)
+check("but the owner has not met themselves", not Save.get(boss).badges.owner)
+two = come(22)
+check("and so has whoever comes later", Save.get(two).badges.owner == true)
+local had = Save.get(one).cash
+Rewards.join(boss)
+check("once is enough", Save.get(one).cash == had)
 print("all checks passed")

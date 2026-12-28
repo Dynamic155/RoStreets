@@ -137,7 +137,10 @@ function Vehicle.reset(self: Vehicle)
 	self.speedForward, self.travelSpeed, self.acceleration = 0, 0, 0
 	self.nitro, self.wake, self.sling = 0, 0, 0
 	self.slideAngle, self.driftIntent, self.driftControl, self.driftHold = 0, 0, 0, 0
-	self.rearCounterSteered, self.handbrakeHeld = 0, 0
+	self.rearCounterSteered, self.handbrakeHeld, self.handbrakeSpeed, self.counterSteerSide = 0, 0, 0, 1
+	self.stability, self.burnoutToRear = 0, 0
+	self.steerLimit:reset()
+	self.input.throttle, self.input.brake, self.input.handbrake, self.input.burnout, self.input.steer = 0, 0, 0, 0, 0
 	self.loadForce, self.loadTorque = vector.zero, vector.zero
 	self.wallForce, self.wallTorque = vector.zero, vector.zero
 	for _, wheel in self.wheels do

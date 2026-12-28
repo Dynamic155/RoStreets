@@ -6,7 +6,10 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Weather = require(Shared.Day.Weather)
 local Goal = require(Shared.Scoring.Goal)
 local Offers = require(Shared.Garage.Offers)
+local Owner = require(Shared.Scoring.Owner)
+local Bugs = require("./Bugs")
 local FirstDrive = require("./FirstDrive")
+local Meeting = require("./Meeting")
 local Modes = require("./Modes")
 local News = require("./News")
 local Photo = require("./Photo")
@@ -16,18 +19,20 @@ local Replay = require("./Replay")
 local Rumble = require("./Rumble")
 local Sky = require("./Sky")
 local Sounds = require("./Sounds")
+local Swipe = require("./Swipe")
 local Tunnel = require("./Tunnel")
 
 local Extras = {}
 Extras.__index = Extras
 Extras.photo = Photo
 
--- parts: stock, hud, runs, chassis, effects, onCash (the balance has changed), isNew (has never driven), onLearned (the first drive is over).
+-- parts: stock, hud, runs, chassis, effects, onCash (the balance has changed), facts (for a bug report), isNew (has never driven), onLearned (the first drive is over).
 function Extras.new(parts: any)
 	local event = ReplicatedStorage:WaitForChild("Rewards") :: RemoteEvent
 	local self: any = setmetatable({
 		stock = parts.stock, hud = parts.hud, runs = parts.runs, onLearned = parts.onLearned,
 		modes = Modes.new({ hud = parts.hud, runs = parts.runs }), replay = Replay.new({ chassis = parts.chassis, effects = parts.effects }),
+		bugs = Bugs.new(parts.facts or function() return {} end), isUp = false, -- a first picture has been drawn
 		lesson = nil :: any, wasRaining = false, wasNight = nil :: boolean?,
 	}, Extras)
 	event.OnClientEvent:Connect(function(told: any)
@@ -35,7 +40,11 @@ function Extras.new(parts: any)
 		parts.onCash()
 		self:want()
 		for _, item in told.news do
-			News.show(item)
+			if item.kind == "owner" then
+				task.spawn(self.meet, self, item.cash)
+			else
+				News.show(item)
+			end
 		end
 	end)
 	self.tell = function(step: string)
@@ -50,6 +59,24 @@ function Extras.new(parts: any)
 	end
 	Quality.onChange = parts.onQuality
 	return self
+end
+
+-- Somebody has met the owner. The big moment waits until nobody has to look at the road. Yields.
+function Extras.meet(self: any, cash: number)
+	if self.runs.state == "Driving" then
+		News.show({ kind = "owner", name = `{Owner.name}, who built this`, cash = 0 })
+	end
+	local quiet = 0
+	while quiet < 0.8 do
+		local runs = self.runs
+		local isFree = self.isUp and runs.state ~= "Driving" and not runs.isOffering and (runs.state ~= "Over" or runs.isReported) and not self.replay.isOn and not self.lesson
+			and not Photo.isOn and not Swipe.isBusy and not self.bugs.isOpen
+		quiet = if isFree then quiet + task.wait() else 0
+		if not isFree then
+			task.wait(0.2)
+		end
+	end
+	Meeting.play(cash)
 end
 
 -- The driving lesson, from the start.
@@ -94,6 +121,7 @@ end
 
 -- now: world, traffic, visuals, vehicle, chassis, isInside, score, isLocked. Every frame on the road.
 function Extras.update(self: any, dt: number, now: any)
+	self.isUp = true
 	Quality.update(dt)
 	local vehicle, visuals, chassis = now.vehicle, now.visuals, now.chassis
 	if now.world then
@@ -134,6 +162,7 @@ end
 
 -- Every frame in the garage.
 function Extras.idle(self: any)
+	self.isUp = true
 	Rain.stop()
 	Rumble.stop()
 	self.wasRaining, self.wasNight = false, nil

@@ -1,4 +1,5 @@
-"""Draws the 15 badge pictures into art/badges. Needs cairosvg. Run from the repo root: python3 tools/badges.py"""
+"""Draws the 16 badge pictures into art/badges. Needs cairosvg. Run from the repo root: python3 tools/badges.py"""
+import math
 import os
 import cairosvg
 
@@ -43,6 +44,8 @@ def crate(x, y, s, color=TAPE):
 ROAD = f'<path d="M206 130 L306 130 L420 470 L92 470Z" fill="#3a3936"/>' + line("M256 150 V180 M256 215 V255 M256 300 V350 M256 400 V460", PAPER, 10)
 CUP = f'<path d="M166 130 H346 V210 Q346 306 256 312 Q166 306 166 210Z" fill="{TAPE}"/>' + line("M166 156 H118 Q112 238 184 250 M346 156 H394 Q400 238 328 250", TAPE, 20) + f'<rect x="238" y="306" width="36" height="52" fill="{TAPE}"/><rect x="182" y="352" width="148" height="34" rx="6" fill="{PAPER}"/>'
 DROPS = "".join(f'<path d="M{x} {y} q-15 32 0 40 q15 -8 0 -40Z" fill="{CHALK}"/>' for x, y in [(120, 190), (180, 110), (250, 150), (320, 96), (392, 176), (100, 300), (412, 300)])
+CROWN = f'<path d="M150 214 L132 104 L198 152 L256 78 L314 152 L380 104 L362 214Z" fill="{TAPE}" stroke="{INK}" stroke-width="10" stroke-linejoin="round"/>' + "".join(f'<circle cx="{x}" cy="{y}" r="15" fill="{CHALK}" stroke="{INK}" stroke-width="8"/>' for x, y in [(132, 100), (256, 74), (380, 100)]) + f'<circle cx="256" cy="182" r="13" fill="{RED}"/>'
+RAYS = "".join(f'<path d="M256 300 L{256 + 420 * math.cos(math.radians(a - 5)):.0f} {300 + 420 * math.sin(math.radians(a - 5)):.0f} L{256 + 420 * math.cos(math.radians(a + 5)):.0f} {300 + 420 * math.sin(math.radians(a + 5)):.0f}Z" fill="#3f6fae"/>' for a in range(0, 360, 24))
 PICTURES = {
     "first": (RED, ROAD + tail(256, 300, 190, CHALK)),
     "shave": (BLUE, top(186, 270, 290, CHALK, 4) + top(330, 240, 290, RED, 0) + line("M258 120 V160 M258 200 V240 M258 280 V320 M258 360 V400", TAPE, 10)),
@@ -58,6 +61,7 @@ PICTURES = {
     "winner": (INK, CUP + words("1", 256, 268, 130, INK)),
     "pair": (TAPE, key(196, 176, 18, INK) + key(316, 176, -18, RED)),
     "collector": (RED, f'<path d="M96 236 L256 116 L416 236 V400 H96Z" fill="{PAPER}"/><rect x="136" y="262" width="240" height="138" fill="{INK}"/>' + tail(256, 346, 170, TAPE)),
+    "owner": ("#2b4f85", RAYS + tail(256, 326, 230, RED) + CROWN),
     "week": (BLUE, f'<rect x="126" y="136" width="260" height="250" rx="14" fill="{PAPER}"/><rect x="126" y="136" width="260" height="64" rx="14" fill="{RED}"/>' + line("M186 116 V156 M326 116 V156", INK, 18) + words("7", 256, 364, 180, INK)),
 }
 

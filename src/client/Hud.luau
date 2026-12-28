@@ -12,7 +12,7 @@ local REDLINE = 0.86 -- share of the revs
 local WIDE = 264
 
 local HELP = {
-	{ "W S", "gas, brake" }, { "A D", "steer" }, { "Space", "handbrake, drift" }, { "Shift", "nitrous" }, { "Tuck in", "follow close, then pull out for a slingshot" }, { "C", "camera" }, { "L", "lights" }, { "Q E X", "signals" }, { "F", "horn" }, { "N", "time of day" }, { "O", "photo mode" }, { "1 2 3 4", "doors, hood, boot" }, { "J", "take a delivery, with a trailer" }, { "R", "new run" }, { "M", "garage" }, { "H", "hide this" },
+	{ "W S", "gas, brake" }, { "A D", "steer" }, { "Space", "handbrake, drift" }, { "Shift", "nitrous" }, { "Tuck in", "follow close, then pull out for a slingshot" }, { "C", "camera" }, { "L", "lights" }, { "Q E X", "signals" }, { "F", "horn" }, { "N", "time of day" }, { "O", "photo mode" }, { "1 2 3 4", "doors, hood, boot" }, { "J", "take a delivery, with a trailer" }, { "R", "new run" }, { "B", "report a bug" }, { "M", "garage" }, { "H", "hide this" },
 }
 
 local function label(parent: Instance, text: string, size: number, font: Font, position: UDim2, box: UDim2): TextLabel
@@ -57,6 +57,7 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 		Style.edge(Style.words(help, line[2], 17, Style.text, Style.chalk, 84, (i - 1) * 23, 330))
 	end
 
+	local pads = {}
 	if isTouch then
 		local function pad(text: string, name: string, px: number, fromRight: boolean, y: number): TextButton
 			local b = Style.make("TextButton", gui, {
@@ -80,6 +81,7 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 					end
 				end)
 			end)
+			table.insert(pads, b)
 			return b
 		end
 		-- Small buttons down the left edge for everything that is not driving.
@@ -157,6 +159,15 @@ end
 
 function Hud.hide(self: any, isHidden: boolean)
 	self.gui.Enabled = not isHidden
+	if isHidden then
+		-- A button that goes away under a finger never hears that it was let go. The handbrake would stay on.
+		for name in self.touch do
+			self.touch[name] = false
+		end
+		for _, pad in self.pads do
+			pad.BackgroundColor3, pad.TextColor3 = Style.ink, Style.chalk
+		end
+	end
 end
 
 function Hud.toggleTelemetry(self: any)

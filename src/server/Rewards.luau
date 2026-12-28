@@ -2,16 +2,19 @@
 -- What a player gets besides the pay for a run: badges, the three jobs of the day, something for coming back, and the
 -- reward for the first drive.
 local BadgeService = game:GetService("BadgeService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Badges = require(Shared.Scoring.Badges)
 local Daily = require(Shared.Scoring.Daily)
+local Owner = require(Shared.Scoring.Owner)
 local Metrics = require("./Metrics")
 local Save = require("./Save")
 
 local Rewards = {}
 
 Rewards.LESSON = 1000 -- for the first drive
+local WAITS = { 2, 6, 20 } -- s before Roblox is asked for a badge again
 
 local event: RemoteEvent
 local seenSteps: { [Player]: number } = {}
@@ -23,14 +26,27 @@ local function award(player: Player, badge: Badges.Badge)
 	if badge.badge <= 0 then
 		return
 	end
-	local ok, problem = pcall(function()
-		if not BadgeService:UserHasBadgeAsync(player.UserId, badge.badge) then
-			BadgeService:AwardBadgeAsync(player.UserId, badge.badge)
+	local problem: any = nil
+	for i = 1, #WAITS + 1 do
+		local ok, given = pcall(function(): any
+			if BadgeService:UserHasBadgeAsync(player.UserId, badge.badge) then
+				return true
+			end
+			return BadgeService:AwardBadgeAsync(player.UserId, badge.badge)
+		end)
+		if ok and given ~= false then
+			return
 		end
-	end)
-	if not ok then
-		warn(`Slipstream Streets: the badge {badge.name} could not be given to {player.Name}. {problem}`)
+		problem = if ok then "Roblox said no. Is the badge turned on?" else given
+		if i > #WAITS then
+			break
+		end
+		task.wait(WAITS[i])
+		if player.Parent ~= Players then
+			return -- it is asked for again when they come back
+		end
 	end
+	warn(`Slipstream Streets: the badge {badge.name} could not be given to {player.Name}. {problem}`)
 end
 
 -- Pays for a list of things and tells the player's device.
@@ -67,7 +83,7 @@ function Rewards.check(player: Player)
 	Save.change(player, function(r)
 		for _, badge in due do
 			r.badges[badge.id] = true
-			table.insert(news, { kind = "badge", name = badge.name, cash = badge.cash })
+			table.insert(news, { kind = if badge.id == "owner" then "owner" else "badge", name = badge.name, cash = badge.cash })
 		end
 	end)
 	for _, badge in due do
@@ -75,6 +91,17 @@ function Rewards.check(player: Player)
 		task.spawn(award, player, badge)
 	end
 	hand(player, news, "Gameplay")
+end
+
+-- On the same server as the owner, whoever of the two came first.
+local function meet(player: Player)
+	local record = Save.get(player)
+	if record and record.met == 0 and player.UserId ~= Owner.id then
+		Save.change(player, function(r)
+			r.met = 1
+		end)
+		Rewards.check(player)
+	end
 end
 
 -- What somebody has done, by the names in Daily.
@@ -130,6 +157,13 @@ function Rewards.join(player: Player)
 		hand(player, { { kind = "gift", name = if streak > 1 then `Day {streak} in a row` else "Good to see you", cash = gift } }, "TimedReward")
 	end
 	Rewards.check(player)
+	if player.UserId == Owner.id then
+		for _, other in Players:GetPlayers() do
+			meet(other)
+		end
+	elseif Players:GetPlayerByUserId(Owner.id) then
+		meet(player)
+	end
 	-- Badges whose number was only filled in later.
 	task.spawn(function()
 		for _, badge in Badges.list do

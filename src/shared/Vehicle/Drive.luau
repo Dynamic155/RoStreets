@@ -69,7 +69,7 @@ function Drive.reset(self: Drive)
 	self.rpm = self.engine.idleRpm
 	self.shiftTimer = 0
 	self.cut = 0
-	self.isAtLimiter = false
+	self.isAtLimiter, self.isSlipping = false, true
 end
 
 -- Total ratio, negative in reverse. The sign carries the direction through every formula.

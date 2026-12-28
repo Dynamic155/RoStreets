@@ -93,6 +93,7 @@ function Menu.new(parts: any)
 		visuals = parts.visuals,
 		camera = parts.camera,
 		play = parts.play,
+		report = parts.report or function() end, -- something is broken
 		learn = parts.learn or function() end, -- the driving lesson comes with the next drive
 		party = parts.party,
 		join = parts.join or function() end, -- out to the others, who are on the road already
@@ -268,7 +269,7 @@ local function buildList(self: any, name: string, title: string, titleSize: numb
 		Style.edge(Style.words(top, words, titleSize, Style.marker, Style.chalk, MARGIN - 6 + (i - 1) * 70, 36 + (i - 1) * titleSize * 1.0, 700, { Rotation = -2 }), 2)
 	end
 	local isLong = #entries > 6
-	on.list = column(top, entries, y, if #entries > 7 then 40 elseif isLong then 44 else 50, if #entries > 7 then 52 elseif isLong then 59 else 68, function(i)
+	on.list = column(top, entries, y, if #entries > 8 then 36 elseif #entries > 7 then 40 elseif isLong then 44 else 50, if #entries > 8 then 46 elseif #entries > 7 then 52 elseif isLong then 59 else 68, function(i)
 		on.list.choose(i)
 	end, function(i)
 		local run = entries[i].run
@@ -320,6 +321,7 @@ local function build(self: any, name: string)
 			{ name = "Today", note = "three small jobs", run = function() self:go("Today") end },
 			{ name = "Records", note = "who is the fastest?", run = function() self:go("Records") end },
 			{ name = "Settings", note = "mind the fuse box", run = function() self:go("Settings") end },
+			{ name = "Report a bug", note = "what broke?", run = function() self.report() end },
 			{ name = "Credits", note = "who did this?", run = function() self:go("Credits") end },
 		}, 224)
 	elseif name == "Play" then

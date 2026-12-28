@@ -1,6 +1,6 @@
 # Badges
 
-All 15 work in the game already: they pay cash and are listed under Today > Badges. For them to show up on a player's profile they
+All 16 work in the game already: they pay cash and are listed under Today > Badges. For them to show up on a player's profile they
 have to be created on Roblox too.
 
 1. Publish the game, then open create.roblox.com > Creations > Slipstream Streets > Engagement > Badges > Create a badge.
@@ -9,7 +9,11 @@ have to be created on Roblox too.
 4. Put the number behind the name from the last column in the list at the top of `src/shared/Scoring/Badges.luau`, or in Studio: ReplicatedStorage > Shared > Scoring > Badges.
    A 0 there means "not on Roblox yet".
 
-On Roblox since 28 December 2026: First drive, Signed for, Two sets of keys, First past the post, Close shave. The other ten are still to be made.
+On Roblox since 28 December 2026: First drive, Signed for, Two sets of keys, First past the post, Close shave, Slingshot, On a roll,
+Sideways, Rain dance, Met the owner. Still to be made: Wrong way, Fifty thousand, Long haul, Regular, Haulier, Full garage.
+
+Players only get them on Roblox once a place file with the numbers in it has been published. In Studio Roblox gives nobody a badge.
+If Roblox does not answer, the game asks again three times, and once more whenever that player joins.
 
 Roblox allows five new badges a day for free, and the day turns at midnight GMT. Ones beyond that cost 100 Robux each, so make the rest five at a time.
 Whoever earned a badge before it was on Roblox gets it the next time they join.
@@ -31,3 +35,7 @@ Whoever earned a badge before it was on Roblox gets it the next time they join.
 | Regular | Come back 7 days in a row. | `art/badges/week.png` | `week` |
 | Haulier | Deliver 25 loads. | `art/badges/haulier.png` | `haulier` |
 | Full garage | Own every car. | `art/badges/collector.png` | `collector` |
+| Met the owner | Be on the same server as Vixiie. | `art/badges/owner.png` | `owner` |
+
+Met the owner goes to everybody who is on the same server as the user ID in `src/shared/Scoring/Owner.luau`. Its big moment waits until they
+are not driving. To see it yourself: Admin menu > Meet me.
