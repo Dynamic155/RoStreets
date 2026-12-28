@@ -17,6 +17,7 @@ local Save = require("./Save")
 local Shop = require("./Shop")
 local Sounds = require("./Sounds")
 local Store = require("./Store")
+local Story = require("./Story")
 local TestTrack = require("./TestTrack")
 
 -- Real gravity at 0.28 m per stud. Also set in the place; repeated here because the car depends on it.
@@ -39,6 +40,7 @@ end
 Save.start()
 Runs.start()
 Jobs.start()
+Story.start()
 Shop.start()
 Sounds.start()
 Admin.start()
@@ -54,6 +56,13 @@ Jobs.onDone = function(player, earned)
 	local record = Save.get(player)
 	if record then
 		Metrics.cash(player, earned, record.cash, "Gameplay", "Delivery")
+	end
+	Rewards.check(player)
+end
+Story.onDone = function(player, earned, job)
+	local record = Save.get(player)
+	if record then
+		Metrics.cash(player, earned, record.cash, "Gameplay", `Night Shift {job}`)
 	end
 	Rewards.check(player)
 end
@@ -85,6 +94,7 @@ Players.PlayerRemoving:Connect(function(player)
 	Rooms.leave(player)
 	Runs.leave(player)
 	Jobs.leave(player)
+	Story.leave(player)
 	Shop.leave(player)
 	Store.leave(player)
 	Rewards.leave(player)

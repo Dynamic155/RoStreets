@@ -48,6 +48,9 @@ function Runs.start()
 		total = math.min(total, Score.most(seconds))
 		local more = Offers.pay(record.garage.passes)
 		local earned = math.floor(Score.cash(total) * more + 0.001)
+		if sent.kind == Modes.STORY then
+			return nil -- those are paid for by the job, see Story
+		end
 		-- An admin who switched the damage off, or the like, is only trying things out.
 		local isTest = sent.isTest == true
 		-- Only an ordinary run counts for the best and the longest. The others have records of their own.

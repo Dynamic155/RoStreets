@@ -6,6 +6,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Weather = require(Shared.Day.Weather)
 local Goal = require(Shared.Scoring.Goal)
 local Offers = require(Shared.Garage.Offers)
+local Jobs = require(Shared.Story.Jobs)
 local Owner = require(Shared.Scoring.Owner)
 local Backdrop = require("./Backdrop")
 local Bugs = require("./Bugs")
@@ -15,6 +16,7 @@ local FirstDrive = require("./FirstDrive")
 local Meeting = require("./Meeting")
 local Modes = require("./Modes")
 local News = require("./News")
+local Night = require("./Night")
 local Photo = require("./Photo")
 local Pops = require("./Pops")
 local Quality = require("./Quality")
@@ -41,6 +43,10 @@ function Extras.new(parts: any)
 		bugs = Bugs.new(parts.facts or function() return {} end), isUp = false, -- a first picture has been drawn
 		lesson = nil :: any, wasRaining = false, wasNight = nil :: boolean?,
 	}, Extras)
+	self.night = Night.new({ hud = parts.hud, runs = parts.runs, modes = self.modes, stock = parts.stock, onCash = function()
+		parts.onCash()
+		self:want()
+	end, again = parts.onJob, phone = parts.onPhone, garage = parts.onGarage })
 	self.smash = Smash.new({ effects = parts.effects, chassis = parts.chassis, onHit = parts.onSmash, onSmash = function(thing: any, at: Vector3)
 		local points = parts.runs:smash(thing.worth or 20)
 		if points > 0 then
@@ -95,18 +101,38 @@ function Extras.meet(self: any, cash: number)
 	Meeting.play(cash)
 end
 
+-- Another kind of run, or none. A job of Night Shift is given to self.night after that.
+function Extras.set(self: any, kind: string)
+	self.night:quit()
+	self.modes:set(kind)
+end
+function Extras.quit(self: any)
+	self.night:quit()
+	self.modes:quit()
+end
+
+-- The job of Night Shift that is being driven, if any: it has its own light and traffic.
+function Extras.job(self: any): Jobs.Job?
+	return self.night.job
+end
+
 -- The driving lesson, from the start.
 function Extras.learn(self: any)
 	if self.lesson then
 		self.lesson.isOver = true
 		self.lesson.gui:Destroy()
 	end
-	self.modes:set("Endless")
+	self:set("Endless")
 	self.lesson = FirstDrive.new(self.tell)
 end
 
 -- The first drive is by day and in the dry, whatever else is set. time, weather: as they would be.
 function Extras.outside(self: any, time: number, weather: number): number
+	local job = self:job()
+	if job then
+		Rain.set(Weather.DRY)
+		return job.time
+	end
 	Rain.set(if self.lesson then Weather.DRY else weather)
 	return if self.lesson then 0 else time
 end
@@ -150,7 +176,7 @@ function Extras.update(self: any, dt: number, now: any)
 			self.smash:update(dt, now.world, now.me, others)
 			self.chaos:update(dt, now.world, now.me, others)
 			-- In a room everybody would have to see the same truck, so there are none there.
-			self.events:update(dt, now.traffic, now.me, chassis, now.isOut or self.lesson ~= nil or self.modes.kind == "Chase" or self.modes.kind == "Clock")
+			self.events:update(dt, now.traffic, now.me, chassis, now.isOut or self.lesson ~= nil or self:job() ~= nil or self.modes.kind == "Chase" or self.modes.kind == "Clock")
 		end
 		Pops.update(dt, chassis.AssemblyLinearVelocity * 0.72)
 		Backdrop.update(dt, chassis.Position, chassis.AssemblyLinearVelocity, now.world.originX, now.world.originZ, Tunnel.isUnder, self.modes.kind == "Chase" and self.modes.chase ~= nil and self.modes.chase.heat >= 2)
@@ -179,7 +205,7 @@ function Extras.update(self: any, dt: number, now: any)
 	end
 	Rumble.update(dt, slide, rough, math.abs(vehicle.speedForward), vehicle.nitro)
 	if self.lesson then
-		if now.isLocked then
+		if now.isLocked or self:job() then
 			self.lesson:hide()
 		else
 			self.lesson:unhide()
@@ -194,6 +220,7 @@ function Extras.shift(self: any, move: Vector3)
 	Backdrop.shift(move)
 	Pops.shift(move)
 	self.events:shift(move)
+	self.night:shiftWorld(move)
 end
 
 -- Every frame in the garage.

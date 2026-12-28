@@ -21,6 +21,7 @@ local GuideRoom = require("./GuideRoom")
 local LobbyRoom = require("./LobbyRoom")
 local RecordsRoom = require("./RecordsRoom")
 local ShopRoom = require("./ShopRoom")
+local StoryRoom = require("./StoryRoom")
 local TodayRoom = require("./TodayRoom")
 local TuneRoom = require("./TuneRoom")
 local Style = require("./Style")
@@ -181,7 +182,7 @@ local function screen(self: any, name: string): any
 		end)
 		back.Activated:Connect(function()
 			Sounds.play("back")
-			self:go(if name == "Join" then "Rooms" elseif name == "Rooms" or name == "Solo" then "Play" else "Main", true)
+			self:go(if name == "Join" then "Rooms" elseif name == "Rooms" or name == "Solo" then "Play" elseif name == "Story" then "Solo" else "Main", true)
 		end)
 		made.back = back
 	end
@@ -335,8 +336,9 @@ local function build(self: any, name: string)
 		}, 200)
 	elseif name == "Solo" then
 		local entries: { Entry } = {}
-		for i, mode in Modes.list do
-			entries[i] = { name = mode.name, note = mode.note, run = function() self:drive(mode.id) end }
+		table.insert(entries, { name = "Night Shift", note = "the phone rings", run = function() self:go("Story") end })
+		for _, mode in Modes.list do
+			entries[#entries + 1] = { name = mode.name, note = mode.note, run = function() self:drive(mode.id) end }
 		end
 		table.insert(entries, { name = "Back", run = function() self:go("Play", true) end })
 		buildList(self, "Solo", "What kind of run?", 52, entries, 200)
@@ -384,6 +386,8 @@ local function build(self: any, name: string)
 		ShopRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Guide" then
 		GuideRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
+	elseif name == "Story" then
+		StoryRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Today" then
 		TodayRoom.build(self, { screen = screen, corner = corner, column = column, hint = hint })
 	elseif name == "Records" then
@@ -1170,12 +1174,12 @@ function Menu.close(self: any)
 	self.camera:hold(nil)
 end
 
--- Out through the open door, alone. kind: of run, from Scoring/Modes.
-function Menu.drive(self: any, kind: string?)
+-- Out through the open door, alone. kind: of run, from Scoring/Modes. job: of Night Shift.
+function Menu.drive(self: any, kind: string?, job: string?)
 	if not Swipe.isBusy then
 		Swipe.run(function()
 			self:close()
-			self.play(kind)
+			self.play(kind, job)
 		end)
 	end
 end

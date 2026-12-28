@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Cars = require(Shared.Garage.Cars)
 local Catalog = require(Shared.Garage.Catalog)
 local Options = require(Shared.Garage.Options)
+local StoryJobs = require(Shared.Story.Jobs)
 local Badges = require(Shared.Scoring.Badges)
 local Daily = require(Shared.Scoring.Daily)
 
@@ -48,6 +49,7 @@ export type Record = {
 	settings: { [string]: number },
 	plate: string, -- own words on the number plate, or ""
 	chances: number, -- second chances not used yet
+	story: { [string]: number }, -- Night Shift: stars by job
 	receipts: { string }, -- purchases that have been handed out
 }
 
@@ -84,7 +86,7 @@ end)
 
 local function blank(): Record
 	local garage = Catalog.new()
-	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, earned = 0, seconds = 0, wrecks = 0, top = 0, misses = 0, slings = 0, sideways = 0, against = 0, rain = 0, deliveries = 0, wins = 0, highway = 0, clock = 0, chase = 0, escapes = 0, met = 0, lesson = 0, streak = 0, giftDay = 0, daily = Daily.fresh(0), badges = {}, car = garage.car, garages = { [garage.car] = garage }, garage = garage, settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
+	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, earned = 0, seconds = 0, wrecks = 0, top = 0, misses = 0, slings = 0, sideways = 0, against = 0, rain = 0, deliveries = 0, wins = 0, highway = 0, clock = 0, chase = 0, escapes = 0, met = 0, lesson = 0, streak = 0, giftDay = 0, daily = Daily.fresh(0), badges = {}, story = {}, car = garage.car, garages = { [garage.car] = garage }, garage = garage, settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
 end
 
 local function try(action: () -> any): (boolean, any)
@@ -210,6 +212,7 @@ function Save.load(player: Player)
 				Save.drive(record, record.car)
 			end
 			record.settings = Options.read(found.settings)
+			record.story = StoryJobs.read(found.story)
 			record.daily = Daily.read(found.daily, Daily.day(os.time()))
 			for _, badge in Badges.list do
 				if type(found.badges) == "table" and found.badges[badge.id] == true then

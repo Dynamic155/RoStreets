@@ -152,7 +152,7 @@ function TrafficView.new(world: any, seed: number, density: number, serial: numb
 	folder.Name = "Traffic"
 	folder.Parent = workspace
 	local traffic = Traffic.new(world, seed, serial)
-	traffic.density, traffic.splits = density, world.only ~= nil
+	traffic.density, traffic.splits = density, world.only == "Highway"
 	if isPhone then
 		traffic.near, traffic.far = 190, 330
 	end
@@ -204,8 +204,8 @@ end
 
 function TrafficView.setDensity(self: any, density: number)
 	-- A highway of its own has more of them.
-	local most = (if isPhone then 22 else 44) * (if self.world.only then 1.25 else 1)
-	self.traffic.density = density * (if self.world.only then 1.4 else 1)
+	local most = (if isPhone then 22 else 44) * (if self.world.only == "Highway" then 1.25 else 1)
+	self.traffic.density = density * (if self.world.only == "Highway" then 1.4 else 1)
 	-- Fewer on a device that struggles.
 	self.traffic.most = math.floor(most * math.clamp(density, 0.5, 1.6) * (0.55 + 0.45 * Quality.share))
 	if density <= 0 then

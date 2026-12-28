@@ -47,11 +47,11 @@ Written by `tools/guide.luau` from `src/shared/Scoring/Guide.luau`; change it th
 ## Kinds
 
 
+- **Night Shift**. Odd jobs from the phone. Hearts show what the passenger thinks of your driving. A wreck costs hearts and 2.5 seconds, and stars bring new callers.
 - **Highway**. Nothing but highway and traffic. Go between the lanes, people move over a little. Nobody can leave the road.
 - **Endless**. The road goes on until you wreck. Only this one counts for Best run and Longest run.
 - **Time attack**. A gate every 800 m gives time, less each time. Close passes add a second or two. A wreck costs 2.5 seconds.
-- **Police chase**. Keep out of sight for 11 seconds to lose them. Standing still beside one of them ends it.
-- **More stars**. More and faster cars, and from the third star road blocks. One hard hit knocks one of them out.
+- **Police chase**. Keep out of sight for 11 seconds to lose them. Standing still beside one ends it. From the third star there are road blocks.
 - **Events**. On Endless and Highway something turns up now and then: a money truck to ram, a runaway to catch, a minute to wreck things.
 
 ## Garage

@@ -6,6 +6,7 @@ local Modes = {}
 
 Modes.ENDLESS, Modes.CLOCK, Modes.CHASE = "Endless", "Clock", "Chase"
 Modes.HIGHWAY = "Highway"
+Modes.STORY = "Story" -- a job of Night Shift; those are on the phone and not in the list
 Modes.list = {
 	{ id = Modes.ENDLESS, name = "Endless", note = "until it hurts" },
 	{ id = Modes.HIGHWAY, name = "Highway", note = "split the lanes" },
@@ -14,6 +15,9 @@ Modes.list = {
 } :: { Mode }
 
 function Modes.isKnown(id: any): boolean
+	if id == Modes.STORY then
+		return true
+	end
 	for _, mode in Modes.list do
 		if mode.id == id then
 			return true

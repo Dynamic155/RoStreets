@@ -114,6 +114,8 @@ local function stand(self: any, world: any, at: number)
 	gate.folder.Parent = workspace
 end
 
+Modes.stand = stand
+
 local function beat(self: any, dt: number, world: any, progress: number)
 	local clock = self.clock :: Rules.Clock
 	local before = clock.left
@@ -182,7 +184,7 @@ end
 
 -- Every frame on the road alone. progress: how far along the road the car is.
 function Modes.update(self: any, dt: number, world: any, view: any, me: any, progress: number)
-	if self.kind == Rules.ENDLESS or self.kind == Rules.HIGHWAY then
+	if self.kind == Rules.ENDLESS or self.kind == Rules.HIGHWAY or self.kind == Rules.STORY then
 		return
 	end
 	local runs = self.runs

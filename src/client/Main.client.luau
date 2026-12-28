@@ -40,6 +40,8 @@ local Offers = require(Shared.Garage.Offers)
 local Party = require("./Party")
 local PartyHud = require("./PartyHud")
 local Rules = require(Shared.Net.Rules)
+local Story = require(Shared.Story.Jobs)
+local Way = require(Shared.Story.Way)
 local Progress = require("./Progress")
 local Runs = require("./Runs")
 local Sky = require("./Sky")
@@ -261,6 +263,8 @@ end
 local function step(dt: number)
 	if party and isOut then
 		party:push(workspace.Gravity)
+	elseif extras then
+		extras.night:push(world, workspace.Gravity)
 	end
 	if rider or isLost() or Extras.photo.isOn or extras and extras.replay.isOn then
 		return
@@ -349,6 +353,8 @@ local function again()
 		task.spawn(changeSeat, true)
 	elseif isRace("Last") then
 		partyHud:say("One car is all you get")
+	elseif extras:job() then
+		extras.night:again()
 	elseif runs then
 		runs:again()
 	end
@@ -372,6 +378,9 @@ local function changeTraffic()
 		return
 	elseif isOut then
 		hud:say("The host sets the traffic")
+		return
+	elseif extras:job() then
+		hud:say("Not during a job")
 		return
 	end
 	local levels = { { 1, "normal" }, { 2, "heavy" }, { 0, "off" }, { 0.45, "light" } }
@@ -430,6 +439,10 @@ local actions: { [Enum.KeyCode]: () -> () } = {
 			hud:say("The host sets the time of day")
 			return
 		end
+		if extras:job() then
+			hud:say("Not during a job")
+			return
+		end
 		stock:set("time", (stock.settings.time + 1) % 5)
 		Sky.set(extras:outside(stock.settings.time, stock.settings.weather), 1.6)
 		visuals.headlights = Sky.time == Sky.NIGHT
@@ -486,7 +499,7 @@ end })
 function goIndoors()
 	local wasOut, isIn = isOut, party ~= nil and party:isIn()
 	isOut, isWatching = false, false
-	extras.modes:quit()
+	extras:quit()
 	if wasOut then
 		party:quit()
 		partyHud:hide()
@@ -496,7 +509,7 @@ function goIndoors()
 	end
 	chassis.Anchored = true
 	jobs:drop()
-	menu:open(if isIn then "Lobby" elseif wasOut then "Rooms" else "Main")
+	menu:open(if isIn then "Lobby" elseif wasOut then "Rooms" elseif extras.modes.kind == "Story" then "Story" else "Main")
 	hud:hide(true)
 	runs.board.board.Visible = false
 end
@@ -534,6 +547,7 @@ end, onNear = function(gap, car)
 		others:honk(car)
 	end
 	extras.modes:near(gap)
+	extras.night:near()
 	-- Daring fills the tank.
 	nitro:reward(if gap < 0.45 then 0.16 else 0.08)
 end, onSplit = function(inRow)
@@ -575,7 +589,7 @@ local function applySettings()
 	if not menu:isOpen() and night ~= (Sky.time == Sky.NIGHT) then
 		visuals.headlights = not night
 	end
-	local density = if rules then rules.density else set.traffic
+	local density = if rules then rules.density elseif extras:job() then extras:job().traffic else set.traffic
 	if traffic and busy ~= density then
 		busy = density
 		traffic:setDensity(busy)
@@ -773,7 +787,7 @@ function goOut(isOwn: boolean?, isNext: boolean?): (boolean, string?)
 			x, z = nil, nil
 		end
 	end
-	extras.modes:set("Endless")
+	extras:set("Endless")
 	Swipe.tell("Laying the road")
 	busy = rules.density
 	isOut = true
@@ -952,13 +966,21 @@ end, report = function()
 end, learn = function()
 	extras:learn()
 	applySettings()
-end, play = function(kind)
-	extras.modes:set(kind or "Endless")
+end, play = function(kind, job)
+	extras:set(kind or "Endless")
 	if party and party:isIn() then
 		party:ask("leave")
 	end
 	local isHighway = extras.modes.kind == "Highway"
-	if ownSeed and laid ~= (if isHighway then "highway" else "own") then
+	local shift = if ownSeed and kind == "Story" then Story.find(job) else nil
+	if shift then
+		Swipe.tell("On the way")
+		busy = shift.traffic
+		local from, metres = Way.find(shift.road, shift.sight, shift.metres, ownLeft, math.random(1, 2 ^ 30))
+		lay("story", from, ownLeft, nil, nil, nil, nil, nil, shift.road)
+		sit(ownLeft)
+		extras.night:take(shift.id, metres, ownLeft)
+	elseif ownSeed and laid ~= (if isHighway then "highway" else "own") then
 		Swipe.tell("Laying the road")
 		busy = stock.settings.traffic
 		-- Another stretch of highway every time.
@@ -980,6 +1002,19 @@ end, onJolt = function(strength: number)
 end, onSmash = function(strength: number)
 	camera:jolt(strength * 0.5)
 	Extras.hit(strength * 0.5)
+end, onJob = function(id: string)
+	-- The same job once more, on another road.
+	if not Swipe.isBusy then
+		Swipe.run(function()
+			runs:close()
+			menu.play("Story", id)
+		end)
+	end
+end, onPhone = function()
+	runs:leave()
+end, onGarage = function()
+	extras.modes.kind = "Endless"
+	runs:leave()
 end, stock = stock, hud = hud, runs = runs, chassis = chassis, effects = crash.effects, isNew = ownSeed ~= nil and Players.LocalPlayer:GetAttribute("lesson") == 0, onCash = function()
 	menu:count()
 end, onLearned = function()
@@ -1100,6 +1135,7 @@ crash.onWreck = function()
 	if not isOut then
 		extras.replay:crash()
 	end
+	extras.night:wreck()
 	jobs:drop("The load is done for as well")
 	runs:wreck()
 	ears:die()
@@ -1107,6 +1143,7 @@ end
 crash.onNoise = function(strength)
 	ears:crash(strength)
 	jobs:knock(strength)
+	extras.night:knock(strength)
 	Extras.hit(strength)
 end
 crash.onMark = function(...)
@@ -1335,7 +1372,13 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 			table.insert(others_, behind)
 		end
 		if not isOut then
-			extras.modes:update(dt, world, traffic, me, world:progress(me.x - world.originX, me.z - world.originZ))
+			local far = world:progress(me.x - world.originX, me.z - world.originZ)
+			extras.modes:update(dt, world, traffic, me, far)
+			extras.night:update(dt, world, traffic, me, far, ears.isHorn)
+			local rival = extras.night:body()
+			if rival then
+				table.insert(others_, rival)
+			end
 		end
 		traffic:update(dt, workspace:GetServerTimeNow(), me, view.CFrame, world.isNight)
 		if not isOut and not runs:isLocked() or extras.replay.hitAt then
@@ -1622,6 +1665,9 @@ UserInputService.InputBegan:Connect(function(input, handled)
 		elseif input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.ButtonSelect then
 			again()
 		end
+		return
+	end
+	if not handled and extras.night:key(input.KeyCode) then
 		return
 	end
 	local action = actions[input.KeyCode]

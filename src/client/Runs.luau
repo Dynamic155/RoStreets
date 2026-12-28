@@ -161,7 +161,7 @@ end
 
 -- Something beside the road gave way. Returns the points for it.
 function Runs.smash(self: any, worth: number): number
-	return if self.state == "Driving" then self.score:smash(worth, self.pay) else 0
+	return if self.state == "Driving" and self.kind ~= Modes.STORY then self.score:smash(worth, self.pay) else 0
 end
 
 -- Pulled out of a slipstream.
@@ -186,7 +186,7 @@ function Runs.wreck(self: any)
 	end
 	self.state = "Over"
 	local score = self.score
-	local penalty = self.penalty() or (if self.kind == Modes.CLOCK then CLOCK_COSTS else nil)
+	local penalty = self.penalty() or (if self.kind == Modes.CLOCK or self.kind == Modes.STORY then CLOCK_COSTS else nil)
 	if penalty then
 		task.delay(penalty, function()
 			if self.score == score and self.state == "Over" and not self.isEnded and not Swipe.isBusy then

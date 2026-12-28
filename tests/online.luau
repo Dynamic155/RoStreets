@@ -72,7 +72,7 @@ for name, module in {
 	Deliveries = { new = function() return blank() end },
 	Hud = { new = function() return blank({ help = {}, telemetry = {}, say = function(_, text) table.insert(said, text) end }) end },
 	Runs = { new = function(p) runs = blank({ closed = 0, isBuying = false, isOffering = false, parts = p, state = "Driving", score = score, board = { board = {}, reset = function() end }, isLocked = function() return false end, close = function() runs.closed += 1 end, leave = function() p.restart() p.garage() end }) return runs end },
-	ModeHud = { new = function() return blank() end },  EventHud = { new = function() return blank({ folder = {}, age = 0 }) end }, Controls = { touch = false, read = function() return keys end },
+	ModeHud = { new = function() return blank() end },  NightHud = { new = function(on) local b = blank() b.on = on return b end }, EventHud = { new = function() return blank({ folder = {}, age = 0 }) end }, Controls = { touch = false, read = function() return keys end },
 	Sky = blank({ NIGHT = 2, time = 0, names = { [0] = "Day", "Sunset", "Night", "Morning" } }),
 	SpeedEffects = { new = function() return blank() end }, CarSounds = { new = function(vehicle) return blank({ vehicle = vehicle }) end },
 	PartyHud = { new = function() return blank({ show = function() results += 1 end }) end },
@@ -425,11 +425,13 @@ moveFriend = function() end
 runs.state = "Driving"
 runs.isEnded, runs.isWreck, runs.escapes, runs.score = false, false, 0, { total = 0, misses = 0, slings = 0, sideways = 0, against = 0, wrecked = 0, bonus = function(self, _, points) self.total += points end }
 local modes = extras.modes
-menu.drive = function(_, kind) swipe.run(function() open = false parts.play(kind) end) end
+menu.drive = function(_, kind, job) swipe.run(function() open = false parts.play(kind, job) end) end
 local seenWorld: any
+local seenView: any
+local function seenTraffic() return seenView end
 do
 	local real = extras.update
-	extras.update = function(self, dt, now) seenWorld = now.world return real(self, dt, now) end
+	extras.update = function(self, dt, now) seenWorld, seenView = now.world, now.traffic return real(self, dt, now) end
 end
 local function world_() return seenWorld end
 menu:drive("Clock")
@@ -479,6 +481,64 @@ run(0.5)
 check("a crash is shown once more", replay.isOn and chassis.Anchored)
 run(7)
 check("and then it is over", over and not replay.isOn and not chassis.Anchored)
+-- Night Shift: a race against somebody who is not there, and a ride for somebody who is not either.
+do
+	local Night = load("src/client/StoryLine")
+	local sent, cards, lines = {}, {}, {}
+	Night.ask = function(action, a, b) table.insert(sent, `{action} {a} {b}`) return if action == "take" then true else { earned = 5, cash = 5, done = {} } end
+	local night = extras.night
+	night.screen.say = function(_, text) table.insert(lines, text) end
+	night.screen.finish = function(_, job, stars, goals, says, pay) table.insert(cards, { job = job, stars = stars, says = says, pay = pay() }) end
+	runs.halt = function() runs.state = "Over" end
+	runs.close = function() runs.state = "Driving" end
+	menu.play = parts.play
+	runs.isTest = false
+	runs.isEnded = false
+	modes:quit()
+	runs.state = "Driving"
+	menu.drive(menu, "Story", "slash")
+	check("a race needs its own road", modes.kind == "Story" and night.job.id == "slash" and world_() ~= nil)
+	run(0.3)
+	check("Slash is there, beside me", night.rival and night.friend and night:body() and night.rival.way < 30 and #lines >= 1, night.rival.way)
+	keys.forward = 1
+	run(6)
+	local friend_ = night.friend
+	local car = friend_.chassis
+	check("in a car of his own", car ~= nil and friend_.isShown and friend_.spec.id == "coupe" and friend_.look.paint.wrap == "wrap.Slash" and night.rival.way > 60, night.rival.way)
+	local at = car.CFrame * friend_.visuals.origin
+	local up = world_():ground(at.X * 0.28, -at.Z * 0.28)
+	check("on the road, facing down it", math.abs(at.Y * 0.28 - up) < 0.4 and math.abs(at.LookVector.X * STUD * 0 + math.atan2(at.LookVector.X, -at.LookVector.Z) - night.rival.h) < 0.4, at.Y * 0.28 - up)
+	local counted = false
+	for _, other in extras.modes and seenTraffic().traffic.others do counted = counted or other == friend_.body end
+	check("and the traffic sees him", counted)
+	night.rival.way = night.shift.from + night.shift.metres + 1
+	run(0.4)
+	check("he can win", #cards == 1 and cards[1].stars == 0 and runs.state == "Over" and night.isShown, cards[1] and cards[1].says)
+	local road = world_()
+	check("the card has keys", night:key(roblox.Enum.KeyCode.R))
+	run(0.5)
+	check("once more, on another road", world_() ~= road and night.job.id == "slash" and not night.isShown and night.friend ~= friend_ and friend_.isGone)
+	night.shift.metres = 40 night.metres = 40
+	night.rival.pace = 5
+	for _ = 1, 20 do run(1) if #cards > 1 then break end end
+	check("and I can", #cards == 2 and cards[2].stars >= 1 and sent[#sent]:find("done slash"), sent[#sent])
+	night.isShown = false
+	runs.state = "Driving"
+	keys.forward = 0.6
+	menu.drive(menu, "Story", "sea")
+	run(4)
+	check("a passenger, and nobody to race", night.job.id == "sea" and not night.friend and not night:body() and night.shift and night.shift.left < night.shift.metres and world_():profile() == "Rural", night.shift.mood)
+	night:near() night:knock(0.8)
+	check("who feels every bump", night.shift.mood < 60 and night.shift.passes == 1, night.shift.mood)
+	runs.parts.garage()
+	check("back to the phone", went == "Story" and not night.job)
+	open = false
+	keys.forward = 0.5
+	menu:drive("Chase")
+	run(1)
+	runs.score = table.clone(runs.score)
+	run(1)
+end
 runs.isWreck = true
 run(1)
 local worn = menu.visuals.vehicle

@@ -409,7 +409,7 @@ task.wait(1.6)
 while next(stock.waiting) and os.clock() < until_ do task.wait(0.2) end
 menu:go("Play") menu:key(Key.Return)
 check("first one is asked what kind of run", menu.room == "Solo" and driven == 0)
-menu:key(Key.Down) menu:key(Key.Return)
+menu:key(Key.Down) menu:key(Key.Down) menu:key(Key.Return)
 check("and out onto the road", kindOf == "Highway" and driven == 1 and not menu:isOpen() and visuals.stage == nil and fake.services.Lighting.ClockTime == 15.4)
 local record = Save.get(player)
 local differ = 0
