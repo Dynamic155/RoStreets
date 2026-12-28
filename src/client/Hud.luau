@@ -146,6 +146,7 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	local edge = Style.edge(message, 2)
 	return setmetatable({
 		tow = tow, towText = towText, towFill = towFill,
+		touch = touch, pads = pads, -- the buttons held on a phone, and what they look like
 		gui = gui, message = message, edge = edge, messageFor = 0, telemetry = telemetry, cards = cards, bodyText = bodyText,
 		speed = speed, unit = unit, gear = gear, revs = revs, tank = tank, left = left, blow = blow, blown = blown, status = status, help = help, isMph = false,
 	}, Hud)
