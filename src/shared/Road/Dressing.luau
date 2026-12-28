@@ -1,6 +1,7 @@
 --!strict
 -- Decides what stands beside a piece of road and what lies on it. Same piece, same result.
 local Buildings = require("./Buildings")
+local Life = require("./Life")
 local Profiles = require("./Profiles")
 local Rng = require("./Rng")
 local Route = require("./Route")
@@ -405,6 +406,8 @@ function Dressing.build(piece: Route.Piece, leftHand: boolean, isStart: boolean?
 			end
 		end
 	end
+
+	Life.build({ hand = hand, put = put, beside = beside, height = height, sign = sign }, piece, out.props, isStart)
 
 	-- Wear and dirt. Some stretches are looked after better than others.
 	local wear = WEAR[piece.profile] or WEAR.Rural

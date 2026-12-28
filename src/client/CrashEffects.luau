@@ -6,7 +6,8 @@ local CrashEffects = {}
 CrashEffects.__index = CrashEffects
 
 local MOST_BITS = 40
-local MOST_PARTS = 34 -- fallen parts lying about
+local isPhone = game:GetService("UserInputService").TouchEnabled and not game:GetService("UserInputService").KeyboardEnabled
+local MOST_PARTS = if isPhone then 34 else 70 -- fallen parts lying about
 local M = 0.28
 -- The floor that things land on lies this far below the road one sees, in studs, so everything that falls gets a
 -- collider that is as much larger all round.
@@ -108,9 +109,12 @@ local function loosen(self: any, parts: { MeshPart }, frames: { CFrame }, isRoun
 	local base = frames[1]
 	local low: Vector3, high: Vector3 = Vector3.one * math.huge, Vector3.one * -math.huge
 	for i, part in parts do
-		local at = base:PointToObjectSpace(frames[i].Position)
-		low = low:Min(at - part.Size / 2) :: Vector3
-		high = high:Max(at + part.Size / 2) :: Vector3
+		-- Half of what it takes up along the root's own axes, however it is turned.
+		local own, size = base:ToObjectSpace(frames[i]), part.Size
+		local r, u, l = own.RightVector * size.X, own.UpVector * size.Y, own.LookVector * size.Z
+		local half = Vector3.new(math.abs(r.X) + math.abs(u.X) + math.abs(l.X), math.abs(r.Y) + math.abs(u.Y) + math.abs(l.Y), math.abs(r.Z) + math.abs(u.Z) + math.abs(l.Z)) / 2
+		low = low:Min(own.Position - half) :: Vector3
+		high = high:Max(own.Position + half) :: Vector3
 	end
 	local root = Instance.new("Part")
 	root.Name = "Bit"
@@ -119,8 +123,11 @@ local function loosen(self: any, parts: { MeshPart }, frames: { CFrame }, isRoun
 	if isRound then
 		local size = root.Size
 		root.Shape = Enum.PartType.Cylinder
-		root.Size = Vector3.new(size.Y, size.X, size.Z)
-		root.CFrame *= CFrame.Angles(0, 0, math.rad(90))
+		-- It rolls about its own axis: up, or sideways if that is how it was made.
+		if math.abs(size.Y - size.Z) > 0.05 then
+			root.Size = Vector3.new(size.Y, size.X, size.Z)
+			root.CFrame *= CFrame.Angles(0, 0, math.rad(90))
+		end
 	end
 	root.Transparency = 1
 	root.CanTouch = false
@@ -146,8 +153,8 @@ local function loosen(self: any, parts: { MeshPart }, frames: { CFrame }, isRoun
 end
 
 -- Lets go of something that lay in a bed, as it was moving. velocity in studs/s, spin in rad/s.
-function CrashEffects.spill(self: any, parts: { MeshPart }, frames: { CFrame }, velocity: Vector3, spin: Vector3)
-	local isRound = false
+function CrashEffects.spill(self: any, parts: { MeshPart }, frames: { CFrame }, velocity: Vector3, spin: Vector3, rolls: boolean?): BasePart
+	local isRound = rolls == true
 	for _, part in parts do
 		isRound = isRound or part.Name == "Drum"
 	end
@@ -155,6 +162,7 @@ function CrashEffects.spill(self: any, parts: { MeshPart }, frames: { CFrame }, 
 	root.CustomPhysicalProperties = PhysicalProperties.new(1.2, 0.5, 0.25)
 	root.AssemblyLinearVelocity = velocity
 	root.AssemblyAngularVelocity = spin
+	return root
 end
 
 -- Lets go of a mirror, a lamp or a plate. parts and frames: its meshes and where they are. velocity: of the car.

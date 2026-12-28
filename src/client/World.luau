@@ -16,6 +16,8 @@ local TileMesh = require(Shared.Road.TileMesh)
 local PropMesh = Shared:WaitForChild("PropMesh")
 local RoadMarks = Shared:WaitForChild("RoadMarks")
 local Colliders = require(PropMesh.Manifest)
+local Breaks = require(Shared.Road.Kit).breaks
+local Kits = require("./Kits")
 local Lamps = require("./Lamps")
 local Looks = require("./Looks")
 local Quality = require("./Quality")
@@ -59,6 +61,8 @@ type Node = {
 	lights: { Light }, -- what those and the lamps of a tunnel throw on the road
 	lamps: { BasePart },
 	windows: { BasePart },
+	breaks: { any }, -- what gives way when it is hit, see Smash
+	glows: { BasePart }, -- signs and strings of lamps
 	fine: { BasePart }, -- small things, shown from close by only
 	isNear: boolean,
 	shown: number, -- how many of them are where they should be
@@ -190,6 +194,29 @@ local function solid(parent: Instance, frame: CFrame, sx: number, sy: number, sz
 	part.Parent = parent
 end
 
+-- Warm air out of a drain on a cold street.
+local function steam(parent: Instance, frame: CFrame)
+	local spot = Instance.new("Part")
+	spot.Name = "Steam"
+	spot.Anchored, spot.Transparency = true, 1
+	spot.CanCollide, spot.CanQuery, spot.CanTouch, spot.CastShadow = false, false, false, false
+	spot.Size = Vector3.new(2, 0.1, 2)
+	spot.CFrame = frame
+	local cloud = Instance.new("ParticleEmitter")
+	cloud.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	cloud.Color = ColorSequence.new(Color3.fromRGB(216, 218, 222))
+	cloud.LightInfluence = 1
+	cloud.EmissionDirection = Enum.NormalId.Top
+	cloud.Speed, cloud.SpreadAngle = NumberRange.new(3, 6), Vector2.new(12, 12)
+	cloud.Lifetime = NumberRange.new(2, 3.4)
+	cloud.Rotation, cloud.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-20, 20)
+	cloud.Size = NumberSequence.new(1.5, 9)
+	cloud.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0.72), NumberSequenceKeypoint.new(1, 1) })
+	cloud.Rate = 7
+	cloud.Parent = spot
+	spot.Parent = parent
+end
+
 -- from: the exit that leads to the first piece, to come in where the others are. Without it, at the very beginning.
 function World.new(seed: number, leftHand: boolean, from: Route.Exit?)
 	local folder = Instance.new("Folder")
@@ -238,7 +265,7 @@ function World.new(seed: number, leftHand: boolean, from: Route.Exit?)
 
 	local root: Node = {
 		piece = if from then Route.next(from, leftHand) else Route.start(seed), parent = nil, entry = 0, children = {}, features = {}, sink = 0, isReady = false,
-		signals = {}, lights = {}, lamps = {}, windows = {}, fine = {}, isNear = true, shown = 0,
+		signals = {}, lights = {}, lamps = {}, windows = {}, breaks = {}, glows = {}, fine = {}, isNear = true, shown = 0,
 	}
 	return setmetatable({
 		leftHand = leftHand,
@@ -312,14 +339,73 @@ local function plan(self: World, node: Node)
 		end
 	end)
 
+	-- Small, so it is only there from nearby.
+	local function fineOnly(part: BasePart)
+		table.insert(node.fine, part)
+		if not node.isNear then
+			part.Parent = nil
+		end
+	end
+	-- Something a car can send flying. bits: its parts, by which of them stay together.
+	local function breakable(prop: Dressing.Prop, bits: { [number]: { BasePart } })
+		local kind = Breaks[prop.name]
+		local at = Route.toWorld(piece.frame, prop.x, prop.y, prop.z, prop.heading)
+		local ground = Surface.sample(piece, prop.x, prop.z)
+		table.insert(node.breaks, {
+			x = at.x, y = at.y, z = at.z, heading = piece.frame.heading + prop.heading, wide = kind.wide, long = kind.long, weight = kind.weight, rolls = prop.name == "Drum" or prop.name == "Barrel", isWet = kind.isWet, isOnRoad = ground ~= nil and ground.isRoad, bits = bits,
+			-- What is written on it goes with it.
+			signs = if string.find(prop.name, "Sign") or prop.name == "SmallBoard" then function(): { BasePart }
+				-- (The world may have moved since this was built.)
+				local found, middle = {}, (World.frame(self, piece) * frameOf(prop.x, prop.y + 1.6, prop.z, 0)).Position
+				for _, part in folder:GetChildren() do
+					if part.Name == "SignText" and ((part :: BasePart).CFrame.Position - middle).Magnitude < 1.4 / M then
+						table.insert(found, part :: BasePart)
+					end
+				end
+				return found
+			end else nil,
+		})
+	end
+
 	local lamps = 0 -- in a tunnel
 	for _, prop in dressing.props do
+		if prop.name == "Steam" then
+			if not isPhone then
+				table.insert(jobs, function()
+					steam(folder, origin * frameOf(prop.x, prop.y, prop.z, 0))
+				end)
+			end
+			continue
+		elseif Kits.has(prop.name) then
+			table.insert(jobs, function()
+				local frame, bits = origin * frameOf(prop.x, prop.y, prop.z, prop.heading), {}
+				for _, item in Kits.of(prop.name) do
+					local part = item.part:Clone()
+					part.CFrame = frame * item.offset
+					part.Parent = folder
+					if item.glows then
+						table.insert(node.glows, part)
+					end
+					if Breaks[prop.name] or math.max(part.Size.X, part.Size.Y, part.Size.Z) < 1.6 / M then
+						fineOnly(part)
+					end
+					bits[item.bit] = bits[item.bit] or {}
+					table.insert(bits[item.bit], part)
+				end
+				if Breaks[prop.name] then
+					breakable(prop, bits)
+				end
+			end)
+			continue
+		end
 		table.insert(jobs, function()
 			local template = propFor(prop.name)
 			if node.folder ~= folder then
 				return -- cleared while the model was being made
 			end
 			local frame = origin * frameOf(prop.x, prop.y, prop.z, prop.heading)
+			local gives = Breaks[prop.name] ~= nil
+			local whole: { BasePart } = {}
 			for _, item in template do
 				local part = item.part:Clone()
 				part.CFrame = frame * item.offset
@@ -343,13 +429,20 @@ local function plan(self: World, node: Node)
 						table.insert(node.lights, light)
 					end
 				end
-				if item.isFine then
+				if gives then
+					table.insert(whole, part)
+					fineOnly(part)
+				elseif item.isFine then
 					table.insert(node.fine, part)
 					if not node.isNear then
 						continue
 					end
 				end
 				part.Parent = folder
+			end
+			if gives then
+				breakable(prop, { whole })
+				return
 			end
 			for _, c in Colliders[prop.name] do
 				solid(folder, frame * CFrame.new(c[4] / M, c[5] / M, -c[6] / M), c[1], c[2], c[3])
@@ -434,7 +527,7 @@ local function clear(self: World, node: Node)
 		Lamps.remove(light)
 	end
 	node.lights, node.wetAs, node.puddles = {}, nil, nil
-	node.signals, node.lamps, node.windows, node.fine = {}, {}, {}, {}
+	node.signals, node.lamps, node.windows, node.fine, node.breaks, node.glows = {}, {}, {}, {}, {}, {}
 	node.shown = 0
 end
 
@@ -463,6 +556,9 @@ local function lightUp(self: World, node: Node)
 			Lamps.add(new, part)
 			table.insert(node.lights, new)
 		end
+	end
+	for _, part in node.glows do
+		part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	end
 	for _, part in node.windows do
 		part.Material = if night then Enum.Material.Neon else Looks[part.Name].material
@@ -530,7 +626,7 @@ local function childOf(self: World, node: Node, i: number): Node
 	if not child then
 		local new: Node = {
 			piece = Route.next(node.piece.exits[i], self.leftHand), parent = node, entry = i, children = {}, features = {},
-			sink = if i > 1 then (node.sink + 0.03) % 0.09 else node.sink, isReady = false, signals = {}, lights = {}, lamps = {}, windows = {}, fine = {}, isNear = false, shown = 0,
+			sink = if i > 1 then (node.sink + 0.03) % 0.09 else node.sink, isReady = false, signals = {}, lights = {}, lamps = {}, windows = {}, breaks = {}, glows = {}, fine = {}, isNear = false, shown = 0,
 		}
 		node.children[i] = new
 		return new

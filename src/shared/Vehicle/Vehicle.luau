@@ -29,6 +29,11 @@ local LIFT_THROTTLE = 0.15
 local CONTROL_THROTTLE = 0.3
 local TURN_IN_TORQUE = 1500 -- N m, most the active differential moves to the outer wheel
 local TURN_IN_GAIN = 5600 -- N m per rad/s the body lags behind the steering
+-- At speed a real car takes its time to change lanes. This one is quicker than that: its tires hold harder sideways the
+-- faster it goes, and the body is helped round until it turns as fast as the wheels ask for.
+local BITE_FROM, BITE_TO = 60 / 3.6, 170 / 3.6 -- m/s
+local BITE, BITE_TALL = 0.6, 0.22 -- for a car, and for something that would tip over
+local FOLLOW, FOLLOW_MOST = 7, 3.2 -- rad/s2 for a rad/s it lags behind, and at most
 local FRONT_BITE = 1.9 -- deg past its best angle a steered wheel may point; the front bites harder on turn-in
 
 -- The drift helper. Steering in opens the drift up, steering against it closes it.
@@ -408,6 +413,16 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 	local rearCounterSlide = if input.steer * rearVelocity.x * rearVelocity.z > 0 then rearSlide else 0
 	local counterSteer = counterSteerShare(self, input.steer, rearCounterSlide, velocity, dt)
 
+	-- Not in a slide that was asked for: that is meant to be loose.
+	local quick = inverseLerp(BITE_FROM, BITE_TO, math.abs(velocity.z)) * assists.steering * (1 - math.max(self.driftIntent, self.driftHold))
+	if self.isTowing then
+		quick = 0 -- the trailer has to come along
+	end
+	local bite = 1 + (if self.rollGrip < math.huge then BITE_TALL else BITE) * quick
+	for _, wheel in self.wheels do
+		wheel.bite = bite
+	end
+
 	-- Steering, then wheel contacts with the new angles.
 	local steering = assists.steering * (1 - inverseLerp(-1, -3, self.travelSpeed))
 	local steer = input.steer
@@ -424,7 +439,7 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 		local free = counterSteer
 			* inverseLerp(0.5 * self.peakSlipAngle, self.peakSlipAngle, math.max(rearCounterSlide, self.slideAngle))
 		local limited = self.steerLimit:limit(
-			steer, velocity, angularVelocity.y, rearSlip, self.driftIntent, free, surface, body.gravity, dt
+			steer, velocity, angularVelocity.y, rearSlip, self.driftIntent, free, surface * bite, body.gravity, dt
 		)
 		steer = fade(steer, limited, steering)
 	end
@@ -469,7 +484,16 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 	self.stability = stability
 	local turnIn = math.clamp(self.steerLimit.lag * TURN_IN_GAIN, -TURN_IN_TORQUE, TURN_IN_TORQUE)
 		* assists.steering * (1 - self.driftIntent) * (1 - stability) * (1 - math.max(input.brake, input.handbrake, input.burnout))
+	if self.steerLimit.lag * angularVelocity.y < 0 then
+		turnIn = 0 -- coming out of a bend the rear tires need all they have to hold on; twisting them kept the car sliding round
+	end
 	local slidesRight = rearVelocity.x > 0
+	if quick > 0 and self.wheels[1].isGrounded and self.wheels[#self.wheels].isGrounded then
+		-- Into a bend only while the rear holds. Out of one always: that is what catches it.
+		local lag = self.steerLimit.lag
+		local share = if lag * angularVelocity.y < 0 then 1 else (1 - stability) * (1 - input.brake * 0.5)
+		driftTurn += math.clamp(lag * FOLLOW, -FOLLOW_MOST, FOLLOW_MOST) * quick * share * self.inertia.y
+	end
 
 	-- From here on a copy of the body moves in small steps.
 	local right, up, forward = state.right, state.up, state.forward
@@ -573,6 +597,11 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 				held *= carried
 				force += pushed + held
 				torque += vector.cross(contact - center, pushed + held)
+				if bite > 1 then
+					-- What it holds beyond a real tire pulls level with the weight, not down at the road, so it tips nothing over.
+					local extra = vector.cross(up, wheel.ahead) * (wheel.forceAcross * (1 - 1 / bite) * carried)
+					torque -= vector.cross(up * vector.dot(contact - center, up), extra)
+				end
 				wheel.springLength = math.clamp(wheel.springLength + (mountSpeed - wheel.hubSpeed) * h, s.shortest - 0.03, s.longest + 0.03)
 			end
 		end

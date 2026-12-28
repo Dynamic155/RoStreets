@@ -23,6 +23,7 @@ Written by `tools/guide.luau` from `src/shared/Scoring/Guide.luau`; change it th
 - **Drifts**. The further sideways and the longer, the more.
 - **The combo**. Tricks in a row multiply everything, up to eight times. It fades after 6 seconds without one, and a knock ends it.
 - **Busy roads, night and rain**. More traffic pays more. The night adds 10%, rain adds 15%.
+- **Bins, signs, stalls and boxes fly**. They cost a little speed and never end a run. Trees, walls and lamp posts do not move.
 
 ## Slipstream
 

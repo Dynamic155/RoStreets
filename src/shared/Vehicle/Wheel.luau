@@ -57,6 +57,7 @@ function Wheel.new(axle: Settings.Axle, side: number)
 		tilt = 0, -- slope across the wheel
 		surfaceGrip = 1,
 		surfaceRolling = 0,
+		bite = 1, -- how much harder than a real tire it holds sideways, see Vehicle
 		ahead = vector.create(0, 0, 1), -- the way the wheel points, level
 
 		-- The tire.
@@ -94,7 +95,7 @@ function Wheel.reset(self: Wheel)
 	self.isGrounded, self.load, self.slip, self.slipRatio, self.slipAngle = false, 0, 0, 0, 0
 	self.forwardSpeed, self.sideSpeed, self.heat = 0, 0, 0
 	self.driveTorque, self.brakeTorque, self.steerAngle, self.bent = 0, 0, 0, 0
-	self.surfaceGrip, self.surfaceRolling = 1, 0
+	self.surfaceGrip, self.surfaceRolling, self.bite = 1, 0, 1
 	self.isSpinning, self.isLocked, self.isAntiLockActive = false, false, false
 	self.tire:reset()
 end
@@ -162,7 +163,7 @@ function Wheel.peakTorque(self: Wheel): number
 end
 
 function Wheel.peakAcross(self: Wheel): number
-	return self.axle.tire.gripAcross * self.tire:loadFactor(self.load) * self.surfaceGrip * self.load
+	return self.axle.tire.gripAcross * self.tire:loadFactor(self.load) * self.surfaceGrip * self.bite * self.load
 end
 
 -- Share of the tire's grip that cornering leaves for driving or braking.
@@ -290,9 +291,9 @@ function Wheel.advance(
 				da, db = lerp(da, ra / rl, t), lerp(db, rb / rl, t)
 			end
 			forceAlong = grip * tireSettings.gripAlong * da
-			forceAcross = grip * tireSettings.gripAcross * (db :: number)
+			forceAcross = grip * tireSettings.gripAcross * self.bite * (db :: number)
 			if keepSide > 0 and math.abs(na) > 1 then
-				local alone = tire:loadFactor(load) * self.surfaceGrip * load * tireSettings.gripAcross
+				local alone = tire:loadFactor(load) * self.surfaceGrip * load * tireSettings.gripAcross * self.bite
 				local angle = math.atan2(math.abs(vy), math.abs(vx)) / math.atan(tire.peakAcross)
 				local held: number = alone * tire:curve(angle) * -math.sign(vy)
 				forceAcross = lerp(forceAcross, held, keepSide)

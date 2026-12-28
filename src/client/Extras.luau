@@ -7,7 +7,9 @@ local Weather = require(Shared.Day.Weather)
 local Goal = require(Shared.Scoring.Goal)
 local Offers = require(Shared.Garage.Offers)
 local Owner = require(Shared.Scoring.Owner)
+local Backdrop = require("./Backdrop")
 local Bugs = require("./Bugs")
+local Chaos = require("./Chaos")
 local FirstDrive = require("./FirstDrive")
 local Meeting = require("./Meeting")
 local Modes = require("./Modes")
@@ -19,6 +21,7 @@ local Replay = require("./Replay")
 local Rumble = require("./Rumble")
 local Sky = require("./Sky")
 local Sounds = require("./Sounds")
+local Smash = require("./Smash")
 local Swipe = require("./Swipe")
 local Tunnel = require("./Tunnel")
 
@@ -35,6 +38,10 @@ function Extras.new(parts: any)
 		bugs = Bugs.new(parts.facts or function() return {} end), isUp = false, -- a first picture has been drawn
 		lesson = nil :: any, wasRaining = false, wasNight = nil :: boolean?,
 	}, Extras)
+	self.smash = Smash.new({ effects = parts.effects, chassis = parts.chassis, onHit = parts.onSmash })
+	self.chaos = Chaos.new({ effects = parts.effects, smash = self.smash, onSay = function(text: string)
+		parts.hud:say(text, 2.5)
+	end })
 	event.OnClientEvent:Connect(function(told: any)
 		parts.stock.cash = told.cash
 		parts.onCash()
@@ -127,6 +134,15 @@ function Extras.update(self: any, dt: number, now: any)
 	if now.world then
 		Rain.update(dt, now.world, chassis.Position, chassis.AssemblyLinearVelocity, if now.traffic then now.traffic.traffic.cars else {}, Tunnel.isUnder, now.isInside)
 	end
+	if now.world then
+		-- Somebody who only watches runs nothing over.
+		if now.me and not now.isWatching then
+			local others = if now.traffic then now.traffic.traffic.cars else {}
+			self.smash:update(dt, now.world, now.me, others)
+			self.chaos:update(dt, now.world, now.me, others)
+		end
+		Backdrop.update(dt, chassis.Position, chassis.AssemblyLinearVelocity, now.world.originX, now.world.originZ, Tunnel.isUnder, self.modes.kind == "Chase" and self.modes.chase ~= nil and self.modes.chase.heat >= 2)
+	end
 	visuals.wet = Rain.wet
 	local isRaining = Rain.outside > (if self.wasRaining then 0.1 else 0.3)
 	if isRaining ~= self.wasRaining then
@@ -160,10 +176,17 @@ function Extras.update(self: any, dt: number, now: any)
 	end
 end
 
+-- The world has moved, studs.
+function Extras.shift(self: any, move: Vector3)
+	self.replay:shift(move)
+	Backdrop.shift(move)
+end
+
 -- Every frame in the garage.
 function Extras.idle(self: any)
 	self.isUp = true
 	Rain.stop()
+	Backdrop.hide()
 	Rumble.stop()
 	self.wasRaining, self.wasNight = false, nil
 	if self.lesson then

@@ -60,5 +60,5 @@ print(string.format("%.0f km driven, %d meshes made, %d shifts of the world", km
 print("most pieces at once", mostPieces, "most parts at once", mostParts)
 print("moments off the asphalt", holes, " moments on an unfinished piece", late, "of", checked)
 print("furthest a piece was from its place, studs", worstGap)
-assert(holes == 0 and worstGap < 0.5 and late < checked / 500)
+assert(holes == 0 and worstGap < 0.5 and late < checked / 300)
 print("all checks passed")

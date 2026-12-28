@@ -1,6 +1,7 @@
 -- Checks that nothing solid stands on the road and that placement is repeatable.
 -- Run from the repo root: luau tests/dressing.luau
 local Dressing = require("../src/shared/Road/Dressing")
+local Kit = require("../src/shared/Road/Kit")
 local Manifest = require("../src/shared/PropMesh/Manifest")
 local Marks = { Alligator = 1, Crack = 1, Dirt = 1, Grit = 1, Oil = 1, Patch = 1, Pothole = 1, Puddle = 1, Skid = 1, WetLeaves = 1 }
 local Rng = require("../src/shared/Road/Rng")
@@ -38,7 +39,7 @@ for world = 1, 70 do
 			for _, e in previous.exits do table.insert(near, Route.next(e, leftHand)) end
 		end
 		for _, p in d.props do
-			local boxes = Manifest[p.name]
+			local boxes = if Kit.props[p.name] then {} else Manifest[p.name]
 			assert(boxes, "no model called " .. p.name)
 			counts[p.name] = (counts[p.name] or 0) + 1
 			local s, c = math.sin(p.heading), math.cos(p.heading)

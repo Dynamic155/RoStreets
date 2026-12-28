@@ -442,10 +442,12 @@ modes.chase.restFor = 0
 -- They come from behind along a lane, and on some roads there is none free for a moment.
 for _ = 1, 12 do
 	run(1.5)
+	-- (One that runs into other traffic at once is replaced by the next.)
+	if #modes.chase.units > 0 then run(1) end
 	if #modes.chase.units > 0 then break end
 end
 if #modes.chase.units == 0 then print(modes.kind, modes.chase.heat, modes.chase.restFor, runs.state, chassis.AssemblyLinearVelocity.Magnitude * 0.28, modes.view and #modes.view.traffic.cars) end
-run(1)
+if #modes.chase.units == 0 then print("then", modes.chase.heat, modes.chase.restFor, modes.chase.taken, modes.chase.isCaught, runs.state) end
 check("who come", modes.chase.heat >= 1 and #modes.chase.units >= 1 and (modes.chase.units[1].car.v > 5 or modes.chase.units[1].car.state == "Loose"), #modes.chase.units)
 local replay = extras.replay
 replay.gui, replay.bars = {}, {}

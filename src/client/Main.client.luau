@@ -959,7 +959,10 @@ end, play = function(kind)
 	setOff(if ownSeed then nil else workspace:GetAttribute("Spawn") :: CFrame)
 end })
 
-extras = Extras.new({ stock = stock, hud = hud, runs = runs, chassis = chassis, effects = crash.effects, isNew = ownSeed ~= nil and Players.LocalPlayer:GetAttribute("lesson") == 0, onCash = function()
+extras = Extras.new({ onSmash = function(strength: number)
+	camera:jolt(strength * 0.5)
+	Extras.hit(strength * 0.5)
+end, stock = stock, hud = hud, runs = runs, chassis = chassis, effects = crash.effects, isNew = ownSeed ~= nil and Players.LocalPlayer:GetAttribute("lesson") == 0, onCash = function()
 	menu:count()
 end, onLearned = function()
 	applySettings()
@@ -1204,7 +1207,7 @@ local function ride(dt: number)
 	end
 	ears.isHorn = friend.state ~= nil and friend.state.horn
 	ears:update(dt, camera.isInside, world:profile(), Sky.time == Sky.NIGHT)
-	extras:update(dt, { world = world, traffic = traffic, visuals = friend.visuals, vehicle = friend.vehicle, chassis = friend.chassis, isInside = camera.isInside, score = runs.score, isLocked = true })
+	extras:update(dt, { world = world, traffic = traffic, visuals = friend.visuals, vehicle = friend.vehicle, chassis = friend.chassis, isInside = camera.isInside, score = runs.score, isLocked = true, isWatching = true })
 	hud:update(friend.vehicle, dt, noTank, nil)
 	partyHud:update(dt, party, friend.body, 0)
 end
@@ -1272,13 +1275,13 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		if move then
 			chassis.CFrame += move
 			visuals.trailer:shift(move)
-			extras.replay:shift(move)
+			extras:shift(move)
 			visuals:clearMarks()
 		end
 	end
 	visuals.isInside = camera.isInside
 	Tunnel.update(dt, if menu:isOpen() then nil else world, chassis.Position, visuals)
-	extras:update(dt, { world = world, traffic = traffic, visuals = visuals, vehicle = vehicle, chassis = chassis, isInside = camera.isInside, score = runs.score, isLocked = runs:isLocked() })
+	extras:update(dt, { world = world, traffic = traffic, visuals = visuals, vehicle = vehicle, chassis = chassis, isInside = camera.isInside, score = runs.score, isLocked = runs:isLocked(), me = me })
 	visuals:update(dt)
 	crash:update(dt)
 	if visuals.cargo then
