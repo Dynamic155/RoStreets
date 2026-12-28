@@ -21,7 +21,10 @@ local function dress(menu: any, key: string)
 		local show = Catalog.book(trying.car).show
 		trying.parts.wheels = show.wheels
 		trying.paint.finish, trying.paint.wrap = "finish.candy", show.wrap
-		trying.paint.ink1, trying.paint.ink2 = Catalog.inks[show.wrap][1], Catalog.inks[show.wrap][2]
+		local inks = Catalog.inks[show.wrap]
+		if inks then -- a printed one has none
+			trying.paint.ink1, trying.paint.ink2 = inks[1], inks[2]
+		end
 		if trying.paint.body[1] == trying.paint.body[2] or trying.paint.body[1] == 208 then
 			trying.paint.body = { 92, 48, 130 } -- candy says little on white
 		end
