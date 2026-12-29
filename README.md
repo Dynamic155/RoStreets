@@ -204,7 +204,6 @@ Every sound is our own, made by `tools/sounds.py`. Until the files in `sounds/` 
 | `src/shared/Net` | Rooms: their rules and what is sent. No Roblox calls |
 | `src/shared/Sounds` | Where each sound lies, its upload number and its stand-in |
 | `sounds` | Our sound files, ready to upload |
-| `src/shared/Wraps` | Pictures for the paint, written by `tools/livery.py` |
 | `src/shared/Garage/CustomWraps.luau` | Liveries of your own, which are uploaded pictures. How to make them: `docs/LIVERIES.md` |
 | `src/client/Sky.luau`, `Lamps.luau`, `Tunnel.luau` | The light: four times of day, street lamps with shadows for the nearest few, and the eye that gets used to a tunnel |
 | `docs/CHECKLIST.md` | What is left to do |

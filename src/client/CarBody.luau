@@ -2,12 +2,9 @@
 -- Builds a modelled car from its mesh data and moves it with the chassis. Which car: see Shared/Garage/Cars.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local EncodingService = game:GetService("EncodingService")
-
 local Damage = require("./CarDamage")
 local Catalog = require(ReplicatedStorage:WaitForChild("Shared").Garage.Catalog)
 local Pictures = require("./Pictures")
-local Wraps = ReplicatedStorage.Shared:WaitForChild("Wraps")
 local MeshFactory = require("./MeshFactory")
 local M = 0.28
 local BUILDERS = 4 -- meshes in the making at once; editable ones are heavy on memory
@@ -116,16 +113,6 @@ local function coat(paint: any): (Color3, any, any)
 	local pixels = if number then Pictures.have(number) else nil
 	if pixels then
 		livery = { size = 1024, pixels = pixels, palette = {}, runs = buffer.create(0), inks = {} }
-	end
-	local module = if paint.wrap ~= "" then Wraps:FindFirstChild((paint.wrap:gsub("^wrap%.", ""))) else nil
-	if module then
-		local wrap = (require :: any)(module)
-		local second = paint.ink2
-		local third = { 0, 0, 0 }
-		for i = 1, 3 do
-			third[i] = second[i] + (255 - second[i]) * 0.5
-		end
-		livery = { size = wrap.size, palette = wrap.palette, runs = EncodingService:Base64Decode(buffer.fromstring(wrap.data)), inks = { paint.ink1, second, third, wrap.skin } }
 	end
 	local finish = FINISHES[paint.finish] or FINISHES["finish.gloss"]
 	local sparkle: any = nil

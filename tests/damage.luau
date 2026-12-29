@@ -126,16 +126,11 @@ check("the cabin holds, m", cabin < 0.2, cabin)
 check("a light tap leaves the metal alone", Dent.depthFor(1) == 0)
 
 -- ---------------------------------------------------------------- Paint
-local livery
-for _, file in fs.readDir("src/shared/Wraps") do
-	local wrap = load("src/shared/Wraps/" .. (file:gsub("%.luau$", "")))
-	livery = { size = wrap.size, palette = wrap.palette, runs = decode(wrap.data), inks = { { 30, 28, 34 }, { 226, 132, 176 }, { 240, 190, 215 } } }
-	local count = 0
-	for i = 0, buffer.len(livery.runs) - 3, 3 do
-		count += buffer.readu16(livery.runs, i + 1)
-		assert(buffer.readu8(livery.runs, i) * 4 < #wrap.palette, file .. " uses a shade it does not have")
-	end
-	assert(count == 1024 * 1024, file .. " does not fill the picture")
+-- Bands of three inks and bare paint, as a pattern is stored.
+local livery = { size = 1024, palette = { 0, 0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255 }, runs = buffer.create(1024 * 16 * 3), inks = { { 30, 28, 34 }, { 226, 132, 176 }, { 240, 190, 215 } } }
+for i = 0, 1024 * 16 - 1 do
+	buffer.writeu8(livery.runs, i * 3, (i + i // 512) % 4)
+	buffer.writeu16(livery.runs, i * 3 + 1, 64)
 end
 local paint = Paintwork.new(1024, v(-1.04, 0.10, -2.40), v(1.04, 1.30, 2.21), { 226, 222, 230 }, { -1.51, 1.26 }, 1, livery)
 local pixels = 0
@@ -286,7 +281,7 @@ local bent = 0
 for _, piece in damage.pieces do if piece.isBent then bent += 1 end end
 check("parts that bent", bent > 10, bent)
 while not damage:isReady() do task.wait() end
-check("meshes left open stay within the limit", fake.bends.open <= 16, fake.bends.open)
+check("meshes left open stay within the limit", fake.bends.open <= 4, fake.bends.open)
 crash:repair()
 for _ = 1, 200 do crash:update(1 / 60) task.wait() end
 while not damage:isReady() do task.wait() end

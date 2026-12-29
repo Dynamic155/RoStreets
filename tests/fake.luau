@@ -91,6 +91,7 @@ load = function(path: string): any
 			cut = function(positions, _, vertices, faces) bends.cut += 1 task.wait() local sum = vector.zero for _, i in vertices do sum += positions[i] end assert(#faces > 0) return Instance.new("MeshPart"), sum / #vertices end,
 			bend = function(live, shape, positions) bends.bent += 1 assert(#positions == #shape.positions) end,
 			close = function(_, live) bends.closed += 1 task.wait() live.mesh:Destroy() return true end,
+			drop = function(live) live.mesh:Destroy() end, spare = function() return 4 end,
 			wear = function(part, other) bends.worn += 1 part:SetAttribute("Shape", other:GetAttribute("Shape")) end,
 			fromText = fakeMesh, fromMesh = fakeMesh, decal = function() return Instance.new("Decal") end }
 		return cache[path]

@@ -42,7 +42,7 @@ function Metrics.cash(player: Player, amount: number, balance: number, kind: str
 		return
 	end
 	try(function()
-		AnalyticsService:LogEconomyEvent(player, if amount > 0 then Enum.AnalyticsEconomyFlowType.Source else Enum.AnalyticsEconomyFlowType.Sink, "Cash", math.abs(amount), math.max(balance, 0), kind, what)
+		AnalyticsService:LogEconomyEvent(player, if amount > 0 then Enum.AnalyticsEconomyFlowType.Source else Enum.AnalyticsEconomyFlowType.Sink, "Cash", math.abs(amount), math.max(balance, 0), kind, (string.gsub(what, "[,\"']", " "))) -- Roblox turns names with these in them away
 	end)
 end
 

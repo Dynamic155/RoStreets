@@ -192,6 +192,8 @@ do
 	hull.AssemblyLinearVelocity += Vector3.new(6 / M, 0, 0)
 	for _ = 1, 10 do show() end
 	check("when it is hit again it dents there as well", other.looks[same].damage ~= nil)
+	-- A wreck somebody has only just hit stays theirs for a moment.
+	while other.traffic.clock - same.held <= 0.85 do show() end
 	far.x, far.z, far.h, far.y = same.x - math.sin(same.h) * (same.half + 1.5), same.z - math.cos(same.h) * (same.half + 1.5), same.h, same.y
 	other:beforePhysics(far, DT)
 	check("whoever hits it has it", not same.isGuest and other.looks[same].hull ~= nil and claims[1] == same.id and #claims == 1, #claims)

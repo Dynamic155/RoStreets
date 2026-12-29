@@ -4,12 +4,16 @@
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 local Shape = require(ReplicatedStorage:WaitForChild("Shared").Damage.Shape)
 
 local MeshFactory = {}
 local M = 0.28
 local HEADER = 32
 local TRIES = 9 -- of making a mesh, while a crowd of others is being made and the memory for it is short
+local MOST = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then 4 else 6 -- meshes open at once. Roblox gives a device room for about eight.
+local PATIENCE = 3 -- s to queue for a place before asking Roblox anyway
+local CALM = 60 -- s without a refusal before trying one more at once again
 local PAD = 0.3 -- m around a mesh that may bend, so that its bounds never change
 
 -- Swaps an editable object for a finished copy, which costs far less memory.
@@ -27,11 +31,40 @@ end
 -- Called when the device has no memory left for editable meshes. Should free some.
 MeshFactory.onPressure = nil :: (() -> ())?
 
+-- Everything that makes meshes shares these places: cars, traffic, the road and dents. Asking Roblox for more than fits
+-- gets nothing but a warning, so whoever comes too late waits for a place.
+local room, used, refusedAt = MOST, 0, 0
+
+-- How many meshes may stay open for the next dent. The rest of the room is for making new ones.
+function MeshFactory.spare(): number
+	return math.max(1, room - 2)
+end
+
+local function discard(mesh: EditableMesh)
+	used = math.max(0, used - 1)
+	mesh:Destroy()
+end
+
+-- Yields until there is a place.
 local function newMesh(): EditableMesh
+	local start = os.clock()
+	while used >= room and os.clock() - start < PATIENCE do
+		task.wait()
+	end
+	if room < MOST and os.clock() - refusedAt > CALM then
+		room += 1
+		refusedAt = os.clock()
+	end
+	used += 1
 	local mesh = AssetService:CreateEditableMesh()
-	if not mesh and MeshFactory.onPressure then
-		MeshFactory.onPressure()
-		mesh = AssetService:CreateEditableMesh()
+	if not mesh then
+		used -= 1
+		-- This device has less room than most.
+		room = math.clamp(used, 2, room)
+		refusedAt = os.clock()
+		if MeshFactory.onPressure then
+			MeshFactory.onPressure()
+		end
 	end
 	assert(mesh, "no memory left for meshes")
 	return mesh
@@ -76,15 +109,19 @@ local function make(positions: { Vector3 }, normals: { Vector3 }, faces: { { num
 			mesh = newMesh()
 			return fill(mesh :: EditableMesh, positions, normals, faces, colors)
 		end)
-		if mesh and (not ok or isSealed) then
-			(mesh :: EditableMesh):Destroy()
+		if mesh then
+			if not ok or isSealed then
+				discard(mesh :: EditableMesh)
+			else
+				used -= 1 -- it stays open for good, and is not ours to wait for
+			end
 		end
 		if ok then
 			return part
 		end
 		problem = part
 		if i < TRIES then
-			task.wait(math.min(0.1 * i, 0.5))
+			task.wait(math.min(0.25 * i, 1.5))
 		end
 	end
 	error(problem, 0)
@@ -171,10 +208,8 @@ local function show(part: MeshPart, content: Content)
 	fresh:Destroy()
 end
 
--- Gives a part a new mesh that stays open for changes. Yields.
-function MeshFactory.open(part: MeshPart, shape: Shape.Shape, positions: { vector }, normals: { vector }): Live
+local function lay(mesh: EditableMesh, part: MeshPart, shape: Shape.Shape, positions: { vector }, normals: { vector }): Live
 	local points, turns = convert(shape, positions, normals)
-	local mesh = newMesh()
 	local vertices = mesh:BatchAdd(Enum.MeshAttribute.Vertex, points)
 	local normalIds = mesh:BatchAdd(Enum.MeshAttribute.Normal, turns)
 	local corners, shading = table.create(#shape.faces), table.create(#shape.faces)
@@ -208,12 +243,29 @@ function MeshFactory.open(part: MeshPart, shape: Shape.Shape, positions: { vecto
 	return { mesh = mesh, vertices = vertices, normals = normalIds }
 end
 
+-- Gives a part a new mesh that stays open for changes. Yields.
+function MeshFactory.open(part: MeshPart, shape: Shape.Shape, positions: { vector }, normals: { vector }): Live
+	local mesh = newMesh()
+	local ok, live = pcall(lay, mesh, part, shape, positions, normals)
+	if not ok then
+		-- Left open it would take up its place for the rest of the game.
+		discard(mesh)
+		error(live, 0)
+	end
+	return live
+end
+
+-- For a mesh that is no longer needed.
+function MeshFactory.drop(live: Live)
+	discard(live.mesh)
+end
+
 -- Closes a mesh for changes, which frees most of its memory. It keeps its looks. Returns whether that worked. Yields.
 function MeshFactory.close(part: MeshPart, live: Live): boolean
 	local content, isSealed = seal(live.mesh)
 	if isSealed then
 		show(part, content)
-		live.mesh:Destroy()
+		discard(live.mesh)
 	end
 	return isSealed
 end

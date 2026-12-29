@@ -14,7 +14,7 @@ local Shape = require(Shared.Damage.Shape)
 local MeshFactory = require("./MeshFactory")
 
 local isPhone = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-local OPEN = if isPhone then 4 else 16 -- meshes left open
+local OPEN = if isPhone then 2 else 4 -- meshes left open at most. See MeshFactory for how few fit.
 local PICTURES = if isPhone then 3 else 8 -- cars with their own paint picture
 local EDGE = { 0.12, 0.17 } -- m, longest edge of a mesh that can bend, for the player and for traffic
 local BUDGET = 0.004 -- s of work before giving the game a frame
@@ -106,7 +106,7 @@ local function renew(piece: Piece)
 	local live = piece.live
 	piece.live = nil
 	if live then
-		live.mesh:Destroy()
+		MeshFactory.drop(live)
 	end
 end
 
@@ -123,17 +123,24 @@ local function close(piece: Piece): boolean
 	piece.live = nil
 	if live then
 		if piece.owner.isGone then
-			live.mesh:Destroy()
+			MeshFactory.drop(live)
 		else
 			piece.isBusy = true
 			local ok, result = pcall(MeshFactory.close, piece.part, live)
 			piece.isBusy = false
 			piece.owner:dress(piece)
-			if not ok then
-				warn(`Slipstream Streets: a mesh could not be closed. {result}`)
+			local isClosed = ok and result == true
+			if not isClosed then
+				-- Still open, so it must not be forgotten: it is closed another time.
+				if piece.owner.isGone then
+					MeshFactory.drop(live)
+				else
+					piece.live = live
+					table.insert(open, 1, piece)
+				end
 			end
 			settle(piece)
-			return ok and result == true
+			return isClosed
 		end
 	end
 	return false
@@ -184,7 +191,7 @@ local function work(piece: Piece)
 		local isWhole = owner.rank == 1 and not piece.original and not piece.isBent and next(piece.hidden) == nil
 		local made = MeshFactory.open(piece.part, shape, positions, normals)
 		if owner.isGone then
-			made.mesh:Destroy()
+			MeshFactory.drop(made)
 			return
 		end
 		piece.live = made
@@ -201,8 +208,10 @@ local function work(piece: Piece)
 		end
 	end
 	table.insert(open, piece)
-	while #open > OPEN do
-		close(table.remove(open, 1) :: Piece)
+	while #open > math.min(OPEN, MeshFactory.spare()) do
+		if not close(table.remove(open, 1) :: Piece) then
+			break
+		end
 	end
 end
 
@@ -415,6 +424,7 @@ function CarDamage.new(options: Options)
 		paint = nil :: Paintwork.Paintwork?,
 		image = nil :: EditableImage?,
 		isGone = false,
+		primed = 0, -- times there was no room for its picture
 		generation = 0, -- counts repairs, so that work begun before one knows it is out of date
 		velocity = Vector3.zero, -- studs/s; whoever moves the car keeps it up to date
 		shocks = {} :: { Shock },
@@ -496,6 +506,14 @@ function CarDamage.prime(self: CarDamage)
 	local o = self.options
 	local image = AssetService:CreateEditableImage({ Size = Vector2.new(o.picture, o.picture) })
 	if not image then
+		-- The player's own car must not stay plain. Old dents give up their place, and it is tried again.
+		if self.rank == 1 and self.primed < 6 then
+			self.primed += 1
+			task.spawn(MeshFactory.onPressure :: () -> ())
+			task.delay(self.primed * 0.5, function()
+				self:prime()
+			end)
+		end
 		return
 	end
 	pictures += 1
@@ -636,7 +654,7 @@ function CarDamage.destroy(self: CarDamage)
 	end
 	for _, piece in self.pieces do
 		if piece.live then
-			piece.live.mesh:Destroy()
+			MeshFactory.drop(piece.live)
 			piece.live = nil
 		end
 		piece.part:Destroy()
