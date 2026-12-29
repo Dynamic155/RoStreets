@@ -1347,7 +1347,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	end
 	visuals.isInside = camera.isInside
 	Tunnel.update(dt, if menu:isOpen() then nil else world, chassis.Position, visuals)
-	extras:update(dt, { world = world, traffic = traffic, visuals = visuals, vehicle = vehicle, chassis = chassis, isInside = camera.isInside, score = runs.score, isLocked = runs:isLocked(), me = me, isOut = isOut })
+	extras:update(dt, { world = world, traffic = traffic, visuals = visuals, vehicle = vehicle, chassis = chassis, isInside = camera.isInside, score = runs.score, isLocked = runs:isLocked(), me = me, isOut = isOut, draft = draft })
 	visuals:update(dt)
 	crash:update(dt)
 	if visuals.cargo then

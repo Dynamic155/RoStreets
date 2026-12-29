@@ -1,6 +1,7 @@
 --!strict
 -- What goes on around the driving, in one place so that Main does not have to know all of it: the weather, the picture
 -- quality, the photo mode, the first drive, the rumble, and good news from the server.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Weather = require(Shared.Day.Weather)
@@ -10,6 +11,7 @@ local Jobs = require(Shared.Story.Jobs)
 local Owner = require(Shared.Scoring.Owner)
 local Backdrop = require("./Backdrop")
 local Bugs = require("./Bugs")
+local Coach = require("./Coach")
 local Burst = require("./Burst")
 local Chaos = require("./Chaos")
 local Events = require("./Events")
@@ -43,7 +45,7 @@ function Extras.new(parts: any)
 		stock = parts.stock, hud = parts.hud, runs = parts.runs, onLearned = parts.onLearned,
 		modes = Modes.new({ hud = parts.hud, runs = parts.runs }), replay = Replay.new({ chassis = parts.chassis, effects = parts.effects }),
 		bugs = Bugs.new(parts.facts or function() return {} end), isUp = false, -- a first picture has been drawn
-		lesson = nil :: any, wasRaining = false, wasNight = nil :: boolean?,
+		lesson = nil :: any, coach = Coach.new(), wasRaining = false, wasNight = nil :: boolean?,
 	}, Extras)
 	self.night = Night.new({ hud = parts.hud, runs = parts.runs, modes = self.modes, stock = parts.stock, onCash = function()
 		parts.onCash()
@@ -126,11 +128,10 @@ end
 -- The driving lesson, from the start.
 function Extras.learn(self: any)
 	if self.lesson then
-		self.lesson.isOver = true
-		self.lesson.gui:Destroy()
+		self.lesson:stop()
 	end
 	self:set("Endless")
-	self.lesson = FirstDrive.new(self.tell)
+	self.lesson = FirstDrive.new(self.tell, { hud = self.hud, coach = self.coach, fx = self.fx })
 end
 
 -- The first drive is by day and in the dry, whatever else is set. time, weather: as they would be.
@@ -249,9 +250,28 @@ function Extras.update(self: any, dt: number, now: any)
 			self.lesson:hide()
 		else
 			self.lesson:unhide()
-			self.lesson:update(dt, math.abs(vehicle.speedForward), now.score, vehicle.wake)
+			self.lesson:update(dt, math.abs(vehicle.speedForward), now.score, vehicle.wake, if now.world and now.me and now.draft then now else nil)
 		end
+	elseif now.draft and now.me and now.world and now.traffic then
+		self:help(dt, now)
 	end
+end
+
+local ENOUGH = 3 -- slingshots after which somebody knows how it is done
+
+-- The way in and out of a slipstream, drawn on the road until somebody has done it a few times. Not for whoever has the
+-- hints switched off.
+function Extras.help(self: any, dt: number, now: any)
+	local draft = now.draft
+	local done = Players.LocalPlayer:GetAttribute("slings")
+	local isNew = (if type(done) == "number" then done else 0) + (if now.score then now.score.slings or 0 else 0) < ENOUGH
+	local show = nil
+	if isNew and self.stock.settings.hints == 1 and not now.isLocked and not now.isWatching and draft.lead and draft.charge > 0.06 then
+		show = Coach.slip(draft, now.me, now.traffic.traffic, draft.lead)
+	else
+		draft.side = 0
+	end
+	self.coach:update(dt, show, now.me, now.world)
 end
 
 -- The world has moved, studs.
@@ -272,6 +292,7 @@ function Extras.idle(self: any)
 	Pops.clear()
 	self.fx:clear()
 	self.events:hide()
+	self.coach:hide()
 	Rumble.stop()
 	self.wasRaining, self.wasNight = false, nil
 	if self.lesson then

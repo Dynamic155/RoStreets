@@ -1,8 +1,12 @@
 --!strict
 -- What the driver needs to see: speed, gear, revs and nitrous, a key list, and on-screen pedals for touch.
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local Draft = require(ReplicatedStorage:WaitForChild("Shared").Scoring.Draft)
 local Motion = require("./Motion")
+local Shapes = require("./Shapes")
+local Sounds = require("./Sounds")
 local Style = require("./Style")
 
 local Hud = {}
@@ -59,14 +63,14 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 		Style.edge(Style.words(help, line[2], 17, Style.text, Style.chalk, 84, (i - 1) * 23, 330))
 	end
 
-	local pads = {}
+	local pads, padBy = {}, {}
 	if isTouch then
 		local function pad(text: string, name: string, px: number, fromRight: boolean, y: number): TextButton
 			local b = Style.make("TextButton", gui, {
 				Text = text, FontFace = Style.black, TextSize = 20, BackgroundColor3 = Style.ink, BackgroundTransparency = 0.45, AnchorPoint = Vector2.new(if fromRight then 1 else 0, 1),
 				Position = UDim2.new(if fromRight then 1 else 0, if fromRight then -px else px, 1, -y), Size = UDim2.fromOffset(88, 88),
 			})
-			Style.make("UIStroke", b, { Color = Style.chalk, Thickness = 2, Transparency = 0.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Miter })
+			local rim = Style.make("UIStroke", b, { Color = Style.chalk, Thickness = 2, Transparency = 0.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Miter })
 			b.InputBegan:Connect(function(input: InputObject)
 				if input.UserInputType ~= Enum.UserInputType.Touch then
 					return
@@ -84,6 +88,7 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 				end)
 			end)
 			table.insert(pads, b)
+			padBy[name] = { button = b, rim = rim }
 			return b
 		end
 		-- Small buttons down the left edge for everything that is not driving.
@@ -137,17 +142,24 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	local bodyText = label(telemetry, "", 14, FONT, UDim2.fromOffset(2, 260), UDim2.fromOffset(380, 40))
 	bodyText.TextXAlignment = Enum.TextXAlignment.Left
 	bodyText.TextYAlignment = Enum.TextYAlignment.Top
-	-- The slipstream: a strip of tape that fills while the car hides behind another.
-	local tow = Style.make("Frame", gui, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, if isTouch then 0.62 else 0.76), Size = UDim2.fromOffset(220, 40), Rotation = -1, Visible = false })
+	-- The slipstream: a bar that fills while the car hides behind another. From the bright part on it is time to pull out.
+	local tow = Style.make("Frame", gui, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, if isTouch then 0.62 else 0.76), Size = UDim2.fromOffset(300, 52), Visible = false })
 	Style.fit(gui, tow)
-	local towText = Style.words(tow, "Slipstream", 22, Style.marker, Style.chalk, 0, 0, 220, { TextXAlignment = Enum.TextXAlignment.Center })
+	local towText = Style.words(tow, "", 26, Style.marker, Style.chalk, 0, 0, 300, { TextXAlignment = Enum.TextXAlignment.Center })
 	Style.edge(towText, 2)
-	local towBack = Style.make("Frame", tow, { Position = UDim2.fromOffset(0, 30), Size = UDim2.fromOffset(220, 8), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.35 })
+	local towBack = Style.make("Frame", tow, { Position = UDim2.fromOffset(0, 36), Size = UDim2.fromOffset(300, 13), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.3 })
+	local towZone = Style.make("Frame", towBack, { Position = UDim2.fromScale(Draft.READY, 0), Size = UDim2.fromScale(1 - Draft.READY, 1), BackgroundColor3 = Style.tape, BackgroundTransparency = 0.65 })
+	Style.make("Frame", towBack, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(Draft.READY, 0, 0, -4), Size = UDim2.new(0, 3, 1, 8), BackgroundColor3 = Style.chalk, ZIndex = 3 })
+	local towWays = {}
+	for i, way in { -1, 1 } do
+		towWays[i] = Shapes.image(tow, if way < 0 then "left" else "right", Style.tape, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(if way < 0 then -34 else 334, 34), Size = UDim2.fromOffset(46, 46), Visible = false })
+	end
 	local towFill = Style.make("Frame", towBack, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.tape, ZIndex = 2 })
 	local message = Style.words(gui, "", 26, Style.marker, Style.chalk, 0, 0, 700, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.26), TextXAlignment = Enum.TextXAlignment.Center, TextTransparency = 1, Rotation = -1 })
 	local edge = Style.edge(message, 2)
 	return setmetatable({
-		tow = tow, towText = towText, towFill = towFill,
+		tow = tow, towText = towText, towFill = towFill, towZone = towZone, towWays = towWays, isReady = false, time = 0,
+		padBy = padBy, wants = nil :: { [string]: boolean }?, -- buttons that somebody should find now
 		touch = touch, pads = pads, -- the buttons held on a phone, and what they look like
 		gui = gui, message = message, edge = edge, messageFor = 0, telemetry = telemetry, cards = cards, bodyText = bodyText,
 		speed = speed, unit = unit, gear = gear, plate = plate, revs = revs, tank = tank, left = left, blow = blow, blown = blown, status = status, help = help, isMph = false,
@@ -202,12 +214,37 @@ end
 
 -- nitro: the tank, or one that holds nothing. draft: the slipstream, if there is traffic.
 function Hud.update(self: any, vehicle: any, dt: number, nitro: any, draft: any?)
+	self.time += dt
+	for name, pad in self.padBy do
+		-- A button that is to be pressed now glows until it is.
+		local isWanted = self.wants ~= nil and self.wants[name] == true and not self.touch[name]
+		if isWanted or pad.isLit then
+			pad.isLit = isWanted
+			local beat = 0.5 + 0.5 * math.sin(self.time * 9)
+			pad.rim.Color, pad.rim.Thickness, pad.rim.Transparency = if isWanted then Style.accent else Style.chalk, if isWanted then 3 + beat * 4 else 2, if isWanted then 0 else 0.5
+		end
+	end
 	local isSling = draft ~= nil and draft.sling > 0
 	self.tow.Visible = draft ~= nil and (isSling or draft.charge > 0.04)
 	if draft and self.tow.Visible then
-		self.towText.Text = if isSling then "Slingshot!" else "Slipstream"
+		local isReady = not isSling and draft.charge >= Draft.READY and draft.lead ~= nil
+		if isReady and not self.isReady then
+			Sounds.play("tick", nil, 1, 1.6)
+		end
+		self.isReady = isReady
+		local beat = 0.5 + 0.5 * math.sin(self.time * 12)
+		self.towText.Text = if isSling then "SLINGSHOT!" elseif isReady then "PULL OUT!" elseif draft.lead then "STAY BEHIND" else "SLIPSTREAM"
+		self.towText.TextSize = if isReady then 28 + math.floor(beat * 4 + 0.5) else 26
+		self.towText.TextColor3 = if isReady then Style.tape:Lerp(Style.chalk, beat) else Style.chalk
 		self.towFill.Size = UDim2.fromScale(if isSling then draft.sling else draft.charge, 1)
-		self.towFill.BackgroundColor3 = if isSling then Style.chalk elseif draft.charge >= 1 then Style.red else Style.tape
+		self.towFill.BackgroundColor3 = if isSling then Style.chalk elseif isReady then Style.tape:Lerp(Style.chalk, beat) else Style.tape
+		self.towZone.BackgroundTransparency = if isReady then 1 else 0.65
+		-- Arrows beside it, once somebody has seen which side is free.
+		for i, side in { -1, 1 } do
+			local way = self.towWays[i]
+			way.Visible = isReady and draft.side == side
+			way.Position = UDim2.fromOffset(if side < 0 then -30 - beat * 16 else 330 + beat * 16, 34)
+		end
 	end
 	self.messageFor = math.max(0, self.messageFor - dt)
 	local shown = math.min(self.messageFor * 2.5, 1)

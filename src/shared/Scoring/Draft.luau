@@ -14,6 +14,7 @@ local SLOW, FAST = 45 / 3.6, 75 / 3.6 -- m/s: where the air begins to matter, an
 local FILL = 1 / 2.2 -- of the charge in a second
 local LEAK = 0.6 -- the same, once the car ahead has got away
 local LEAST = 0.18 -- charge that is worth a slingshot
+Draft.READY = 0.75 -- charge from which the player is told to go for it
 local SHORT, LONG = 0.8, 2.6 -- s a slingshot lasts
 local GRACE = 0.12 -- s out of the wake before it counts as pulling out
 
@@ -26,6 +27,7 @@ function Draft.new()
 		left = 0, -- s of slingshot
 		power = 0,
 		away = 0,
+		side = 0, -- where to pull out to, if somebody has worked it out: -1 left, 1 right, 0 not yet
 	}, Draft)
 end
 

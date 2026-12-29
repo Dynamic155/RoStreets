@@ -27,8 +27,8 @@ Written by `tools/guide.luau` from `src/shared/Scoring/Guide.luau`; change it th
 ## Slipstream
 
 
-- **1. Get behind somebody**. Follow closely, right in their lane. The air gets quiet and the car goes easier.
-- **2. Hold it**. The slingshot loads while you stay there. You earn points for that too.
+- **1. Get behind somebody**. Follow closely, right in their lane, and quicker than 75 km/h. The bar starts to fill.
+- **2. Hold it**. Stay there until the bar reaches the bright part and says PULL OUT.
 - **3. Pull out**. Stay on the gas and steer into the free lane. The slingshot pushes you past.
 - **Look first**. You will be quick. Pick the gap before you leave the slipstream.
 - **Big ones are better**. Behind a truck the slipstream reaches half as far again.

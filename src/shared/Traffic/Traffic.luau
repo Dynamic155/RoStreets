@@ -1609,6 +1609,41 @@ function Traffic.isAgainst(self: Traffic, body: Body): boolean
 	return against and least < 2.1
 end
 
+-- Whether there is room to pull out beside where a body drives. side: -1 left, 1 right. Returns 2 for a free lane that goes the
+-- same way, 1 for an oncoming one with nobody in sight, 0 for neither.
+function Traffic.beside(self: Traffic, body: Body, side: number): number
+	local node = self.road.current
+	if not node then
+		return 0
+	end
+	local sin, cos = math.sin(body.h), math.cos(body.h)
+	local x, z = body.x + cos * side * 3.6, body.z - sin * side * 3.6
+	local found, least = 0, 2.1
+	for _, lane in lanesOf(self, node) do
+		if lane.isCross then
+			continue
+		end
+		local s, off = Lanes.project(lane, x, z)
+		if s >= 0 and s <= lane.length and math.abs(off) < least then
+			local _, _, _, h = Lanes.at(lane, s)
+			least = math.abs(off)
+			found = if math.cos(h - body.h) > 0.6 then 2 elseif math.cos(h - body.h) < -0.6 then 1 else 0
+		end
+	end
+	if found == 0 then
+		return 0
+	end
+	-- Somebody there already, or about to be.
+	for _, car in self.cars do
+		local dx, dz = car.x - x, car.z - z
+		local ahead, off = dx * sin + dz * cos, math.abs(dx * cos - dz * sin)
+		if off < 1.9 and ahead > -(12 + car.half) and ahead < (if found == 2 then 32 else 170) + car.half then
+			return 0
+		end
+	end
+	return found
+end
+
 -- Makes room, for a player who is put back on the road.
 function Traffic.clearAround(self: Traffic, x: number, z: number, radius: number)
 	for i = #self.cars, 1, -1 do

@@ -24,6 +24,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Look at the new effects.** Wind round the car in a slipstream, light behind it at night, rings, paper at gates, leaves, fireflies and sparks. Too much, too little, and does a phone keep up?
 - [ ] **Meshes and memory.** Crash hard a few times in heavy traffic on a phone. Every dent should show, and the console (F9, or /console) should not fill up with "memory budget" warnings.
 - [ ] **Change the colour behind a livery.** Wraps, Colour behind it, on each of the eight, also with a pearl or metal finish.
+- [ ] **Take the driving lesson.** Settings, Help, How to play, Teach me. Look at the ghost car and the arrows on the road (size, brightness, day and night), the speed of the truck you follow, the sounds, and where the card sits on a phone.
 - [ ] **Go through the new menu.** Every screen with the mouse, only with the keys, with a controller, and on a phone. Are there gaps or missing shapes, do the cards in Customize show their parts, and does another menu colour reach everything?
 - [ ] **Watch the menu move.** Go through the rooms quickly and slowly: is the dash through the dark too much, does the shutter look like one, do the sounds come when things land? Then Settings, Picture, Menu movement off.
 - [ ] **Meet the owner once more.** Admin menu > Meet me. The card, the picture, and Continue by mouse, Enter, pad and touch.
@@ -35,7 +36,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 
 ## 2. Should be there at launch
 
-- [x] **First drive.** Eight prompts on the road, by day and in the dry, then $1,000. Also a "How to play" book in the menu, which can start the lesson again.
+- [x] **First drive.** Nine steps on the road, each with a moving picture, by day and in the dry, then $1,000. Also a "How to play" book in the menu, which can start the lesson again.
 - [x] **A clear next goal on screen.** Under the score while driving and under the cash in the menu.
 - [ ] **Balance the money.** Worked out, not yet timed with real players. See `BALANCE.md`.
 - [x] **Numbers about players.** How far new players get, how runs go, where cash comes from and goes. Look under Analytics in the Creator Hub.

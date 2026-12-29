@@ -27,8 +27,8 @@ local chapters: { Chapter } = {
 	},
 	{
 		name = "Slipstream", title = "Tuck in", lines = {
-			{ name = "1. Get behind somebody", text = "Follow closely, right in their lane. The air gets quiet and the car goes easier." },
-			{ name = "2. Hold it", text = "The slingshot loads while you stay there. You earn points for that too." },
+			{ name = "1. Get behind somebody", text = "Follow closely, right in their lane, and quicker than 75 km/h. The bar starts to fill." },
+			{ name = "2. Hold it", text = "Stay there until the bar reaches the bright part and says PULL OUT." },
 			{ name = "3. Pull out", text = "Stay on the gas and steer into the free lane. The slingshot pushes you past." },
 			{ name = "Look first", text = "You will be quick. Pick the gap before you leave the slipstream." },
 			{ name = "Big ones are better", text = "Behind a truck the slipstream reaches half as far again." },

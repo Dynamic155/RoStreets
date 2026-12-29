@@ -21102,6 +21102,7 @@ local SLOW, FAST = 45 / 3.6, 75 / 3.6 -- m/s: where the air begins to matter, an
 local FILL = 1 / 2.2 -- of the charge in a second
 local LEAK = 0.6 -- the same, once the car ahead has got away
 local LEAST = 0.18 -- charge that is worth a slingshot
+Draft.READY = 0.75 -- charge from which the player is told to go for it
 local SHORT, LONG = 0.8, 2.6 -- s a slingshot lasts
 local GRACE = 0.12 -- s out of the wake before it counts as pulling out
 
@@ -21114,6 +21115,7 @@ function Draft.new()
 		left = 0, -- s of slingshot
 		power = 0,
 		away = 0,
+		side = 0, -- where to pull out to, if somebody has worked it out: -1 left, 1 right, 0 not yet
 	}, Draft)
 end
 
@@ -21331,8 +21333,8 @@ local chapters: { Chapter } = {
 	},
 	{
 		name = "Slipstream", title = "Tuck in", lines = {
-			{ name = "1. Get behind somebody", text = "Follow closely, right in their lane. The air gets quiet and the car goes easier." },
-			{ name = "2. Hold it", text = "The slingshot loads while you stay there. You earn points for that too." },
+			{ name = "1. Get behind somebody", text = "Follow closely, right in their lane, and quicker than 75 km/h. The bar starts to fill." },
+			{ name = "2. Hold it", text = "Stay there until the bar reaches the bright part and says PULL OUT." },
 			{ name = "3. Pull out", text = "Stay on the gas and steer into the free lane. The slingshot pushes you past." },
 			{ name = "Look first", text = "You will be quick. Pick the gap before you leave the slipstream." },
 			{ name = "Big ones are better", text = "Behind a truck the slipstream reaches half as far again." },
@@ -26582,6 +26584,9 @@ Kinds.police = kind("Police", 4.66, 1.81, 1.44, 1.40, -1.38, 0.325, 1650, { 0, 0
 Kinds.money = kind("Money", 7.90, 2.36, 3.30, 2.35, -2.10, 0.46, 1500, { 0, 0, 0 }, 105, 1.8, true, "Truck") :: Kind
 Kinds.runner = kind("Runner", 4.66, 1.81, 1.44, 1.40, -1.38, 0.325, 1000, { 0, 0, 0 }, 215, 5, nil, "Sedan") :: Kind
 
+-- Somebody to tuck in behind, in the driving lesson: tall, wide, and faster than the rest of town.
+Kinds.guide = kind("Guide", 7.90, 2.36, 3.30, 2.35, -2.10, 0.46, 7800, { 0, 0, 0 }, 90, 2.2, true, "Truck") :: Kind
+
 export type Driver = {
 	hurry: number, -- share of the speed limit they like to do
 	headway: number, -- s kept to the car in front
@@ -28635,6 +28640,41 @@ function Traffic.isAgainst(self: Traffic, body: Body): boolean
 	end
 	-- Half a lane and a bit: on the pavement it is not brave.
 	return against and least < 2.1
+end
+
+-- Whether there is room to pull out beside where a body drives. side: -1 left, 1 right. Returns 2 for a free lane that goes the
+-- same way, 1 for an oncoming one with nobody in sight, 0 for neither.
+function Traffic.beside(self: Traffic, body: Body, side: number): number
+	local node = self.road.current
+	if not node then
+		return 0
+	end
+	local sin, cos = math.sin(body.h), math.cos(body.h)
+	local x, z = body.x + cos * side * 3.6, body.z - sin * side * 3.6
+	local found, least = 0, 2.1
+	for _, lane in lanesOf(self, node) do
+		if lane.isCross then
+			continue
+		end
+		local s, off = Lanes.project(lane, x, z)
+		if s >= 0 and s <= lane.length and math.abs(off) < least then
+			local _, _, _, h = Lanes.at(lane, s)
+			least = math.abs(off)
+			found = if math.cos(h - body.h) > 0.6 then 2 elseif math.cos(h - body.h) < -0.6 then 1 else 0
+		end
+	end
+	if found == 0 then
+		return 0
+	end
+	-- Somebody there already, or about to be.
+	for _, car in self.cars do
+		local dx, dz = car.x - x, car.z - z
+		local ahead, off = dx * sin + dz * cos, math.abs(dx * cos - dz * sin)
+		if off < 1.9 and ahead > -(12 + car.half) and ahead < (if found == 2 then 32 else 170) + car.half then
+			return 0
+		end
+	end
+	return found
 end
 
 -- Makes room, for a player who is put back on the road.
@@ -47379,6 +47419,256 @@ return ChaseCamera
         </Item>
         <Item class="ModuleScript" referent="2716">
           <Properties>
+            <string name="Name">Coach</string>
+            <string name="Source"><![CDATA[--!strict
+-- Shows on the road itself what to do. A ghost of the player's car drives the move ahead of them, over and over; long chevrons
+-- run along the way it takes; and an arrow hangs over whoever it is about. Behind somebody the chevrons are the bar as well:
+-- they light up one after the other as the slipstream fills.
+local Draft = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Scoring.Draft)
+local Shapes = require("./Shapes")
+local Style = require("./Style")
+
+local Coach = {}
+Coach.__index = Coach
+
+local M = 0.28
+local COUNT = 7 -- chevrons
+local ARM, THICK, POINT = 2.7, 0.42, 26 -- m, each half of one, and how pointed they are, deg: they are seen from low down, so they are long
+local SPOT = 7 -- m behind somebody: the best place
+local HIGH = 0.09 -- m over the road
+local OUT_OF_SIGHT = CFrame.new(0, -900, 0)
+
+-- What it can show. Follow: the wake behind somebody. Out: the way past them. Pass: close along their side.
+export type Show = { mode: string, car: any?, side: number, charge: number, text: string?, isUrgent: boolean? }
+
+local function ghost(name: string, size: Vector3): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored, part.Size = true, size
+	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+	part.CFrame = OUT_OF_SIGHT
+	return part
+end
+
+function Coach.new()
+	local folder = Instance.new("Folder")
+	folder.Name = "Coach"
+	local arms: { Part } = {}
+	for i = 1, COUNT * 2 do
+		local arm = ghost("Chevron", Vector3.new(THICK, 0.05, ARM) / M)
+		arm.Material = Enum.Material.Neon
+		arm.Transparency = 1
+		arm.Parent = folder
+		arms[i] = arm
+	end
+	-- The ghost: floor, cabin and two lamps, as large as the player's car.
+	local ghosts: { Part } = {}
+	for i = 1, 4 do
+		local piece = ghost("Ghost", Vector3.one)
+		piece.Material = Enum.Material.Neon
+		piece.Transparency = 1
+		piece.Parent = folder
+		ghosts[i] = piece
+	end
+	-- Over the roof: what to do with them, how far away they are, and an arrow that hops.
+	local pin = ghost("Pin", Vector3.one)
+	pin.Transparency = 1
+	pin.Parent = folder
+	local gui = Style.make("BillboardGui", pin, { AlwaysOnTop = true, LightInfluence = 0, MaxDistance = 1500, Size = UDim2.fromOffset(230, 104), StudsOffsetWorldSpace = Vector3.new(0, 1, 0), Enabled = false })
+	local plate = Style.make("Frame", gui, { BackgroundTransparency = 1, Position = UDim2.fromOffset(15, 4), Size = UDim2.fromOffset(200, 34) })
+	Shapes.slant(plate, Style.ink, 34, { Size = UDim2.fromScale(1, 1) })
+	local edge = Shapes.slant(plate, Style.accent, 34, { Size = UDim2.fromScale(1, 1) }, 2)
+	local text = Style.words(plate, "", 21, Style.bold, Style.chalk, 0, 4, 200, { TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 2 })
+	local away = Style.words(gui, "", 18, Style.bold, Style.chalk, 15, 38, 200, { TextXAlignment = Enum.TextXAlignment.Center })
+	Style.edge(away)
+	local arrow = Shapes.image(gui, "down", Style.accent, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(115, 62), Size = UDim2.fromOffset(36, 36) })
+	return setmetatable({
+		folder = folder, arms = arms, ghosts = ghosts, seen = 0, lap = 0, sized = 0, pin = pin, gui = gui, plate = plate, edge = edge, text = text, away = away, arrow = arrow,
+		shown = 0, -- how much of the chevrons can be seen, 0 to 1
+		run = 0, time = 0, mode = "", frames = table.create(COUNT * 2, OUT_OF_SIGHT), last = nil :: Show?,
+	}, Coach)
+end
+
+-- A point on the way, in metres of the traffic, and which way it leads there. t: 0 to 1, from the player on.
+local function along(show: Show, me: any, t: number): (number, number, number, number)
+	local car = show.car
+	if show.mode == "Follow" and car then
+		-- From the player's nose to the tail ahead, round the bend if there is one.
+		local sin, cos = math.sin(car.h), math.cos(car.h)
+		local tailX, tailZ = car.x - sin * (car.half + 1), car.z - cos * (car.half + 1)
+		local noseX, noseZ = me.x + math.sin(me.h) * (me.half + 1.2), me.z + math.cos(me.h) * (me.half + 1.2)
+		local gap = math.sqrt((tailX - noseX) ^ 2 + (tailZ - noseZ) ^ 2)
+		local reach = Draft.reach(car)
+		if gap > reach then
+			-- Not there yet: the wake where it lies.
+			local d = reach * (1 - t)
+			return tailX - sin * d, tailZ - cos * d, car.y, car.h
+		end
+		local midX, midZ = tailX - sin * gap * 0.5, tailZ - cos * gap * 0.5
+		local a, b, c = (1 - t) ^ 2, 2 * t * (1 - t), t * t
+		local x, z = a * noseX + b * midX + c * tailX, a * noseZ + b * midZ + c * tailZ
+		local dx, dz = (1 - t) * (midX - noseX) + t * (tailX - midX), (1 - t) * (midZ - noseZ) + t * (tailZ - midZ)
+		return x, z, me.y + (car.y - me.y) * t, if math.abs(dx) + math.abs(dz) > 0.01 then math.atan2(dx, dz) else car.h
+	elseif show.mode == "Pass" and car then
+		-- A hand's breadth beside them, from behind their tail to ahead of their nose.
+		local sin, cos = math.sin(car.h), math.cos(car.h)
+		local off = show.side * (car.width / 2 + me.width / 2 + 0.45)
+		local d = -(car.half + 13) + t * (car.half * 2 + 19)
+		return car.x + sin * d + cos * off, car.z + cos * d - sin * off, car.y, car.h
+	end
+	-- Out: over to the next lane, then on.
+	local sin, cos = math.sin(me.h), math.cos(me.h)
+	local d = me.half + 2 + t * (18 + me.v * 0.35)
+	local over = math.clamp(t / 0.6, 0, 1)
+	local bend = over * over * (3 - 2 * over)
+	local lean = 6 * over * (1 - over) / 0.6 * 3.5 / (18 + me.v * 0.35)
+	local off = show.side * 3.5 * bend
+	return me.x + sin * d + cos * off, me.z + cos * d - sin * off, me.y, me.h + show.side * math.atan(lean)
+end
+
+-- What to show about a slipstream: along the wake while it fills, and out of it as soon as there is enough and a way out.
+-- car: whoever it is about. The side is put on the draft, for the bar on the screen.
+function Coach.slip(draft: any, me: any, traffic: any, car: any, text: string?): Show
+	local isReady = draft.charge >= Draft.READY and draft.lead ~= nil
+	local side = 0
+	if isReady then
+		-- The side it was a moment ago, as long as that is still free. Otherwise the better one.
+		local old = draft.side
+		if old ~= 0 and traffic:beside(me, old) > 0 then
+			side = old
+		else
+			local left, right = traffic:beside(me, -1), traffic:beside(me, 1)
+			side = if left == 0 and right == 0 then 0 elseif left > right then -1 else 1
+		end
+	end
+	draft.side = side
+	if side ~= 0 then
+		return { mode = "Out", car = car, side = side, charge = 1, text = nil, isUrgent = true }
+	end
+	return { mode = "Follow", car = car, side = 0, charge = draft.charge, text = text }
+end
+
+-- Drives the ghost. place: from metres to where it is.
+function Coach.haunt(self: any, dt: number, show: Show?, me: any, place: (number, number, number, number) -> CFrame)
+	local ghosts: { Part } = self.ghosts
+	if self.sized ~= me.half then
+		self.sized = me.half
+		ghosts[1].Size = Vector3.new(me.width, 0.62, me.half * 2) / M
+		ghosts[2].Size = Vector3.new(me.width * 0.78, 0.5, me.half * 0.95) / M
+		ghosts[3].Size, ghosts[4].Size = Vector3.new(0.42, 0.16, 0.08) / M, Vector3.new(0.42, 0.16, 0.08) / M
+	end
+	local solid, frame = 0, OUT_OF_SIGHT
+	if show and show.mode == "Follow" and show.car then
+		-- It waits in the best place, and is gone once the player is in it.
+		local car = show.car
+		local d = car.half + SPOT + me.half
+		local x, z = car.x - math.sin(car.h) * d, car.z - math.cos(car.h) * d
+		local off = math.sqrt((x - me.x) ^ 2 + (z - me.z) ^ 2)
+		solid = math.clamp((off - 4) / 7, 0, 1) * (0.7 + 0.3 * math.sin(self.time * 5))
+		frame = place(x, car.y, z, car.h)
+	elseif show and show.mode ~= "Pin" then
+		-- It drives the move: quickly when it is urgent, and with a breath in between.
+		self.lap = (self.lap + dt / (if show.mode == "Pass" then 2.2 else 1.15)) % 1.15
+		local t = math.min(self.lap, 1)
+		local eased = if show.mode == "Pass" then t else t * t * (3 - 2 * t)
+		local x, z, y, h = along(show, me, eased)
+		solid = math.clamp(math.min(t * 7, (1 - t) * 4), 0, 1)
+		frame = place(x, y, z, h)
+	end
+	self.seen += (solid - self.seen) * (1 - math.exp(-16 * dt))
+	local color = if show and show.isUrgent then Style.chalk else Style.accent
+	local floor, long, wide = 0.28, me.half, me.width
+	local offsets = {
+		CFrame.new(0, (floor + 0.31) / M, 0), CFrame.new(0, (floor + 0.86) / M, long * 0.12 / M),
+		CFrame.new(-(wide / 2 - 0.3) / M, (floor + 0.4) / M, (long + 0.03) / M), CFrame.new((wide / 2 - 0.3) / M, (floor + 0.4) / M, (long + 0.03) / M),
+	}
+	for i, piece in ghosts do
+		piece.Color = if i > 2 then Style.red else color
+		piece.Transparency = 1 - self.seen * (if i > 2 then 0.95 elseif i == 2 then 0.34 else 0.5)
+		piece.CFrame = if self.seen > 0.01 then frame * offsets[i] else OUT_OF_SIGHT
+	end
+end
+
+-- Every frame. show: nil for nothing. me: as traffic knows it. origin: the world, for its place.
+function Coach.update(self: any, dt: number, show: Show?, me: any, world: any, isMph: boolean?)
+	self.time += dt
+	local wanted = if show and show.mode ~= "Pin" then 1 else 0
+	if show and self.last and show.mode ~= self.last.mode then
+		-- The old way goes out before the new one comes in.
+		self.shown, self.lap, self.seen = 0, 0, 0
+	end
+	self.shown += (wanted - self.shown) * (1 - math.exp(-(if wanted == 1 then 7 else 12) * dt))
+	local now: Show? = show or (if self.shown > 0.03 then self.last else nil)
+	self.last = now
+	if not now then
+		if self.folder.Parent then
+			self.folder.Parent = nil
+			self.gui.Enabled = false
+		end
+		return
+	end
+	if not self.folder.Parent then
+		self.folder.Parent = workspace
+	end
+	local isUrgent = now.isUrgent == true
+	self.run = (self.run + dt * (if isUrgent then 2.4 else 1.1)) % 1
+
+	local function place(x: number, y: number, z: number, h: number): CFrame
+		return CFrame.new((x - world.originX) / M, (y + HIGH) / M, -(z - world.originZ) / M) * CFrame.Angles(0, -h, 0)
+	end
+	-- Chevrons. They run ahead, and are cut in two halves that lean together.
+	local pulse = 0.5 + 0.5 * math.sin(self.time * 11)
+	for i = 1, COUNT do
+		local t = (i - 1 + self.run) / COUNT
+		local x, z, y, h = along(now, me, t)
+		local frame = place(x, y, z, h)
+		-- Soft at both ends, so that none of them pops up.
+		local ends = math.clamp(math.min(t, 1 - t) * 6, 0, 1)
+		local isLit = isUrgent or now.mode == "Pass" or t <= now.charge
+		local color = if not isLit then Style.chalk elseif isUrgent then Style.accent:Lerp(Style.chalk, pulse * 0.6) else Style.accent
+		local solid = ends * self.shown * (if isLit then 0.92 else 0.45)
+		for side = 0, 1 do
+			local way = side * 2 - 1
+			local arm: Part = self.arms[i * 2 - 1 + side]
+			arm.Color = color
+			arm.Transparency = 1 - solid
+			self.frames[i * 2 - 1 + side] = frame * CFrame.Angles(0, way * math.rad(POINT), 0) * CFrame.new(0, 0, ARM / 2 / M)
+		end
+	end
+	workspace:BulkMoveTo(self.arms, self.frames, Enum.BulkMoveMode.FireCFrameChanged)
+
+	self:haunt(dt, if show then now else nil, me, place)
+
+	-- The sign over them.
+	local car = if show then show.car else nil
+	self.gui.Enabled = car ~= nil and show ~= nil and show.text ~= nil
+	if car and show and show.text then
+		self.pin.CFrame = CFrame.new((car.x - world.originX) / M, (car.y + car.kind.height + 0.7) / M, -(car.z - world.originZ) / M)
+		self.text.Text = show.text:upper()
+		local wide = Style.wide(self.text.Text, 21) + 44
+		self.plate.Size, self.plate.Position = UDim2.fromOffset(wide, 34), UDim2.fromOffset(115 - wide / 2, 4)
+		self.text.Size = UDim2.fromOffset(wide, 27)
+		local metres = math.max(0, math.sqrt((car.x - me.x) ^ 2 + (car.z - me.z) ^ 2) - car.half - me.half)
+		self.away.Text = if metres < 8 then "" elseif isMph then `{metres * 3.28 // 10 * 10} ft` else `{metres // 5 * 5} m`
+		-- Hops: quick down, slow up.
+		local hop = math.abs(math.sin(self.time * 4))
+		self.arrow.Position = UDim2.fromOffset(115, 74 - hop * 12)
+	end
+end
+
+-- The world has moved, studs. Everything is placed anew each frame, so nothing has to be done.
+function Coach.hide(self: any)
+	self.shown, self.last, self.seen = 0, nil, 0
+	self.gui.Enabled = false
+	self.folder.Parent = nil
+end
+
+return Coach
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="2717">
+          <Properties>
             <string name="Name">Controls</string>
             <string name="Source"><![CDATA[--!strict
 -- Keyboard, gamepad and touch, read into one set of keys.
@@ -47438,7 +47728,7 @@ return Controls
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2717">
+        <Item class="ModuleScript" referent="2718">
           <Properties>
             <string name="Name">Crash</string>
             <string name="Source"><![CDATA[--!strict
@@ -47759,7 +48049,7 @@ return Crash
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2718">
+        <Item class="ModuleScript" referent="2719">
           <Properties>
             <string name="Name">CrashEffects</string>
             <string name="Source"><![CDATA[--!strict
@@ -47975,7 +48265,7 @@ return CrashEffects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2719">
+        <Item class="ModuleScript" referent="2720">
           <Properties>
             <string name="Name">Deliveries</string>
             <string name="Source"><![CDATA[--!strict
@@ -48153,7 +48443,242 @@ return Deliveries
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2720">
+        <Item class="ModuleScript" referent="2721">
+          <Properties>
+            <string name="Name">Demo</string>
+            <string name="Source"><![CDATA[--!strict
+-- A little road seen from above on which each lesson is played, over and over, with the buttons that are pressed for it.
+-- One's own car is in the accent. Everything is drawn from plain shapes.
+local Shapes = require("./Shapes")
+local Style = require("./Style")
+
+local Demo = {}
+Demo.__index = Demo
+
+local W, H = 252, 116
+local LANES = { 36, 80 } -- the middle of each
+local CENTER = Enum.TextXAlignment.Center
+
+-- What a scene may set, for one moment of it. x: 0 to W, y: 0 to H, turn: degrees. keys: which are held down.
+type Pose = { x: number, y: number, turn: number }
+export type Frame = {
+	me: Pose, cars: { Pose }, scroll: number, keys: { [string]: boolean }, wake: number?, bar: number?, brake: boolean?, wind: number?, note: string?, spark: number?, skid: boolean?, burst: number?,
+}
+type Scene = { seconds: number, lanes: string?, hasTruck: boolean?, at: (number) -> Frame }
+
+local function smooth(t: number, a: number, b: number): number
+	local k = math.clamp((t - a) / (b - a), 0, 1)
+	return k * k * (3 - 2 * k)
+end
+local function pose(x: number, y: number, turn: number?): Pose
+	return { x = x, y = y, turn = turn or 0 }
+end
+
+-- t: seconds since it began.
+local SCENES: { [string]: Scene } = {
+	Go = { seconds = 3.4, at = function(t)
+		local go = smooth(t, 0.5, 2.6)
+		local weave = smooth(t, 1.5, 1.9) - smooth(t, 2.2, 2.6)
+		return { me = pose(54 + go * 70, LANES[1] + 6 + weave * 24, (smooth(t, 1.5, 1.7) - smooth(t, 1.7, 1.9) - smooth(t, 2.2, 2.4) + smooth(t, 2.4, 2.6)) * 14), cars = {}, scroll = go * 230, keys = { gas = t > 0.5, right = t > 1.5 and t < 1.9, left = t > 2.2 and t < 2.6 }, wind = go }
+	end },
+	Brake = { seconds = 3, at = function(t)
+		local slow = smooth(t, 0.8, 2.2)
+		return { me = pose(150 - slow * 50, LANES[1], 0), cars = {}, scroll = 230 * (1 - slow * 0.88), keys = { gas = t < 0.7, brake = t > 0.8 }, brake = t > 0.8, wind = 1 - slow }
+	end },
+	Pass = { seconds = 3.2, at = function(t)
+		local k = t / 3.2
+		local x = -20 + k * 300
+		local near = math.exp(-((x - 130) / 34) ^ 2)
+		return { me = pose(x, LANES[1] + 21, 0), cars = { pose(130 - k * 14, LANES[1] - 2, 0) }, scroll = 200, keys = { gas = true }, spark = near, note = if near > 0.35 then "+250" else nil }
+	end },
+	Tuck = { seconds = 4.2, hasTruck = true, at = function(t)
+		local come = smooth(t, 0.2, 1.5)
+		return { me = pose(28 + come * 66, LANES[1], 0), cars = { pose(188, LANES[1], 0) }, scroll = 220, keys = { gas = true }, wake = 0.35 + come * 0.65, bar = math.clamp((t - 1.3) / 2.5, 0, 1), wind = come }
+	end },
+	Sling = { seconds = 3.6, hasTruck = true, at = function(t)
+		local out, on = smooth(t, 1.1, 1.7), smooth(t, 1.3, 2.9)
+		local turn = (smooth(t, 1.05, 1.3) - smooth(t, 1.45, 1.75)) * 20
+		return { me = pose(94 + on * 170, LANES[1] + out * (LANES[2] - LANES[1]), turn), cars = { pose(188 - on * 60, LANES[1], 0) }, scroll = 220 + on * 160, keys = { gas = true, right = t > 1.0 and t < 1.6 }, wake = 1 - out, bar = if t < 1.4 then 0.78 + math.min(t, 1) * 0.22 else math.max(0, 1 - (t - 1.4) / 1.6), wind = 0.6 + out, burst = if t > 1.4 then (t - 1.4) / 0.7 else nil, note = if t > 0.35 and t < 1.3 then "NOW!" else nil }
+	end },
+	Drift = { seconds = 3.4, at = function(t)
+		local k = smooth(t, 0.7, 1.2) - smooth(t, 2.3, 2.9)
+		return { me = pose(110 + k * 20, LANES[1] + smooth(t, 0.7, 2.4) * 34 - smooth(t, 2.5, 3.2) * 34, k * 38), cars = {}, scroll = 180, keys = { gas = t > 1, right = t > 0.5 and t < 1.0, drift = t > 0.7 and t < 1.0, left = t > 1.3 and t < 2.3 }, skid = k > 0.3 }
+	end },
+	Against = { seconds = 3.4, lanes = "Both", at = function(t)
+		local out = smooth(t, 0.4, 1) - smooth(t, 2.3, 2.9)
+		return { me = pose(80, LANES[1] + out * (LANES[2] - LANES[1]), (smooth(t, 0.4, 0.7) - smooth(t, 0.7, 1) - smooth(t, 2.3, 2.6) + smooth(t, 2.6, 2.9)) * 16), cars = { pose(520 - t * 170, LANES[2], 180) }, scroll = 210, keys = { gas = true, right = t > 0.4 and t < 0.8, left = t > 2.3 and t < 2.7 }, note = if out > 0.9 then "+++" else nil }
+	end },
+	Combo = { seconds = 4, at = function(t)
+		local x = 100
+		local a, b = 330 - t * 160, 520 - t * 160
+		local near = math.max(math.exp(-((a - x) / 22) ^ 2), math.exp(-((b - x) / 22) ^ 2))
+		return { me = pose(x, 58, 0), cars = { pose(a, LANES[1] - 4, 0), pose(b, LANES[2] + 4, 0) }, scroll = 240, keys = { gas = true }, spark = near, note = if t < 1.3 then "x1" elseif t < 2.5 then "x2" else "x3" }
+	end },
+	Cash = { seconds = 3, at = function(t)
+		return { me = pose(110, 58, 0), cars = {}, scroll = 160, keys = {}, note = if t < 1.4 then "10,000 points" else "= $1,000" }
+	end },
+}
+Demo.scenes = SCENES
+
+local function rounded(parent: Instance, props: { [string]: any }, radius: number): any
+	local frame = Style.make("Frame", parent, props)
+	Style.make("UICorner", frame, { CornerRadius = UDim.new(0, radius) })
+	return frame
+end
+
+-- A car from above, nose to the right.
+local function carOf(parent: Instance, color: Color3, z: number, isTruck: boolean?): any
+	local car = rounded(parent, { AnchorPoint = Vector2.new(0.5, 0.5), Size = if isTruck then UDim2.fromOffset(74, 27) else UDim2.fromOffset(46, 21), BackgroundColor3 = color, ZIndex = z }, 6)
+	if isTruck then
+		-- A box, and the cab ahead of it.
+		Style.make("Frame", car, { Position = UDim2.fromOffset(3, 3), Size = UDim2.fromOffset(46, 21), BackgroundColor3 = Style.chalk, ZIndex = z + 1 })
+		rounded(car, { Position = UDim2.fromOffset(62, 4), Size = UDim2.fromOffset(6, 19), BackgroundColor3 = Style.ink, ZIndex = z + 1 }, 2)
+		return { frame = car, lamps = {} }
+	end
+	rounded(car, { Position = UDim2.fromOffset(27, 3), Size = UDim2.fromOffset(7, 15), BackgroundColor3 = Style.ink, ZIndex = z + 1 }, 2)
+	rounded(car, { Position = UDim2.fromOffset(9, 4), Size = UDim2.fromOffset(4, 13), BackgroundColor3 = Style.ink, ZIndex = z + 1 }, 2)
+	local lamps = {}
+	for i, y in { 2, 14 } do
+		lamps[i] = Style.make("Frame", car, { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(3, 5), BackgroundColor3 = Style.red, ZIndex = z + 1 })
+	end
+	return { frame = car, lamps = lamps }
+end
+
+function Demo.new(parent: Instance, props: { [string]: any }): any
+	local view = Style.make("Frame", parent, { Size = UDim2.fromOffset(W, H), BackgroundColor3 = Color3.fromRGB(38, 38, 40), ClipsDescendants = true, ZIndex = 3 })
+	for name, value in props do
+		view[name] = value
+	end
+	local z = view.ZIndex
+	for _, y in { 8, H - 11 } do
+		Style.make("Frame", view, { Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = Style.chalk, BackgroundTransparency = 0.35, ZIndex = z })
+	end
+	local middle = Style.make("Frame", view, { Position = UDim2.fromOffset(0, 57), Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = Style.accent, Visible = false, ZIndex = z })
+	local dashes, winds, wakes, sparks, skids = {}, {}, {}, {}, {}
+	for i = 1, 6 do
+		dashes[i] = Style.make("Frame", view, { Size = UDim2.fromOffset(24, 3), BackgroundColor3 = Style.chalk, BackgroundTransparency = 0.3, ZIndex = z })
+	end
+	for i = 1, 5 do
+		winds[i] = Style.make("Frame", view, { Size = UDim2.fromOffset(34, 2), BackgroundColor3 = Style.chalk, ZIndex = z + 1 })
+		wakes[i] = Shapes.image(view, "right", Style.accent, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(18, 24), ZIndex = z + 1 })
+		sparks[i] = Style.make("Frame", view, { Size = UDim2.fromOffset(12, 2), BackgroundColor3 = Style.accent, ZIndex = z + 4 })
+	end
+	for i = 1, 2 do
+		skids[i] = Style.make("Frame", view, { AnchorPoint = Vector2.new(1, 0.5), Size = UDim2.fromOffset(70, 4), BackgroundColor3 = Color3.fromRGB(14, 14, 15), ZIndex = z + 1 })
+	end
+	local cars = { carOf(view, Style.grey, z + 2), carOf(view, Style.grey, z + 2) }
+	local truck = carOf(view, Style.grey, z + 2, true)
+	local ring = Style.make("Frame", view, { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = z + 3 })
+	Style.make("UICorner", ring, { CornerRadius = UDim.new(0.5, 0) })
+	local rim = Style.make("UIStroke", ring, { Color = Style.accent, Thickness = 3 })
+	local me = carOf(view, Style.accent, z + 4)
+	-- The bar, as it will be on the screen, with the part from which on it is time to go.
+	local bar = Style.make("Frame", view, { Position = UDim2.fromOffset(12, 94), Size = UDim2.fromOffset(120, 9), BackgroundColor3 = Style.ink, ZIndex = z + 5 })
+	Style.make("Frame", bar, { Position = UDim2.fromScale(0.75, 0), Size = UDim2.fromScale(0.25, 1), BackgroundColor3 = Style.accent, BackgroundTransparency = 0.6, ZIndex = z + 5 })
+	local fill = Style.make("Frame", bar, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.accent, ZIndex = z + 6 })
+	local note = Style.words(view, "", 25, Style.bold, Style.chalk, 0, 0, 160, { AnchorPoint = Vector2.new(0.5, 0.5), TextXAlignment = CENTER, ZIndex = z + 7 })
+	Style.edge(note, 3)
+	return setmetatable({
+		view = view, middle = middle, dashes = dashes, winds = winds, wakes = wakes, sparks = sparks, skids = skids, cars = cars, truck = truck, me = me, ring = ring, rim = rim, bar = bar, fill = fill, note = note,
+		scene = nil :: Scene?, time = 0, way = 0, keys = {},
+	}, Demo)
+end
+
+function Demo.play(self: any, name: string)
+	self.scene, self.time, self.way = SCENES[name], 0, 0
+	self.middle.Visible = SCENES[name].lanes == "Both"
+	for _, dash in self.dashes do
+		dash.Visible = not self.middle.Visible
+	end
+end
+
+-- Every frame. Returns which buttons are held down in the picture just now.
+function Demo.update(self: any, dt: number): { [string]: boolean }
+	local scene = self.scene
+	if not scene then
+		return {}
+	end
+	self.time += dt
+	if self.time > scene.seconds + 0.25 then
+		self.time = 0 -- with a breath in between
+	end
+	local t = math.min(self.time, scene.seconds)
+	local f: Frame = scene.at(t)
+	self.way = (self.way + f.scroll * dt) % 48
+	for i, dash in self.dashes do
+		dash.Position = UDim2.fromOffset((i - 1) * 48 - self.way, 57)
+	end
+	self.me.frame.Position, self.me.frame.Rotation = UDim2.fromOffset(f.me.x, f.me.y), f.me.turn
+	for _, lamp in self.me.lamps do
+		lamp.BackgroundColor3 = if f.brake then Color3.fromRGB(255, 70, 56) else Color3.fromRGB(110, 26, 20)
+		lamp.Size = UDim2.fromOffset(if f.brake then 6 else 3, 5)
+	end
+	local isTruck = scene.hasTruck == true
+	self.truck.frame.Visible = isTruck
+	if isTruck then
+		self.truck.frame.Position = UDim2.fromOffset(f.cars[1].x, f.cars[1].y)
+	end
+	for i, car in self.cars do
+		local p = if isTruck then nil else f.cars[i]
+		car.frame.Visible = p ~= nil
+		if p then
+			car.frame.Position, car.frame.Rotation = UDim2.fromOffset(p.x, p.y), p.turn
+		end
+	end
+	-- Wind over the picture, thicker the faster it goes.
+	local wind = f.wind or 0
+	for i, line in self.winds do
+		line.BackgroundTransparency = 1 - math.min(wind, 1) * 0.4
+		line.Position = UDim2.fromOffset(W + 30 - (self.time * (300 + i * 60) + i * 83) % (W + 80), 14 + (i * 37) % 90)
+	end
+	-- The wake between the two, running towards the one ahead.
+	local lead = f.cars[1]
+	for i, mark in self.wakes do
+		local wake = f.wake or 0
+		mark.Visible = wake > 0.02 and lead ~= nil
+		if mark.Visible and lead then
+			local k = ((i - 1) / #self.wakes + self.time * 0.7) % 1
+			local from, to = f.me.x + 28, lead.x - 40
+			mark.Position = UDim2.fromOffset(from + (to - from) * k, lead.y)
+			mark.ImageTransparency = 1 - wake * math.min(k, 1 - k) * 2 * 0.95
+		end
+	end
+	for i, mark in self.skids do
+		mark.Visible = f.skid == true
+		if mark.Visible then
+			mark.Position = UDim2.fromOffset(f.me.x - 6, f.me.y + (if i == 1 then -8 else 8))
+		end
+	end
+	local spark = f.spark or 0
+	for i, line in self.sparks do
+		line.Visible = spark > 0.1
+		if line.Visible then
+			line.BackgroundTransparency = 1 - spark
+			line.Position = UDim2.fromOffset(f.me.x - 26 - (self.time * 190 + i * 17) % 60, f.me.y - 13 + (i * 7) % 11 - 4)
+		end
+	end
+	local burst = f.burst
+	self.ring.Visible = burst ~= nil and burst < 1
+	if burst and burst < 1 then
+		local size = 30 + burst * 110
+		self.ring.Position, self.ring.Size = UDim2.fromOffset(f.me.x, f.me.y), UDim2.fromOffset(size, size)
+		self.rim.Transparency = burst
+	end
+	self.bar.Visible = f.bar ~= nil
+	if f.bar then
+		self.fill.Size = UDim2.fromScale(f.bar, 1)
+		self.fill.BackgroundColor3 = if f.bar >= 0.75 and self.time * 8 % 2 < 1 then Style.chalk else Style.accent
+	end
+	self.note.Text = f.note or ""
+	self.note.Position = UDim2.fromOffset(math.clamp(f.me.x, 60, W - 60), if f.me.y > 60 then f.me.y - 28 else f.me.y + 30)
+	return f.keys
+end
+
+return Demo
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="2722">
           <Properties>
             <string name="Name">EventHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -48304,7 +48829,7 @@ return EventHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2721">
+        <Item class="ModuleScript" referent="2723">
           <Properties>
             <string name="Name">Events</string>
             <string name="Source"><![CDATA[--!strict
@@ -48658,12 +49183,13 @@ return Events
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2722">
+        <Item class="ModuleScript" referent="2724">
           <Properties>
             <string name="Name">Extras</string>
             <string name="Source"><![CDATA[--!strict
 -- What goes on around the driving, in one place so that Main does not have to know all of it: the weather, the picture
 -- quality, the photo mode, the first drive, the rumble, and good news from the server.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Weather = require(Shared.Day.Weather)
@@ -48673,6 +49199,7 @@ local Jobs = require(Shared.Story.Jobs)
 local Owner = require(Shared.Scoring.Owner)
 local Backdrop = require("./Backdrop")
 local Bugs = require("./Bugs")
+local Coach = require("./Coach")
 local Burst = require("./Burst")
 local Chaos = require("./Chaos")
 local Events = require("./Events")
@@ -48706,7 +49233,7 @@ function Extras.new(parts: any)
 		stock = parts.stock, hud = parts.hud, runs = parts.runs, onLearned = parts.onLearned,
 		modes = Modes.new({ hud = parts.hud, runs = parts.runs }), replay = Replay.new({ chassis = parts.chassis, effects = parts.effects }),
 		bugs = Bugs.new(parts.facts or function() return {} end), isUp = false, -- a first picture has been drawn
-		lesson = nil :: any, wasRaining = false, wasNight = nil :: boolean?,
+		lesson = nil :: any, coach = Coach.new(), wasRaining = false, wasNight = nil :: boolean?,
 	}, Extras)
 	self.night = Night.new({ hud = parts.hud, runs = parts.runs, modes = self.modes, stock = parts.stock, onCash = function()
 		parts.onCash()
@@ -48789,11 +49316,10 @@ end
 -- The driving lesson, from the start.
 function Extras.learn(self: any)
 	if self.lesson then
-		self.lesson.isOver = true
-		self.lesson.gui:Destroy()
+		self.lesson:stop()
 	end
 	self:set("Endless")
-	self.lesson = FirstDrive.new(self.tell)
+	self.lesson = FirstDrive.new(self.tell, { hud = self.hud, coach = self.coach, fx = self.fx })
 end
 
 -- The first drive is by day and in the dry, whatever else is set. time, weather: as they would be.
@@ -48912,9 +49438,28 @@ function Extras.update(self: any, dt: number, now: any)
 			self.lesson:hide()
 		else
 			self.lesson:unhide()
-			self.lesson:update(dt, math.abs(vehicle.speedForward), now.score, vehicle.wake)
+			self.lesson:update(dt, math.abs(vehicle.speedForward), now.score, vehicle.wake, if now.world and now.me and now.draft then now else nil)
 		end
+	elseif now.draft and now.me and now.world and now.traffic then
+		self:help(dt, now)
 	end
+end
+
+local ENOUGH = 3 -- slingshots after which somebody knows how it is done
+
+-- The way in and out of a slipstream, drawn on the road until somebody has done it a few times. Not for whoever has the
+-- hints switched off.
+function Extras.help(self: any, dt: number, now: any)
+	local draft = now.draft
+	local done = Players.LocalPlayer:GetAttribute("slings")
+	local isNew = (if type(done) == "number" then done else 0) + (if now.score then now.score.slings or 0 else 0) < ENOUGH
+	local show = nil
+	if isNew and self.stock.settings.hints == 1 and not now.isLocked and not now.isWatching and draft.lead and draft.charge > 0.06 then
+		show = Coach.slip(draft, now.me, now.traffic.traffic, draft.lead)
+	else
+		draft.side = 0
+	end
+	self.coach:update(dt, show, now.me, now.world)
 end
 
 -- The world has moved, studs.
@@ -48935,6 +49480,7 @@ function Extras.idle(self: any)
 	Pops.clear()
 	self.fx:clear()
 	self.events:hide()
+	self.coach:hide()
 	Rumble.stop()
 	self.wasRaining, self.wasNight = false, nil
 	if self.lesson then
@@ -48968,138 +49514,385 @@ return Extras
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2723">
+        <Item class="ModuleScript" referent="2725">
           <Properties>
             <string name="Name">FirstDrive</string>
             <string name="Source"><![CDATA[--!strict
--- The driving lesson: a few words at a time, each when it can be tried. It is the first drive of whoever is new, with
--- money at the end, and the book in the menu starts it again. By day and in the dry.
+-- The driving lesson: one thing at a time, shown before it is asked for. A card plays each trick on a little road, with the
+-- buttons it takes; arrows on the real road show where to do it; and for the slipstream there is a truck to follow.
+-- It is the first drive of whoever is new, with money at the end, and the book in the menu starts it again.
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Draft = require(Shared.Scoring.Draft)
+local Kinds = require(Shared.Traffic.Kinds)
+local Coach = require("./Coach")
+local Demo = require("./Demo")
+local Kit = require("./Kit")
+local Motion = require("./Motion")
+local Shapes = require("./Shapes")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
 local FirstDrive = {}
 FirstDrive.__index = FirstDrive
 
+local Key = Enum.KeyCode
 local FAST, SLOW = 70 / 3.6, 25 / 3.6 -- m/s: what counts as moving along, and as slow
+local WINDY = 60 / 3.6 -- m/s from which there is a slipstream worth the name
 local ENOUGH = 1500 -- points for the last one
 local GIVES_UP = 60 -- s until a trick that will not come is left out
+local LOST = 240 -- m to the truck, and it is time for another one
+local W, H = 640, 158
+local PATH = "FirstDrive"
 
--- step: as in Metrics on the server. keys, pad and touch: what to do, on each of them.
-type Now = { speed: number, misses: number, tucked: number, slings: number, points: number, sideways: number, against: number, seconds: number }
-type Step = { step: string?, title: string, keys: string, pad: string?, touch: string?, share: (Now, Now) -> number }
+-- The buttons: on the keyboard, on a pad, and what the one on the screen says. down: the keys that count as pressing it.
+type Button = { key: string, pad: string, touch: string, down: { Enum.KeyCode } }
+local BUTTONS: { [string]: Button } = {
+	gas = { key = "W", pad = "RT", touch = "Gas", down = { Key.W, Key.Up } },
+	brake = { key = "S", pad = "LT", touch = "Brake", down = { Key.S, Key.Down } },
+	left = { key = "A", pad = "Stick <", touch = "Left", down = { Key.A, Key.Left } },
+	right = { key = "D", pad = "Stick >", touch = "Right", down = { Key.D, Key.Right } },
+	drift = { key = "Space", pad = "A", touch = "Drift", down = { Key.Space, Key.ButtonA } },
+}
+
+-- What a step may look at. more: what only the real road has; nil in a test.
+type Now = { speed: number, misses: number, slings: number, points: number, sideways: number, against: number, seconds: number, wake: number, charge: number, gap: number }
+-- scene: in Demo. step: as in Metrics on the server. say: what to do, as things are just now. show: what to draw on the road.
+-- isPart: goes straight on to the next one.
+type Step = {
+	step: string?, title: string, scene: string, buttons: { string }, needsTruck: boolean?, isPart: boolean?, patience: number?,
+	say: (any, Now) -> string, share: (Now, Now) -> number, show: ((any, any) -> any)?,
+}
+
+local function always(text: string): (any, Now) -> string
+	return function()
+		return text
+	end
+end
+
+-- Whoever is next ahead, for a close pass, and the better side of them.
+local function nextAhead(self: any, more: any): (any, number)
+	local me, traffic = more.me, more.traffic.traffic
+	local sin, cos = math.sin(me.h), math.cos(me.h)
+	local best, least = nil, 130
+	for _, car in traffic.cars do
+		local dx, dz = car.x - me.x, car.z - me.z
+		local ahead, off = dx * sin + dz * cos, math.abs(dx * cos - dz * sin)
+		if car.state == "Drive" and ahead > -car.half and off < 9 and math.cos(car.h - me.h) > 0.8 then
+			-- Not from one to the other and back while they drive side by side.
+			local d = ahead - (if car == self.about then 15 else 0)
+			if d < least then
+				best, least = car, d
+			end
+		end
+	end
+	if best ~= self.about then
+		self.about, self.side = best, 0
+	end
+	if best and self.side == 0 then
+		local left, right = traffic:beside(best, -1), traffic:beside(best, 1)
+		self.side = if left > right then -1 else 1
+	end
+	return best, self.side
+end
+
 local STEPS: { Step } = {
 	{
-		step = "Set off", title = "Get going", keys = "W is the gas, A and D steer", pad = "Right trigger is the gas, left stick steers", touch = "Hold Gas, and steer with your left thumb",
+		step = "Set off", title = "Get going", scene = "Go", buttons = { "gas", "left", "right" },
+		say = always("Hold the gas and steer. Keep going until the bar is full"),
 		share = function(now)
 			return now.speed / FAST
 		end,
 	},
 	{
-		title = "Now slow down", keys = "S brakes. Standing still, it backs you up", pad = "Left trigger brakes. Standing still, it backs you up", touch = "Hold Brake. Standing still, it backs you up",
+		title = "Now slow down", scene = "Brake", buttons = { "brake" }, say = always("Hold the brake. Standing still, it backs you up"),
 		share = function(now)
 			return (FAST - now.speed) / (FAST - SLOW)
 		end,
 	},
 	{
-		step = "Close pass", title = "Squeeze past a car", keys = "The closer you pass, the more it pays",
+		step = "Close pass", title = "Squeeze past a car", scene = "Pass", buttons = { "gas", "left", "right" }, say = always("Drive past on the arrows. The closer, the more it pays"),
 		share = function(now, was)
 			return now.misses - was.misses
 		end,
-	},
-	{
-		step = "Slipstream", title = "Tuck in behind somebody", keys = "Follow closely, then pull out for a slingshot",
-		share = function(now, was)
-			return math.max((now.tucked - was.tucked) / 2, now.slings - was.slings)
+		show = function(self, more)
+			local car, side = nextAhead(self, more)
+			return if car then { mode = "Pass", car = car, side = side, charge = 1, text = "Pass me close" } else nil
 		end,
 	},
 	{
-		title = "Throw the back out", keys = "Steer into a bend and tap Space", pad = "Steer into a bend and tap A", touch = "Steer into a bend and tap Drift",
+		title = "Hide behind the truck", scene = "Tuck", buttons = { "gas" }, needsTruck = true, isPart = true, patience = 90,
+		say = function(self, now)
+			return if not self.truck then "A truck will be with you in a moment. Keep driving"
+				elseif now.gap > Draft.BIG_REACH then "Catch up with the truck"
+				elseif now.speed < WINDY then "Faster. There is no slipstream below 60 km/h"
+				elseif now.wake > 0.15 then "That's it. Stay right behind it, and the bar fills up"
+				else "Closer, and right behind it. Drive on the arrows"
+		end,
+		share = function(now)
+			return now.charge / Draft.READY
+		end,
+		show = function(self, more)
+			local car = self.truck
+			return if car then { mode = "Follow", car = car, side = 0, charge = more.draft.charge, text = if more.draft.wake < 0.15 then "Get behind me" else nil } else nil
+		end,
+	},
+	{
+		step = "Slipstream", title = "Now pull out!", scene = "Sling", buttons = { "gas", "left", "right" }, needsTruck = true, patience = 90,
+		say = function(self, now)
+			return if self.way ~= 0 then `Steer {if self.way < 0 then "left" else "right"}, out from behind it, and keep the gas down`
+				elseif now.charge >= Draft.READY then "Hold it. Wait for a gap beside you"
+				else "It has run out. Hide behind the truck again until the bar is bright"
+		end,
+		share = function(now, was)
+			return now.slings - was.slings
+		end,
+		show = function(self, more)
+			local car = more.draft.lead or self.truck
+			local show = if car then Coach.slip(more.draft, more.me, more.traffic.traffic, car, if more.draft.wake < 0.15 then "Get behind me" else nil) else nil
+			self.way = if show and show.mode == "Out" then show.side else 0
+			return show
+		end,
+	},
+	{
+		title = "Throw the back out", scene = "Drift", buttons = { "drift", "left", "right" }, say = always("Steer into a bend, tap the handbrake, then steer the way you slide"),
 		share = function(now, was)
 			return (now.sideways - was.sideways) / 0.8
 		end,
 	},
 	{
-		title = "Dare the wrong side", keys = "Every metre there pays. Look far ahead",
+		title = "Dare the wrong side", scene = "Against", buttons = { "gas", "left", "right" }, say = always("Every metre among oncoming traffic pays. Look far ahead"),
 		share = function(now, was)
 			return (now.against - was.against) / 2.5
 		end,
+		show = function(_, more)
+			-- Only while nobody is coming.
+			for _, side in { -1, 1 } do
+				if more.traffic.traffic:beside(more.me, side) == 1 then
+					return { mode = "Out", car = nil, side = side, charge = 1 }
+				end
+			end
+			return nil
+		end,
 	},
 	{
-		title = "Keep the combo alive", keys = "Tricks in a row multiply everything. A knock ends it",
+		title = "Keep the combo alive", scene = "Combo", buttons = {}, say = always("One trick after another multiplies everything. A knock ends it"),
 		share = function(now, was)
 			return (now.points - was.points) / ENOUGH
 		end,
 	},
 	{
-		title = "Ten points are a dollar", keys = "A crash, R or M ends the run and pays you out", pad = "A crash or Select ends the run and pays you out", touch = "A crash, New run or Garage pays you out",
+		title = "Ten points are a dollar", scene = "Cash", buttons = {},
+		say = function(self)
+			return if self.isTouch then "A crash, New run or Garage ends the run and pays you out" else "A crash, a new run or the garage pays you out"
+		end,
 		share = function(now, was)
 			return (now.seconds - was.seconds) / 6
 		end,
 	},
 }
+FirstDrive.steps = STEPS
 
--- tell: lets the server know of a step.
-function FirstDrive.new(tell: (string) -> ())
-	local gui = Style.screen("FirstDrive", 6)
+-- tell: lets the server know of a step. parts: hud, coach and fx, which it borrows.
+function FirstDrive.new(tell: (string) -> (), parts: any?)
+	local gui = Style.screen(PATH, 6)
 	local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-	local card = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.03), Size = UDim2.fromOffset(470, 92), BackgroundTransparency = 1 })
+	-- On a phone the dials are at the top.
+	local top = if isTouch then 0.25 else 0.03
+	local card = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, -0.5), Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1 })
 	Style.fit(gui, card)
-	local back = Style.strip(card, Style.tape, 15, { Size = UDim2.fromScale(1, 1) })
-	local title = Style.words(card, "", 32, Style.marker, Style.ink, 28, 8, 380, { ZIndex = 2 })
-	local note = Style.words(card, "", 19, Style.bold, Style.ink, 28, 48, 420, { ZIndex = 2 })
-	local count = Style.words(card, "", 17, Style.marker, Style.ink, 28, 12, 414, { ZIndex = 2, TextXAlignment = Enum.TextXAlignment.Right })
-	local line = Style.make("Frame", card, { Position = UDim2.fromOffset(28, 76), Size = UDim2.fromOffset(414, 5), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.75, ZIndex = 2 })
-	local fill = Style.make("Frame", line, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.ink, ZIndex = 3 })
-	local skip = Style.make("TextButton", card, { Position = UDim2.fromOffset(372, 94), Size = UDim2.fromOffset(98, 32), Text = "Skip this", TextSize = 17, FontFace = Style.bold })
-	Style.edge(skip)
+	Shapes.panel(card, Style.ink, 16, { Size = UDim2.fromScale(1, 1) })
+	local edge = Shapes.panel(card, Style.line, 16, { Size = UDim2.fromScale(1, 1) }, 2)
+	local demo = Demo.new(card, { Position = UDim2.fromOffset(16, 16), ZIndex = 3 })
+	local title = Style.heavy(Style.words(card, "", 33, Style.bold, Style.chalk, 286, 8, 300, { ZIndex = 3 }), 0.8)
+	local count = Style.words(card, "", 18, Style.bold, Style.accent, 286, 16, W - 306, { ZIndex = 3, TextXAlignment = Enum.TextXAlignment.Right })
+	local note = Style.words(card, "", 20, Style.text, Style.chalk, 286, 50, W - 306, { Size = UDim2.fromOffset(W - 306, 48), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 3 })
+	local caps = Style.make("Frame", card, { BackgroundTransparency = 1, Position = UDim2.fromOffset(286, 102), Size = UDim2.fromOffset(W - 306, 32), ZIndex = 3 })
+	local bar = Kit.bar(card, 16, H - 17, W - 34, 7)
+	-- What is stamped over it when something has been done.
+	local done = Style.make("Frame", card, { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false, ZIndex = 8 })
+	Shapes.panel(done, Style.accent, 16, { Size = UDim2.fromScale(1, 1), ZIndex = 8 })
+	local mark = Kit.icon(done, "check", 0, 0, 1, Style.ink, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(206, H / 2), Size = UDim2.fromOffset(74, 74), ZIndex = 9 })
+	local cheer = Style.heavy(Style.words(done, "THAT'S IT!", 52, Style.bold, Style.ink, 262, H / 2 - 34, 340, { ZIndex = 9 }), 1.4)
+	local skip = Kit.button(card, "Skip lesson", W - 142, H + 8, 142, 30, "quiet", function() end)
 	gui.Enabled = false
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local self: any = setmetatable({
-		gui = gui, back = back, count = count, title = title, note = note, fill = fill, card = card,
-		tell = tell, isTouch = isTouch, at = 0, was = nil :: Now?, forSeconds = 0, rest = 1.2, isOver = false, tucked = 0, seconds = 0,
+		gui = gui, count = count, title = title, note = note, fill = bar.fill, card = card, edge = edge, demo = demo, caps = caps, done = done, mark = mark, cheer = cheer, home = UDim2.fromScale(0.5, top),
+		hud = if parts then parts.hud else nil, coach = if parts then parts.coach else nil, fx = if parts then parts.fx else nil,
+		tell = tell, isTouch = isTouch, at = 0, was = nil :: Now?, forSeconds = 0, rest = 1.2, isOver = false, seconds = 0, buttons = {} :: { any },
+		truck = nil :: any, view = nil :: any, truckIn = 0, about = nil :: any, side = 0, way = 0, shown = 0,
 	}, FirstDrive)
-	skip.Activated:Connect(function()
+	skip.press.Activated:Connect(function()
 		self:finish("Skipped")
 	end)
 	return self
 end
 
+-- The truck becomes one of many.
+local function release(self: any)
+	local car = self.truck
+	if car then
+		car.isTarget = false
+		car.driver.hurry, car.driver.keen = 0.95, 0.4
+	end
+	self.truck = nil
+end
+
+-- Takes everything away that belongs to it.
+function FirstDrive.stop(self: any)
+	self.isOver = true
+	release(self)
+	if self.hud then
+		self.hud.wants = nil
+	end
+	if self.coach then
+		self.coach:hide()
+	end
+	self.gui:Destroy()
+end
+
 function FirstDrive.finish(self: any, how: string)
 	if not self.isOver then
-		self.isOver = true
-		self.gui:Destroy()
+		self:stop()
 		self.tell(how)
+	end
+end
+
+-- The buttons of a step, as caps in a row.
+local function drawButtons(self: any, step: Step)
+	self.caps:ClearAllChildren()
+	self.buttons = {}
+	local isPad = UserInputService:GetLastInputType() == Enum.UserInputType.Gamepad1
+	local x = 0
+	for _, name in step.buttons do
+		local button = BUTTONS[name]
+		local text = if self.isTouch then button.touch elseif isPad then button.pad else button.key
+		local wide = math.max(34, Style.wide(text, 19) + 24)
+		local cap = Style.make("Frame", self.caps, { Position = UDim2.fromOffset(x, 0), Size = UDim2.fromOffset(wide, 30), BackgroundColor3 = Style.metal, ZIndex = 4 })
+		Style.make("UICorner", cap, { CornerRadius = UDim.new(0, 6) })
+		local rim = Style.make("UIStroke", cap, { Color = Style.chalk, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+		local label = Style.words(cap, text, 19, Style.bold, Style.chalk, 0, 0, wide, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 5 })
+		self.buttons[name] = { cap = cap, rim = rim, label = label, x = x, down = button.down }
+		x += wide + 10
 	end
 end
 
 local function show(self: any)
 	local step = STEPS[self.at]
-	local last = UserInputService:GetLastInputType()
 	self.title.Text = step.title
-	self.note.Text = (if self.isTouch then step.touch elseif last == Enum.UserInputType.Gamepad1 then step.pad else nil) or step.keys
 	self.count.Text = `{self.at} / {#STEPS}`
 	self.fill.Size = UDim2.fromScale(0, 1)
-	Style.paint(self.back, Style.tape)
+	self.done.Visible = false
+	self.about, self.side, self.way = nil, 0, 0
+	drawButtons(self, step)
+	self.demo:play(step.scene)
+	local isFirst = not self.gui.Enabled
 	self.gui.Enabled = true
-	Sounds.play("swipe", nil, 0.6)
+	if Motion.isCalm then
+		self.card.Position = self.home
+	elseif isFirst or self.isAway then
+		self.card.Position = self.home - UDim2.fromScale(0, 0.45)
+		Style.move(self.card, 0.36, { Position = self.home }, Enum.EasingStyle.Back)
+		task.delay(0.2, function()
+			Sounds.play("drop", nil, 0.2, 1.2)
+		end)
+	else
+		self.card.Position = self.home
+	end
+	self.isAway = false
 end
 
--- Every frame on the road. speed: m/s, score: of the run, wake: how deep in a slipstream.
-function FirstDrive.update(self: any, dt: number, speed: number, score: any, wake: number)
+-- Something has been done: a plate slams over the card, and the road joins in.
+local function praise(self: any, step: Step)
+	self.done.Visible = true
+	self.cheer.Text = if step.step == "Slipstream" then "SLINGSHOT!" else "THAT'S IT!"
+	if not Motion.isCalm then
+		self.mark.Size = UDim2.fromOffset(170, 170)
+		Style.move(self.mark, 0.16, { Size = UDim2.fromOffset(74, 74) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	end
+	Sounds.play("bank", nil, 0.8)
+	if self.fx then
+		self.fx:hoopla(Style.accent, 0.6)
+		self.fx:slivers(0, 8, Style.accent)
+	end
+	-- And away, before the next one comes.
+	task.delay(0.95, function()
+		if not self.isOver and self.done.Visible and not Motion.isCalm then
+			self.isAway = true
+			Style.move(self.card, 0.18, { Position = self.home - UDim2.fromScale(0, 0.45) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		end
+	end)
+end
+
+-- Keeps a truck on the road ahead while there is something to learn from it.
+local function seeToTruck(self: any, dt: number, more: any, isWanted: boolean)
+	local view, me, car = more.traffic, more.me, self.truck
+	if car then
+		local dx, dz = car.x - me.x, car.z - me.z
+		local ahead = dx * math.sin(me.h) + dz * math.cos(me.h)
+		local away = math.sqrt(dx * dx + dz * dz)
+		if not isWanted or view ~= self.view or car.state ~= "Drive" or away > LOST or ahead < -30 then
+			release(self)
+			return
+		end
+		-- It waits for whoever is far behind, and does not hold up whoever is close.
+		car.driver.hurry = if away > 75 then 0.8 else 1.45
+		local look = view.looks and view.looks[car]
+		if look and look.color ~= Style.accent then
+			look.color = Style.accent
+			for _, part in look.paint do
+				part.Color = Style.accent
+			end
+		end
+		return
+	end
+	self.truckIn -= dt
+	if isWanted and self.truckIn <= 0 and me.v > 6 and not more.isOut then
+		self.truckIn = 1.2
+		car = view.traffic:addTarget(me, Kinds.guide, 38, 150, 1.2)
+		if car then
+			-- It stays in its lane, whatever happens.
+			car.driver.keen = 99
+			self.truck, self.view = car, view
+			Sounds.play("gust", nil, 0.5, 1.1)
+		end
+	end
+end
+
+-- Every frame on the road. speed: m/s, score: of the run, wake: how deep in a slipstream. more: the road, the traffic, the
+-- slipstream and where one is on it.
+function FirstDrive.update(self: any, dt: number, speed: number, score: any, wake: number, more: any?)
 	if self.isOver then
 		return
 	end
-	self.tucked += if wake > 0.3 then dt else 0
 	self.seconds += dt
-	local now: Now = { speed = speed, misses = score.misses, tucked = self.tucked, slings = score.slings, points = score.total, sideways = score.sideways, against = score.against, seconds = self.seconds }
+	local step: Step? = STEPS[self.at]
+	if more and more.traffic then
+		local after = STEPS[self.at + 1]
+		seeToTruck(self, dt, more, (step ~= nil and step.needsTruck == true) or (self.rest > 0 and after ~= nil and after.needsTruck == true))
+	end
+	local gap = 999
+	if more and self.truck then
+		gap = math.sqrt((self.truck.x - more.me.x) ^ 2 + (self.truck.z - more.me.z) ^ 2) - self.truck.half - more.me.half
+	end
+	local now: Now = { speed = speed, misses = score.misses, slings = score.slings, points = score.total, sideways = score.sideways, against = score.against, seconds = self.seconds, wake = wake, charge = if more and more.draft then more.draft.charge else self.charge or 0, gap = gap }
 	local was = self.was
 	if was and (now.misses < was.misses or now.points < was.points) then
 		-- A new run has begun in the meantime.
 		was.misses, was.slings, was.points, was.sideways, was.against = 0, 0, 0, 0, 0
 	end
-	if self.rest > 0 then
+	local isResting = self.rest > 0
+	if self.coach and more then
+		local shows = if step and not isResting and step.show and more.traffic then step.show(self, more) else nil
+		if not shows then
+			more.draft.side = 0
+		end
+		self.coach:update(dt, shows, more.me, more.world)
+	end
+	if isResting then
 		self.rest -= dt
 		if self.rest <= 0 then
 			self.at += 1
@@ -49113,24 +49906,65 @@ function FirstDrive.update(self: any, dt: number, speed: number, score: any, wak
 		return
 	end
 	self.forSeconds += dt
-	local step = STEPS[self.at]
-	local share = math.clamp(step.share(now, was :: Now), 0, 1)
-	self.fill.Size = UDim2.fromScale(share, 1)
-	if share >= 1 or self.forSeconds > GIVES_UP then
-		if share >= 1 then
-			if step.step then
-				self.tell(step.step)
-			end
-			self.title.Text = "That's it"
-			Style.paint(self.back, Style.chalk)
-			Sounds.play("bank", nil, 0.7)
+	local this = step :: Step
+	self.note.Text = this.say(self, now)
+	-- The card pulses at the moment that counts.
+	local isNow = self.way ~= 0
+	Style.paint(self.edge, if isNow and self.seconds * 6 % 2 < 1 then Style.accent else Style.line)
+
+	-- The caps go down with the picture, and light up when they are really pressed.
+	local held = self.demo:update(dt)
+	local wants: { [string]: boolean } = {}
+	for name, button in self.buttons do
+		local isDown = if self.hud and self.isTouch then self.hud.touch[name] == true else false
+		for _, key in button.down do
+			isDown = isDown or UserInputService:IsKeyDown(key)
 		end
+		local isShown = held[name] == true
+		-- With a side to go to, only that one counts.
+		if self.way ~= 0 and (name == "left" or name == "right") then
+			isShown = name == (if self.way < 0 then "left" else "right")
+		end
+		wants[name] = isShown
+		button.cap.BackgroundColor3 = if isDown then Style.chalk elseif isShown then Style.accent else Style.metal
+		button.label.TextColor3 = if isDown or isShown then Style.ink else Style.chalk
+		button.rim.Color = if isDown then Style.accent else Style.chalk
+		button.cap.Position = UDim2.fromOffset(button.x, if isDown or isShown then 3 else 0)
+	end
+	if self.hud then
+		self.hud.wants = wants
+	end
+
+	local share = math.clamp(this.share(now, was :: Now), 0, 1)
+	self.fill.Size = UDim2.fromScale(share, 1)
+	if share >= 1 or self.forSeconds > (this.patience or GIVES_UP) then
+		if share >= 1 and this.isPart then
+			Sounds.play("tick", nil, 0.9, 1.4)
+			self.rest = 0.05
+			return
+		end
+		if share >= 1 then
+			if this.step then
+				self.tell(this.step)
+			end
+			praise(self, this)
+		end
+		if self.hud then
+			self.hud.wants = nil
+		end
+		self.way = 0
 		self.rest = 1.4
 	end
 end
 
 function FirstDrive.hide(self: any)
 	self.gui.Enabled = false
+	if self.hud then
+		self.hud.wants = nil
+	end
+	if self.coach then
+		self.coach:hide()
+	end
 end
 
 function FirstDrive.unhide(self: any)
@@ -49143,7 +49977,7 @@ return FirstDrive
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2724">
+        <Item class="ModuleScript" referent="2726">
           <Properties>
             <string name="Name">ForceLines</string>
             <string name="Source"><![CDATA[--!strict
@@ -49248,7 +50082,7 @@ return ForceLines
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2725">
+        <Item class="ModuleScript" referent="2727">
           <Properties>
             <string name="Name">Fx</string>
             <string name="Source"><![CDATA[--!strict
@@ -49647,7 +50481,7 @@ return Fx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2726">
+        <Item class="ModuleScript" referent="2728">
           <Properties>
             <string name="Name">Garage</string>
             <string name="Source"><![CDATA[--!strict
@@ -50315,7 +51149,7 @@ return Garage
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2727">
+        <Item class="ModuleScript" referent="2729">
           <Properties>
             <string name="Name">GuideRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -50396,14 +51230,18 @@ return GuideRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2728">
+        <Item class="ModuleScript" referent="2730">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[--!strict
 -- What the driver needs to see: speed, gear, revs and nitrous, a key list, and on-screen pedals for touch.
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local Draft = require(ReplicatedStorage:WaitForChild("Shared").Scoring.Draft)
 local Motion = require("./Motion")
+local Shapes = require("./Shapes")
+local Sounds = require("./Sounds")
 local Style = require("./Style")
 
 local Hud = {}
@@ -50460,14 +51298,14 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 		Style.edge(Style.words(help, line[2], 17, Style.text, Style.chalk, 84, (i - 1) * 23, 330))
 	end
 
-	local pads = {}
+	local pads, padBy = {}, {}
 	if isTouch then
 		local function pad(text: string, name: string, px: number, fromRight: boolean, y: number): TextButton
 			local b = Style.make("TextButton", gui, {
 				Text = text, FontFace = Style.black, TextSize = 20, BackgroundColor3 = Style.ink, BackgroundTransparency = 0.45, AnchorPoint = Vector2.new(if fromRight then 1 else 0, 1),
 				Position = UDim2.new(if fromRight then 1 else 0, if fromRight then -px else px, 1, -y), Size = UDim2.fromOffset(88, 88),
 			})
-			Style.make("UIStroke", b, { Color = Style.chalk, Thickness = 2, Transparency = 0.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Miter })
+			local rim = Style.make("UIStroke", b, { Color = Style.chalk, Thickness = 2, Transparency = 0.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Miter })
 			b.InputBegan:Connect(function(input: InputObject)
 				if input.UserInputType ~= Enum.UserInputType.Touch then
 					return
@@ -50485,6 +51323,7 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 				end)
 			end)
 			table.insert(pads, b)
+			padBy[name] = { button = b, rim = rim }
 			return b
 		end
 		-- Small buttons down the left edge for everything that is not driving.
@@ -50538,17 +51377,24 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	local bodyText = label(telemetry, "", 14, FONT, UDim2.fromOffset(2, 260), UDim2.fromOffset(380, 40))
 	bodyText.TextXAlignment = Enum.TextXAlignment.Left
 	bodyText.TextYAlignment = Enum.TextYAlignment.Top
-	-- The slipstream: a strip of tape that fills while the car hides behind another.
-	local tow = Style.make("Frame", gui, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, if isTouch then 0.62 else 0.76), Size = UDim2.fromOffset(220, 40), Rotation = -1, Visible = false })
+	-- The slipstream: a bar that fills while the car hides behind another. From the bright part on it is time to pull out.
+	local tow = Style.make("Frame", gui, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, if isTouch then 0.62 else 0.76), Size = UDim2.fromOffset(300, 52), Visible = false })
 	Style.fit(gui, tow)
-	local towText = Style.words(tow, "Slipstream", 22, Style.marker, Style.chalk, 0, 0, 220, { TextXAlignment = Enum.TextXAlignment.Center })
+	local towText = Style.words(tow, "", 26, Style.marker, Style.chalk, 0, 0, 300, { TextXAlignment = Enum.TextXAlignment.Center })
 	Style.edge(towText, 2)
-	local towBack = Style.make("Frame", tow, { Position = UDim2.fromOffset(0, 30), Size = UDim2.fromOffset(220, 8), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.35 })
+	local towBack = Style.make("Frame", tow, { Position = UDim2.fromOffset(0, 36), Size = UDim2.fromOffset(300, 13), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.3 })
+	local towZone = Style.make("Frame", towBack, { Position = UDim2.fromScale(Draft.READY, 0), Size = UDim2.fromScale(1 - Draft.READY, 1), BackgroundColor3 = Style.tape, BackgroundTransparency = 0.65 })
+	Style.make("Frame", towBack, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(Draft.READY, 0, 0, -4), Size = UDim2.new(0, 3, 1, 8), BackgroundColor3 = Style.chalk, ZIndex = 3 })
+	local towWays = {}
+	for i, way in { -1, 1 } do
+		towWays[i] = Shapes.image(tow, if way < 0 then "left" else "right", Style.tape, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(if way < 0 then -34 else 334, 34), Size = UDim2.fromOffset(46, 46), Visible = false })
+	end
 	local towFill = Style.make("Frame", towBack, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.tape, ZIndex = 2 })
 	local message = Style.words(gui, "", 26, Style.marker, Style.chalk, 0, 0, 700, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.26), TextXAlignment = Enum.TextXAlignment.Center, TextTransparency = 1, Rotation = -1 })
 	local edge = Style.edge(message, 2)
 	return setmetatable({
-		tow = tow, towText = towText, towFill = towFill,
+		tow = tow, towText = towText, towFill = towFill, towZone = towZone, towWays = towWays, isReady = false, time = 0,
+		padBy = padBy, wants = nil :: { [string]: boolean }?, -- buttons that somebody should find now
 		touch = touch, pads = pads, -- the buttons held on a phone, and what they look like
 		gui = gui, message = message, edge = edge, messageFor = 0, telemetry = telemetry, cards = cards, bodyText = bodyText,
 		speed = speed, unit = unit, gear = gear, plate = plate, revs = revs, tank = tank, left = left, blow = blow, blown = blown, status = status, help = help, isMph = false,
@@ -50603,12 +51449,37 @@ end
 
 -- nitro: the tank, or one that holds nothing. draft: the slipstream, if there is traffic.
 function Hud.update(self: any, vehicle: any, dt: number, nitro: any, draft: any?)
+	self.time += dt
+	for name, pad in self.padBy do
+		-- A button that is to be pressed now glows until it is.
+		local isWanted = self.wants ~= nil and self.wants[name] == true and not self.touch[name]
+		if isWanted or pad.isLit then
+			pad.isLit = isWanted
+			local beat = 0.5 + 0.5 * math.sin(self.time * 9)
+			pad.rim.Color, pad.rim.Thickness, pad.rim.Transparency = if isWanted then Style.accent else Style.chalk, if isWanted then 3 + beat * 4 else 2, if isWanted then 0 else 0.5
+		end
+	end
 	local isSling = draft ~= nil and draft.sling > 0
 	self.tow.Visible = draft ~= nil and (isSling or draft.charge > 0.04)
 	if draft and self.tow.Visible then
-		self.towText.Text = if isSling then "Slingshot!" else "Slipstream"
+		local isReady = not isSling and draft.charge >= Draft.READY and draft.lead ~= nil
+		if isReady and not self.isReady then
+			Sounds.play("tick", nil, 1, 1.6)
+		end
+		self.isReady = isReady
+		local beat = 0.5 + 0.5 * math.sin(self.time * 12)
+		self.towText.Text = if isSling then "SLINGSHOT!" elseif isReady then "PULL OUT!" elseif draft.lead then "STAY BEHIND" else "SLIPSTREAM"
+		self.towText.TextSize = if isReady then 28 + math.floor(beat * 4 + 0.5) else 26
+		self.towText.TextColor3 = if isReady then Style.tape:Lerp(Style.chalk, beat) else Style.chalk
 		self.towFill.Size = UDim2.fromScale(if isSling then draft.sling else draft.charge, 1)
-		self.towFill.BackgroundColor3 = if isSling then Style.chalk elseif draft.charge >= 1 then Style.red else Style.tape
+		self.towFill.BackgroundColor3 = if isSling then Style.chalk elseif isReady then Style.tape:Lerp(Style.chalk, beat) else Style.tape
+		self.towZone.BackgroundTransparency = if isReady then 1 else 0.65
+		-- Arrows beside it, once somebody has seen which side is free.
+		for i, side in { -1, 1 } do
+			local way = self.towWays[i]
+			way.Visible = isReady and draft.side == side
+			way.Position = UDim2.fromOffset(if side < 0 then -30 - beat * 16 else 330 + beat * 16, 34)
+		end
 	end
 	self.messageFor = math.max(0, self.messageFor - dt)
 	local shown = math.min(self.messageFor * 2.5, 1)
@@ -50657,7 +51528,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2729">
+        <Item class="ModuleScript" referent="2731">
           <Properties>
             <string name="Name">Kit</string>
             <string name="Source"><![CDATA[--!strict
@@ -51063,7 +51934,7 @@ return Kit
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2730">
+        <Item class="ModuleScript" referent="2732">
           <Properties>
             <string name="Name">Kits</string>
             <string name="Source"><![CDATA[--!strict
@@ -51130,7 +52001,7 @@ return Kits
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2731">
+        <Item class="ModuleScript" referent="2733">
           <Properties>
             <string name="Name">Lamps</string>
             <string name="Source"><![CDATA[--!strict
@@ -51218,7 +52089,7 @@ return Lamps
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2732">
+        <Item class="ModuleScript" referent="2734">
           <Properties>
             <string name="Name">LobbyRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -51596,7 +52467,7 @@ return LobbyRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2733">
+        <Item class="ModuleScript" referent="2735">
           <Properties>
             <string name="Name">Looks</string>
             <string name="Source"><![CDATA[--!strict
@@ -51694,7 +52565,7 @@ return Looks
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="2734">
+        <Item class="LocalScript" referent="2736">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -53046,7 +53917,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	end
 	visuals.isInside = camera.isInside
 	Tunnel.update(dt, if menu:isOpen() then nil else world, chassis.Position, visuals)
-	extras:update(dt, { world = world, traffic = traffic, visuals = visuals, vehicle = vehicle, chassis = chassis, isInside = camera.isInside, score = runs.score, isLocked = runs:isLocked(), me = me, isOut = isOut })
+	extras:update(dt, { world = world, traffic = traffic, visuals = visuals, vehicle = vehicle, chassis = chassis, isInside = camera.isInside, score = runs.score, isLocked = runs:isLocked(), me = me, isOut = isOut, draft = draft })
 	visuals:update(dt)
 	crash:update(dt)
 	if visuals.cargo then
@@ -53401,7 +54272,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2735">
+        <Item class="ModuleScript" referent="2737">
           <Properties>
             <string name="Name">Market</string>
             <string name="Source"><![CDATA[--!strict
@@ -53482,7 +54353,7 @@ return Market
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2736">
+        <Item class="ModuleScript" referent="2738">
           <Properties>
             <string name="Name">Meeting</string>
             <string name="Source"><![CDATA[--!strict
@@ -53714,7 +54585,7 @@ return Meeting
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2737">
+        <Item class="ModuleScript" referent="2739">
           <Properties>
             <string name="Name">Menu</string>
             <string name="Source"><![CDATA[--!strict
@@ -55105,7 +55976,7 @@ return Menu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2738">
+        <Item class="ModuleScript" referent="2740">
           <Properties>
             <string name="Name">MeshFactory</string>
             <string name="Source"><![CDATA[--!strict
@@ -55468,7 +56339,7 @@ return MeshFactory
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2739">
+        <Item class="ModuleScript" referent="2741">
           <Properties>
             <string name="Name">ModeHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -55570,7 +56441,7 @@ return ModeHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2740">
+        <Item class="ModuleScript" referent="2742">
           <Properties>
             <string name="Name">Modes</string>
             <string name="Source"><![CDATA[--!strict
@@ -55808,7 +56679,7 @@ return Modes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2741">
+        <Item class="ModuleScript" referent="2743">
           <Properties>
             <string name="Name">Motion</string>
             <string name="Source"><![CDATA[--!strict
@@ -55964,7 +56835,7 @@ return Motion
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2742">
+        <Item class="ModuleScript" referent="2744">
           <Properties>
             <string name="Name">News</string>
             <string name="Source"><![CDATA[--!strict
@@ -56032,7 +56903,7 @@ return News
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2743">
+        <Item class="ModuleScript" referent="2745">
           <Properties>
             <string name="Name">Night</string>
             <string name="Source"><![CDATA[--!strict
@@ -56326,7 +57197,7 @@ return Night
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2744">
+        <Item class="ModuleScript" referent="2746">
           <Properties>
             <string name="Name">NightHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -56655,7 +57526,7 @@ return NightHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2745">
+        <Item class="ModuleScript" referent="2747">
           <Properties>
             <string name="Name">Party</string>
             <string name="Source"><![CDATA[--!strict
@@ -56998,7 +57869,7 @@ return Party
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2746">
+        <Item class="ModuleScript" referent="2748">
           <Properties>
             <string name="Name">PartyHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -57253,7 +58124,7 @@ return PartyHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2747">
+        <Item class="ModuleScript" referent="2749">
           <Properties>
             <string name="Name">Photo</string>
             <string name="Source"><![CDATA[--!strict
@@ -57437,7 +58308,7 @@ return Photo
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2748">
+        <Item class="ModuleScript" referent="2750">
           <Properties>
             <string name="Name">Pictures</string>
             <string name="Source"><![CDATA[--!strict
@@ -57532,7 +58403,7 @@ return Pictures
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2749">
+        <Item class="ModuleScript" referent="2751">
           <Properties>
             <string name="Name">Pops</string>
             <string name="Source"><![CDATA[--!strict
@@ -57613,7 +58484,7 @@ return Pops
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2750">
+        <Item class="ModuleScript" referent="2752">
           <Properties>
             <string name="Name">Portrait</string>
             <string name="Source"><![CDATA[--!strict
@@ -57867,7 +58738,7 @@ return Portrait
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2751">
+        <Item class="ModuleScript" referent="2753">
           <Properties>
             <string name="Name">Progress</string>
             <string name="Source"><![CDATA[--!strict
@@ -57894,7 +58765,7 @@ return Progress
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2752">
+        <Item class="ModuleScript" referent="2754">
           <Properties>
             <string name="Name">Quality</string>
             <string name="Source"><![CDATA[--!strict
@@ -57957,7 +58828,7 @@ return Quality
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2753">
+        <Item class="ModuleScript" referent="2755">
           <Properties>
             <string name="Name">Rain</string>
             <string name="Source"><![CDATA[--!strict
@@ -58203,7 +59074,7 @@ return Rain
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2754">
+        <Item class="ModuleScript" referent="2756">
           <Properties>
             <string name="Name">RecordsRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -58442,7 +59313,7 @@ return RecordsRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2755">
+        <Item class="ModuleScript" referent="2757">
           <Properties>
             <string name="Name">Remote</string>
             <string name="Source"><![CDATA[--!strict
@@ -58846,7 +59717,7 @@ return Remote
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2756">
+        <Item class="ModuleScript" referent="2758">
           <Properties>
             <string name="Name">Replay</string>
             <string name="Source"><![CDATA[--!strict
@@ -59187,7 +60058,7 @@ return Replay
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2757">
+        <Item class="ModuleScript" referent="2759">
           <Properties>
             <string name="Name">Rumble</string>
             <string name="Source"><![CDATA[--!strict
@@ -59246,7 +60117,7 @@ return Rumble
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2758">
+        <Item class="ModuleScript" referent="2760">
           <Properties>
             <string name="Name">Runs</string>
             <string name="Source"><![CDATA[--!strict
@@ -59640,7 +60511,7 @@ return Runs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2759">
+        <Item class="ModuleScript" referent="2761">
           <Properties>
             <string name="Name">ScoreHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -59913,7 +60784,7 @@ return ScoreHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2760">
+        <Item class="ModuleScript" referent="2762">
           <Properties>
             <string name="Name">SettingsRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -60086,7 +60957,7 @@ return SettingsRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2761">
+        <Item class="ModuleScript" referent="2763">
           <Properties>
             <string name="Name">Shapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -60274,7 +61145,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2762">
+        <Item class="ModuleScript" referent="2764">
           <Properties>
             <string name="Name">ShopRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -60545,7 +61416,7 @@ return ShopRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2763">
+        <Item class="ModuleScript" referent="2765">
           <Properties>
             <string name="Name">Sky</string>
             <string name="Source"><![CDATA[--!strict
@@ -60815,7 +61686,7 @@ return Sky
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2764">
+        <Item class="ModuleScript" referent="2766">
           <Properties>
             <string name="Name">Smash</string>
             <string name="Source"><![CDATA[--!strict
@@ -61026,7 +61897,7 @@ return Smash
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2765">
+        <Item class="ModuleScript" referent="2767">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -61227,7 +62098,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2766">
+        <Item class="ModuleScript" referent="2768">
           <Properties>
             <string name="Name">SpeedEffects</string>
             <string name="Source"><![CDATA[--!strict
@@ -61370,7 +62241,7 @@ return SpeedEffects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2767">
+        <Item class="ModuleScript" referent="2769">
           <Properties>
             <string name="Name">Stock</string>
             <string name="Source"><![CDATA[--!strict
@@ -61562,7 +62433,7 @@ return Stock
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2768">
+        <Item class="ModuleScript" referent="2770">
           <Properties>
             <string name="Name">StoryLine</string>
             <string name="Source"><![CDATA[--!strict
@@ -61583,7 +62454,7 @@ return StoryLine
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2769">
+        <Item class="ModuleScript" referent="2771">
           <Properties>
             <string name="Name">StoryRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -61840,7 +62711,7 @@ return StoryRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2770">
+        <Item class="ModuleScript" referent="2772">
           <Properties>
             <string name="Name">Style</string>
             <string name="Source"><![CDATA[--!strict
@@ -62033,7 +62904,7 @@ return Style
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2771">
+        <Item class="ModuleScript" referent="2773">
           <Properties>
             <string name="Name">Suspension</string>
             <string name="Source"><![CDATA[--!strict
@@ -62141,7 +63012,7 @@ return Suspension
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2772">
+        <Item class="ModuleScript" referent="2774">
           <Properties>
             <string name="Name">Swipe</string>
             <string name="Source"><![CDATA[--!strict
@@ -62290,7 +63161,7 @@ return Swipe
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2773">
+        <Item class="ModuleScript" referent="2775">
           <Properties>
             <string name="Name">Thumbs</string>
             <string name="Source"><![CDATA[--!strict
@@ -62431,7 +63302,7 @@ return Thumbs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2774">
+        <Item class="ModuleScript" referent="2776">
           <Properties>
             <string name="Name">TodayRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -62513,7 +63384,7 @@ return TodayRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2775">
+        <Item class="ModuleScript" referent="2777">
           <Properties>
             <string name="Name">TrafficSounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -62661,7 +63532,7 @@ return TrafficSounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2776">
+        <Item class="ModuleScript" referent="2778">
           <Properties>
             <string name="Name">TrafficView</string>
             <string name="Source"><![CDATA[--!strict
@@ -63474,7 +64345,7 @@ return TrafficView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2777">
+        <Item class="ModuleScript" referent="2779">
           <Properties>
             <string name="Name">TrailerView</string>
             <string name="Source"><![CDATA[--!strict
@@ -63769,7 +64640,7 @@ return TrailerView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2778">
+        <Item class="ModuleScript" referent="2780">
           <Properties>
             <string name="Name">TuneRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -63995,7 +64866,7 @@ return TuneRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2779">
+        <Item class="ModuleScript" referent="2781">
           <Properties>
             <string name="Name">Tunnel</string>
             <string name="Source"><![CDATA[--!strict
@@ -64040,7 +64911,7 @@ return Tunnel
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2780">
+        <Item class="ModuleScript" referent="2782">
           <Properties>
             <string name="Name">Underbody</string>
             <string name="Source"><![CDATA[--!strict
@@ -64244,7 +65115,7 @@ return Underbody
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2781">
+        <Item class="ModuleScript" referent="2783">
           <Properties>
             <string name="Name">Underglow</string>
             <string name="Source"><![CDATA[--!strict
@@ -64349,7 +65220,7 @@ return Underglow
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2782">
+        <Item class="ModuleScript" referent="2784">
           <Properties>
             <string name="Name">Views</string>
             <string name="Source"><![CDATA[--!strict
@@ -64441,7 +65312,7 @@ return Views
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2783">
+        <Item class="ModuleScript" referent="2785">
           <Properties>
             <string name="Name">World</string>
             <string name="Source"><![CDATA[--!strict
@@ -65558,7 +66429,7 @@ return World
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2784">
+        <Item class="ModuleScript" referent="2786">
           <Properties>
             <string name="Name">WrapPictures</string>
             <string name="Source"><![CDATA[--!strict
@@ -65632,7 +66503,7 @@ return WrapPictures
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="2785">
+  <Item class="Workspace" referent="2787">
     <Properties>
       <string name="Name">Workspace</string>
       <token name="UseFixedSimulation">2</token>
@@ -65640,11 +66511,11 @@ return WrapPictures
       <bool name="NeedsPivotMigration">false</bool>
       <bool name="StreamingEnabled">false</bool>
     </Properties>
-    <Item class="Terrain" referent="2786">
+    <Item class="Terrain" referent="2788">
       <Properties>
         <string name="Name">Terrain</string>
       </Properties>
-      <Item class="Clouds" referent="2787">
+      <Item class="Clouds" referent="2789">
         <Properties>
           <string name="Name">Clouds</string>
           <Color3 name="Color">
