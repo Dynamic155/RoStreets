@@ -33,7 +33,7 @@ FleetBooks.inks = {
 	["wrap.RallyGold"] = { DARK, GOLD },
 	["wrap.SedanGold"] = { DARK, GOLD },
 	["wrap.RoadsterGold"] = { DARK, GOLD },
-	["wrap.TaxiPanelled"] = { { 92, 48, 30 }, { 150, 92, 52 } }, ["wrap.TaxiGold"] = { DARK, GOLD },
+	["wrap.TaxiGold"] = { DARK, GOLD },
 	["wrap.LorryTwoTone"] = { CREAM, DARK }, ["wrap.LorryHaul"] = { { 26, 32, 66 }, ORANGE }, ["wrap.LorryCheckers"] = { DARK, RED }, ["wrap.LorryStripes"] = { DARK, RED }, ["wrap.LorryGold"] = { DARK, GOLD },
 } :: { [string]: { { number } } }
 
@@ -50,7 +50,7 @@ local WRAPS: { [string]: { Item } } = {
 	rally = { item("wrap.RallyRally", "Stage hero", 1400, "Mud not included"), item("wrap.RallyTwoTone", "Snow stage", 1500, "Studs recommended"), item("wrap.RallyBlades", "Co-driver", 2600, "She said left"), item("wrap.RallyStripes", "Flying mud", 1700, "Wash it and it stays") },
 	sedan = { item("wrap.SedanTwoTone", "Mountain ghost", 2400, "First at every hairpin"), item("wrap.SedanBlades", "Drift queen", 2500, "She has not looked ahead in years"), item("wrap.SedanHockey", "Sideways", 1600, "Best read at an angle"), item("wrap.SedanStripes", "Tagged", 1700, "Nobody saw who did it") },
 	roadster = { item("wrap.RoadsterTwoTone", "Sea breeze", 1400, "Smells of salt"), item("wrap.RoadsterStripes", "Summer drive", 2500, "The long way round"), item("wrap.RoadsterRally", "Old school", 1600, "Your uncle nods"), item("wrap.RoadsterBlades", "Splash", 1700, "Freshly squeezed") },
-	taxi = { item("wrap.TaxiTwoTone", "Rush hour", 1400, "Everybody goes at once"), item("wrap.TaxiStripes", "Dispatch", 2500, "Two minutes away, always"), item("wrap.TaxiHockey", "Fare play", 2600, "Exact change only"), item("wrap.TaxiPanelled", "Wood panels", 1300, "Family business") },
+	taxi = { item("wrap.TaxiTwoTone", "Rush hour", 1400, "Everybody goes at once"), item("wrap.TaxiStripes", "Dispatch", 2500, "Two minutes away, always"), item("wrap.TaxiHockey", "Fare play", 2600, "Exact change only"), item("wrap.TaxiPanelled", "City map", 1700, "She knows a shortcut") },
 	lorry = { item("wrap.LorryTwoTone", "Long haul", 1400, "Coast to coast"), item("wrap.LorryHaul", "Highway queen", 2500, "Eighteen wheels in spirit"), item("wrap.LorryStripes", "Overnight express", 1700, "There by breakfast"), item("wrap.LorryCheckers", "Street freight", 1600, "Handle with style") },
 }
 

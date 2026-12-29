@@ -14,6 +14,8 @@ HOW = {
     "Sakura": dict(dark=66, thick=3, reach=9), "Neko": dict(dark=60, thick=3, reach=9), "Hazard": dict(dark=48, thick=3, reach=10),
     "Slash": dict(dark=48, thick=2, reach=0), "Royal": dict(dark=46, thick=2, reach=0), "Samurai": dict(dark=46, thick=3, reach=12),
     "Dragon": dict(dark=40, thick=3, reach=8), "Butterfly": dict(dark=44, thick=3, reach=9),
+    # small: as SMALL, for this one alone. Every block between the streets counts as background here.
+    "TaxiPanelled": dict(dark=44, thick=1, reach=9, small=4),
 }
 # For all others.
 USUAL = dict(dark=44, thick=3, reach=9)
@@ -47,7 +49,7 @@ def opacity(name, art):
     black = (light < how["dark"]).astype(np.uint8)
     field = cv2.morphologyEx(black, cv2.MORPH_OPEN, ellipse(how["thick"]))
     n, label, stats, _ = cv2.connectedComponentsWithStats(field)
-    small = np.array([i > 0 and s[cv2.CC_STAT_AREA] < SMALL for i, s in enumerate(stats)])
+    small = np.array([i > 0 and s[cv2.CC_STAT_AREA] < how.get("small", SMALL) for i, s in enumerate(stats)])
     field[small[label]] = 0
     ink = np.median(art[field > 0], axis=0)
     # Back out to the edges of the black.

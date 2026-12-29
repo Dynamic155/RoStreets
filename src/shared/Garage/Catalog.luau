@@ -144,8 +144,8 @@ Catalog.printed = {
 	["wrap.WagonPanelled"] = "WagonPanelled", ["wrap.WagonStripes"] = "WagonStripes", ["wrap.WagonHockey"] = "WagonHockey", ["wrap.WagonGold"] = "WagonGold", ["wrap.RallyRally"] = "RallyRally",
 	["wrap.RallyTwoTone"] = "RallyTwoTone", ["wrap.RallyBlades"] = "RallyBlades", ["wrap.RallyStripes"] = "RallyStripes", ["wrap.RallyGold"] = "RallyGold", ["wrap.SedanTwoTone"] = "SedanTwoTone",
 	["wrap.SedanBlades"] = "SedanBlades", ["wrap.SedanHockey"] = "SedanHockey", ["wrap.SedanStripes"] = "SedanStripes", ["wrap.SedanGold"] = "SedanGold", ["wrap.RoadsterTwoTone"] = "RoadsterTwoTone",
-	["wrap.RoadsterStripes"] = "RoadsterStripes", ["wrap.RoadsterRally"] = "RoadsterRally", ["wrap.RoadsterBlades"] = "RoadsterBlades", ["wrap.TaxiTwoTone"] = "TaxiTwoTone", ["wrap.TaxiStripes"] = "TaxiStripes",
-	["wrap.TaxiHockey"] = "TaxiHockey",
+	["wrap.RoadsterStripes"] = "RoadsterStripes", ["wrap.RoadsterRally"] = "RoadsterRally", ["wrap.RoadsterBlades"] = "RoadsterBlades", ["wrap.RoadsterGold"] = "RoadsterGold", ["wrap.TaxiTwoTone"] = "TaxiTwoTone",
+	["wrap.TaxiStripes"] = "TaxiStripes", ["wrap.TaxiHockey"] = "TaxiHockey", ["wrap.TaxiPanelled"] = "TaxiPanelled", ["wrap.TaxiGold"] = "TaxiGold",
 } :: { [string]: string }
 
 -- No longer sold, and what it cost. Whoever still had one gets the money back the next time they play, see server/Save.
