@@ -113,6 +113,8 @@ function Menu.new(parts: any)
 		camera = parts.camera,
 		play = parts.play,
 		report = parts.report or function() end, -- something is broken
+		isNew = parts.isNew or function(): boolean return false end,
+		film = parts.film or function() end, -- the opening film once more
 		learn = parts.learn or function() end, -- the driving lesson comes with the next drive
 		party = parts.party,
 		join = parts.join or function() end, -- out to the others, who are on the road already
@@ -150,6 +152,7 @@ end
 -- The cash, in the corner of every screen, and in the main menu what to save for next.
 function Menu.tag(self: any)
 	local corner = Style.corner(self.gui, 1, 0, 340, 170)
+	self.purse = corner
 	local tag = Style.make("Frame", corner, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -36, 0, 36), Size = UDim2.fromOffset(272, 44), ZIndex = 4 })
 	Shapes.slant(tag, Style.ink, 44, { Size = UDim2.fromScale(1, 1), ZIndex = 4 })
 	Shapes.slant(tag, Style.line, 44, { Size = UDim2.fromScale(1, 1), ZIndex = 4 }, 1.5)
@@ -292,7 +295,14 @@ local function buildMain(self: any)
 	Kit.icon(side, "streak", at, 112, 1, Style.accent, { Size = UDim2.fromOffset(110, 11), ZIndex = 3 })
 	Kit.icon(side, "streak", at - 6, 126, 1, Style.accent, { Size = UDim2.fromOffset(76, 9), ZIndex = 3 })
 	local entries: { any } = {
-		{ name = "Play", run = function() self:go("Play") end },
+		{ name = "Play", run = function()
+			-- Whoever has never driven is taken to the first lesson.
+			if self.isNew() then
+				self:drive("Endless")
+			else
+				self:go("Play")
+			end
+		end },
 		{ name = "Missions", run = function() self:go("Story") end },
 		{ name = "Multiplayer", run = function() self:go(if self.party and self.party:isIn() then "Lobby" else "Rooms") end },
 		{ name = "Garage", run = function() self:go("Cars") end },
@@ -1142,7 +1152,7 @@ function Menu.look(self: any, isAtOnce: boolean?)
 	self.camera:hold(frame * CFrame.Angles(math.rad(below), math.rad(aside), 0), Garage.lens(45, share), isAtOnce)
 end
 
-local function enter(self: any, name: string, isNear: boolean?)
+local function enter(self: any, name: string, isNear: boolean?, isJoined: boolean?)
 	local old: any = self.screens[self.room or ""]
 	if old then
 		local wait = if isNear and self.room ~= name then Motion.leave(old, true) else 0
@@ -1182,7 +1192,7 @@ local function enter(self: any, name: string, isNear: boolean?)
 	end
 	on.root.Visible = true
 	on.top.Visible = true
-	Motion.arrive(on, isNear)
+	Motion.arrive(on, isNear, isJoined)
 	self:count()
 	self:look(not isNear)
 end
@@ -1251,11 +1261,18 @@ function Menu.back(self: any)
 end
 
 -- Shows the menu. Call it where nobody can see the change, or at the very start.
-function Menu.open(self: any, name: string?)
+-- isJoined: straight on from the opening film, with the title already in its place.
+function Menu.open(self: any, name: string?, isJoined: boolean?)
 	Sky.indoors(true)
 	Sounds.room(true)
 	self.gui.Enabled = true
-	enter(self, name or "Main")
+	enter(self, name or "Main", false, isJoined)
+	if isJoined and not Motion.isCalm then
+		-- The cash comes in from its own side.
+		local purse = self.purse
+		purse.Position = UDim2.new(1, 400, 0, 0)
+		Style.move(purse, 0.4, { Position = UDim2.fromScale(1, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, 0.2)
+	end
 end
 
 function Menu.close(self: any)

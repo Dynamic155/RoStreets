@@ -29,6 +29,8 @@ Options.list = {
 	off("Traction control", "traction", "Keeps the rear wheels from spinning"),
 	off("Anti-lock brakes", "brakes", "Lets you steer while braking hard"),
 	{ id = "hints", name = "Key hints", about = "The list of keys while driving", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
+	-- Not in the menu: which opening film this player has seen last. See Film/Config.
+	{ id = "intro", name = "Intro", about = "", start = 0, choices = { { "New", 0 }, { "1", 1 }, { "2", 2 }, { "3", 3 }, { "4", 4 }, { "5", 5 }, { "6", 6 }, { "7", 7 }, { "8", 8 }, { "9", 9 } } },
 } :: { Option }
 
 -- The settings in the menu, page by page.

@@ -617,6 +617,12 @@ function TrafficView.update(self: any, dt: number, now: number, player: any, eye
 		end
 	end
 
+	self:draw(dt, night)
+end
+
+-- Every car where the list says it is. The opening film has a list of its own.
+function TrafficView.draw(self: any, dt: number, night: boolean)
+	local traffic, ox, oz = self.traffic, self.world.originX, self.world.originZ
 	local parts, frames = self.parts, self.frames
 	table.clear(parts)
 	table.clear(frames)

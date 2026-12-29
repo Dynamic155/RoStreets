@@ -230,8 +230,10 @@ function World.new(seed: number, leftHand: boolean, from: Route.Exit?, only: str
 	ground.Name = "RoadGround"
 	ground.Parent = workspace
 
+	-- The road of the film brings its own land along.
+	local isFilm = from ~= nil and from.plan.laid ~= nil
 	local plain = {}
-	for x = -1, 1 do
+	for x = if isFilm then 2 else -1, 1 do
 		for z = -1, 1 do
 			local part = Instance.new("Part")
 			part.Name = "Plain"
@@ -248,7 +250,7 @@ function World.new(seed: number, leftHand: boolean, from: Route.Exit?, only: str
 	-- Hills all round where the land meets the sky. They keep their distance, as far things seem to.
 	local hills = {}
 	local rng = Random.new(seed % 100000)
-	for i = 1, HILLS do
+	for i = 1, if isFilm then 0 else HILLS do
 		local part = Instance.new("Part")
 		part.Name = "Hill"
 		part.Anchored = true
@@ -288,8 +290,10 @@ function World.new(seed: number, leftHand: boolean, from: Route.Exit?, only: str
 		queue = {} :: { Node },
 		isBuilding = false,
 		-- In whole metres, near where it begins.
-		originX = if from then math.round(from.frame.x) else 0,
-		originZ = if from then math.round(from.frame.z) else 0,
+		originX = if isFilm then 0 elseif from then math.round(from.frame.x) else 0,
+		originZ = if isFilm then 0 elseif from then math.round(from.frame.z) else 0,
+		isFilm = isFilm,
+		lift = 0, -- m the whole road is up in the air; only that of the film
 		isNight = false,
 		wet = 0, -- 0 to 1, as the weather has it
 		signalState = "",
@@ -301,7 +305,7 @@ export type World = typeof(World.new(1, true))
 
 function World.frame(self: World, piece: Route.Piece): CFrame
 	local f = piece.frame
-	return frameOf(f.x - self.originX, f.y, f.z - self.originZ, f.heading)
+	return frameOf(f.x - self.originX, f.y + self.lift, f.z - self.originZ, f.heading)
 end
 
 -- Everything a piece needs, split into small jobs so that no frame does too much.
@@ -314,7 +318,7 @@ local function plan(self: World, node: Node)
 	local jobs: { () -> () } = {}
 	node.jobs = jobs
 
-	local dressing = Dressing.build(piece, self.leftHand, node.parent == nil)
+	local dressing = Dressing.build(piece, self.leftHand, node.parent == nil and not self.isFilm)
 	node.features = dressing.features
 
 	table.insert(jobs, function()
@@ -658,7 +662,7 @@ local function build(self: World)
 					(node.folder :: Folder).Parent = self.folder;
 					(node.ground :: Folder).Parent = self.groundFolder
 				end
-				if os.clock() - started > BUDGET then
+				if os.clock() - started > (if self.isFilm then 0.02 else BUDGET) then
 					task.wait()
 					started = os.clock()
 				end
@@ -704,25 +708,25 @@ local function gather(self: World, extra: number): { [Node]: number }
 		found[node] = distance
 		local stop = distance + node.piece.path.length
 		for i, exit in node.piece.exits do
-			local reach = if exit.isSide then math.min(limit, stop + ASIDE) else limit
+			local reach = if exit.isSide and not self.isFilm then math.min(limit, stop + ASIDE) else limit
 			if stop < reach + extra then
 				forward(childOf(self, node, i), stop, reach)
 			end
 		end
 	end
-	forward(self.current, 0, AHEAD)
+	forward(self.current, 0, if self.isFilm then 5000 else AHEAD)
 
 	-- Back the way the car came, with the turnings it did not take.
 	local node: Node, distance = self.current, 0
-	while node.parent and distance < BEHIND + extra do
+	while node.parent and (distance < BEHIND + extra or self.isFilm) do
 		local parent = node.parent :: Node
 		distance += parent.piece.path.length
 		found[parent] = math.min(found[parent] or math.huge, distance)
 		for i in parent.piece.exits do
-			if i ~= node.entry and distance < ASIDE + extra then
+			if i ~= node.entry and (distance < ASIDE + extra or self.isFilm) then
 				local other = childOf(self, parent, i)
 				if not found[other] then
-					forward(other, distance, distance + ASIDE - 60)
+					forward(other, distance, distance + (if self.isFilm then 5000 else ASIDE - 60))
 				end
 			end
 		end
@@ -772,7 +776,7 @@ local function puddle(self: World, node: Node, rng: Random): BasePart?
 	part.Size = Vector3.new(wide, 0.05, long) / M
 	local ahead = Vector3.new(along.X, 0, along.Z).Unit * long + Vector3.new(0, up - down, 0)
 	local aside = Vector3.new(across.X, 0, across.Z).Unit * wide + Vector3.new(0, right - left, 0)
-	part.CFrame = CFrame.fromMatrix(Vector3.new(at.X, (middle + 0.004) / M, at.Z), aside.Unit, aside:Cross(ahead).Unit)
+	part.CFrame = CFrame.fromMatrix(Vector3.new(at.X, (middle + self.lift + 0.004) / M, at.Z), aside.Unit, aside:Cross(ahead).Unit)
 	return part
 end
 
@@ -780,7 +784,7 @@ end
 local function soak(self: World, node: Node, level: number)
 	node.wetAs = level
 	local folder, piece = node.folder, node.piece
-	if not folder or piece.part == "Tunnel" then
+	if not folder or (piece.part == "Tunnel" and not self.isFilm) then
 		return
 	end
 	for _, part in (folder :: Folder):GetChildren() do

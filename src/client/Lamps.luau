@@ -49,7 +49,7 @@ function Lamps.update(dt: number, at: Vector3)
 	end
 	local near: { { light: Light, away: number } } = {}
 	for light, part in all do
-		local away = (part.Position - at).Magnitude
+		local away = (part.CFrame.Position - at).Magnitude
 		-- A little further to go out than to come on, so that none flickers.
 		local isOn = away < REACH + (if light.Enabled then 40 else 0)
 		if light.Enabled ~= isOn then

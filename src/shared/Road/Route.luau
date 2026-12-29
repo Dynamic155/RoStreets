@@ -19,7 +19,14 @@ type Plan = {
 	scene: Scenes.State?, -- the sight this road is in the middle of
 	zone: string?, -- Works for a part of town where things are made
 	only: string?, -- this kind of road and no other, without crossings and exits
+	laid: Laid?, -- a road that was drawn by hand: what comes next on it
 	quiet: number?, -- pieces to go without a crossing, where turning off would lead back into the mountain
+}
+
+-- One piece of a road that was drawn by hand, for the opening film, and what follows: straight on, to the left, to the right.
+export type Laid = {
+	kind: string, profile: string, to: string?, length: number?, degrees: number?, scene: string?, part: string?, zone: string?, seed: number, isCorner: boolean?,
+	left: Lays.Side?, right: Lays.Side?, next: { [number]: Laid }?,
 }
 
 export type Exit = { frame: Frame, profile: string, plan: Plan, isSide: boolean }
@@ -47,6 +54,7 @@ export type Piece = {
 	sceneSide: number, -- the side of it the sea is on, or the inside of the first hairpin
 	left: Lays.Side?, right: Lays.Side?, -- how the land lies, where it is not as usual
 	zone: string?,
+	isLaid: boolean?, -- by hand
 }
 
 local Route = {}
@@ -181,9 +189,43 @@ function Route.start(seed: number, only: string?): Piece
 		{ x = 0, y = 0, z = 0, heading = 0 }, plan)
 end
 
+-- Exactly the piece that was asked for. Exits that lead nowhere are left out.
+local function lay(laid: Laid, frame: Frame): Piece
+	local plan: Plan = { seed = laid.seed, index = 1, axis = 0, left = 9, last = "Road", zone = laid.zone }
+	local made: any = { kind = laid.kind, profile = laid.profile, toProfile = laid.to, scene = laid.scene, part = laid.part, left = laid.left, right = laid.right, isLaid = true }
+	if laid.kind == "Cross" then
+		made.half, made.corner = Profiles.asphalt(Profiles.list.City) + 5 + 5, 5
+		made.path, made.key = path(made.half * 2, 0, 0), "Cross/City"
+	else
+		local sides = if laid.left and laid.right then `{laid.left.from}{laid.left.to}/{laid.right.from}{laid.right.to}` else ""
+		made.path = path(laid.length or 100, math.rad(laid.degrees or 0), 0)
+		made.key = `Laid/{laid.kind}/{laid.profile}/{laid.to or ""}/{laid.length}/{laid.degrees or 0}/{laid.part or ""}/{sides}`
+	end
+	local piece = finish(made, frame, plan)
+	piece.isCorner = laid.isCorner == true
+	local exits = {}
+	for i, exit in piece.exits do
+		local after = if laid.next then laid.next[i] else nil
+		if after then
+			exit.plan.laid = after
+			table.insert(exits, exit)
+		end
+	end
+	piece.exits = exits
+	return piece
+end
+
+-- Where such a road begins, for World.new.
+function Route.film(first: Laid, frame: Frame): Exit
+	return { frame = frame, profile = first.profile, isSide = false, plan = { seed = first.seed, index = 0, axis = 0, left = 9, last = "Road", laid = first } }
+end
+
 -- leftHand: traffic keeps left, so slip roads leave on the left.
 function Route.next(exit: Exit, leftHand: boolean): Piece
 	local plan, frame, profile = exit.plan, exit.frame, exit.profile
+	if plan.laid then
+		return lay(plan.laid, frame)
+	end
 	local rng = Rng.new(plan.seed, plan.index)
 	local stray = frame.heading - plan.axis
 

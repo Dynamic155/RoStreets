@@ -305,6 +305,12 @@ local function bridge(tools: Tools, tile: any, piece: Route.Piece, profile: Prof
 				end
 			end
 		end
+	elseif piece.part == "BridgePlain" then
+		-- Nothing above the road: only what holds it up.
+		for k = 1, 3 do
+			tower(long * (k - 0.5) / 3, -0.8, "Barrier", 1.8)
+			tools.box(tile, "Barrier", 0, -2.4, long * (k - 0.5) / 3, 0, edge * 2 + 1.8, 1.8, 2.6)
+		end
 	else
 		-- One tall frame in the middle, and a fan of cables either way.
 		local z, top = long / 2, 38
@@ -324,7 +330,7 @@ local function bridge(tools: Tools, tile: any, piece: Route.Piece, profile: Prof
 			tower(long * k, -0.8, "Barrier", 1.6)
 		end
 	end
-	for _, side in { -1, 1 } do
+	for _, side in if piece.isLaid then {} else { -1, 1 } do
 		table.insert(tile.water, { x = side * 280, y = Lays.SEA - y, z = long / 2, heading = 0, sx = 560, sz = long - 30 })
 	end
 end

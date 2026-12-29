@@ -241,7 +241,7 @@ function Scenery.build(tools: Tools, piece: Route.Piece)
 				tools.beside("StreetLamp", at, (if at % 60 == 15 then 1 else -1) * (outer + 0.35))
 			end
 		end
-		for _ = 1, rng:int(1, 4) do
+		for _ = 1, if piece.isLaid then 0 else rng:int(1, 4) do
 			local x, _, z = Shapes.at(path, rng:range(50, path.length - 50), rng:side() * rng:range(45, 260))
 			tools.put("SailBoat", x, z, rng:range(0, 6), nil, Lays.SEA - piece.frame.y)
 		end

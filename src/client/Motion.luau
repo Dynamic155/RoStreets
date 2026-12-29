@@ -72,10 +72,11 @@ function Motion.push(cards: { any }, way: number)
 	end
 end
 
-function Motion.arrive(on: any, isNear: boolean?)
+-- isJoined: whatever is on the left at the top is there already, and only what lies on it still comes.
+function Motion.arrive(on: any, isNear: boolean?, isJoined: boolean?)
 	local wait = if isNear then 0.05 else 0.08
 	for _, side in sides(on, isNear) do
-		if Motion.isCalm then
+		if Motion.isCalm or isJoined and side.home.X.Scale == 0 and side.home.Y.Scale == 0 then
 			side.target.Position = side.home
 			continue
 		end

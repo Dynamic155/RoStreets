@@ -2,6 +2,15 @@
 local fs, luau, roblox, task = require("@lune/fs"), require("@lune/luau"), require("@lune/roblox"), require("@lune/task")
 local Instance, CFrame, Vector3 = roblox.Instance, roblox.CFrame, roblox.Vector3
 
+-- Lune's lookAt leans to one side.
+local RealFrame = CFrame
+CFrame = setmetatable({ lookAt = function(from, to, upward)
+	local back = (from - to).Unit
+	local right = (upward or Vector3.new(0, 1, 0)):Cross(back)
+	right = if right.Magnitude > 1e-5 then right.Unit else Vector3.new(1, 0, 0)
+	return RealFrame.fromMatrix(from, right, back:Cross(right), back)
+end }, { __index = RealFrame }) :: any
+
 local workspace = Instance.new("Folder")
 local world_ = { moved = 0 }
 local exports: any = { heard = {} }
@@ -109,16 +118,26 @@ load = function(path: string): any
 		NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange, ColorSequence = roblox.ColorSequence, ColorSequenceKeypoint = roblox.ColorSequenceKeypoint,
 		Content = { fromObject = function(o) return o end, fromAssetId = function(id) return id end }, OverlapParams = { new = function() return {} end }, RaycastParams = { new = function() return {} end }, Font = roblox.Font, task = task, warn = function(m) if not exports.quiet then error(m) end end,
 		game = { BindToClose = function() end, JobId = "here", PrivateServerId = "", PlaceId = 1, GameId = 1, GetService = function(_, n) return if services[n] then services[n] elseif n == "Lighting" then Lighting elseif n == "AssetService" then fakeAssets elseif n == "Debris" then { AddItem = function() end } elseif n == "UserInputService" then { TouchEnabled = false, KeyboardEnabled = true } else { WaitForChild = function() return node("src/shared") end } end },
-		require = function(x) return if type(x) == "string" then load((path:match("^(.*)/") :: string) .. "/" .. x:gsub("^%./", "")) else load(x.__path) end,
+		require = function(x)
+			if type(x) ~= "string" then return load(x.__path) end
+			local folder, name = path:match("^(.*)/") :: string, x:gsub("^%./", "")
+			while name:sub(1, 3) == "../" do folder, name = folder:match("^(.*)/") :: string, name:sub(4) end
+			return load(folder .. "/" .. name)
+		end,
 	}
 	local text = fs.readFile(path .. ".luau")
+	if path:find("Mesh/") or path:find("RoadMarks/") or path:find("^src/art/") then
+		-- Nothing but numbers in letters: there is no code to look through.
+		cache[path] = luau.load(text, { debugName = path })()
+		return cache[path]
+	end
 	text = text:gsub("([%a_]+)%.AssemblyMass", "__whole(%1)"):gsub("([%a_]+)%.Mass%f[%W]", "__mass(%1)")
 	;(env :: any).__mass, (env :: any).__whole = massOf, function(part) return if part.Anchored then math.huge else massOf(part) end
 	-- Lune's labels do not take a picture that was drawn by the game.
 	text = text:gsub("(%a+)%.ImageContent = [%w%.]+", "%1:SetAttribute('HasPicture', true)")
 	-- Lune knows no screen size.
 	if path:find("Loading.client$") then text = text:gsub("gui%.AbsoluteSize", "Vector2.new(1280, 720)") end
-	if path:find("World$") or path:find("TrafficView$") or path:find("CrashEffects$") or path:find("Garage$") or path:find("TrafficSounds$") or path:find("ForceLines$") or path:find("Rain$") or path:find("client/Modes$") or path:find("Backdrop$") or path:find("Pops$") or path:find("Events$") or path:find("EventHud$") or path:find("Night$") or path:find("Fx$") or path:find("Coach$") or path:find("Main.client$") then
+	if path:find("World$") or path:find("TrafficView$") or path:find("CrashEffects$") or path:find("Garage$") or path:find("TrafficSounds$") or path:find("ForceLines$") or path:find("Rain$") or path:find("client/Modes$") or path:find("Backdrop$") or path:find("Pops$") or path:find("Events$") or path:find("EventHud$") or path:find("Night$") or path:find("Fx$") or path:find("Coach$") or path:find("client/Film/") or path:find("Main.client$") then
 		text = text:gsub("Parent = workspace\n", if path:find("Backdrop$") or path:find("Fx$") or path:find("Pops$") or path:find("Events$") or path:find("EventHud$") then "Parent = __root\n" else "%0")
 		text = text:gsub("folder%.Parent = workspace", "folder.Parent = __root"):gsub("cars%.Parent = workspace", "cars.Parent = __root"):gsub("ground%.Parent = workspace", "ground.Parent = __root"):gsub("glare%.Parent = Lighting", "glare.Parent = __root"):gsub("set%.folder%.Parent = workspace", "set.folder.Parent = __root")
 		;(env :: any).__root = workspace

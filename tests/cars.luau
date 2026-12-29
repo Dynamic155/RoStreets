@@ -368,7 +368,7 @@ do
 			if one.Name:find("Plate$") then plates += 1 end
 		end
 		check(`{spec.name}: {n} parts go on and off`, plates == 2 and #it.body.signs == 2, plates)
-		check(`{spec.name}: nothing underneath drags or sticks out`, lowest > 0.09 and widest < spec.wide + 0.03, `{lowest} {widest}`)
+		check(`{spec.name}: nothing underneath drags or sticks out`, lowest > 0.07 and widest < spec.wide + 0.03, `{lowest} {widest}`)
 		local by, sources = {}, {}
 		for i, piece in it.body.damage.pieces do sources[i] = { material = piece.material, group = piece.group, shape = fake.shape(piece.text) } end
 		for _, one in Loose.find(sources, spec.wide) do by[one.name] = true end

@@ -64,7 +64,7 @@ local Lamps = load("src/client/Lamps")
 local lights = {}
 for i = 1, 60 do
 	lights[i] = {}
-	Lamps.add(lights[i], { Position = v(i * 100, 28, 0) })
+	Lamps.add(lights[i], { CFrame = { Position = v(i * 100, 28, 0) } })
 end
 local function count(key) local n = 0 for _, l in lights do if l[key] then n += 1 end end return n end
 local function drive(seconds, x, fps) for _ = 1, seconds * fps do Lamps.update(1 / fps, v(x, 0, 0)) end end

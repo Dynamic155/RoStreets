@@ -31,6 +31,7 @@ local ChaseCamera = require("./ChaseCamera")
 local Controls = require("./Controls")
 local Crash = require("./Crash")
 local Extras = require("./Extras")
+local Film = require("./Film/Film")
 local ForceLines = require("./ForceLines")
 local Hud = require("./Hud")
 local Market = require("./Market")
@@ -127,6 +128,12 @@ end
 Progress.step("Looking up your garage", 0.42, 0.46)
 local stock = Stock.new()
 Style.setAccent(stock.settings.accent or 0)
+-- The opening film, for whoever has not seen it and does not start on the road. It is built after all the rest.
+local film: any = nil
+local isFilmDue = ownSeed ~= nil and Film.isDue(stock.settings.intro) and stock.settings.opens ~= 1
+if isFilmDue then
+	Progress.squeeze(0.46, 0.72)
+end
 local nitro = Nitro.new(0)
 local noTank = Nitro.new(0)
 local draft = Draft.new()
@@ -398,6 +405,7 @@ local function changeTraffic()
 	hud:say(`Traffic {chosen[2]}`)
 end
 local comeIn: () -> ()
+local replayFilm: () -> ()
 local goIndoors: () -> ()
 local actions: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.R] = again,
@@ -889,6 +897,9 @@ local function tend()
 				break
 			end
 			outAs = name
+			if film and film.isOn then
+				film:skip() -- the others are waiting
+			end
 			Swipe.run(function()
 				drop()
 				goOutOrBack()
@@ -964,7 +975,11 @@ end, function()
 	comeIn()
 end)
 
-menu = Menu.new({ stock = stock, visuals = visuals, camera = camera, settle = applySettings, showCar = showCar, party = party, join = function()
+menu = Menu.new({ film = function()
+	task.spawn(replayFilm)
+end, isNew = function(): boolean
+	return extras.lesson ~= nil
+end, stock = stock, visuals = visuals, camera = camera, settle = applySettings, showCar = showCar, party = party, join = function()
 	outAs = ""
 	task.spawn(tend)
 end, report = function()
@@ -1278,7 +1293,51 @@ local function ride(dt: number)
 	partyHud:update(dt, party, friend.body, 0)
 end
 
+-- The main menu, after the film. isCut: it was skipped, so the menu comes in as it always does.
+local function afterFilm(isCut: boolean)
+	menu:open("Main", not isCut)
+	hud:hide(true)
+	runs.board.board.Visible = false
+end
+-- Builds the film. Yields. Returns whether there is one now.
+local function shoot(report: ((number) -> ())?): boolean
+	local ok, made: any = pcall(Film.new, { chassis = chassis, visuals = rig.visuals, vehicle = rig.vehicle, panels = rig.panels, spec = rig.spec }, camera, afterFilm, report)
+	if not ok then
+		warn(`Slipstream Streets: the opening film could not be built. {made}`)
+		Film.clear()
+		return false
+	end
+	film = made
+	return true
+end
+-- Once more, from the settings.
+function replayFilm()
+	if Swipe.isBusy or not ownSeed or film and film.isOn then
+		return
+	end
+	local isReady = false
+	Swipe.run(function()
+		Swipe.tell("Rolling the film")
+		isReady = shoot()
+		if isReady then
+			menu.gui.Enabled = false
+			film:start()
+		end
+	end)
+	if isReady then
+		film:play()
+	end
+end
+
 RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	if film and film.isOn then
+		local ok, problem = pcall(film.update, film, dt)
+		if not ok then
+			warn(`Slipstream Streets: the opening film stopped. {problem}`)
+			film:skip()
+		end
+		return
+	end
 	local isParked = menu:isOpen()
 	if Extras.photo.isOn then
 		Extras.photo.update(dt)
@@ -1601,7 +1660,20 @@ end
 Progress.step("Switching on the lights", 0.94, 0.98)
 -- In through the garage, or straight onto the road for those who would rather.
 -- Somebody who has never driven is on the road at once.
-if stock.settings.opens == 1 or extras.lesson then
+local isInvited = party ~= nil and party:isIn()
+if isFilmDue and not isInvited and shoot(function(share)
+	Progress.free()
+	Progress.step("Setting the scene", 0.72, 0.985, share)
+end) then
+	-- Seen is seen, even if they leave in the middle of it.
+	stock:set("intro", Film.version)
+	menu.gui.Enabled = false
+	hud:hide(true)
+	runs.board.board.Visible = false
+	film:start()
+	-- When the loading screen has slid away.
+	task.delay(1.25, film.play, film)
+elseif stock.settings.opens == 1 or extras.lesson then
 	fitEngine()
 	extras:want()
 	menu.gui.Enabled = false
@@ -1637,7 +1709,15 @@ UserInputService.InputEnded:Connect(function(input)
 		ears.isHorn = false
 	end
 end)
+-- Keys that end the film. Not just any, or nobody could take a picture of it.
+local ENOUGH = { Space = true, Return = true, Backspace = true, ButtonA = true, ButtonB = true, ButtonX = true }
 UserInputService.InputBegan:Connect(function(input, handled)
+	if film and film.isOn then
+		if ENOUGH[input.KeyCode.Name] then
+			film:skip()
+		end
+		return
+	end
 	if extras.replay.isOn then
 		extras.replay:stop()
 		return

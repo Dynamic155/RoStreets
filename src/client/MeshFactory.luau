@@ -300,7 +300,7 @@ function MeshFactory.cut(positions: { vector }, normals: { vector }, vertices: {
 end
 
 -- From a mesh in the car's frame: metres, z forward. Yields.
-function MeshFactory.fromMesh(mesh: { positions: { vector }, normals: { vector }, faces: { { number } } }): (MeshPart, Vector3)
+function MeshFactory.fromMesh(mesh: { positions: { vector }, normals: { vector }, faces: { { number } } }, colors: { Color3 }?): (MeshPart, Vector3)
 	local low: Vector3, high: Vector3 = Vector3.one * math.huge, Vector3.one * -math.huge
 	local positions = table.create(#mesh.positions) :: { Vector3 }
 	local normals = table.create(#mesh.normals) :: { Vector3 }
@@ -320,7 +320,7 @@ function MeshFactory.fromMesh(mesh: { positions: { vector }, normals: { vector }
 	for i, f in mesh.faces do
 		faces[i] = { f[1], f[3], f[2] } -- the mirror flips the winding
 	end
-	return make(positions, normals, faces), center
+	return make(positions, normals, faces, colors), center
 end
 
 -- From a picture written by tools/textures.py. Yields.

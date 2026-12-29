@@ -65,8 +65,8 @@ for name, module in {
 	Stock = { new = function() return stock end }, Swipe = swipe,
 	Menu = { new = function(p)
 		parts = p
-		menu = blank({ visuals = p.visuals, screens = setmetatable({}, { __index = function() return { say = {} } end }), isOpen = function() return open end, room = "Main",
-			open = function(_, name) open, went = true, name end, close = function() open = false end,
+		menu = blank({ gui = {}, visuals = p.visuals, screens = setmetatable({}, { __index = function() return { say = {} } end }), isOpen = function() return open end, room = "Main",
+			open = function(_, name, isJoined) open, went, menu.isJoined = true, name, isJoined end, close = function() open = false end,
 			drive = function(_, isRoom, ride) swipe.run(function() open = false local ok, problem = p.play(isRoom, ride) if ok == false then print("sent back:", problem) open = true end end) end })
 		return menu
 	end },
@@ -96,10 +96,22 @@ local Shape = load("src/shared/CarShape")
 local shape = Shape.apply
 Shape.apply = function(car, spec) shape(car, spec) end
 roblox.implementMethod("Model", "PivotTo", function(self, to) self.PrimaryPart.CFrame, self.PrimaryPart.Position = to, to.Position end)
-local step, frame
+local step, frame, typed
+-- The opening film, which a new player sees first. Itself it is looked at in tests/film.
+local film: any = { shots = 0 }
+fake.preset("src/client/Film/Film", { version = 1, isDue = function(seen) return seen < 1 end, clear = function() end, new = function(rig, camera, onEnd)
+	assert(rig.visuals and rig.vehicle and rig.chassis and camera.hold)
+	film.shots += 1
+	film.isOn, film.frames, film.onEnd = false, 0, onEnd
+	film.start = function() film.isOn = true end
+	film.play = function() film.isPlaying = true end
+	film.update = function() film.frames += 1 end
+	film.skip = function() film.isOn = false onEnd(true) end
+	return film
+end })
 fake.services.RunService = { BindToSimulation = function(_, fn) step = fn end, BindToRenderStep = function(_, _, _, fn) frame = fn end }
 fake.services.ContentProvider = { PreloadAsync = function() end }
-fake.services.UserInputService = { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = false, InputEnded = { Connect = function() end }, InputBegan = { Connect = function() end }, IsMouseButtonPressed = function() return false end, GetMouseLocation = function() return roblox.Vector2.zero end, GetLastInputType = function() return roblox.Enum.UserInputType.Keyboard end }
+fake.services.UserInputService = { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = false, InputEnded = { Connect = function() end }, InputBegan = { Connect = function(_, fn) typed = fn end }, IsMouseButtonPressed = function() return false end, GetMouseLocation = function() return roblox.Vector2.zero end, GetLastInputType = function() return roblox.Enum.UserInputType.Keyboard end }
 local Party = load("src/client/Party")
 local first
 local newParty = Party.new
@@ -109,7 +121,25 @@ local extras: any
 local Extras = load("src/client/Extras")
 local newExtras = Extras.new
 Extras.new = function(...) extras = newExtras(...) return extras end
+local sets = {}
+stock.set = function(_, id, value) stock.settings[id] = value sets[id] = value end
 load("src/client/Main.client")
+do
+	local function check(name, ok) print((if ok then "ok   " else "FAIL ") .. name) assert(ok, name) end
+	check("the first visit begins with the film, and it is written down", film.shots == 1 and film.isOn and sets.intro == 1 and menu.gui.Enabled == false and went == nil)
+	frame(1 / 60) frame(1 / 60)
+	check("nothing else runs meanwhile", film.frames == 2)
+	typed({ KeyCode = roblox.Enum.KeyCode.W }, false)
+	check("a key that drives does not end it", film.isOn)
+	film.isOn = false film.onEnd(false)
+	check("it ends in the main menu, with the title in its place", went == "Main" and menu.isJoined == true)
+	parts.film()
+	for _ = 1, 5 do task.wait() end
+	check("it can be seen again from the settings", film.shots == 2 and film.isOn and film.isPlaying)
+	typed({ KeyCode = roblox.Enum.KeyCode.Space }, false)
+	check("and skipped", not film.isOn and menu.isJoined == false)
+	went = nil
+end
 local chassis: any = mine.PrimaryPart
 check("the game starts", step and frame and parts and first and not chassis.Anchored == false)
 

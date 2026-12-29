@@ -17,6 +17,7 @@ for name in Finds.list do assert(Pack[name], name .. " is looked for but not our
 for name, other in Finds.same do assert(Pack[name] and Finds.list[other], name .. " has no stand-in") end
 local asked = 0
 for _, file in fs.readDir("src/client") do
+	if not fs.isFile("src/client/" .. file) then continue end
 	local text = fs.readFile("src/client/" .. file)
 	for name in text:gmatch('Sounds%.%a+%("(%w+)"') do asked += 1 assert(Pack[name], `{file} asks for {name}`) end
 end

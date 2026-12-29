@@ -9,7 +9,7 @@ local Sky = {}
 local rgb = Color3.fromRGB
 local isPhone = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 
-type Look = { [string]: { [string]: any } }
+export type Look = { [string]: { [string]: any } }
 
 Sky.NIGHT = 2
 Sky.names = { [0] = "Day", [1] = "Sunset", [2] = "Night", [3] = "Morning", [4] = "Passing day" }
@@ -66,6 +66,7 @@ local INSIDE: Look = {
 	SunRaysEffect = { Intensity = 0, Spread = 0.5 },
 }
 
+Sky.INSIDE = INSIDE
 Sky.time = 0 -- which of the four it is right now
 Sky.isInside = false
 -- In a room, or for a first drive, the time may be another one than the player has set.
@@ -102,6 +103,8 @@ local function between(a: Look, b: Look, t: number): Look
 	end
 	return out
 end
+
+Sky.between = between
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -187,6 +190,12 @@ end
 
 local function outside(): Look
 	return wetter(clear())
+end
+
+-- Light of somebody's own making, until the next time indoors or outside. For the opening film.
+function Sky.put(look: Look)
+	eye, before = 0, nil
+	apply(look)
 end
 
 -- time: as in Options. In the workshop it only counts from the next time outside.

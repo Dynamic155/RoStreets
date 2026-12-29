@@ -89,24 +89,37 @@ end
 -- ---------------------------------------------------------------- Things that stand about
 
 local BEHIND = 2.8
+local SLAT = 0.105 -- m, of a shutter
 local WARM, COLD = rgb(255, 214, 160), rgb(226, 238, 255)
 
-function Set.shell(self: Set, w: number, d: number, h: number, floor: Color3, wall: Color3, wallMaterial: Enum.Material, dado: Color3?)
+-- hole: a doorway in the back wall, from its middle, how wide and how high.
+function Set.shell(self: Set, w: number, d: number, h: number, floor: Color3, wall: Color3, wallMaterial: Enum.Material, dado: Color3?, hole: { x: number, w: number, h: number }?)
 	-- Deeper than it looks: the camera stands in the front part.
 	local deep, mid = d + BEHIND, BEHIND / 2
 	self.room = { w = w, d = d, h = h }
 	self:box(w + 1, 0.2, deep + 1, 0, -0.1, mid, floor, Mat.Concrete)
 	self:box(w + 1, 0.2, deep + 1, 0, h + 0.1, mid, rgb(58, 56, 54), Mat.CorrodedMetal)
-	self:box(w + 1, h, 0.2, 0, h / 2, -d / 2 - 0.1, wall, wallMaterial)
+	-- What is left of the back wall on either side of the doorway, from so far left to so far right.
+	local function beside(edge: number): { { number } }
+		return if hole then { { -edge, hole.x - hole.w / 2 }, { hole.x + hole.w / 2, edge } } else { { -edge, edge } }
+	end
+	for _, span in beside((w + 1) / 2) do
+		self:box(span[2] - span[1], h, 0.2, (span[1] + span[2]) / 2, h / 2, -d / 2 - 0.1, wall, wallMaterial)
+	end
+	if hole then
+		self:box(hole.w, h - hole.h, 0.2, hole.x, (h + hole.h) / 2, -d / 2 - 0.1, wall, wallMaterial)
+	end
 	self:box(0.2, h, deep + 1, -w / 2 - 0.1, h / 2, mid, wall, wallMaterial)
 	self:box(0.2, h, deep + 1, w / 2 + 0.1, h / 2, mid, wall, wallMaterial)
 	self:box(w + 1, h, 0.2, 0, h / 2, d / 2 + BEHIND + 0.1, wall, wallMaterial)
 	if dado then
 		-- Paint up to the shoulder, long ago.
-		self:box(w, 1.25, 0.02, 0, 0.625, -d / 2 + 0.01, dado, Mat.Plaster)
+		for _, span in beside(w / 2) do
+			self:box(span[2] - span[1], 1.25, 0.02, (span[1] + span[2]) / 2, 0.625, -d / 2 + 0.01, dado, Mat.Plaster)
+			self:box(span[2] - span[1], 0.035, 0.024, (span[1] + span[2]) / 2, 1.265, -d / 2 + 0.012, rgb(60, 56, 50), Mat.Plaster)
+		end
 		self:box(0.02, 1.25, deep, -w / 2 + 0.01, 0.625, mid, dado, Mat.Plaster)
 		self:box(0.02, 1.25, deep, w / 2 - 0.01, 0.625, mid, dado, Mat.Plaster)
-		self:box(w, 0.035, 0.024, 0, 1.265, -d / 2 + 0.012, rgb(60, 56, 50), Mat.Plaster)
 	end
 	-- Roof beams.
 	for x = -w / 2 + 1.2, w / 2 - 1, 2.6 do
@@ -286,17 +299,28 @@ end
 
 function Set.shutter(self: Set, x: number, z: number, w: number, h: number, open: number)
 	-- Slats, rolled up as far as open says.
-	local slat = 0.105
-	local y = h
-	while y > open + 0.05 do
-		self:box(w, slat - 0.012, 0.03, x, y - slat / 2, z, rgb(134, 132, 124), Mat.Metal, 0, 9)
-		y -= slat
+	local slats = {}
+	for i = 1, math.ceil(h / SLAT) do
+		slats[i] = self:box(w, SLAT - 0.012, 0.03, x, 0, z, rgb(134, 132, 124), Mat.Metal, 0, 9)
 	end
-	self:box(w, 0.09, 0.06, x, y, z, rgb(80, 78, 74), Mat.CorrodedMetal)
+	self.door = { slats = slats, bar = self:box(w, 0.09, 0.06, x, 0, z, rgb(80, 78, 74), Mat.CorrodedMetal), x = x, z = z, h = h }
+	self:roll(open)
 	self:rod(0.20, w + 0.2, x, h + 0.16, z + 0.12, "x", rgb(108, 104, 96), Mat.CorrodedMetal)
 	for _, side in { -1, 1 } do
 		self:box(0.12, h, 0.14, x + side * (w / 2 + 0.05), h / 2, z, YELLOW:Lerp(RUST, 0.25), Mat.CorrodedMetal)
 	end
+end
+
+-- How far the last shutter is up, in metres. What is on the roll is not to be seen.
+function Set.roll(self: Set, open: number)
+	local door = self.door
+	door.open = open
+	for i, part in door.slats do
+		local y = open + (i - 0.5) * SLAT
+		part.Transparency = if y < door.h then 0 else 1
+		part.CFrame = self:at(door.x, math.min(y, door.h), door.z) * CFrame.Angles(math.rad(9), 0, 0)
+	end
+	door.bar.CFrame = self:at(door.x, open, door.z)
 end
 
 function Set.stand(self: Set, x: number, z: number)
@@ -455,36 +479,41 @@ local function booth(s: any, w: number, d: number, h: number)
 	end
 end
 
+-- The doorway of the main one, in metres, and how far up its door stands as a rule.
+Garage.doorway = { x = -0.2, w = 3.4, h = 2.7 }
+Garage.AJAR = 0.35
+
 local builders: { [string]: (Set) -> () } = {
 	Main = function(s)
-		s:shell(12, 8, 3.7, CONCRETE, BRICK, Mat.Brick, GREEN)
-		s:shutter(-3.4, -3.86, 3.2, 2.7, 0.35)
+		-- The door is behind the car: in the opening film it comes in through there.
+		s:shell(12, 8, 3.7, CONCRETE, BRICK, Mat.Brick, GREEN, Garage.doorway)
+		s:shutter(Garage.doorway.x, -3.86, Garage.doorway.w, Garage.doorway.h, Garage.AJAR)
 		-- What is left of the day, under the door.
-		local dusk = s:box(3.1, 0.36, 0.02, -3.4, 0.16, -3.95, rgb(255, 150, 82), Mat.Neon)
+		local dusk = s:box(3.3, 0.36, 0.02, Garage.doorway.x, 0.16, -4.02, rgb(255, 150, 82), Mat.Neon)
 		dusk.CastShadow = false
-		s:spot(dusk, Enum.NormalId.Back, rgb(255, 150, 86), 7, 110, 5)
-		s:pegboard(2.5, 1.85, -3.97, 1.9)
-		s:bench(2.6, -3.55, 2.9)
-		s:chest(0.25, -3.35, 6)
+		s.dusk, s.duskLight = dusk, s:spot(dusk, Enum.NormalId.Back, rgb(255, 150, 86), 7, 110, 5)
+		s:pegboard(3.35, 1.85, -3.97, 1.9)
+		s:bench(3.45, -3.55, 2.7)
+		s:chest(-2.65, -3.35, 6)
 		s:shelves(5.4, -2.0, 2.4, 2.1, -90)
 		s:tires(-5.35, -3.2, 5)
 		s:tires(-5.40, -2.45, 3)
 		s:drum(-5.45, -1.60, rgb(44, 78, 118))
-		s:drum(4.55, -3.55, RUST)
-		s:compressor(-0.85, -3.65)
-		s:jack(-1.6, -1.0, 24)
-		s:stand(-1.15, 0.4)
-		s:stand(-0.92, 0.75)
-		s:extinguisher(-1.45, 1.35, -3.88)
+		s:drum(5.15, -3.55, RUST)
+		s:compressor(-4.15, -3.65)
+		s:jack(-3.35, -1.5, 24)
+		s:stand(-2.75, 0.1)
+		s:stand(-2.45, 0.45)
+		s:extinguisher(-2.25, 1.35, -3.88)
 		s:window(4.75, 2.75, -3.97, 1.7, 0.8, rgb(92, 84, 110))
-		local clock = s:rod(0.17, 0.04, 1.02, 2.62, -3.96, "z", CREAM, Mat.SmoothPlastic)
+		local clock = s:rod(0.17, 0.04, -3.02, 2.62, -3.96, "z", CREAM, Mat.SmoothPlastic)
 		clock.CastShadow = false
-		s:rod(0.185, 0.03, 1.02, 2.62, -3.97, "z", BLACK, Mat.Metal)
-		s:box(0.012, 0.10, 0.01, 1.045, 2.66, -3.935, BLACK, nil, 0, 0, -32)
-		s:box(0.009, 0.14, 0.01, 0.965, 2.655, -3.934, BLACK, nil, 0, 0, 58)
-		s:paper(0.30, 0.40, 0.25, 1.86, -3.985, "BRAKE PADS\nTHURSDAY!!", 42, -3)
-		s:paper(0.21, 0.29, 0.60, 1.72, -3.985, "who took the 10mm", 34, 4, rgb(236, 214, 120))
-		s:paper(0.42, 0.60, -0.72, 1.90, -3.985, "DECEMBER", 40, 1, nil, { TextYAlignment = Enum.TextYAlignment.Top })
+		s:rod(0.185, 0.03, -3.02, 2.62, -3.97, "z", BLACK, Mat.Metal)
+		s:box(0.012, 0.10, 0.01, -2.995, 2.66, -3.935, BLACK, nil, 0, 0, -32)
+		s:box(0.009, 0.14, 0.01, -3.075, 2.655, -3.934, BLACK, nil, 0, 0, 58)
+		s:paper(0.30, 0.40, -2.75, 1.86, -3.985, "BRAKE PADS\nTHURSDAY!!", 42, -3)
+		s:paper(0.21, 0.29, -3.12, 1.72, -3.985, "who took the 10mm", 34, 4, rgb(236, 214, 120))
+		s:paper(0.42, 0.60, -3.75, 1.90, -3.985, "DECEMBER", 40, 1, nil, { TextYAlignment = Enum.TextYAlignment.Top })
 		-- Bay lines, worn through where cars turn in.
 		for _, x in { -1.05, 2.95 } do
 			for i = 0, 5 do
@@ -497,7 +526,7 @@ local builders: { [string]: (Set) -> () } = {
 		s:stain(3.6, -1.6, 0.25)
 		s:tube(0.9, 3.05, -0.6, 2.4, COLD, 1.5)
 		s:tube(-2.9, 3.05, -0.9, 2.4, WARM, 0.75)
-		s:tube(2.6, 3.0, -3.1, 1.6, WARM, 1.0)
+		s:tube(3.4, 3.0, -3.1, 1.6, WARM, 1.0)
 	end,
 	Play = function(s)
 		-- Two doors side by side. One is open to the street, the other has a chain on it.
@@ -580,6 +609,21 @@ function Garage.open(name: string)
 		set.folder.Parent = workspace
 		sets[name] = set
 	end
+end
+
+-- Another workshop just like the one of the main menu, somewhere else. For the opening film, which sets out from one.
+function Garage.copy(base: CFrame): Set
+	local set = newSet(0, "Copy")
+	set.base = base
+	builders.Main(set)
+	set.folder.Parent = workspace
+	return set
+end
+
+-- The one of the main menu itself.
+function Garage.main(): Set
+	Garage.open("Main")
+	return sets.Main
 end
 
 -- The set that is used for a room, which for a lorry or a trailer is a larger one.
