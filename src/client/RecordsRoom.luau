@@ -6,6 +6,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Badges = require(Shared.Scoring.Badges)
 local Records = require(Shared.Scoring.Records)
 local Kit = require("./Kit")
+local Motion = require("./Motion")
 local Shapes = require("./Shapes")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
@@ -175,9 +176,11 @@ function RecordsRoom.build(menu: any, tools: any)
 
 	on.tab = 0
 	local function turn(tab: number)
+		local way = if tab < on.tab then -1 else 1
 		on.tab = tab
 		on.tabs.choose(tab)
 		own.Visible, board.Visible, wall.Visible = tab == 1, tab == 2, tab == 3
+		Motion.push({ if tab == 1 then own elseif tab == 2 then board else wall }, way)
 		if tab == 1 then
 			local isMph = menu.stock.settings.mph == 1
 			for k, stat in Records.stats do

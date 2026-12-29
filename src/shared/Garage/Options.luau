@@ -14,6 +14,7 @@ Options.list = {
 	{ id = "time", name = "Time of day", about = "The night pays a tenth more", start = 4, choices = { { "Passing", 4 }, { "Day", 0 }, { "Sunset", 1 }, { "Night", 2 }, { "Morning", 3 } } },
 	{ id = "weather", name = "Weather", about = "Rain is slippery, and pays 15% more", start = 1, choices = { { "Dry", 0 }, { "Changing", 1 }, { "Rain", 2 } } },
 	{ id = "accent", name = "Menu colour", about = "The colour of buttons and of whatever is chosen", start = 0, choices = { { "Lime", 0 }, { "Pink", 1 }, { "Blue", 2 }, { "Orange", 3 }, { "Purple", 4 }, { "Red", 5 }, { "Mint", 6 }, { "White", 7 } } },
+	{ id = "motion", name = "Menu movement", about = "Sliding panels, dashes and a camera that breathes", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
 	{ id = "quality", name = "Picture", about = "Fast has fewer cars, lamps and drops", start = 0, choices = { { "Automatic", 0 }, { "Best", 1 }, { "Fast", 2 } } },
 	{ id = "sound", name = "Sound", about = "How loud everything is", start = 0.7, choices = { { "Off", 0 }, { "Quiet", 0.4 }, { "Normal", 0.7 }, { "Loud", 1 } } },
 	{ id = "engine", name = "Engine sound", about = "Your engine against the rest", start = 0.8, choices = { { "Off", 0 }, { "Soft", 0.45 }, { "Normal", 0.8 }, { "Loud", 1.2 } } },
@@ -33,7 +34,7 @@ Options.list = {
 -- The settings in the menu, page by page.
 Options.pages = {
 	{ name = "Game", ids = { "opens", "traffic", "time", "weather", "mph", "hints", "replay" } },
-	{ name = "Picture", ids = { "accent", "quality", "rush", "wide", "shake" } },
+	{ name = "Picture", ids = { "accent", "motion", "quality", "rush", "wide", "shake" } },
 	{ name = "Sound", ids = { "sound", "engine" } },
 	{ name = "Driving", ids = { "steering", "drift", "traction", "brakes", "rumble" } },
 }

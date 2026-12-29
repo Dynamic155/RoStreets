@@ -2,6 +2,7 @@
 -- What the driver needs to see: speed, gear, revs and nitrous, a key list, and on-screen pedals for touch.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local Motion = require("./Motion")
 local Style = require("./Style")
 
 local Hud = {}
@@ -149,7 +150,7 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 		tow = tow, towText = towText, towFill = towFill,
 		touch = touch, pads = pads, -- the buttons held on a phone, and what they look like
 		gui = gui, message = message, edge = edge, messageFor = 0, telemetry = telemetry, cards = cards, bodyText = bodyText,
-		speed = speed, unit = unit, gear = gear, revs = revs, tank = tank, left = left, blow = blow, blown = blown, status = status, help = help, isMph = false,
+		speed = speed, unit = unit, gear = gear, plate = plate, revs = revs, tank = tank, left = left, blow = blow, blown = blown, status = status, help = help, isMph = false,
 	}, Hud)
 end
 
@@ -219,7 +220,12 @@ function Hud.update(self: any, vehicle: any, dt: number, nitro: any, draft: any?
 	self.speed.Text = tostring(math.floor(vector.magnitude(vehicle.body:read().velocity) * rate + 0.5))
 	self.unit.Text = if self.isMph then "mph" else "km/h"
 	local drive = vehicle.drive
-	self.gear.Text = if drive.gear < 0 then "R" else tostring(drive.gear)
+	local gear = if drive.gear < 0 then "R" else tostring(drive.gear)
+	if gear ~= self.gear.Text then
+		self.gear.Text = gear
+		-- The plate is knocked by every shift.
+		Motion.bolt(self.plate)
+	end
 	local share = math.clamp(drive.rpm / drive.engine.maxRpm, 0, 1)
 	self.revs.Size = UDim2.fromScale(share, 1)
 	self.revs.BackgroundColor3 = if share > REDLINE then Style.red else Style.chalk

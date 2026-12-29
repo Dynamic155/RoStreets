@@ -162,6 +162,7 @@ The menus float over sets built from plain parts, high above the road. The car i
 - `server/Shop.luau` takes the money and decides, `client/Stock.luau` asks it, `client/Menu.luau` is what the player sees.
 - `client/Garage.luau` builds the rooms, `client/Style.luau` holds the look: colours, typeface and the accent that players choose in the settings.
 - `client/Kit.luau` has the building blocks of every screen (titles, tabs, lists, buttons, the bar with the keys), and `client/Shapes.luau` the slants, cut corners and icons they are cut from. Those come from one small picture, `tools/ui_atlas.py` draws it. The cars and wraps on the cards are from `tools/ui_cars.py` and `tools/ui_wraps.py`. A new wrap needs a line in the last one, or its card shows an icon.
+- `client/Motion.luau` is how things move: steel plates that slide in from the side they are mounted on, stop hard and leave quicker than they came. `client/Swipe.luau` has the shutter between garage and road, and the dash between two rooms. Sounds belong to the moment something lands.
 - Every screen has its own file (`CarsRoom`, `TuneRoom`, `SettingsRoom` and so on). `ABOVE` and `GROUPS` in `Menu.luau` say where Back leads and which screens share a title.
 - `Vehicle/Nitro.luau` is the nitrous tank.
 
@@ -240,6 +241,7 @@ luau -O2 --codegen tests/banks.luau     # into the sides of mountains, on their 
 luau -O2 --codegen tests/towing.luau    # trailers: pulling, stopping, bends, hills and reversing
 luau tests/score.luau         # what earns points, and the combo
 lune run tests/garage        # buying, painting and fitting, through the real menu and server
+lune run tests/motion       # how the screens move, and that nobody has to wait for it
 lune run tests/admin        # who may use the admin menu, and what it does
 lune run tests/cars          # buying, changing and taking apart every car
 lune run tests/main          # the main script itself, with every car and with trailers

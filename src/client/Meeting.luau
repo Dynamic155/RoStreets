@@ -1,169 +1,225 @@
 --!strict
--- The moment somebody meets the owner: headlights, a photograph slapped on the wall, and a stamp to prove it.
+-- The moment somebody meets the owner: headlights in the dark, a card with who it was, and what it unlocked.
+local AssetService = game:GetService("AssetService")
+local EncodingService = game:GetService("EncodingService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Owner = require(Shared.Scoring.Owner)
+local Unpack = require(Shared.Damage.Unpack)
+local Kit = require("./Kit")
+local Motion = require("./Motion")
+local Shapes = require("./Shapes")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
 local Meeting = {}
 Meeting.isOn = false
 
-local LASTS = 7.5 -- s
-local W, H = 1000, 620
-local CENTER = Enum.TextXAlignment.Center
-local Back, Quad, In = Enum.EasingStyle.Back, Enum.EasingStyle.Quad, Enum.EasingDirection.In
+local LONGEST = 30 -- s, if nobody ever presses a button
+local W, H = 1180, 664
+local CARD_W, CARD_H = 356, 446
+local Back, Quad, Linear = Enum.EasingStyle.Back, Enum.EasingStyle.Quad, Enum.EasingStyle.Linear
+local In, Out = Enum.EasingDirection.In, Enum.EasingDirection.Out
 
--- Lands on the wall with a thump: large and see-through at first, then its own size.
-local function slap(target: any, scale: UIScale, seconds: number)
-	target.Visible = true
-	scale.Scale = 2.6
-	Style.move(scale, seconds, { Scale = 1 }, Quad, In)
-end
-
-local function round(parent: Instance, size: number, props: any): any
-	local dot = Style.make("Frame", parent, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(size, size), BackgroundColor3 = Style.chalk })
-	Style.make("UICorner", dot, { CornerRadius = UDim.new(1, 0) })
-	for name, value in props do
-		dot[name] = value
+-- The owner as drawn for this, or the picture that Roblox has of them if this device has no room for ours.
+-- Returns it, and what to destroy afterwards.
+local function picture(parent: Instance, props: { [string]: any }): (any, any)
+	local label = Style.make("ImageLabel", parent, props)
+	label.BackgroundTransparency = 1
+	local made: any = nil
+	local ok = pcall(function()
+		local data = require(Shared.Interface.OwnerPicture) :: any
+		local size = Vector2.new(data.wide, data.tall)
+		local image = assert(AssetService:CreateEditableImage({ Size = size }), "no memory left for pictures")
+		image:WritePixelsBuffer(Vector2.zero, size, Unpack.open(EncodingService:Base64Decode(buffer.fromstring(data.data)), data.wide * data.tall))
+		made = image
+		local content = Content.fromObject(image)
+		label.ImageContent = content
+		label:SetAttribute("Owner", true)
+	end)
+	if not ok then
+		label.Image = `rbxthumb://type=AvatarBust&id={Owner.id}&w=420&h=420`
 	end
-	return dot
+	return label, made
 end
 
--- Yields until it is over or was tapped away. cash: what the badge paid.
+-- Yields until it was sent away. cash: what the badge paid.
 function Meeting.play(cash: number)
 	if Meeting.isOn then
 		return
 	end
 	Meeting.isOn = true
 	local rng = Random.new()
+	local isCalm = Motion.isCalm
+	local isDone = false
 	local gui = Style.screen("Meeting", 60, { ScreenInsets = Enum.ScreenInsets.None })
-	local isSkipped = false
-	local over = Style.make("TextButton", gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.ink, BackgroundTransparency = 1, ClipsDescendants = true })
+	-- Swallows every click, so that nothing behind it is pressed.
+	local over = Style.make("TextButton", gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(), BackgroundTransparency = 1, ClipsDescendants = true })
 	local start = os.clock()
-	local function skip()
-		if os.clock() - start > 1.2 then
-			isSkipped = true
+	local function finish()
+		-- Not by a key that was still held down from driving.
+		if os.clock() - start > 0.9 then
+			isDone = true
 		end
 	end
-	over.Activated:Connect(skip)
 	local keys = UserInputService.InputBegan:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.Keyboard or input.UserInputType == Enum.UserInputType.Gamepad1 then
-			skip()
+		if input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then
+			finish()
 		end
 	end)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-
-	-- Waits, unless it was tapped away.
 	local function rest(untilTime: number)
-		while not isSkipped and os.clock() - start < untilTime do
+		while not isDone and os.clock() - start < untilTime do
 			task.wait()
 		end
 	end
 
 	-- The night falls, and two headlights come out of it.
-	Style.move(over, 0.25, { BackgroundTransparency = 0.12 })
-	Sounds.play("gust", nil, 0.8, 0.7)
-	local stripes: { any } = {}
-	for i = 1, 16 do
-		local stripe = Style.make("Frame", over, {
-			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(1.05 + rng:NextNumber(0, 0.5), (i - 0.5) / 16), Rotation = -6, Size = UDim2.new(rng:NextNumber(0.2, 0.6), 0, 0, rng:NextInteger(2, 7)),
-			BackgroundColor3 = if i % 4 == 0 then Style.red elseif i % 3 == 0 then Style.tape else Style.chalk, BackgroundTransparency = rng:NextNumber(0.35, 0.75),
-		})
-		stripes[i] = stripe
-		Style.move(stripe, rng:NextNumber(0.45, 0.9), { Position = UDim2.fromScale(-1, (i - 0.5) / 16 + 0.1) }, Quad, In, i * 0.02)
-	end
-	for _, side in { -1, 1 } do
-		local lamp = round(over, 10, { Position = UDim2.fromScale(0.5 + side * 0.03, 0.5), BackgroundTransparency = 0.05 })
-		Style.move(lamp, 0.75, { Size = UDim2.fromOffset(900, 900), Position = UDim2.fromScale(0.5 + side * 0.42, 0.5), BackgroundTransparency = 1 }, Quad, In)
-	end
-	rest(0.62)
-	local flash = Style.make("Frame", over, { ZIndex = 9, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.chalk })
-	Style.move(flash, 0.5, { BackgroundTransparency = 1 })
-
-	-- Everything that stays hangs on this, so that it can shake and be swept off in one piece.
+	Style.move(over, 0.3, { BackgroundTransparency = 0.22 })
 	local wall = Style.make("Frame", over, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1 })
 	Style.fit(gui, wall)
-	local function shake(by: number)
-		wall.Position = UDim2.new(0.5, rng:NextNumber(-by, by), 0.5, by)
-		Style.move(wall, 0.35, { Position = UDim2.fromScale(0.5, 0.5) }, Enum.EasingStyle.Elastic)
-	end
-	-- The marks of two tires, right across.
-	for i, y in { 470, 520 } do
-		local mark = Style.make("Frame", wall, { Position = UDim2.fromOffset(-300, y + 40), Size = UDim2.fromOffset(0, 26), BackgroundColor3 = Style.ink, Rotation = -4, AnchorPoint = Vector2.new(0, 0.5) })
-		Style.move(mark, 0.5, { Size = UDim2.fromOffset(W + 600, 26) }, Quad, Enum.EasingDirection.Out, i * 0.05)
-	end
-
-	-- The photograph.
-	local photo = Style.make("Frame", wall, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(240, -420), Size = UDim2.fromOffset(340, 400), BackgroundColor3 = Style.paper, Rotation = -22 })
-	Style.make("Frame", photo, { ZIndex = 0, Position = UDim2.fromOffset(9, 11), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.5, Rotation = 1 })
-	Style.make("Frame", photo, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.paper })
-	local print_ = Style.make("ImageLabel", photo, {
-		ZIndex = 2, Position = UDim2.fromOffset(20, 20), Size = UDim2.fromOffset(300, 300), BackgroundColor3 = Style.tape, BackgroundTransparency = 0,
-		Image = `rbxthumb://type=AvatarHeadShot&id={Owner.id}&w=420&h=420`, ScaleType = Enum.ScaleType.Crop,
-	})
-	Style.words(photo, Owner.name, 44, Style.marker, Style.ink, 0, 330, 340, { ZIndex = 2, TextXAlignment = CENTER, Rotation = -2 })
-	Style.strip(photo, Style.tape, 5, { ZIndex = 3, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(170, 2), Size = UDim2.fromOffset(130, 34), Rotation = 3 })
-	Style.move(photo, 0.55, { Position = UDim2.fromOffset(240, 290), Rotation = -6 }, Back)
-	-- As if somebody had taken it just now.
-	local develop = Style.make("Frame", print_, { ZIndex = 3, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.chalk })
-	Style.move(develop, 1.1, { BackgroundTransparency = 1 }, Quad, Enum.EasingDirection.Out, 0.45)
-	rest(1.0)
-	Sounds.play("drop", nil, 0.7, 0.8)
-	shake(9)
-
-	-- What happened, one word after another.
-	local at = { { "You", 470, 96, 88, Style.chalk }, { "met", 672, 96, 88, Style.chalk }, { "the", 470, 192, 88, Style.chalk }, { "owner", 636, 180, 108, Style.tape } }
-	for i, word in at do
-		if isSkipped then
-			break
+	if not isCalm then
+		Sounds.play("gust", nil, 0.7, 0.75)
+		for i = 1, 12 do
+			local y = (i - 0.5) / 12
+			local streak = Shapes.slant(over, if i % 3 == 0 then Style.chalk else Style.accent, rng:NextInteger(3, 9), { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(1.05 + rng:NextNumber(0, 0.4), y), Size = UDim2.new(rng:NextNumber(0.15, 0.5), 0, 0, 8), Rotation = -8 })
+			Style.move(streak, rng:NextNumber(0.4, 0.7), { Position = UDim2.fromScale(-0.8, y + 0.2) }, Quad, In, i * 0.015)
 		end
-		local label = Style.words(wall, word[1] :: string, word[4] :: number, Style.marker, word[5] :: Color3, word[2] :: number, word[3] :: number, 420, { Rotation = -4, Visible = false, ZIndex = 4 })
-		Style.edge(label, 3)
-		slap(label, Style.make("UIScale", label, {}), 0.14)
-		rest(1.35 + i * 0.24 - 0.1)
-		Sounds.play("drop", nil, 0.45 + i * 0.1, 1.1 + i * 0.08)
-		shake(4 + i * 2)
+		for _, side in { -1, 1 } do
+			local lamp = Shapes.image(over, "disc", Style.chalk, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5 + side * 0.03, 0.55), Size = UDim2.fromOffset(12, 12), ZIndex = 8 })
+			Style.move(lamp, 0.55, { Size = UDim2.fromOffset(1100, 1100), Position = UDim2.fromScale(0.5 + side * 0.4, 0.55), ImageTransparency = 1 }, Quad, In)
+		end
+		rest(0.45)
 	end
-	local line = Style.words(wall, "The one who built all this. There is a car for you in the garage", 26, Style.text, Style.chalk, 476, 326, 480, { TextTransparency = 1 })
-	Style.edge(line)
-	Style.move(line, 0.4, { TextTransparency = 0 })
-	rest(2.9)
 
-	-- The stamp, with the day on it.
-	if not isSkipped then
-		local stamp = Style.make("Frame", wall, { ZIndex = 6, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(330, 368), Size = UDim2.fromOffset(230, 80), BackgroundColor3 = Style.paper, BackgroundTransparency = 0.12, Rotation = -13, Visible = false })
-		Style.make("UIStroke", stamp, { Color = Style.red, Thickness = 6, LineJoinMode = Enum.LineJoinMode.Miter })
-		Style.words(stamp, "In person", 35, Style.black, Style.red, 0, 4, 230, { ZIndex = 7, TextXAlignment = CENTER })
-		Style.words(stamp, os.date("%d %B %Y") :: string, 21, Style.bold, Style.red, 0, 48, 230, { ZIndex = 7, TextXAlignment = CENTER })
-		slap(stamp, Style.make("UIScale", stamp, {}), 0.18)
-		rest(3.08)
-		Sounds.play("crash2", nil, 0.35, 0.7)
-		shake(14)
+	-- The card. It hangs from its middle, so it can swing.
+	local home = UDim2.fromOffset(268, 332)
+	local card = Style.make("Frame", wall, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = home, Size = UDim2.fromOffset(CARD_W, CARD_H), Rotation = -6, ZIndex = 3 })
+	Shapes.panel(card, Style.accent, 30, { Position = UDim2.fromOffset(-10, -10), Size = UDim2.new(1, 20, 1, 20), ZIndex = 3 }, 3)
+	Shapes.panel(card, Style.chalk, 26, { Size = UDim2.fromScale(1, 1), ZIndex = 3 })
+	local photo = Style.make("Frame", card, { Position = UDim2.fromOffset(18, 28), Size = UDim2.fromOffset(320, 300), BackgroundTransparency = 1, ZIndex = 4 })
+	Shapes.panel(photo, Style.accent, 20, { Size = UDim2.fromScale(1, 1), ZIndex = 4 })
+	-- Streaks behind them. They stay inside, because a turned frame does not cut anything off.
+	for _, s in { { 34, 40, 150, 20 }, { 150, 74, 140, 30 }, { 14, 150, 120, 26 }, { 190, 196, 110, 18 }, { 40, 250, 170, 22 } } do
+		Shapes.slant(photo, Style.accent:Lerp(Style.ink, 0.55), s[4], { Position = UDim2.fromOffset(s[1], s[2]), Size = UDim2.fromOffset(s[3], s[4]), ZIndex = 5 })
 	end
-	local badge = Style.words(wall, "New badge", 26, Style.marker, Style.tape, 476, 396, 300, { Rotation = -2 })
-	Style.edge(badge)
-	local pay = Style.words(wall, `+${Style.count(cash)}`, 64, Style.marker, Style.chalk, 476, 420, 460, { Rotation = -2 })
-	Style.edge(pay, 2)
-	Sounds.play("buy", nil, 0.8)
+	local who, print_ = picture(photo, { Position = UDim2.fromOffset(0, -20), Size = UDim2.fromOffset(320, 320), ZIndex = 6 })
+	Shapes.image(card, "checkers", Style.shade, { Position = UDim2.fromOffset(20, 346), Size = UDim2.fromOffset(74, 22), ZIndex = 4 })
+	Style.heavy(Style.words(card, Owner.name:upper(), 60, Style.bold, Style.ink, 18, 324, CARD_W - 36, { TextXAlignment = Kit.CENTER, ZIndex = 5 }), 1.6)
+	Shapes.slant(card, Style.ink, 30, { Position = UDim2.fromOffset(74, 394), Size = UDim2.fromOffset(208, 30), ZIndex = 5 })
+	Style.words(card, "G A M E   O W N E R", 21, Style.bold, Style.accent, 74, 396, 208, { TextXAlignment = Kit.CENTER, ZIndex = 6 })
+	for i = 0, 2 do
+		Shapes.image(card, "slash", Style.ink, { Position = UDim2.fromOffset(284 + i * 14, 394), Size = UDim2.fromOffset(13, 30), ZIndex = 5 })
+	end
+	local function shake(by: number)
+		if not isCalm then
+			wall.Position = UDim2.new(0.5, rng:NextNumber(-by, by), 0.5, by)
+			Style.move(wall, 0.3, { Position = UDim2.fromScale(0.5, 0.5) }, Enum.EasingStyle.Elastic)
+		end
+	end
+	if not isCalm then
+		card.Position, card.Rotation = home - UDim2.fromOffset(820, 60), -24
+		Style.move(card, 0.5, { Position = home, Rotation = -6 }, Back)
+		-- They lean into the picture a moment after the card has stopped.
+		who.Position = UDim2.fromOffset(-30, 6)
+		Style.move(who, 0.7, { Position = UDim2.fromOffset(0, -20) }, Enum.EasingStyle.Quint, Out, 0.12)
+		rest(0.45 + 0.24)
+		Sounds.play("drop", nil, 0.6, 0.75)
+		shake(8)
+	end
+
+	-- What happened. Two halves come past each other like two cars, and stop in line.
+	local X = 548
+	local function from(target: any, way: number, wait: number, seconds: number?)
+		if not isCalm then
+			local at = target.Position
+			target.Position = at + UDim2.fromOffset(way * 1100, 0)
+			Style.move(target, seconds or 0.42, { Position = at }, Enum.EasingStyle.Quint, Out, wait)
+		end
+	end
+	local function group(y: number, h: number): any
+		return Style.make("Frame", wall, { BackgroundTransparency = 1, Position = UDim2.fromOffset(X, y), Size = UDim2.fromOffset(600, h), ZIndex = 4 })
+	end
+	local top = group(84, 34)
+	for i = 0, 2 do
+		Shapes.image(top, "slash", Style.accent, { Position = UDim2.fromOffset(i * 16, 3), Size = UDim2.fromOffset(14, 26), ImageTransparency = 0.5 - i * 0.25, ZIndex = 4 })
+	end
+	Shapes.slant(top, Style.ink, 32, { Position = UDim2.fromOffset(52, 0), Size = UDim2.fromOffset(238, 32), ZIndex = 4 })
+	Shapes.slant(top, Style.accent, 32, { Position = UDim2.fromOffset(52, 0), Size = UDim2.fromOffset(238, 32), ZIndex = 4 }, 1.5)
+	Style.words(top, "O W N E R   E N C O U N T E R", 18, Style.bold, Style.chalk, 52, 5, 238, { TextXAlignment = Kit.CENTER, ZIndex = 5 })
+	Style.make("Frame", top, { Position = UDim2.fromOffset(300, 15), Size = UDim2.fromOffset(230, 2), BackgroundColor3 = Style.accent, ZIndex = 4 })
+	from(top, 1, 0.1)
+	local first = group(122, 80)
+	Style.heavy(Style.words(first, "YOU MET", 96, Style.bold, Style.chalk, 8, -16, 420, { ZIndex = 5 }), 2.6)
+	Shapes.image(first, "checkers", Style.accent, { Position = UDim2.fromOffset(16 + Style.wide("YOU MET", 96) + 34, 18), Size = UDim2.fromOffset(120, 35), ImageTransparency = 0.25, ZIndex = 5 })
+	from(first, 1, 0)
+	local second = group(194, 84)
+	Style.heavy(Style.words(second, "THE OWNER", 108, Style.bold, Style.accent, 0, -18, 640, { ZIndex = 5 }), 3)
+	from(second, -1, 0.05)
+	local line = group(286, 40)
+	Style.words(line, "You met the creator of Slipstream Streets.", 27, Style.text, Style.chalk, 4, 0, 560, { ZIndex = 5 })
+	Style.make("Frame", line, { Position = UDim2.fromOffset(4, 38), Size = UDim2.fromOffset(500, 2), BackgroundColor3 = Style.chalk, ZIndex = 4 })
+	from(line, 1, 0.16)
+	task.delay(if isCalm then 0 else 0.22, function()
+		Sounds.play("drop", nil, 0.4, 1.15)
+	end)
+
+	-- What it is worth: this one is bolted on, after everything else is still.
+	rest(if isCalm then 0 else 1.25)
+	local prize = group(344, 104)
+	prize.Size = UDim2.fromOffset(560, 104)
+	Shapes.panel(prize, Style.ink, 22, { Size = UDim2.fromScale(1, 1), ZIndex = 4 })
+	Shapes.panel(prize, Style.accent, 22, { Size = UDim2.fromScale(1, 1), ZIndex = 4 }, 2)
+	Shapes.image(prize, "garage", Style.chalk, { Position = UDim2.fromOffset(38, 12), Size = UDim2.fromOffset(80, 80), ZIndex = 5 })
+	Style.make("Frame", prize, { Position = UDim2.fromOffset(142, 22), Size = UDim2.fromOffset(2, 60), BackgroundColor3 = Style.accent, ZIndex = 5 })
+	Style.heavy(Style.words(prize, "SPECIAL CAR UNLOCKED", 34, Style.bold, Style.chalk, 164, 16, 380, { ZIndex = 5 }), 0.8)
+	Style.words(prize, "Your reward is waiting in the garage.", 22, Style.text, Style.chalk, 164, 57, 380, { ZIndex = 5 })
+	if cash > 0 then
+		local pay = Kit.badge(prize, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0, 0), Size = UDim2.fromOffset(100, 28), ZIndex = 7 })
+		pay.set(`Badge  +${Style.count(cash)}`)
+	end
+	if isDone then
+		Sounds.play("buy", nil, 0.8)
+	else
+		Motion.bolt(prize, "buy")
+	end
+
+	rest(if isCalm then 0 else 1.5)
+	local go = Kit.button(wall, "", 736, 474, 372, 66, "main", finish, { ZIndex = 5 })
+	local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	if not isTouch then
+		Shapes.panel(go.press, Style.ink, 6, { Position = UDim2.fromOffset(44, 16), Size = UDim2.fromOffset(84, 34), ZIndex = 6 })
+		Style.words(go.press, "ENTER", 21, Style.bold, Style.chalk, 44, 20, 84, { TextXAlignment = Kit.CENTER, ZIndex = 7 })
+		Style.make("Frame", go.press, { Position = UDim2.fromOffset(146, 15), Size = UDim2.fromOffset(2, 36), BackgroundColor3 = Style.ink, ZIndex = 6 })
+	end
+	Style.heavy(Style.words(go.press, "CONTINUE", 42, Style.bold, Style.ink, if isTouch then 0 else 160, 7, if isTouch then 372 else 190, { TextXAlignment = Kit.CENTER, ZIndex = 6 }), 1.2)
+	from(go.press, 1, 0, 0.3)
 
 	-- And paper comes down like after a race that was won.
-	local colors = { Style.red, Style.tape, Color3.fromRGB(84, 176, 255), Style.chalk }
-	for i = 1, if isSkipped then 0 else 46 do
+	local colors = { Style.accent, Style.chalk, Style.accent:Lerp(Style.ink, 0.4) }
+	for i = 1, if isDone or isCalm then 0 else 34 do
 		local x = rng:NextNumber(0, 1)
-		local bit = Style.make("Frame", over, { ZIndex = 8, Position = UDim2.fromScale(x, -0.06), Size = UDim2.fromOffset(rng:NextInteger(8, 16), rng:NextInteger(12, 24)), BackgroundColor3 = colors[i % #colors + 1], Rotation = rng:NextInteger(0, 360) })
-		Style.move(bit, rng:NextNumber(2.2, 4), { Position = UDim2.fromScale(x + rng:NextNumber(-0.12, 0.12), 1.1), Rotation = rng:NextInteger(-720, 720) }, Enum.EasingStyle.Linear, nil, rng:NextNumber(0, 1.1))
+		local bit = Shapes.slant(over, colors[i % #colors + 1], 10, { ZIndex = 9, Position = UDim2.fromScale(x, -0.06), Size = UDim2.fromOffset(rng:NextInteger(10, 20), 10), Rotation = rng:NextInteger(0, 360) })
+		Style.move(bit, rng:NextNumber(2.2, 4), { Position = UDim2.fromScale(x + rng:NextNumber(-0.12, 0.12), 1.1), Rotation = rng:NextInteger(-720, 720) }, Linear, nil, rng:NextNumber(0, 1.1))
 	end
-	rest(LASTS)
+	rest(LONGEST)
 
-	-- Off it goes, the way the traffic went.
-	Sounds.play("gust", nil, 0.6, 1)
-	Style.move(wall, 0.4, { Position = UDim2.fromScale(-1, 0.6), Rotation = -8 }, Quad, In)
-	Style.move(over, 0.45, { BackgroundTransparency = 1 }, Quad, In)
-	task.wait(0.5)
+	-- Off it goes, quicker than it came: the card one way, the words the other.
+	Sounds.play("gust", nil, 0.5, 1.2)
+	if not isCalm then
+		Style.move(card, 0.22, { Position = home - UDim2.fromOffset(900, 0), Rotation = -20 }, Quad, In)
+		for _, piece in { top, first, second, line, prize, go.press } do
+			Style.move(piece, 0.22, { Position = piece.Position + UDim2.fromOffset(1100, 0) }, Quad, In)
+		end
+	end
+	Style.move(over, 0.3, { BackgroundTransparency = 1 }, Quad, In)
+	task.wait(if isCalm then 0 else 0.3)
 	keys:Disconnect()
 	gui:Destroy()
+	if print_ then
+		print_:Destroy()
+	end
 	Meeting.isOn = false
 end
 

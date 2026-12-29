@@ -32,6 +32,9 @@ function ChaseCamera.new(chassis: BasePart, car: any, driverX: number)
 		at = CFrame.identity,
 		lens = 50,
 		sway = Vector2.zero,
+		push = 0, -- in the garage: 1 dashes ahead, -1 has yet to arrive
+		isCalm = false, -- stands still in the garage
+		drift = 0,
 		pull = 0, -- how hard the car speeds up, -1 to 1, a moment late
 		bank = 0, -- the same sideways
 		last = Vector3.zero,
@@ -125,8 +128,16 @@ function ChaseCamera.update(self: any, dt: number)
 		local mouse = UserInputService:GetMouseLocation()
 		local wanted = if UserInputService.MouseEnabled then Vector2.new(math.clamp(mouse.X / screen.X - 0.5, -0.5, 0.5), math.clamp(mouse.Y / screen.Y - 0.5, -0.5, 0.5)) else Vector2.zero
 		self.sway = self.sway:Lerp(wanted, 1 - math.exp(-4 * dt))
-		camera.CFrame = self.at * CFrame.new(self.sway.X * 0.7, -self.sway.Y * 0.4, 0) * CFrame.Angles(-self.sway.Y * 0.02, -self.sway.X * 0.035, 0)
-		camera.FieldOfView = self.lens
+		if self.isCalm then
+			camera.CFrame, camera.FieldOfView = self.at, self.lens
+			return
+		end
+		-- And breathes, as if somebody held it.
+		self.drift += dt
+		local t, push = self.drift, self.push
+		local x, y = self.sway.X * 0.7 + math.sin(t * 0.31) * 0.10, -self.sway.Y * 0.4 + math.sin(t * 0.43) * 0.05
+		camera.CFrame = self.at * CFrame.new(x, y, -push * 5) * CFrame.Angles(-self.sway.Y * 0.02 + math.sin(t * 0.27) * 0.0025, -self.sway.X * 0.035 + math.sin(t * 0.21) * 0.004, 0)
+		camera.FieldOfView = self.lens + math.abs(push) * 16
 		return
 	end
 	-- What the driver's neck would feel. The camera falls back when the car pulls and closes in when it brakes.

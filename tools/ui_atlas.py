@@ -403,6 +403,33 @@ def _(p):
         p.line((x, 47), (x + (x - 32) * 0.14, 57), w=4)
 
 
+@icon("garage")
+def _(p):
+    p.poly((32, 5), (62, 22), (62, 29), (32, 13), (2, 29), (2, 22)); p.box(6, 24, 12, 58); p.box(52, 24, 58, 58)
+    p.poly((20, 40), (24, 30), (40, 30), (44, 40), (48, 43), (48, 54), (16, 54), (16, 43)); p.poly((24.5, 39), (27, 33.5), (37, 33.5), (39.5, 39), off=True)
+    p.box(18, 52, 24, 59, 1); p.box(40, 52, 46, 59, 1); p.disc(21, 46, 2.4, True); p.disc(43, 46, 2.4, True)
+
+
+@icon("search")
+def _(p):
+    p.ring(27, 27, 20, 6.5); p.line((42, 42), (56, 56), w=8)
+
+
+@icon("cross")
+def _(p):
+    p.line((14, 14), (50, 50), w=7.5); p.line((50, 14), (14, 50), w=7.5)
+
+
+# A strip of chequered flag that leans with everything else.
+image, d = canvas(150, 44)
+for row in range(2):
+    for k in range(6):
+        if (k + row) % 2 == 0:
+            x, y = k * 23 + (1 - row) * 6.5 + 1, row * 22
+            d.polygon([((x + 6.5) * S, y * S), ((x + 29.5) * S, y * S), ((x + 23) * S, (y + 22) * S), (x * S, (y + 22) * S)], fill=255)
+put("checkers", shrink(image))
+
+
 def main():
     alpha = np.array(sheet)
     used = shelf[1] + shelf[2]

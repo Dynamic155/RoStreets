@@ -15,6 +15,7 @@ Records.boards = {
 	{ key = "highway", name = "Highway", kind = "points", about = "Most points on the highway" },
 	{ key = "clock", name = "Time attack", kind = "way", about = "Furthest against the clock" },
 	{ key = "chase", name = "Police chase", kind = "time", about = "Longest on the run" },
+	{ key = "played", name = "Time played", kind = "time", about = "In the game, all visits together" },
 	{ key = "metres", name = "Distance", kind = "way", about = "All runs put together" },
 	{ key = "earned", name = "Money", kind = "money", about = "Earned by driving" },
 } :: { Board }
@@ -23,7 +24,7 @@ Records.boards = {
 Records.stats = {
 	{ key = "best", name = "Best run", kind = "points" }, { key = "farthest", name = "Longest run", kind = "way" }, { key = "metres", name = "Total distance", kind = "way" },
 	{ key = "highway", name = "Best on the highway", kind = "points" }, { key = "clock", name = "Time attack", kind = "way" }, { key = "chase", name = "Longest chase", kind = "time" },
-	{ key = "seconds", name = "Time on the road", kind = "time" }, { key = "earned", name = "Money earned", kind = "money" }, { key = "runs", name = "Runs", kind = "count" },
+	{ key = "played", name = "Time played", kind = "time" }, { key = "seconds", name = "Time on the road", kind = "time" }, { key = "earned", name = "Money earned", kind = "money" }, { key = "runs", name = "Runs", kind = "count" },
 	{ key = "wrecks", name = "Wrecks", kind = "count" }, { key = "top", name = "Top speed", kind = "speed" }, { key = "combo", name = "Best combo", kind = "combo" },
 	{ key = "misses", name = "Near misses", kind = "count" }, { key = "slings", name = "Slingshots", kind = "count" }, { key = "drift", name = "Longest drift", kind = "seconds" },
 	{ key = "sideways", name = "Time sideways", kind = "time" }, { key = "against", name = "Time on the wrong side", kind = "time" },

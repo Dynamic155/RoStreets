@@ -40,7 +40,10 @@ local function run()
 		local modes = gui.Parent:FindFirstChild("ModeHud")
 		local down = if gui.Parent:FindFirstChild("FirstDrive") or (modes and modes.Enabled) then 236 else 22
 		Style.move(tag, 0.45, { Position = UDim2.new(0.5, 0, 0, down) }, Enum.EasingStyle.Back)
-		Sounds.play("buy", nil, 0.7)
+		-- When it has come to a stop.
+		task.delay(0.22, function()
+			Sounds.play("buy", nil, 0.7)
+		end)
 		task.wait(STAYS)
 		Style.move(tag, 0.3, { Position = UDim2.new(0.5, 0, 0, -140) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		task.wait(0.4)

@@ -18,6 +18,7 @@ local Market = require("./Market")
 local CarsRoom = require("./CarsRoom")
 local GuideRoom = require("./GuideRoom")
 local Kit = require("./Kit")
+local Motion = require("./Motion")
 local LobbyRoom = require("./LobbyRoom")
 local RecordsRoom = require("./RecordsRoom")
 local SettingsRoom = require("./SettingsRoom")
@@ -340,6 +341,9 @@ local function buildMain(self: any)
 		for k, row in on.rows do
 			local isHere = k == i
 			local color = if isHere then Style.ink else Style.chalk
+			if k == 1 and row.icon then
+				Style.move(row.icon, 0.14, { Position = UDim2.fromOffset(if isHere then 254 else 244, 14) })
+			end
 			row.label.TextColor3 = color
 			row.label:FindFirstChildOfClass("UIStroke").Color = color
 			if row.icon then
@@ -350,6 +354,12 @@ local function buildMain(self: any)
 				Style.paint(row.edge, if isHere then Style.accent else Style.line)
 			else
 				row.fill.Visible = isHere
+				-- The plate shoots in from the left, and the word makes room for it.
+				if isHere and not isAtOnce and not Motion.isCalm then
+					row.fill.Size = UDim2.new(0.12, 0, 1, 0)
+					Style.move(row.fill, 0.14, { Size = UDim2.fromScale(1, 1) })
+				end
+				Style.move(row.label, 0.12, { Position = UDim2.fromOffset((if k == #on.rows then 58 else 38) + (if isHere then 10 else 0), 0) })
 			end
 		end
 	end
@@ -431,6 +441,13 @@ local function buildPlay(self: any)
 		Sounds.play("click")
 		self:go("Guide")
 	end)
+	function on.open()
+		local cards = {}
+		for i, card in on.cards do
+			cards[i] = card.press
+		end
+		Motion.push(cards, 1)
+	end
 	function on.key(key: Enum.KeyCode)
 		local way = Kit.side(key) + Kit.way(key)
 		if way ~= 0 then
@@ -783,6 +800,7 @@ function Menu.turnTab(self: any, i: number, isNew: boolean?)
 	local page = bookOf(self).pages[self.page]
 	local tabs = tabsOf(self, page)
 	-- Colours for a wrap only make sense with a wrap on.
+	local way = if i < self.tab and not isNew then -1 else 1
 	local count = if page.id == "wraps" and (self.stock.garage.paint.wrap == "" or Catalog.pictures[self.stock.garage.paint.wrap]) then 1 else #tabs
 	i = math.clamp(i, 1, count)
 	if i == self.tab and not isNew then
@@ -830,6 +848,14 @@ function Menu.turnTab(self: any, i: number, isNew: boolean?)
 	end
 	self:refresh()
 	self:look()
+	-- The new goods are pushed along the counter from the side of their tab.
+	local cards = {}
+	for _, tag in if list then on.tags else on.chips do
+		if tag.frame.Visible then
+			table.insert(cards, tag.frame)
+		end
+	end
+	Motion.push(cards, way)
 end
 
 -- The pass that what is being looked at comes with, if it is missing.
@@ -1030,9 +1056,12 @@ function Menu.take(self: any)
 			self.stock:paint(paint)
 		elseif list then
 			self.stock:fit(what, thing.id)
-			task.delay(0.25, function()
+			local tag = on.tags[self.pick - (on.first or 0)]
+			if tag then
+				Motion.bolt(tag.frame, "fit")
+			else
 				Sounds.play("fit")
-			end)
+			end
 		end
 		-- Somebody quick may have gone on already.
 		if self.room == "Customize" and (pick ~= self.pick or tab ~= self.tab or page ~= self.page) then
@@ -1116,7 +1145,20 @@ end
 local function enter(self: any, name: string, isNear: boolean?)
 	local old: any = self.screens[self.room or ""]
 	if old then
-		old.root.Visible = false
+		local wait = if isNear and self.room ~= name then Motion.leave(old, true) else 0
+		if wait > 0 then
+			-- Out of the way of the new one at once, gone a moment later.
+			if old.group then
+				old.top.Visible = false
+			end
+			task.delay(wait, function()
+				if self.screens[self.room or ""] ~= old then
+					old.root.Visible = false
+				end
+			end)
+		else
+			old.root.Visible = false
+		end
 		if old.close then
 			(old :: any).close()
 		end
@@ -1139,9 +1181,8 @@ local function enter(self: any, name: string, isNear: boolean?)
 		begin()
 	end
 	on.root.Visible = true
-	-- Everything slides into its place.
-	on.root.Position = UDim2.fromOffset(-46, 0)
-	Style.move(on.root, if isNear then 0.25 else 0.45, { Position = UDim2.fromOffset(0, 0) })
+	on.top.Visible = true
+	Motion.arrive(on, isNear)
 	self:count()
 	self:look(not isNear)
 end
@@ -1177,7 +1218,7 @@ function Menu.shelf(self: any, page: string, tab: number)
 		end
 		enter(self, "Customize")
 		self:turnTab(tab)
-	end)
+	end, false, self.camera)
 end
 
 -- To another room: behind the swipe if it is somewhere else, at once if it is the same corner of the workshop.
@@ -1193,9 +1234,13 @@ function Menu.go(self: any, name: string, back: boolean?)
 		enter(self, name, true)
 		return
 	end
+	local on = self.screens[self.room or ""]
+	if on then
+		Motion.leave(on)
+	end
 	Swipe.run(function()
 		enter(self, name)
-	end, back)
+	end, back, self.camera)
 end
 
 -- One step up from wherever this is.

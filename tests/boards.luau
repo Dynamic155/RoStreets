@@ -77,6 +77,21 @@ local test = table.clone(run) test.total, test.isTest = 900000, true
 local answer = finish(test)
 check("an admin trying things out sets no records", r.best == before.best and r.runs == before.runs and r.earned == before.earned and answer.isBest == false and answer.earned > 0)
 
+do
+	-- Time in the game: from what is known of before, and on with the clock, runs or no runs.
+	stored.Player_31 = { cash = 100, runs = 3, seconds = 700 }
+	local old = join(31)
+	check("whoever played before starts with the time on the road", Save.get(old).played == 700)
+	task.wait(0.4)
+	Save.clock(old)
+	local played = Save.get(old).played
+	check("and it goes on in the garage as well", played > 700.3 and played < 702 and Save.get(old).seconds == 700, played)
+	Save.leave(old)
+	check("it is saved on the way out", stored.Player_31.played >= played, stored.Player_31.played)
+	here[31] = nil
+	sets_ = 0
+end
+
 -- ---------------------------------------------------------------- The boards
 Save.keep(p)
 check("a save puts them on the boards", sorted.Board_best["7"] == 12000 and sorted.Board_metres["7"] == 9400 and sorted.Board_earned["7"] == 2400 and sets_ == 4)
@@ -137,7 +152,7 @@ check("a board says it is on its way", on.sheetBoard.Visible and on.note.Text ==
 task.wait(0.4)
 check("then shows everybody", on.lines[1].name.Text == "Live 7" and on.lines[1].value.Text == "26,100" and on.lines[2].name.Text == "Driver 1130" and on.note.Text == "", on.lines[1].name.Text)
 check("and oneself at the foot", on.myPlace.Text == "1." and on.myValue.Text == "26,100")
-for _ = 1, 5 do on.key(Key.Down) end
+for _ = 1, 6 do on.key(Key.Down) end
 task.wait(0.8)
 check("turning the pages quickly shows the last one", on.title.Text == "DISTANCE" and on.lines[1].value.Text == "9.4 km" and not on.lines[2].row.Visible, on.lines[1].value.Text)
 on.key(Key.Right) on.key(Key.Left)

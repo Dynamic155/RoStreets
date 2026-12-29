@@ -1,6 +1,7 @@
 --!strict
 -- The building blocks of the menus: titles, buttons, tabs, lists that keep what is chosen in sight, and the bar with the
 -- keys. How they look is in Style, what they are cut from in Shapes. Sizes are for a screen 720 high.
+local Motion = require("./Motion")
 local Shapes = require("./Shapes")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
@@ -92,7 +93,7 @@ function Kit.keys(menu: any, on: any, list: { { any } })
 	return bar
 end
 
--- A slanted button. kind: "main" for the one thing to do here, "quiet" for anything else.
+-- A slanted button. kind: "main" for the one thing to do here, "danger" for what cannot be undone, "quiet" for the rest.
 -- Returns it with set(text, isLive) and paint.
 function Kit.button(parent: Instance, text: string, x: number, y: number, w: number, h: number, kind: string, run: () -> (), props: Props?): any
 	local press = Style.make("TextButton", parent, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), ZIndex = 4 })
@@ -102,9 +103,10 @@ function Kit.button(parent: Instance, text: string, x: number, y: number, w: num
 	local z = press.ZIndex
 	local isMain = kind == "main"
 	local fill = Shapes.slant(press, if isMain then Style.accent else Style.ink, h, { Size = UDim2.fromScale(1, 1), ZIndex = z })
-	local edge = if isMain then nil else Shapes.slant(press, Style.line, h, { Size = UDim2.fromScale(1, 1), ZIndex = z }, 2)
+	local rest = if kind == "danger" then Style.red else Style.line
+	local edge = if isMain then nil else Shapes.slant(press, rest, h, { Size = UDim2.fromScale(1, 1), ZIndex = z }, 2)
 	local size = math.min(math.floor(h * 0.62), 34)
-	local label = Style.words(press, text:upper(), size, Style.bold, if isMain then Style.ink else Style.chalk, 0, 0, 0, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, ZIndex = z + 1 })
+	local label = Style.words(press, text:upper(), size, Style.bold, if isMain then Style.ink elseif kind == "danger" then Style.red:Lerp(Style.chalk, 0.35) else Style.chalk, 0, 0, 0, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, ZIndex = z + 1 })
 	local made: any = { press = press, label = label, isLive = true }
 	local isOver = false
 	local function draw()
@@ -112,7 +114,7 @@ function Kit.button(parent: Instance, text: string, x: number, y: number, w: num
 			Style.paint(fill, if not made.isLive then Style.metal elseif isOver then Style.chalk else Style.accent)
 			label.TextColor3 = if made.isLive then Style.ink else Style.grey
 		else
-			Style.paint(edge, if isOver then Style.accent else Style.line)
+			Style.paint(edge, if not isOver then rest elseif kind == "danger" then Style.chalk else Style.accent)
 		end
 	end
 	if isMain then
@@ -126,7 +128,10 @@ function Kit.button(parent: Instance, text: string, x: number, y: number, w: num
 		isOver = false
 		draw()
 	end)
-	press.Activated:Connect(run)
+	press.Activated:Connect(function()
+		Motion.click(press)
+		run()
+	end)
 	-- isLive: whether pressing it does anything.
 	function made.set(words: string, isLive: boolean?)
 		label.Text = words:upper()
@@ -144,14 +149,19 @@ end
 function Kit.tabs(parent: Instance, names: { string }, x: number, y: number, w: number, h: number, onPick: (number) -> (), keys: { string }?): any
 	local made: any = { at = 0, tabs = {} }
 	local each = (w - 6 * (#names - 1)) / math.max(#names, 1)
+	local function place(i: number): UDim2
+		return UDim2.fromOffset(math.floor(x + (i - 1) * (each + 6)), y)
+	end
+	-- One plate for all of them, that slides to whichever is chosen: it shows where one came from.
+	local plate = Shapes.slant(parent, Style.accent, h, { Position = place(1), Size = UDim2.fromOffset(math.floor(each), h), ZIndex = 5, Visible = false })
 	for i, name in names do
-		local press = Style.make("TextButton", parent, { Position = UDim2.fromOffset(math.floor(x + (i - 1) * (each + 6)), y), Size = UDim2.fromOffset(math.floor(each), h), ZIndex = 4 })
-		local fill = Shapes.slant(press, Style.ink, h, { Size = UDim2.fromScale(1, 1), ZIndex = 4 })
-		local edge = Shapes.slant(press, Style.line, h, { Size = UDim2.fromScale(1, 1), ZIndex = 4 }, 1.5)
+		local press = Style.make("TextButton", parent, { Position = place(i), Size = UDim2.fromOffset(math.floor(each), h), ZIndex = 6 })
+		Shapes.slant(parent, Style.ink, h, { Position = place(i), Size = UDim2.fromOffset(math.floor(each), h), ZIndex = 4 })
+		local edge = Shapes.slant(press, Style.line, h, { Size = UDim2.fromScale(1, 1), ZIndex = 6 }, 1.5)
 		local size = math.min(math.floor(h * 0.62), math.floor((each - (if keys then 66 else 26)) / math.max(Style.wide(name:upper(), 1), 0.1)), 26)
-		local label = Style.words(press, name:upper(), size, Style.bold, Style.chalk, 0, 0, 0, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, ZIndex = 5 })
+		local label = Style.words(press, name:upper(), size, Style.bold, Style.chalk, 0, 0, 0, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, ZIndex = 7 })
 		if keys then
-			Kit.cap(press, keys[i], 0, 0, Style.grey, 18, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.5, 0), ZIndex = 6 })
+			Kit.cap(press, keys[i], 0, 0, Style.grey, 18, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.5, 0), ZIndex = 7 })
 			label.Position = UDim2.fromOffset(-10, 0)
 		end
 		press.MouseEnter:Connect(function()
@@ -166,12 +176,17 @@ function Kit.tabs(parent: Instance, names: { string }, x: number, y: number, w: 
 			Sounds.play("click", nil, 0.8)
 			onPick(i)
 		end)
-		made.tabs[i] = { press = press, fill = fill, edge = edge, label = label }
+		made.tabs[i] = { press = press, edge = edge, label = label }
 	end
 	function made.choose(i: number)
+		if plate.Visible and made.at ~= i and not Motion.isCalm then
+			Style.move(plate, 0.2, { Position = place(i) })
+		else
+			plate.Position = place(i)
+		end
+		plate.Visible = true
 		made.at = i
 		for k, tab in made.tabs do
-			Style.paint(tab.fill, if k == i then Style.accent else Style.ink)
 			Style.paint(tab.edge, if k == i then Style.accent else Style.line)
 			tab.label.TextColor3 = if k == i then Style.ink else Style.chalk
 			local cap = tab.press:FindFirstChildOfClass("Frame")
@@ -272,13 +287,14 @@ function Kit.rail(parent: Instance, entries: { any }, x: number, y: number, w: n
 		ScrollBarThickness = if isLong then 6 else 0, ScrollBarImageColor3 = Style.accent, ElasticBehavior = Enum.ElasticBehavior.Never, ZIndex = 3,
 	})
 	local made: any = { at = 0, rows = {}, roll = roll }
+	local inner = if isLong then w - 10 else w
+	local plate = Shapes.panel(roll, Style.accent, 7, { Size = UDim2.fromOffset(inner, step - 2), ZIndex = 3, Visible = false })
 	local size = math.min(math.floor(step * 0.66), 25)
 	for i, entry in entries do
-		local row = Style.make("TextButton", roll, { Position = UDim2.fromOffset(0, (i - 1) * step), Size = UDim2.fromOffset(if isLong then w - 10 else w, step - 2), ZIndex = 3 })
-		local fill = Shapes.panel(row, Style.accent, 7, { Size = UDim2.fromScale(1, 1), ZIndex = 3, Visible = false })
+		local row = Style.make("TextButton", roll, { Position = UDim2.fromOffset(0, (i - 1) * step), Size = UDim2.fromOffset(inner, step - 2), ZIndex = 4 })
 		local icon = if entry.icon then Kit.icon(row, entry.icon, 12, 0, 1, Style.accent, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0), Size = UDim2.fromOffset(size, size), ZIndex = 5 }) else nil
 		local label = Style.words(row, entry.name:upper(), size, Style.bold, Style.chalk, if icon then 22 + size else 16, 0, 0, { Size = UDim2.new(1, -24, 1, 0), ZIndex = 5 })
-		made.rows[i] = { press = row, fill = fill, icon = icon, label = label }
+		made.rows[i] = { press = row, icon = icon, label = label }
 		row.MouseEnter:Connect(function()
 			if made.at ~= i then
 				label.TextColor3 = Style.accent
@@ -295,9 +311,15 @@ function Kit.rail(parent: Instance, entries: { any }, x: number, y: number, w: n
 	function made.choose(i: number, isAtOnce: boolean?): boolean
 		local isNew = i ~= made.at
 		made.at = i
+		local goal = UDim2.fromOffset(0, (i - 1) * step)
+		if plate.Visible and isNew and not Motion.isCalm then
+			Style.move(plate, 0.16, { Position = goal })
+		else
+			plate.Position = goal
+		end
+		plate.Visible = true
 		for k, row in made.rows do
 			local isHere = k == i
-			row.fill.Visible = isHere
 			row.label.TextColor3 = if isHere then Style.ink else Style.chalk
 			if row.icon then
 				Style.paint(row.icon, if isHere then Style.ink else Style.accent)
@@ -369,7 +391,7 @@ function Kit.bar(parent: Instance, x: number, y: number, w: number, h: number): 
 	local back = Style.make("Frame", parent, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = Style.metal, ZIndex = 4 })
 	local fill = Style.make("Frame", back, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.accent, ZIndex = 5 })
 	return { back = back, set = function(share: number)
-		fill.Size = UDim2.fromScale(math.clamp(share, 0, 1), 1)
+		Style.move(fill, 0.45, { Size = UDim2.fromScale(math.clamp(share, 0, 1), 1) })
 	end, fill = fill }
 end
 

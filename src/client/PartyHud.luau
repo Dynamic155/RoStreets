@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Rules = require(ReplicatedStorage:WaitForChild("Shared").Net.Rules)
+local Motion = require("./Motion")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
@@ -234,9 +235,7 @@ function PartyHud.show(self: any, party: any)
 	self.lobby.Position = UDim2.fromOffset(if party:isHost() then 278 else 157, 464)
 	if not self.card.Visible then
 		self.card.Visible = true
-		self.card.Position = UDim2.fromScale(0.5, 1.6)
-		Style.move(self.card, 0.5, { Position = UDim2.fromScale(0.5, 0.5) })
-		Sounds.play("stamp")
+		Motion.land(self.card, "stamp")
 	end
 end
 

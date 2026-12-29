@@ -5,15 +5,20 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Stats = game:GetService("Stats")
 local UserInputService = game:GetService("UserInputService")
+local Kit = require("./Kit")
+local Motion = require("./Motion")
+local Shapes = require("./Shapes")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
 local AdminMenu = {}
 AdminMenu.__index = AdminMenu
 
-local WIDE, TALL, PAD = 420, 656, 24
+local WIDE, TALL, PAD = 540, 588, 26
 local INNER = WIDE - PAD * 2
+local GAP = 8
 local CENTER = Enum.TextXAlignment.Center
+local Quint, Quad = Enum.EasingStyle.Quint, Enum.EasingStyle.Quad
 local ZONES = 10 -- wakes drawn at once
 local M = 0.28
 
@@ -47,138 +52,217 @@ function AdminMenu.new(parts: any)
 		zones = {} :: { BasePart },
 	}, AdminMenu)
 
-	local opener = Style.make("TextButton", gui, {
-		-- On a phone the dials are at the top.
-		AnchorPoint = Vector2.new(0.5, if isTouch then 1 else 0), Position = UDim2.new(0.5, 0, if isTouch then 1 else 0, if isTouch then -6 else 6), Size = UDim2.fromOffset(92, 28), Text = if isTouch then "Admin" else "Admin   P", TextSize = 15, FontFace = Style.bold, BackgroundColor3 = Style.ink, BackgroundTransparency = 0.35,
-	})
-	opener.Activated:Connect(function()
+	local opener = Kit.button(gui, if isTouch then "Admin" else "Admin   P", 0, 0, 112, 28, "quiet", function()
 		self:toggle()
-	end)
+		-- On a phone the dials are at the top.
+	end, { AnchorPoint = Vector2.new(0.5, if isTouch then 1 else 0), Position = UDim2.new(0.5, 0, if isTouch then 1 else 0, if isTouch then -6 else 6) })
+	self.opener = opener.press
 
-	local place = Style.corner(gui, 1, 0.5, WIDE + 60, TALL + 40)
-	local card = Style.make("Frame", place, { Position = UDim2.fromOffset(30, 20), Size = UDim2.fromOffset(WIDE, TALL), BackgroundColor3 = Style.paper, Active = true })
+	local place = Style.corner(gui, 1, 0.5, WIDE + 40, TALL + 40)
+	local card = Style.make("Frame", place, { BackgroundTransparency = 1, Position = UDim2.fromOffset(20, 20), Size = UDim2.fromOffset(WIDE, TALL), Active = true, ZIndex = 2 })
+	Shapes.panel(card, Style.ink, 28, { Size = UDim2.fromScale(1, 1), ZIndex = 2 })
+	Shapes.panel(card, Style.line, 28, { Size = UDim2.fromScale(1, 1), ZIndex = 2 }, 1.5)
+	-- The two cut corners in the accent.
+	Shapes.image(card, "cutTopLine", Style.accent, { Size = UDim2.fromOffset(30, 30), ZIndex = 3 })
+	Shapes.image(card, "cutLowLine", Style.accent, { Position = UDim2.new(1, -30, 1, -30), Size = UDim2.fromOffset(30, 30), ZIndex = 3 })
 	place.Visible = false
 	self.place = place
 
-	local function button(text: string, x: number, y: number, w: number, run: (any) -> (), color: Color3?): any
-		local b = Style.make("TextButton", card, {
-			Text = text, TextSize = 16, FontFace = Style.bold, TextXAlignment = CENTER, BackgroundTransparency = 0, BackgroundColor3 = color or Style.ink, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, 30),
-		})
-		b.Activated:Connect(function()
-			Sounds.play("click", nil, 0.8)
-			run(b)
-		end)
-		return b
-	end
-	-- A row of buttons that share the width.
-	local function row(y: number, list: { any })
-		local gap = 6
-		local w = (INNER - gap * (#list - 1)) / #list
-		for i, item in list do
-			button(item.text, PAD + (i - 1) * (w + gap), y, w, item.run, item.color)
+	-- Buttons beside each other that share the width. list: { text, run, kind? }
+	local function row(parent: Instance, x: number, y: number, w: number, list: { any }, h: number?): { any }
+		local each = (w - GAP * (#list - 1)) / #list
+		local made = {}
+		for k, item in list do
+			local button: any
+			button = Kit.button(parent, item.text, math.floor(x + (k - 1) * (each + GAP)), y, math.floor(each), h or 40, item.kind or "quiet", function()
+				Sounds.play("click", nil, 0.8)
+				item.run(button)
+			end)
+			-- Long words on short buttons.
+			local size = math.min(21, math.floor((each - 24) / math.max(Style.wide(item.text:upper(), 1), 0.1)))
+			button.label.TextSize = size
+			made[k] = button
 		end
+		return made
 	end
-	local function heading(text: string, y: number)
-		Style.words(card, text, 16, Style.black, Style.ink, PAD, y, INNER)
-		Style.make("Frame", card, { Position = UDim2.fromOffset(PAD, y + 21), Size = UDim2.fromOffset(INNER, 2), BackgroundColor3 = Style.ink })
+	-- A frame with a title on its edge. Returns what to put things on.
+	local function section(parent: Instance, text: string, y: number, h: number): any
+		Style.heavy(Style.words(parent, text:upper(), 24, Style.bold, Style.chalk, 8, y, 300, { ZIndex = 4 }), 0.6)
+		local at = 8 + Style.wide(text:upper(), 24) + 14
+		Style.make("Frame", parent, { Position = UDim2.fromOffset(at, y + 16), Size = UDim2.fromOffset(INNER - at, 2), BackgroundColor3 = Style.accent, ZIndex = 4 })
+		local box = Style.make("Frame", parent, { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, y + 34), Size = UDim2.fromOffset(INNER, h), ZIndex = 3 })
+		Shapes.panel(box, Style.panel, 12, { Size = UDim2.fromScale(1, 1), ZIndex = 3 })
+		Shapes.panel(box, Style.line, 12, { Size = UDim2.fromScale(1, 1), ZIndex = 3 }, 1)
+		return box
+	end
+	local function field(parent: Instance, x: number, y: number, w: number, hint: string): any
+		local holder = Style.make("Frame", parent, { BackgroundTransparency = 1, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, 40), ZIndex = 4 })
+		Shapes.panel(holder, Style.metal, 7, { Size = UDim2.fromScale(1, 1), ZIndex = 4 })
+		Shapes.panel(holder, Style.line, 7, { Size = UDim2.fromScale(1, 1), ZIndex = 4 }, 1)
+		return Style.make("TextBox", holder, { Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -20, 1, 0), FontFace = Style.bold, TextSize = 19, PlaceholderText = hint, PlaceholderColor3 = Style.grey, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ZIndex = 6 })
 	end
 
-	Style.words(card, "Admin", 32, Style.black, Style.ink, PAD, 10, 130)
-	button("Close", WIDE - PAD - 70, 16, 70, function()
-		self:toggle()
-	end)
-
-	button("Bugs", WIDE - PAD - 146, 16, 70, function()
-		self:toggle()
-		task.spawn(self.onBugs)
-	end)
-	button("Meet me", WIDE - PAD - 236, 16, 84, function()
+	-- The head: what this is, the two that open something else, and the way out.
+	Kit.icon(card, "slash", PAD, 20, 1, Style.accent, { Size = UDim2.fromOffset(18, 48), ZIndex = 4 })
+	Style.heavy(Style.words(card, "ADMIN CONTROL", 38, Style.bold, Style.chalk, PAD + 26, 10, 280, { ZIndex = 4 }), 1)
+	Style.words(card, "S L I P S T R E A M   S T R E E T S", 15, Style.bold, Style.accent, PAD + 24, 52, 280, { ZIndex = 4 })
+	row(card, 296, 26, 196, { { text = "Meet me", run = function()
 		self:toggle()
 		task.spawn(self.onMeet)
+	end }, { text = "Bugs", run = function()
+		self:toggle()
+		task.spawn(self.onBugs)
+	end } }, 32)
+	local cross = Style.make("TextButton", card, { Position = UDim2.fromOffset(WIDE - 42, 10), Size = UDim2.fromOffset(34, 34), ZIndex = 5 })
+	Kit.icon(cross, "cross", 8, 8, 18, Style.chalk, { ZIndex = 5 })
+	cross.Activated:Connect(function()
+		self:toggle()
 	end)
 
-	heading("Player", 56)
-	button("<", PAD, 84, 34, function()
-		self:turn(-1)
+	-- A page for each tab.
+	local pages: { any } = {}
+	for k = 1, 4 do
+		pages[k] = Style.make("Frame", card, { BackgroundTransparency = 1, Position = UDim2.fromOffset(PAD, 134), Size = UDim2.fromOffset(INNER, 420), Visible = false, ZIndex = 3 })
+	end
+	self.pages = pages
+	self.tabs = Kit.tabs(card, { "Player", "Testing", "Vehicle", "World" }, PAD, 86, INNER, 38, function(k)
+		self:show(k)
 	end)
-	button(">", WIDE - PAD - 34, 84, 34, function()
-		self:turn(1)
-	end)
-	self.name = Style.words(card, "", 18, Style.bold, Style.ink, PAD + 40, 87, INNER - 80, { TextXAlignment = CENTER })
 
-	heading("Money and parts", 122)
-	local box = Style.make("TextBox", card, {
-		Position = UDim2.fromOffset(PAD, 150), Size = UDim2.fromOffset(150, 30), BackgroundTransparency = 0, BackgroundColor3 = Style.shade, TextColor3 = Style.ink, FontFace = Style.bold, TextSize = 17, PlaceholderText = "25000 or 25k", ClearTextOnFocus = false,
-	})
+	-- ---- Who it is about, their money and their progress.
+	local player = pages[1]
+	local chosen = section(player, "Selected player", 0, 78)
+	for _, way in { -1, 1 } do
+		local press = Style.make("TextButton", chosen, { AnchorPoint = Vector2.new(if way < 0 then 0 else 1, 0.5), Position = UDim2.new(if way < 0 then 0 else 1, -way * 12, 0.5, 0), Size = UDim2.fromOffset(40, 40), ZIndex = 5 })
+		Shapes.panel(press, Style.line, 8, { Size = UDim2.fromScale(1, 1), ZIndex = 5 }, 1.5)
+		Kit.icon(press, if way < 0 then "left" else "right", 11, 11, 18, Style.chalk, { ZIndex = 5 })
+		press.Activated:Connect(function()
+			Sounds.play("click", nil, 0.8)
+			Motion.click(press)
+			self:turn(way)
+		end)
+	end
+	Shapes.panel(chosen, Style.chalk, 8, { Position = UDim2.fromOffset(70, 9), Size = UDim2.fromOffset(60, 60), ZIndex = 4 })
+	self.face = Style.make("ImageLabel", chosen, { BackgroundTransparency = 1, Position = UDim2.fromOffset(72, 11), Size = UDim2.fromOffset(56, 56), ScaleType = Enum.ScaleType.Crop, ZIndex = 5 })
+	self.name = Style.words(chosen, "", 24, Style.bold, Style.chalk, 146, 24, 154, { TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 })
+	Style.make("Frame", chosen, { Position = UDim2.fromOffset(308, 20), Size = UDim2.fromOffset(1, 38), BackgroundColor3 = Style.line, ZIndex = 5 })
+	self.cash = Style.words(chosen, "", 24, Style.bold, Style.chalk, 316, 24, 114, { TextXAlignment = CENTER, ZIndex = 5 })
+	-- Looking somebody up by the first letters of their name.
+	local find = Style.make("TextButton", player, { Position = UDim2.fromOffset(INNER - 34, 0), Size = UDim2.fromOffset(34, 32), ZIndex = 7 })
+	Shapes.panel(find, Style.ink, 7, { Size = UDim2.fromScale(1, 1), ZIndex = 7 })
+	Shapes.panel(find, Style.line, 7, { Size = UDim2.fromScale(1, 1), ZIndex = 7 }, 1.5)
+	Kit.icon(find, "search", 9, 8, 16, Style.chalk, { ZIndex = 7 })
+	local seek = field(player, INNER - 254, -4, 212, "Name")
+	seek.Parent.Visible = false
+	self.seek = seek
+	find.Activated:Connect(function()
+		Sounds.play("click", nil, 0.8)
+		seek.Parent.Visible = not seek.Parent.Visible
+		if seek.Parent.Visible then
+			seek.Text = ""
+			seek:CaptureFocus()
+		end
+	end)
+	seek.FocusLost:Connect(function()
+		self:find(seek.Text)
+		seek.Parent.Visible = false
+	end)
+
+	local economy = section(player, "Economy", 124, 106)
+	local box = field(economy, 12, 10, 186, "25,000 or 25k")
 	self.box = box
 	local function typed(action: string)
-		local value = AdminMenu.read(box.Text)
-		if value then
-			self:ask(action, value)
-		else
-			self:say("Type an amount first")
+		return function()
+			local value = AdminMenu.read(box.Text)
+			if value then
+				self:ask(action, value)
+			else
+				self:say("Type an amount first")
+			end
 		end
 	end
-	button("Set to this", PAD + 156, 150, 105, function()
-		typed("setCash")
-	end)
-	button("Add this", PAD + 267, 150, 105, function()
-		typed("addCash")
-	end)
 	local function give(amount: number)
 		return function()
 			self:ask("addCash", amount)
 		end
 	end
-	row(186, { { text = "+1,000", run = give(1e3) }, { text = "+10,000", run = give(1e4) }, { text = "+100,000", run = give(1e5) } })
+	row(economy, 206, 10, INNER - 218, { { text = "Set balance", run = typed("setCash") }, { text = "Add money", run = typed("addCash"), kind = "main" } })
+	row(economy, 12, 56, INNER - 24, { { text = "+1,000", run = give(1e3) }, { text = "+10,000", run = give(1e4) }, { text = "+100,000", run = give(1e5) } })
+
+	-- These cannot be taken back, so they want a second press.
 	local function twice(action: string, text: string)
-		return { text = text, color = Style.red, run = function(b: any)
-			-- These cannot be taken back, so they want a second press.
+		return { text = text, kind = "danger", run = function(b: any)
 			if self.sure == action then
 				self.sure = nil
-				b.Text = text
+				b.set(text)
 				self:ask(action)
 				return
 			end
 			self.sure = action
-			b.Text = "Sure?"
+			b.set("Sure?")
 			task.delay(2.5, function()
 				if self.sure == action then
 					self.sure = nil
 				end
-				b.Text = text
+				b.set(text)
 			end)
 		end }
 	end
-	row(222, { { text = "Unlock all", run = function()
+	local progress = section(player, "Progression", 276, 62)
+	row(progress, 12, 11, INNER - 24, { { text = "Unlock all", run = function()
 		self:ask("unlock")
 	end }, twice("strip", "Reset cars"), twice("records", "Reset records") })
 
-	heading("Testing, on this device", 264)
+	-- ---- Switches, for this device only.
 	self.switches = {}
-	for i, item in { { "safe", "No damage" }, { "nitro", "Endless nitrous" }, { "telemetry", "Tire telemetry" }, { "info", "Debug numbers" }, { "wakes", "Show slipstreams" }, { "forces", "Show forces" }, { "passes", "Every pass" } } do
+	local testing = section(pages[2], "On this device", 0, 4 * 50 + 14)
+	local half = (INNER - 24 - GAP) / 2
+	for k, item in { { "safe", "No damage" }, { "nitro", "Endless nitrous" }, { "telemetry", "Tire telemetry" }, { "info", "Debug numbers" }, { "wakes", "Show slipstreams" }, { "forces", "Show forces" }, { "passes", "Every pass" } } do
 		local id, text = item[1], item[2]
-		local w = (INNER - 6) / 2
-		self.switches[id] = { text = text, button = button(text, PAD + (i - 1) % 2 * (w + 6), 292 + (i - 1) // 2 * 36, w, function()
+		local press = Style.make("TextButton", testing, { Position = UDim2.fromOffset(12 + (k - 1) % 2 * (half + GAP), 10 + (k - 1) // 2 * 50), Size = UDim2.fromOffset(half, 44), ZIndex = 4 })
+		local edge = Shapes.panel(press, Style.line, 8, { Size = UDim2.fromScale(1, 1), ZIndex = 4 }, 1.5)
+		Style.words(press, text, 19, Style.bold, Style.chalk, 14, 10, half - 80, { ZIndex = 5 })
+		-- A slot with a plate that slides across.
+		Shapes.slant(press, Style.metal, 20, { Position = UDim2.fromOffset(half - 64, 12), Size = UDim2.fromOffset(52, 20), ZIndex = 5 })
+		local knob = Shapes.slant(press, Style.grey, 20, { Position = UDim2.fromOffset(half - 64, 12), Size = UDim2.fromOffset(28, 20), ZIndex = 6 })
+		press.Activated:Connect(function()
+			Sounds.play("click", nil, 0.8, if self.on[id] then 0.9 else 1.1)
 			self:switch(id)
-		end) }
+		end)
+		self.switches[id] = { press = press, edge = edge, knob = knob, off = half - 64, on = half - 40 }
 	end
-
 	-- The number of an uploaded livery, to see it on the car that is driven or shown.
-	local livery = Style.make("TextBox", card, {
-		Position = UDim2.fromOffset(PAD + (INNER - 6) / 2 + 6, 400), Size = UDim2.fromOffset((INNER - 6) / 2, 30), BackgroundTransparency = 0, BackgroundColor3 = Style.shade, TextColor3 = Style.ink, FontFace = Style.bold, TextSize = 16, PlaceholderText = "Try livery: image ID", ClearTextOnFocus = false,
-	})
+	local wraps = section(pages[2], "Try a livery", 266, 60)
+	local livery = field(wraps, 12, 10, INNER - 24, "Image ID, then Enter. Empty takes it off")
 	livery.FocusLost:Connect(function(isEnter: boolean)
 		if isEnter then
 			self.onLivery(string.match(livery.Text, "%d+"))
 		end
 	end)
-	heading("Car", 440)
-	row(468, parts.actions)
-	heading("Time and traffic", 510)
-	row(538, parts.times)
-	row(574, parts.densities)
-	self.note = Style.words(card, "", 18, Style.marker, Style.blue, PAD, 614, INNER)
+
+	-- ---- The car, and the world around it.
+	local function grid(parent: Instance, text: string, y: number, list: { any }, across: number)
+		local lines = math.ceil(#list / across)
+		local place_ = section(parent, text, y, lines * 50 + 12)
+		for k = 1, lines do
+			local some = {}
+			for i = (k - 1) * across + 1, math.min(k * across, #list) do
+				table.insert(some, list[i])
+			end
+			row(place_, 12, 10 + (k - 1) * 50, (INNER - 24 + GAP) / across * #some - GAP, some, 42)
+		end
+	end
+	grid(pages[3], "The car you are in", 0, parts.actions, 2)
+	grid(pages[4], "Time of day", 0, parts.times, 2)
+	grid(pages[4], "Traffic", 160, parts.densities, 2)
+
+	-- The foot: what the server said, and how to close this.
+	Style.make("Frame", card, { Position = UDim2.fromOffset(PAD, TALL - 60), Size = UDim2.fromOffset(INNER, 1), BackgroundColor3 = Style.line, ZIndex = 3 })
+	self.note = Style.words(card, "", 20, Style.bold, Style.accent, PAD + 4, TALL - 46, 280, { ZIndex = 4 })
+	if not isTouch then
+		Kit.cap(card, "P", WIDE - 164, TALL - 46, Style.chalk, 24)
+		Style.words(card, "CLOSE PANEL", 18, Style.bold, Style.chalk, WIDE - 132, TALL - 45, 110, { ZIndex = 4 })
+	end
 
 	-- The numbers, over the key list.
 	self.info = Style.make("TextLabel", gui, {
@@ -188,19 +272,33 @@ function AdminMenu.new(parts: any)
 	for id in self.on do
 		self:paint(id)
 	end
+	self:show(1)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	return self
 end
 
 function AdminMenu.say(self: any, text: string)
 	self.note.Text = text
+	if text ~= "" and self.place.Visible then
+		Motion.bolt(self.note)
+	end
+end
+
+function AdminMenu.show(self: any, page: number)
+	local way = if page < (self.page or 1) then -1 else 1
+	self.page = page
+	self.tabs.choose(page)
+	for i, one in self.pages do
+		one.Visible = i == page
+	end
+	Motion.push({ self.pages[page] }, way)
 end
 
 function AdminMenu.paint(self: any, id: string)
-	local item = self.switches[id]
-	item.button.BackgroundColor3 = if self.on[id] then Style.tape else Style.shade
-	item.button.TextColor3 = Style.ink
-	item.button.Text = if self.on[id] then `{item.text}: on` else `{item.text}: off`
+	local item, isOn = self.switches[id], self.on[id]
+	Style.paint(item.edge, if isOn then Style.accent else Style.line)
+	Style.paint(item.knob, if isOn then Style.accent else Style.grey)
+	Style.move(item.knob, 0.14, { Position = UDim2.fromOffset(if isOn then item.on else item.off, 12) })
 end
 
 function AdminMenu.switch(self: any, id: string)
@@ -216,17 +314,60 @@ function AdminMenu.switch(self: any, id: string)
 end
 
 function AdminMenu.toggle(self: any)
-	self.place.Visible = not self.place.Visible
-	if self.place.Visible then
+	self.isOpen = not self.isOpen
+	local isOpen = self.isOpen
+	local shut = UDim2.new(1, self.place.Size.X.Offset * 1.9, 0.5, 0)
+	if isOpen then
+		self.place.Visible = true
+		if not Motion.isCalm then
+			-- A drawer: out of the side it is mounted on.
+			self.place.Position = shut
+			Style.move(self.place, 0.3, { Position = UDim2.fromScale(1, 0.5) }, Quint)
+		end
 		task.spawn(function()
 			self:ask("look")
+		end)
+	elseif Motion.isCalm then
+		self.place.Visible = false
+	else
+		Style.move(self.place, 0.16, { Position = shut }, Quad, Enum.EasingDirection.In)
+		task.delay(0.17, function()
+			if not self.isOpen then
+				self.place.Visible = false
+			end
 		end)
 	end
 end
 
 local function show(self: any)
 	local who = self.players[self.at]
-	self.name.Text = if who then `{who.name}   ${Style.count(who.cash)}` else "Nobody"
+	self.name.Text = if who then who.name else "Nobody"
+	self.cash.Text = if who then `${Style.count(who.cash)}` else ""
+	self.face.Image = if who then `rbxthumb://type=AvatarHeadShot&id={who.id}&w=150&h=150` else ""
+end
+
+-- Whoever's name begins with this, or has it somewhere.
+function AdminMenu.find(self: any, text: string)
+	local wanted = string.lower((string.gsub(text, "%s", "")))
+	if wanted == "" then
+		return
+	end
+	local best: number? = nil
+	for i, who in self.players do
+		local at = string.find(string.lower(who.name), wanted, 1, true)
+		if at == 1 then
+			best = i
+			break
+		elseif at and not best then
+			best = i
+		end
+	end
+	if best then
+		self.at = best
+		show(self)
+	else
+		self:say("Nobody here by that name")
+	end
 end
 
 function AdminMenu.turn(self: any, by: number)
@@ -281,7 +422,7 @@ local function drawZones(self: any, cars: { any }, world: any, Draft: any)
 				zone.Anchored = true
 				zone.CanCollide, zone.CanQuery, zone.CanTouch, zone.CastShadow = false, false, false, false
 				zone.Material = Enum.Material.Neon
-				zone.Color = Style.blue
+				zone.Color = Color3.fromRGB(84, 176, 255)
 				zone.Transparency = 0.75
 				self.zones[used] = zone
 			end

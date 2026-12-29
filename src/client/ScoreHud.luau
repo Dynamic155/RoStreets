@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local Burst = require("./Burst")
+local Motion = require("./Motion")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
@@ -207,9 +208,8 @@ function ScoreHud.show(self: any, score: any, title: string, pay: () -> any)
 	for _, row in self.rows do
 		row.value.Text = ""
 	end
-	self.card.Position = UDim2.fromScale(0.5, 1.6)
 	self.card.Visible = true
-	Style.move(self.card, 0.5, { Position = UDim2.fromScale(0.5, 0.5) })
+	Motion.land(self.card)
 
 	local answer: any, isBack = nil, false
 	task.spawn(function()

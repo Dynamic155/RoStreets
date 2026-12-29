@@ -160,6 +160,7 @@ function Style.corner(gui: ScreenGui, ax: number, ay: number, w: number, h: numb
 	local corner = Style.make(class or "Frame", gui, {
 		BackgroundTransparency = 1, AnchorPoint = Vector2.new(ax, ay), Position = UDim2.fromScale(ax, ay), Size = UDim2.fromOffset(w, h),
 	})
+	corner:SetAttribute("Side", Vector2.new(ax, ay)) -- where it is mounted, for Motion
 	Style.fit(gui, corner)
 	return corner
 end

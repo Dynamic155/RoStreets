@@ -2,6 +2,7 @@
 -- Asked after a wreck, before the job card: carry on, or call it a run.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local Motion = require("./Motion")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
@@ -42,8 +43,7 @@ function ChanceCard.show(self: any, total: number, text: string)
 	self.points.Text = `{Style.count(total)} points`
 	self.carry.Text = text
 	self.gui.Enabled = true
-	self.card.Position = UDim2.fromScale(0.5, 1.5)
-	Style.move(self.card, 0.45, { Position = UDim2.fromScale(0.5, 0.5) })
+	Motion.land(self.card)
 end
 
 function ChanceCard.say(self: any, text: string)

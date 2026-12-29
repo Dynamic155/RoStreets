@@ -47,6 +47,7 @@ local Runs = require("./Runs")
 local Sky = require("./Sky")
 local Sounds = require("./Sounds")
 local SpeedEffects = require("./SpeedEffects")
+local Motion = require("./Motion")
 local Style = require("./Style")
 local Swipe = require("./Swipe")
 local Stock = require("./Stock")
@@ -580,6 +581,7 @@ local function applySettings()
 	local set = stock.settings
 	Style.setAccent(set.accent or 0, Players.LocalPlayer:WaitForChild("PlayerGui"))
 	vehicle.assists = { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
+	Motion.isCalm, camera.isCalm = set.motion == 0, set.motion == 0
 	hud.isMph, runs.board.isMph, jobs.isMph = set.mph == 1, set.mph == 1, set.mph == 1
 	hud.help.Visible = set.hints == 1 and not UserInputService.TouchEnabled
 	camera.shaking, camera.wide = set.shake, set.wide

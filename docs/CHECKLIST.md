@@ -25,6 +25,8 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Meshes and memory.** Crash hard a few times in heavy traffic on a phone. Every dent should show, and the console (F9, or /console) should not fill up with "memory budget" warnings.
 - [ ] **Change the colour behind a livery.** Wraps, Colour behind it, on each of the eight, also with a pearl or metal finish.
 - [ ] **Go through the new menu.** Every screen with the mouse, only with the keys, with a controller, and on a phone. Are there gaps or missing shapes, do the cards in Customize show their parts, and does another menu colour reach everything?
+- [ ] **Watch the menu move.** Go through the rooms quickly and slowly: is the dash through the dark too much, does the shutter look like one, do the sounds come when things land? Then Settings, Picture, Menu movement off.
+- [ ] **Meet the owner once more.** Admin menu > Meet me. The card, the picture, and Continue by mouse, Enter, pad and touch.
 - [ ] **Turn the dials in Tuning.** Lowest, highest, and brakes all to the rear with anti-lock off.
 - [ ] **Look at the livelier world.** Stalls and signs in town, the skyline by day and at night, bins and boxes that fly, trucks that lose their load. Watch the frame rate, on a phone above all.
 - [ ] **Feel the quicker steering at 150 to 200 km/h.** `BITE` in `src/shared/Vehicle/Vehicle.luau` sets how much (0.6 now, less is calmer).

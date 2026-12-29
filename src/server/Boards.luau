@@ -97,6 +97,7 @@ local function view(key: string, player: Player): any
 		value[row.id] = row.value
 	end
 	for _, other in Players:GetPlayers() do
+		Save.clock(other)
 		local record: any = Save.get(other)
 		if record then
 			names[other.UserId] = other.DisplayName

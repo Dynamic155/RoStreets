@@ -12,7 +12,7 @@ end
 -- What Lune leaves out: events, tweens (they jump to the end) and remotes.
 local pressed = {}
 local function event(class, name)
-	roblox.implementProperty(class, name, function(self) return { Connect = function(_, fn) pressed[self] = fn end } end)
+	roblox.implementProperty(class, name, function(self) return { Connect = function(_, fn) if name == "Activated" or name == "FocusLost" then pressed[self] = fn end end } end)
 end
 event("TextBox", "FocusLost") event("TextButton", "Activated") event("TextButton", "MouseEnter") event("TextButton", "MouseLeave")
 local tweens = 0
@@ -70,22 +70,27 @@ local ran, switched = 0, {}
 local function some(...) local out = {} for _, text in { ... } do table.insert(out, { text = text, run = function() ran += 1 end }) end return out end
 local menu = AdminMenu.new({ actions = some("Repair", "Respawn", "150 km/h", "Wreck"), times = some("Day", "Sunset", "Night", "Morning"), densities = some("Empty", "Light", "Normal", "Heavy"), facts = function() return "facts" end, onSwitch = function(id, on) switched[id] = on end, onLivery = function(number) switched.livery = number or "none" end })
 local function press(text)
-	for button, fn in pressed do if button.Text == text then fn() task.wait(0.05) return end end
+	-- What is written on a button is a label of its own.
+	for button, fn in pressed do
+		if button.ClassName == "TextButton" then
+			for _, thing in button:GetChildren() do if thing:IsA("TextLabel") and thing.Text:lower() == text:lower() then fn() task.wait(0.1) return end end
+		end
+	end
 	error("no button " .. text)
 end
 fake.adminMenu = menu
 menu:toggle() task.wait(0.05)
 check("it opens on whoever opened it", menu.players[menu.at].id == 2026671852, menu.name.Text)
 menu.box.Text = "50k"
-press("Set to this")
+press("Set balance")
 check("cash is set", Save.get(boss).cash == 50000 and told[boss] == 1 and boss.attributes.cash == 50000)
 press("+10,000")
-for box, fn in pressed do if box.ClassName == "TextBox" and string.find(box.PlaceholderText, "livery") then box.Text = "rbxassetid://123456" fn(true) assert(switched.livery == "123456") box.Text = "" fn(false) assert(switched.livery == "123456") fn(true) end end
+for box, fn in pressed do if box.ClassName == "TextBox" and string.find(box.PlaceholderText, "Image ID") then box.Text = "rbxassetid://123456" fn(true) assert(switched.livery == "123456") box.Text = "" fn(false) assert(switched.livery == "123456") fn(true) end end
 check("a livery can be tried by its number", switched.livery == "none")
 menu.box.Text = "-60k"
-press("Add this")
+press("Add money")
 check("and changed, down to nothing", Save.get(boss).cash == 0)
-press(">")
+menu:turn(1)
 press("+1,000")
 check("for anyone in the server", Save.get(guest).cash == before + 1000 and told[guest] == 1, menu.name.Text)
 press("Unlock all")
@@ -96,11 +101,15 @@ press("Reset cars")
 check("a reset asks first", hasAll(Save.get(guest).garage))
 press("Sure?")
 check("and then does it", next(Save.get(guest).garage.owned) == nil)
-press("No damage: off")
-press("Debug numbers: off")
+press("No damage")
+press("Debug numbers")
 check("switches switch", menu.on.safe and switched.safe and menu.info.Visible)
 menu:update(0.3, {}, nil, load("src/shared/Scoring/Draft"))
 check("the numbers show", menu.info.Text:find("12000 instances") ~= nil and menu.info.Text:find("facts") ~= nil)
 press("Repair") press("Night") press("Heavy")
 check("and the rest does what it says", ran == 3)
+menu:find("bos")
+check("somebody is found by the first letters", menu.players[menu.at].name == "Boss" and menu.name.Text == "Boss")
+menu:find("nobody at all")
+check("and nobody else by nonsense", menu.name.Text == "Boss" and menu.note.Text ~= "")
 print("all checks passed")

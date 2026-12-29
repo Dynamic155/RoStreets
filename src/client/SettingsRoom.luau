@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Options = require(ReplicatedStorage:WaitForChild("Shared").Garage.Options)
 local Kit = require("./Kit")
+local Motion = require("./Motion")
 local Shapes = require("./Shapes")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
@@ -81,6 +82,7 @@ function SettingsRoom.build(menu: any, tools: any)
 		if body then
 			body:Destroy()
 		end
+		local way = if page < on.page then -1 else 1
 		on.page = page
 		on.tabs.choose(page)
 		body = Style.make("Frame", side, { BackgroundTransparency = 1, Position = UDim2.fromOffset(Kit.MARGIN, TOP), Size = UDim2.fromOffset(W, 480) })
@@ -114,12 +116,12 @@ function SettingsRoom.build(menu: any, tools: any)
 				end
 			else
 				row.value = Style.words(line, "", 23, Style.bold, Style.accent, W - 232, 16, 170, { TextXAlignment = Kit.CENTER, ZIndex = 4 })
-				for _, way in { -1, 1 } do
-					local press = Style.make("TextButton", line, { Position = UDim2.fromOffset(if way < 0 then W - 270 else W - 62, 10), Size = UDim2.fromOffset(40, 40), ZIndex = 5 })
-					Kit.icon(press, if way < 0 then "left" else "right", 10, 10, 20, Style.chalk, { ZIndex = 5 })
+				for _, step in { -1, 1 } do
+					local press = Style.make("TextButton", line, { Position = UDim2.fromOffset(if step < 0 then W - 270 else W - 62, 10), Size = UDim2.fromOffset(40, 40), ZIndex = 5 })
+					Kit.icon(press, if step < 0 then "left" else "right", 10, 10, 20, Style.chalk, { ZIndex = 5 })
 					press.Activated:Connect(function()
 						point(i)
-						change(i, way)
+						change(i, step)
 					end)
 				end
 			end
@@ -134,6 +136,11 @@ function SettingsRoom.build(menu: any, tools: any)
 		end
 		draw()
 		point(1)
+		local lines = {}
+		for i, row in on.rows do
+			lines[i] = row.press
+		end
+		Motion.push(lines, way)
 	end
 	on.show = show
 	on.tabs = Kit.tabs(side, names, Kit.MARGIN, 124, W, 40, show)

@@ -24,6 +24,7 @@ export type Record = {
 	drift: number, -- s, the longest one
 	earned: number, -- dollars, by driving
 	seconds: number, -- on the road
+	played: number, -- s in the game, on the road or not, all visits together
 	wrecks: number,
 	top: number, -- m/s
 	misses: number,
@@ -80,13 +81,14 @@ local leaving: { [Player]: boolean } = {}
 -- Only what was read may be written back. Otherwise a failed read would wipe someone's cash.
 local safe: { [Player]: boolean } = {}
 local writing = 0
+local since: { [Player]: number } = {} -- until when their time has been counted
 local opened, store: any = pcall(function()
 	return DataStoreService:GetDataStore("Players", "v1")
 end)
 
 local function blank(): Record
 	local garage = Catalog.new()
-	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, earned = 0, seconds = 0, wrecks = 0, top = 0, misses = 0, slings = 0, sideways = 0, against = 0, rain = 0, deliveries = 0, wins = 0, highway = 0, clock = 0, chase = 0, escapes = 0, met = 0, lesson = 0, streak = 0, giftDay = 0, daily = Daily.fresh(0), badges = {}, story = {}, car = garage.car, garages = { [garage.car] = garage }, garage = garage, settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
+	return { cash = Catalog.start, best = 0, runs = 0, metres = 0, farthest = 0, combo = 1, drift = 0, earned = 0, seconds = 0, played = 0, wrecks = 0, top = 0, misses = 0, slings = 0, sideways = 0, against = 0, rain = 0, deliveries = 0, wins = 0, highway = 0, clock = 0, chase = 0, escapes = 0, met = 0, lesson = 0, streak = 0, giftDay = 0, daily = Daily.fresh(0), badges = {}, story = {}, car = garage.car, garages = { [garage.car] = garage }, garage = garage, settings = Options.read(nil), plate = "", chances = 0, receipts = {} }
 end
 
 local function try(action: () -> any): (boolean, any)
@@ -200,6 +202,10 @@ function Save.load(player: Player)
 					(record :: any)[name] = found[name]
 				end
 			end
+			-- Before this was counted, only the time on the road was.
+			if type(found.played) ~= "number" then
+				record.played = record.seconds
+			end
 			passes.met = passes.met or record.met == 1 or nil
 			-- Before there was a second car, there was only the garage of the first.
 			local garages = if type(found.garages) == "table" then found.garages else { coupe = found.garage }
@@ -246,7 +252,7 @@ function Save.load(player: Player)
 		end
 	end
 	if player.Parent == Players then
-		records[player] = record
+		records[player], since[player] = record, os.clock()
 		show(player, record)
 	end
 end
@@ -261,6 +267,17 @@ function Save.change(player: Player, edit: (Record) -> ())
 		edit(record)
 		changed[player] = true
 		show(player, record)
+	end
+end
+
+-- Adds the time since the last look to what somebody has played.
+function Save.clock(player: Player)
+	local record, from = records[player], since[player]
+	if record and from then
+		local now = os.clock()
+		record.played += now - from
+		since[player] = now
+		player:SetAttribute("played", record.played)
 	end
 end
 
@@ -330,9 +347,11 @@ end
 
 function Save.leave(player: Player)
 	-- Always, to take the name off it.
+	Save.clock(player)
 	leaving[player], changed[player] = true, true
 	write(player)
 	records[player], changed[player], safe[player], leaving[player] = nil, nil, nil, nil
+	since[player] = nil
 end
 
 function Save.start()
@@ -343,6 +362,7 @@ function Save.start()
 		while true do
 			task.wait(EVERY)
 			for player in records do
+				Save.clock(player)
 				changed[player] = true -- renews the name on it as well
 				task.spawn(write, player)
 			end

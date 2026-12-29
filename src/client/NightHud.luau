@@ -7,6 +7,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local People = require(Shared.Story.People)
 local Burst = require("./Burst")
 local Portrait = require("./Portrait")
+local Motion = require("./Motion")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
@@ -265,9 +266,8 @@ function NightHud.finish(self: any, job: any, stars: number, goals: { any }, say
 		one.paint(Style.metal)
 		one.scale.Scale = 0.85
 	end
-	self.card.Position, self.card.Rotation = UDim2.fromScale(0.5, 1.6), 0
 	self.card.Visible, self.gui.Enabled = true, true
-	Style.move(self.card, 0.5, { Position = UDim2.fromScale(0.5, 0.5) })
+	Motion.land(self.card)
 	local text: string?, note = nil, ""
 	task.spawn(function()
 		text, note = pay()
