@@ -169,9 +169,12 @@ The menus float over sets built from plain parts, high above the road. The car i
 
 ## How it sounds
 
-Every sound is our own, made by `tools/sounds.py`. Until the files in `sounds/` are uploaded, free ones from Roblox's library stand in. See [docs/SOUNDS.md](docs/SOUNDS.md).
+Every sound is our own, made by `tools/sounds.py`, `tools/engines.py` and `tools/more_sounds.py`. The music was made with Suno. See [docs/SOUNDS.md](docs/SOUNDS.md).
 
-- `client/CarSounds.luau` mixes the engine from eight recordings by revs and throttle, and the tires, wind and road from what the wheels feel.
+- `Sounds/Engines.luau` says which of ten engines each car has, its tone and its horn, and what everybody in traffic sounds like. `client/EngineVoice.luau` mixes one from eight recordings by revs and throttle.
+- `client/CarSounds.luau` does the rest of the car: tires, wind and road from what the wheels feel, brakes, switches, and the place it is in.
+- `client/Film/Sound.luau` is the sound of the opening film, from its clock like everything in it.
+- `client/Radio.luau` plays the menu theme and the stations of the car radio, which run by the server's clock, so that friends hear the same song. The songs are in `Sounds/Songs.luau`.
 - `client/TrafficSounds.luau` gives the nearest cars an engine, tires and a horn, with the pitch falling as they pass.
 - `client/Sounds.luau` plays anything by name, `Sounds/Finds.luau` says what to look for in the library.
 

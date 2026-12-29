@@ -25,6 +25,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Meshes and memory.** Crash hard a few times in heavy traffic on a phone. Every dent should show, and the console (F9, or /console) should not fill up with "memory budget" warnings.
 - [ ] **Change the colour behind a livery.** Wraps, Colour behind it, on each of the eight, also with a pearl or metal finish.
 - [ ] **Watch the opening film.** Settings, Help, Watch the intro. On the best picture and on a phone: that it runs smoothly in the busy street and over the bridge, how bright the garage at the beginning, the reflections, the wind and the smoke are, that the title and the car do not jump when the menu comes, and that Skip works at any moment. Once with a long car.
+- [ ] **Listen.** Drive five cars after each other (kei car, sedan, muscle car, supercar, lorry): does each have a voice of its own, and does it stay clean from idle to the red line? The opening film with sound. The radio with Z, all four stations, and the song's name over the dials. How loud the music is against the engine. A long drive with the sound on.
 - [ ] **Take the driving lesson.** Settings, Help, How to play, Teach me. Look at the ghost car and the arrows on the road (size, brightness, day and night), the speed of the truck you follow, the sounds, and where the card sits on a phone.
 - [ ] **Go through the new menu.** Every screen with the mouse, only with the keys, with a controller, and on a phone. Are there gaps or missing shapes, do the cards in Customize show their parts, and does another menu colour reach everything?
 - [ ] **Watch the menu move.** Go through the rooms quickly and slowly: is the dash through the dark too much, does the shutter look like one, do the sounds come when things land? Then Settings, Picture, Menu movement off.
@@ -53,9 +54,9 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 ## 3. Polish
 
 - [ ] **Liveries for the other seven cars.** Only the coupe has full colour ones, seven of them. The templates are ready.
-- [ ] **Boost sound.** Upload `sounds/rostreets_boost.ogg` , `rostreets_weather.ogg` and `rostreets_chase.ogg` (the siren). Until then they borrow from the other files.
+- [x] **All sounds uploaded.** Eight files and thirteen songs, in the group that owns the game.
 - [ ] **Music or a radio.** There is none. It has to be music that is free to use on Roblox.
-- [x] **Rain and wet roads.** Comes and goes by itself, less grip, 15% more pay. Upload `sounds/rostreets_weather.ogg` for its own sound.
+- [x] **Rain and wet roads.** Comes and goes by itself, less grip, 15% more pay.
 - [x] **A day that passes.** 21 minutes for a whole day. The four fixed times are still there.
 - [x] **Photo mode.** Key O, or the Photo button.
 - [ ] **Controller.** Vibration is in. Trying every menu with only a pad is still to do.

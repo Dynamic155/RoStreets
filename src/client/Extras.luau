@@ -318,7 +318,7 @@ function Extras.shoot(self: any, chassis: BasePart, hide: (boolean) -> ())
 		chassis.AssemblyLinearVelocity, chassis.AssemblyAngularVelocity = velocity, spin
 		hide(false)
 		local set = self.stock.settings
-		Sounds.setVolumes(set.sound, set.engine)
+		Sounds.setVolumes(set.sound, set.engine, set.music)
 	end)
 end
 

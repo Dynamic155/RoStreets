@@ -8,7 +8,6 @@ return {
 	traffic = 104686983267050,
 	places = 126640020491421,
 	screens = 124585417626192,
-	boost = 0,
-	weather = 0,
-	chase = 0,
+	engines = 134900732864320,
+	extras = 113454784155447,
 } :: { [string]: number }

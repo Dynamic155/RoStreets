@@ -118,6 +118,9 @@ local COLORS: { [string]: Color3 } = {
 
 -- A trick: written under the combo, pushes the older ones down and fades.
 function ScoreHud.pop(self: any, kind: string, points: number)
+	if kind == "Combo lost" then
+		Sounds.play("lose", nil, 0.7)
+	end
 	for i = 1, POPUPS do
 		local other = self.popups[i]
 		if other.TextTransparency < 1 then

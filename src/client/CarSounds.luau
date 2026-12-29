@@ -1,7 +1,8 @@
 --!strict
 -- What the player's own car sounds like, and the air and the places it goes through.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Mix = require(ReplicatedStorage:WaitForChild("Shared").Sounds.Mix)
+local Engines = require(ReplicatedStorage:WaitForChild("Shared").Sounds.Engines)
+local EngineVoice = require("./EngineVoice")
 local Sounds = require("./Sounds")
 
 local CarSounds = {}
@@ -11,28 +12,28 @@ local POP_RPM = 4300 -- above this a closed throttle crackles
 local THUMP = 1.1 -- m/s of a strut that is heard
 
 function CarSounds.new(vehicle: any, panels: any)
-	local engine = {}
-	for _, bands in { Mix.on, Mix.off } do
-		for _, band in bands do
-			engine[band.name] = Sounds.loop(band.name, "Engine")
-		end
-	end
+	local voice = EngineVoice.new("Engine")
+	voice:take("coupe")
 	local loops = {}
-	for _, name in { "screech", "scrub", "dirt", "road", "wind", "scrape", "city", "country", "night", "workshop" } do
+	for _, name in { "screech", "scrub", "dirt", "road", "wind", "scrape", "city", "country", "night", "workshop", "tunnel", "sea", "heights", "squeal", "charge" } do
 		loops[name] = Sounds.loop(name, "World")
 	end
 	loops.nitrous = Sounds.loop("nitrous", "Engine")
 	loops.spool = Sounds.loop("spool", "Engine")
 	loops.whine = Sounds.loop("whine", "Engine")
-	loops.horn = Sounds.loop("horn1", "World")
+	local horns = {}
+	for _, name in { "horn1", "horn2", "horn3", "horn4", "horn5" } do
+		horns[name] = Sounds.loop(name, "World")
+	end
 	loops.wake = Sounds.loop("wind", "World")
 	return setmetatable({
+		voice = voice, horns = horns, car = Engines.of("coupe"),
+		blinks = false, wasLit = nil :: boolean?, lampsUp = nil :: boolean?, wasHeld = false, braked = 0,
 		vehicle = vehicle,
 		panels = panels,
 		latched = {} :: { [string]: boolean },
-		engine = engine,
+		engine = voice.loops, -- by name
 		loops = loops,
-		mix = {},
 		levels = {} :: { [string]: number },
 		rpm = 1000,
 		load = 0,
@@ -50,6 +51,13 @@ function CarSounds.new(vehicle: any, panels: any)
 		isDead = false,
 		onPop = function() end, -- a flame goes with every bang
 	}, CarSounds)
+end
+
+-- Another car. open: 0 to 1, how little is left of its silencer.
+function CarSounds.take(self: any, id: string, open: number?)
+	self.voice:take(id, open)
+	self.car = Engines.of(id)
+	self.wasLit, self.lampsUp = nil, nil
 end
 
 -- Moves a level towards what it should be, fast up and slower down.
@@ -75,13 +83,13 @@ end
 
 function CarSounds.start(self: any)
 	self.isDead = false
-	Sounds.play("start", "Engine", 0.7)
+	self.voice:start(0.7)
 end
 
 function CarSounds.die(self: any)
 	if not self.isDead then
 		self.isDead = true
-		Sounds.play("die", "Engine", 0.7)
+		self.voice:die()
 	end
 end
 
@@ -124,9 +132,6 @@ local function updateEngine(self: any, dt: number)
 	end
 
 	local load, rpm = self.load, self.rpm
-	if self.vehicle.settings.engine.maxRpm < 3500 then
-		rpm *= 1.5 -- a lorry's six turn slowly, but they are heard as often
-	end
 	if self.dip > 0 then
 		load *= 0.25
 	end
@@ -138,18 +143,10 @@ local function updateEngine(self: any, dt: number)
 		rpm *= if isCut then 0.985 else 1
 	end
 	-- Quiet when it idles, loud when it works.
-	local loud = 0.42 + 0.58 * math.clamp((rpm - 900) / 4600, 0, 1)
-	local on, off = math.sin(load * math.pi / 2), math.cos(load * math.pi / 2)
-	local mix = self.mix
-	Mix.engine(Mix.on, rpm, Sounds.has, mix, on * loud * 0.95 * gain)
-	Mix.engine(Mix.off, rpm, Sounds.has, mix, off * loud * 0.80 * gain)
-	-- Either kind alone will do if the other is missing.
-	if not Sounds.has("off1") then
-		Mix.engine(Mix.on, rpm, Sounds.has, mix, (0.35 + 0.65 * on) * loud * gain)
-	end
-	for name, loop in self.engine do
-		loop:set(mix[name].volume, mix[name].speed)
-	end
+	local engine = vehicle.settings.engine
+	local idle = engine.idleRpm or 900
+	local loud = 0.42 + 0.58 * math.clamp((rpm - idle) / (engine.maxRpm - idle) * 1.25, 0, 1)
+	self.voice:set(rpm, load, loud * gain)
 	self.loops.nitrous:set(follow(self, "nitrous", math.max(vehicle.nitro * 0.8, vehicle.sling * 0.4), dt), 1 + 0.25 * vehicle.sling * (1 - vehicle.nitro))
 end
 
@@ -212,12 +209,51 @@ local function updateTires(self: any, dt: number)
 	self.scraping = 0
 end
 
--- Every frame on the road. profile: of the road the car is on.
-function CarSounds.update(self: any, dt: number, isInside: boolean, profile: string?, isNight: boolean)
+-- What one hears of switches and brakes. visuals: of the car.
+local function updateSmall(self: any, dt: number, visuals: any)
+	local vehicle, loops = self.vehicle, self.loops
+	local speed = math.abs(vehicle.speedForward)
+	local isBig = self.car.voice == "diesel"
+	-- The indicator's relay: tick, tock.
+	if visuals then
+		local isOn = visuals.left or visuals.right
+		local lit = isOn and visuals.blink < 0.36
+		if isOn and lit ~= self.blinks then
+			Sounds.play("relay", "World", 0.30, if lit then 1.08 else 0.86)
+		end
+		self.blinks = lit
+		if self.lampsUp ~= nil and visuals.headlights ~= self.lampsUp then
+			Sounds.play(if self.voice.id == "coupe" then "servo" else "relay", "World", 0.45, 1)
+		end
+		self.lampsUp = visuals.headlights
+	end
+	local isHeld = (vehicle.input.handbrake or 0) > 0.5
+	if isHeld and not self.wasHeld then
+		Sounds.play("handbrake", "World", 0.32, 0.95 + math.random() * 0.1)
+	end
+	self.wasHeld = isHeld
+	-- Pads that sing in the last few metres. A lorry lets its air go afterwards.
+	local brake = vehicle.input.brake or 0
+	local sings = if brake > 0.45 and speed > 0.8 and speed < 9 then math.sin(math.clamp((speed - 0.8) / 8.2, 0, 1) * math.pi) * brake else 0
+	loops.squeal:set(follow(self, "squeal", sings * (if isBig then 0.34 else 0.15), dt, 8), (if isBig then 0.62 else 0.9) + speed * 0.012)
+	if isBig then
+		self.braked = if brake > 0.3 then self.braked + dt else self.braked
+		if brake < 0.05 and self.braked > 0.3 then
+			self.braked = 0
+			Sounds.play("airbrake", "World", 0.5, 0.92 + math.random() * 0.16)
+		end
+	end
+end
+
+-- Every frame on the road. profile: of the road the car is on. more: scene, isUnder, visuals, and charge: how full the
+-- slipstream is, 0 to 1.
+function CarSounds.update(self: any, dt: number, isInside: boolean, profile: string?, isNight: boolean, more: any?)
 	self.time += dt
 	updateEngine(self, dt)
 	updateCharger(self, dt)
 	updateTires(self, dt)
+	local now = more or {}
+	updateSmall(self, dt, now.visuals)
 	local loops = self.loops
 	for name, panel in self.panels.list do
 		local was = self.latched[name]
@@ -226,8 +262,21 @@ function CarSounds.update(self: any, dt: number, isInside: boolean, profile: str
 		end
 		self.latched[name] = panel.isLatched
 	end
-	loops.horn:set(if self.isHorn then 0.7 else 0, 1)
+	for name, horn in self.horns do
+		horn:set(if self.isHorn and name == self.car.horn then 0.7 else 0, self.car.hornSpeed)
+	end
 	local calm = 1 - 0.65 * math.clamp(math.abs(self.vehicle.speedForward) / 30, 0, 1)
+	local fast = 1 - calm
+	-- Under the mountain there is nothing but the mountain.
+	local isUnder = now.isUnder == true
+	loops.tunnel:set(follow(self, "tunnel", if isUnder then 0.25 + 0.6 * fast else 0, dt, 3), 0.85 + 0.4 * fast)
+	loops.sea:set(follow(self, "sea", if now.scene == "Coast" and not isUnder then 0.55 * (0.4 + 0.6 * calm) else 0, dt, 1), 1)
+	loops.heights:set(follow(self, "heights", if (now.scene == "Pass" or now.scene == "Bridge") and not isUnder then 0.5 * (0.4 + 0.6 * calm) else 0, dt, 1), 1)
+	local charge = now.charge or 0
+	loops.charge:set(follow(self, "charge", if charge > 0.05 then 0.05 + 0.22 * charge else 0, dt, 9), 0.75 + 0.75 * charge)
+	if isUnder then
+		calm = 0
+	end
 	local isCity = profile == "City"
 	loops.city:set(follow(self, "city", if isCity then 0.5 * calm else 0, dt, 1.2), if isNight then 0.92 else 1)
 	loops.country:set(follow(self, "country", if isCity or isNight then 0 else 0.45 * calm, dt, 1.2), 1)
@@ -238,8 +287,9 @@ end
 
 -- Every frame in the garage: the car is off.
 function CarSounds.idle(self: any, dt: number)
-	for _, loop in self.engine do
-		loop:set(0)
+	self.voice:quiet()
+	for _, horn in self.horns do
+		horn:set(0)
 	end
 	for name, loop in self.loops do
 		if name ~= "workshop" then

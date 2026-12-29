@@ -6,6 +6,18 @@ local Kit = require(Shared.Road.Kit)
 local Quality = require("./Quality")
 local Sounds = require("./Sounds")
 
+-- What things sound like. Whatever is not here is sheet metal.
+local SOUND: { [string]: string } = {}
+for sound, names in {
+	wood = { "StallA", "StallB", "StallC", "CafeA", "CafeB", "CafeC", "CrateStack", "PalletStack", "Bench", "Fence", "Post", "Scarecrow", "TreeSmall", "TreeBloom", "SmallBoard", "Barrel" },
+	cone = { "Cone", "BoxA", "BoxB", "BoxC", "PaperStandA", "PaperStandB", "PaperStandC", "Bin", "HayRoll", "HayStack", "Bush", "Planter" },
+	splash = { "Hydrant" }, glass = { "BusStop" },
+} :: { [string]: { string } } do
+	for _, name in names do
+		SOUND[name] = sound
+	end
+end
+
 local Smash = {}
 Smash.__index = Smash
 
@@ -115,6 +127,8 @@ function Smash.update(self: any, dt: number, world: any, me: any, cars: { any })
 	local speed = velocity.Magnitude * M
 	local frame = chassis.CFrame
 	local cost, strongest, wet = 0, 0, nil :: Vector3?
+	local heavy = 0
+	local what = "" -- the heaviest of them
 	for node in world.active do
 		local things = node.breaks
 		if not things or not node.isNear then
@@ -129,6 +143,9 @@ function Smash.update(self: any, dt: number, world: any, me: any, cars: { any })
 				if isHit then
 					hit = true
 					cost += thing.weight
+					if what == "" or thing.weight > heavy then
+						what, heavy = thing.name or "", thing.weight
+					end
 					strongest = math.max(strongest, math.clamp(thing.weight * 22, 0.12, 0.6) * math.clamp(speed / 25, 0.3, 1))
 					if thing.isWet then
 						wet = Vector3.new((thing.x - world.originX) / M, thing.y / M, -(thing.z - world.originZ) / M)
@@ -181,7 +198,7 @@ function Smash.update(self: any, dt: number, world: any, me: any, cars: { any })
 			self.quietFor = 0.07
 			local place = Instance.new("Attachment")
 			place.Parent = chassis
-			Sounds.play(if strongest > 0.35 then "crash1" else "drop", "World", 0.3 + strongest * 0.7, 0.9 + math.random() * 0.4, place)
+			Sounds.play(SOUND[what] or (if strongest > 0.35 then "crash1" else "drop"), "World", 0.3 + strongest * 0.7, 0.9 + math.random() * 0.4, place)
 			task.delay(2, function()
 				place:Destroy()
 			end)

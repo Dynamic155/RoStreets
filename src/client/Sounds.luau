@@ -38,6 +38,19 @@ end
 groups.Engine = group("Engine", 1, true)
 groups.World = group("World", 1, true)
 groups.Screens = group("Screens", 1, false)
+groups.Music = group("Music", 1, false)
+
+-- A group inside one of those, with a tone of its own: an engine, or a radio.
+export type Tone = { group: SoundGroup, eq: EqualizerSoundEffect }
+function Sounds.tone(name: string, kind: string): Tone
+	local inner = Instance.new("SoundGroup")
+	inner.Name, inner.Volume = name, 1
+	local eq = Instance.new("EqualizerSoundEffect")
+	eq.LowGain, eq.MidGain, eq.HighGain = 0, 0, 0
+	eq.Parent = inner
+	inner.Parent = groups[kind]
+	return { group = inner, eq = eq }
+end
 
 local function sourceOf(name: string): Source?
 	local made = Finds.made[name]
@@ -96,18 +109,25 @@ function Sounds.files(): { any }
 	return all
 end
 
+-- Whether a sound of ours has been uploaded, or something else stands in for it.
+function Sounds.isOwn(name: string): boolean
+	local own = Pack[name]
+	return own ~= nil and (Ids[own.file] or 0) > 0
+end
+
 -- Whether there is anything to hear under this name yet.
 function Sounds.has(name: string): boolean
 	return sourceOf(name) ~= nil
 end
 
 -- A sound that goes on for as long as its volume is not 0. where: a part or attachment, or nil for all around.
-function Sounds.loop(name: string, kind: string, where: Instance?, near: number?, far: number?): Loop
+-- kind: one of the groups by its name, or a tone's own.
+function Sounds.loop(name: string, kind: string | SoundGroup, where: Instance?, near: number?, far: number?): Loop
 	local sound = Instance.new("Sound")
 	sound.Name = name
 	sound.Looped = true
 	sound.Volume = 0
-	sound.SoundGroup = groups[kind]
+	sound.SoundGroup = if type(kind) == "string" then groups[kind] else kind
 	if where then
 		sound.RollOffMode = Enum.RollOffMode.InverseTapered
 		sound.RollOffMinDistance, sound.RollOffMaxDistance = near or 12, far or 260
@@ -145,8 +165,8 @@ function Sounds.loop(name: string, kind: string, where: Instance?, near: number?
 	return loop
 end
 
--- Plays once. where: a part, an attachment, or nil for right here.
-function Sounds.play(name: string, kind: string?, volume: number?, speed: number?, where: Instance?, near: number?)
+-- Plays once. where: a part, an attachment, or nil for right here. skip: s of its beginning to leave out.
+function Sounds.play(name: string, kind: (string | SoundGroup)?, volume: number?, speed: number?, where: Instance?, near: number?, skip: number?)
 	local source = sourceOf(name)
 	if not source or (volume or 1) < SILENT then
 		return
@@ -162,7 +182,10 @@ function Sounds.play(name: string, kind: string?, volume: number?, speed: number
 		list[at] = sound
 	end
 	dress(sound, name)
-	sound.SoundGroup = groups[kind or "Screens"]
+	if skip and source.from and source.to then
+		sound.PlaybackRegion = NumberRange.new(source.from + skip, source.to)
+	end
+	sound.SoundGroup = if kind == nil then groups.Screens elseif type(kind) == "string" then groups[kind] else kind
 	sound.Volume = (volume or 1) * source.volume
 	sound.PlaybackSpeed = (speed or 1) * source.speed
 	if where then
@@ -173,12 +196,13 @@ function Sounds.play(name: string, kind: string?, volume: number?, speed: number
 	sound:Play()
 end
 
--- all, engine: 0 to 1, as set by the player.
-function Sounds.setVolumes(all: number, engine: number)
+-- all, engine, music: 0 to 1, as set by the player.
+function Sounds.setVolumes(all: number, engine: number, music: number?)
 	SoundService.AmbientReverb = Enum.ReverbType.NoReverb
 	groups.Engine.Volume = all * engine
 	groups.World.Volume = all
 	groups.Screens.Volume = all
+	groups.Music.Volume = all * (music or 0.7)
 end
 
 -- 0 outside, 1 behind closed windows.

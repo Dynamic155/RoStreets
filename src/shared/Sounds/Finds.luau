@@ -1,6 +1,8 @@
 --!strict
 -- What to look for in Roblox's free library while a sound of our own is missing.
 -- search: tried in order. words: good in a title, bad: rules it out. speed and volume: to make it fit.
+local Engines = require("./Engines")
+
 export type Find = { search: { string }, from: number, to: number, words: { string }, bad: { string }?, speed: number?, volume: number? }
 
 local LOOP = { "start", "stop", "pass", "approach", "away", "door", "horn", "crash", "music", "song", "skid", "remix", "phonk", "voice" }
@@ -62,6 +64,17 @@ local Made: { [string]: { name: string, speed: number, volume: number } } = {
 	wetroad = { name = "nitrous", speed = 0.9, volume = 0.5 },
 	siren = { name = "horn1", speed = 1.35, volume = 0.6 },
 	thunder = { name = "crash4", speed = 0.22, volume = 0.5 },
+	small = { name = "car", speed = 1.28, volume = 0.9 }, sport = { name = "on3", speed = 0.85, volume = 0.8 }, burble = { name = "car", speed = 0.70, volume = 1.1 }, clatter = { name = "truck", speed = 1.2, volume = 0.9 },
+	horn4 = { name = "horn1", speed = 1.22, volume = 0.9 }, horn5 = { name = "horn2", speed = 0.86, volume = 1 },
+	shutter = { name = "scrape", speed = 0.5, volume = 0.45 }, shutend = { name = "stamp", speed = 0.7, volume = 1 }, servo = { name = "unlatch", speed = 1.3, volume = 0.8 }, dash = { name = "latch", speed = 1.5, volume = 0.7 }, relay = { name = "hover", speed = 0.8, volume = 1.4 },
+	handbrake = { name = "fit", speed = 1.7, volume = 0.5 }, squeal = { name = "screech", speed = 1.9, volume = 0.35 }, airbrake = { name = "gust", speed = 1.5, volume = 0.9 },
+	tunnel = { name = "wind", speed = 0.45, volume = 0.9 }, sea = { name = "wind", speed = 0.6, volume = 0.6 }, works = { name = "workshop", speed = 0.8, volume = 1.4 }, heights = { name = "wind", speed = 0.75, volume = 0.6 },
+	flyby = { name = "passing", speed = 0.62, volume = 1.4 }, swell = { name = "gust", speed = 0.35, volume = 1.2 }, word = { name = "stamp", speed = 0.75, volume = 1.1 }, settle = { name = "stamp", speed = 0.5, volume = 1.2 },
+	sling = { name = "gust", speed = 0.85, volume = 1.3 }, charge = { name = "wind", speed = 1.9, volume = 0.5 }, ready = { name = "tick", speed = 1.6, volume = 1.2 }, lose = { name = "no", speed = 0.8, volume = 1 },
+	wood = { name = "crash1", speed = 1.4, volume = 0.9 }, cone = { name = "bump", speed = 1.9, volume = 0.9 }, splash = { name = "spray", speed = 0.7, volume = 1 }, station = { name = "spray", speed = 1.6, volume = 0.6 },
 }
+for name, one in Engines.made do
+	Made[name] = one
+end
 
 return { list = Finds, same = Same, made = Made }

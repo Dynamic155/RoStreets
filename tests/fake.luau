@@ -97,8 +97,9 @@ load = function(path: string): any
 	if path:find("client/Sounds$") then
 		-- Nothing to hear on the command line; what was asked for is kept for the tests.
 		local heard = exports.heard
-		cache[path] = { heard = heard, has = function() return true end, play = function(name) heard[name] = (heard[name] or 0) + 1 end, setVolumes = function() end, muffle = function() end, room = function() end,
-			loop = function(name) return { name = name, set = function(self, volume, speed) assert(volume == volume and (speed or 1) > 0, name) self.volume, self.speed = volume, speed end } end }
+		cache[path] = { heard = heard, has = function() return true end, play = function(name) heard[name] = (heard[name] or 0) + 1 end, setVolumes = function() end, muffle = function() end, room = function() end, isOwn = function() return true end,
+			tone = function(name) return { group = { Volume = 1, Destroy = function() end }, eq = { LowGain = 0, MidGain = 0, HighGain = 0 } } end,
+			loop = function(name) return { name = name, volume = 0, sound = { Destroy = function() end }, set = function(self, volume, speed) assert(volume == volume and (speed or 1) > 0, name) self.volume, self.speed = volume, speed end } end }
 		return cache[path]
 	end
 	if path:find("MeshFactory$") then

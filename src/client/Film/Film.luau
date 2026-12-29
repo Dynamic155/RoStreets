@@ -20,6 +20,7 @@ local Actors = require("./Actors")
 local Fx = require("./Fx")
 local Light = require("./Light")
 local Set = require("./Set")
+local Sound = require("./Sound")
 local Title = require("./Title")
 
 local Film = {}
@@ -70,7 +71,7 @@ function Film.new(rig: any, camera: any, onEnd: (isCut: boolean) -> (), onProgre
 	local shots = Shots.new(cast, { eye = vector.create(eye.X, eye.Y, -eye.Z), look = vector.create(at.X, at.Y, -at.Z), lens = Garage.lens(Garage.shots.Main.fov, share) }, half, wide, tall, { shake = Config.shake * (camera.shaking or 1), lag = Config.lag })
 	local self: any = setmetatable({
 		isOn = false, time = 0, rig = rig, camera = camera, amount = amount, track = track, cast = cast, shots = shots, onEnd = onEnd, frame = frame,
-		set = nil :: any, actors = nil :: any, fx = nil :: any, title = nil :: any, cues = Timeline.cues(), core = {} :: { [any]: boolean }, isOver = false,
+		set = nil :: any, actors = nil :: any, fx = nil :: any, title = nil :: any, sound = nil :: any, cues = Timeline.cues(), core = {} :: { [any]: boolean }, isOver = false,
 	}, Film)
 	self.set = Set.new(track, amount, function(done: number)
 		report(done * 0.6)
@@ -79,6 +80,7 @@ function Film.new(rig: any, camera: any, onEnd: (isCut: boolean) -> (), onProgre
 		report(0.6 + done * 0.38)
 	end)
 	self.fx = Fx.new(track, cast, rig, self.set.glints, amount)
+	self.sound = Sound.new(rig, self.actors)
 	report(1)
 	return self
 end
@@ -108,6 +110,7 @@ function Film.start(self: any)
 	cues:on(Cast.TEAR2 + 0.2, function()
 		visuals:backfire()
 	end)
+	self.sound:mark(cues)
 	cues:on(Title.MENU, function()
 		self:finish(false)
 	end)
@@ -147,6 +150,9 @@ function Film.update(self: any, dt: number)
 
 	local eye, look, lens, lean = self.shots:at(t)
 	self.fx:update(t, dt, u, rate, eye, look, self.actors)
+	if not self.isWaiting then
+		self.sound:update(t, dt, u, rate, eye, look)
+	end
 	local view = workspace.CurrentCamera
 	if view then
 		view.CameraType = Enum.CameraType.Scriptable
@@ -171,6 +177,7 @@ function Film.finish(self: any, isCut: boolean)
 	local function change()
 		-- Whatever goes wrong here, the menu has to come.
 		pcall(self.fx.destroy, self.fx, self.rig)
+		pcall(self.sound.destroy, self.sound)
 		pcall(self.actors.destroy, self.actors)
 		local camera = self.camera
 		-- The camera of the menu takes over from exactly here.
@@ -189,6 +196,11 @@ function Film.finish(self: any, isCut: boolean)
 		self.title:destroy()
 	end
 	task.spawn(self.set.destroy, self.set)
+end
+
+-- Whether the name of the game is up already, and the music of the menu may begin.
+function Film.isTitled(self: any): boolean
+	return self.time > Title.FIRST
 end
 
 -- Straight to the menu.

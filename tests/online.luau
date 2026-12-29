@@ -97,6 +97,10 @@ local shape = Shape.apply
 Shape.apply = function(car, spec) shape(car, spec) end
 roblox.implementMethod("Model", "PivotTo", function(self, to) self.PrimaryPart.CFrame, self.PrimaryPart.Position = to, to.Position end)
 local step, frame, typed
+local radio: any = { where = "", station = 1, tune = function() end, dip = function() end, has = function() return true end }
+radio.update = function(_, where) radio.where = where end
+radio.turn = function() radio.station = (radio.station + 1) % 5 return radio.station end
+fake.preset("src/client/Radio", radio)
 -- The opening film, which a new player sees first. Itself it is looked at in tests/film.
 local film: any = { shots = 0 }
 fake.preset("src/client/Film/Film", { version = 1, isDue = function(seen) return seen < 1 end, clear = function() end, new = function(rig, camera, onEnd)
@@ -107,6 +111,7 @@ fake.preset("src/client/Film/Film", { version = 1, isDue = function(seen) return
 	film.play = function() film.isPlaying = true end
 	film.update = function() film.frames += 1 end
 	film.skip = function() film.isOn = false onEnd(true) end
+	film.isTitled = function() return film.frames > 0 end
 	return film
 end })
 fake.services.RunService = { BindToSimulation = function(_, fn) step = fn end, BindToRenderStep = function(_, _, _, fn) frame = fn end }
@@ -129,6 +134,8 @@ do
 	check("the first visit begins with the film, and it is written down", film.shots == 1 and film.isOn and sets.intro == 1 and menu.gui.Enabled == false and went == nil)
 	frame(1 / 60) frame(1 / 60)
 	check("nothing else runs meanwhile", film.frames == 2)
+	check("the lesson has not begun behind the curtain", extras.isUp ~= true)
+	check("the music comes in with the title", radio.where == "menu")
 	typed({ KeyCode = roblox.Enum.KeyCode.W }, false)
 	check("a key that drives does not end it", film.isOn)
 	film.isOn = false film.onEnd(false)

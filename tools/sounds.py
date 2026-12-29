@@ -11,6 +11,9 @@ import sys
 import numpy as np
 import soundfile
 
+import engines
+import more_sounds
+
 SR = 44100
 OUT = sys.argv[1] if len(sys.argv) > 1 else "sounds"
 rng = np.random.default_rng(5)
@@ -535,17 +538,32 @@ FILES = {
     "weather": {"rain": ("loop", rain, 0.16), "roof": ("loop", roof, 0.15), "wetroad": ("loop", wet_road, 0.16), "thunder": ("once", thunder, 0.9)},
     "chase": {"siren": ("loop", siren, 0.16)},
 }
+FILES["engines"], FILES["extras"] = more_sounds.tables(sys.modules[__name__], engines)
+# These share one file, so that there is less to upload. They are still made in the order above, which decides what the
+# noise in all of them looks like: the files that are on Roblox already have to come out the same every time.
+TOGETHER = {"boost": "extras", "weather": "extras", "chase": "extras"}
+
+
+def heard(x):
+    """Roughly how loud the ear takes it to be: deep tones count for less."""
+    return shaped(x, lambda f: 1 / (1 + (180 / f) ** 2) / (1 + (f / 9000) ** 2))
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    where = []
+    where, tracks = [], {}
     for file, sounds in FILES.items():
-        track, at = [np.zeros(count(0.25))], count(0.25)
+        file = TOGETHER.get(file, file)
+        track = tracks.setdefault(file, [np.zeros(count(0.25))])
+        at = sum(len(x) for x in track)
         for name, (kind, make, loud) in sounds.items():
             x = make()
-            if kind == "loop":
-                x = level(x, rms=loud)
+            if kind == "tone":  # engines, all equally loud to the ear
+                x = x * loud * 0.62 / (np.sqrt(np.mean(heard(x) ** 2)) + 1e-12)
+                x = np.tanh(x / 0.95) * 0.95
+            if kind != "once":
+                if kind == "loop":
+                    x = level(x, rms=loud)
                 spare = count(SPARE)
                 tape = fade(np.concatenate([x[-spare:], x, x[:spare]]), 0.004, 0.004)
                 start = at + spare
@@ -553,10 +571,11 @@ def main():
                 x = level(x, peak=loud * 0.82)
                 tape, start = x, at
             assert np.isfinite(x).all(), name
-            where.append((name, file, start / SR, (start + len(x)) / SR, kind == "loop"))
+            where.append((name, file, start / SR, (start + len(x)) / SR, kind != "once"))
             gap = np.zeros(count(0.25))
             track += [tape, gap]
             at += len(tape) + len(gap)
+    for file, track in tracks.items():
         y = np.concatenate(track).astype(np.float32)
         path = f"{OUT}/rostreets_{file}.ogg"
         with soundfile.SoundFile(path, "w", SR, 1, format="OGG", subtype="VORBIS") as f:
@@ -569,6 +588,12 @@ def main():
         for name, file, a, b, loops in where:
             f.write(f'\t{name} = {{ file = "{file}", from = {a:.5f}, to = {b:.5f}, loops = {str(loops).lower()} }},\n')
         f.write("} :: { [string]: { file: string, from: number, to: number, loops: boolean } }\n")
+    with open("src/shared/Sounds/Voices.luau", "w") as f:
+        f.write("--!strict\n-- Written by tools/sounds.py: at how many turns a minute each engine was recorded, with the foot down and off it.\nreturn {\n")
+        for name in engines.VOICES:
+            on, off = engines.bands(name)
+            f.write(f'\t{name} = {{ on = {{ {", ".join(map(str, on))} }}, off = {{ {", ".join(map(str, off))} }} }},\n')
+        f.write("} :: { [string]: { on: { number }, off: { number } } }\n")
 
 
 if __name__ == "__main__":

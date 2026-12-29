@@ -18,7 +18,7 @@ local REDLINE = 0.86 -- share of the revs
 local WIDE = 264
 
 local HELP = {
-	{ "W S", "gas, brake" }, { "A D", "steer" }, { "Space", "handbrake, drift" }, { "Shift", "nitrous" }, { "Tuck in", "follow close, then pull out for a slingshot" }, { "C", "camera" }, { "L", "lights" }, { "Q E X", "signals" }, { "F", "horn" }, { "N", "time of day" }, { "O", "photo mode" }, { "1 2 3 4", "doors, hood, boot" }, { "J", "take a delivery, with a trailer" }, { "R", "new run" }, { "B", "report a bug" }, { "M", "garage" }, { "H", "hide this" },
+	{ "W S", "gas, brake" }, { "A D", "steer" }, { "Space", "handbrake, drift" }, { "Shift", "nitrous" }, { "Tuck in", "follow close, then pull out for a slingshot" }, { "C", "camera" }, { "L", "lights" }, { "Q E X", "signals" }, { "F", "horn" }, { "Z", "radio" }, { "N", "time of day" }, { "O", "photo mode" }, { "1 2 3 4", "doors, hood, boot" }, { "J", "take a delivery, with a trailer" }, { "R", "new run" }, { "B", "report a bug" }, { "M", "garage" }, { "H", "hide this" },
 }
 
 local function label(parent: Instance, text: string, size: number, font: Font, position: UDim2, box: UDim2): TextLabel
@@ -229,7 +229,7 @@ function Hud.update(self: any, vehicle: any, dt: number, nitro: any, draft: any?
 	if draft and self.tow.Visible then
 		local isReady = not isSling and draft.charge >= Draft.READY and draft.lead ~= nil
 		if isReady and not self.isReady then
-			Sounds.play("tick", nil, 1, 1.6)
+			Sounds.play("ready", nil, 0.8)
 		end
 		self.isReady = isReady
 		local beat = 0.5 + 0.5 * math.sin(self.time * 12)

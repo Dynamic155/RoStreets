@@ -44,6 +44,7 @@ local Rules = require(Shared.Net.Rules)
 local Story = require(Shared.Story.Jobs)
 local Way = require(Shared.Story.Way)
 local Progress = require("./Progress")
+local Radio = require("./Radio")
 local Runs = require("./Runs")
 local Sky = require("./Sky")
 local Sounds = require("./Sounds")
@@ -131,6 +132,7 @@ Style.setAccent(stock.settings.accent or 0)
 -- The opening film, for whoever has not seen it and does not start on the road. It is built after all the rest.
 local film: any = nil
 local isFilmDue = ownSeed ~= nil and Film.isDue(stock.settings.intro) and stock.settings.opens ~= 1
+local isBuilding = isFilmDue -- until it is there nothing of the road runs, or the driving lesson would begin behind the curtain
 if isFilmDue then
 	Progress.squeeze(0.46, 0.72)
 end
@@ -458,6 +460,11 @@ local actions: { [Enum.KeyCode]: () -> () } = {
 		visuals.headlights = Sky.time == Sky.NIGHT
 		hud:say(Sky.names[stock.settings.time] .. (if Sky.time == Sky.NIGHT then "   pays x1.1" else ""))
 	end,
+	[Enum.KeyCode.Z] = function()
+		if Radio.has() then
+			stock:set("station", Radio.turn())
+		end
+	end,
 	[Enum.KeyCode.O] = function()
 		if isOut or runs:isLocked() then
 			hud:say(if isOut then "Not while the others are driving" else "Drive first")
@@ -493,6 +500,7 @@ hud = Hud.new(Controls.touch, {
 	end },
 	{ text = "View", run = actions[Enum.KeyCode.C] },
 	{ text = "Traffic", run = changeTraffic },
+	{ text = "Radio", run = actions[Enum.KeyCode.Z] },
 	{ text = "Photo", run = actions[Enum.KeyCode.O] },
 	{ text = "New run", run = again },
 	{ text = "Garage", run = actions[Enum.KeyCode.M] },
@@ -550,7 +558,7 @@ end, isRaining = Extras.isRaining, onPaid = function(cash)
 	extras:want()
 end, onNear = function(gap, car)
 	-- Air slaps against the doors, and now and then somebody minds.
-	Sounds.play("passing", "World", if gap < 0.45 then 0.8 else 0.5, 0.92 + math.random() * 0.2)
+	Sounds.play(if car and car.kind and car.kind.isBig then "flyby" else "passing", "World", if gap < 0.45 then 0.8 else 0.5, 0.92 + math.random() * 0.2)
 	rushing:flash(if gap < 0.45 then 1 else 0.6)
 	camera:jolt(if gap < 0.45 then 0.24 else 0.15)
 	if others and car and math.random() < 0.55 then
@@ -594,7 +602,8 @@ local function applySettings()
 	hud.help.Visible = set.hints == 1 and not UserInputService.TouchEnabled
 	camera.shaking, camera.wide = set.shake, set.wide
 	rushing.amount = set.rush
-	Sounds.setVolumes(set.sound, set.engine)
+	Sounds.setVolumes(set.sound, set.engine, set.music)
+	Radio.tune(set.station)
 	extras:settings(set)
 	-- In a room the host decides about the light and the traffic.
 	local rules = if isOut and party.room then party.room.settings else nil
@@ -631,6 +640,7 @@ local function showCar(id: string)
 	menu:place()
 	dressCar()
 	ears.vehicle, ears.panels = vehicle, panels
+	ears:take(rig.spec.id)
 	camera:take(rig.spec, visuals.driverX)
 	-- The one that was looked at longest ago goes, if there are too many.
 	while #shownLast > GARAGE do
@@ -687,6 +697,7 @@ local function fitEngine()
 	local tune = Tune.of(stock.garage.parts)
 	vehicle.drive:fit(tune)
 	ears.crackle = tune.pops
+	ears:take(rig.spec.id, tune.pops / 3)
 	fitNitro()
 	dressCar()
 end
@@ -735,6 +746,7 @@ local function getIn(friend: any): boolean
 	camera:take(friend.spec, -friend.visuals.driverX)
 	camera:show(false)
 	ears.vehicle, ears.panels = friend.vehicle, friend.panels
+	ears:take(friend.spec.id, 0.3)
 	ears.isDead = false
 	runs.board.board.Visible = false
 	runs.state = "Waiting"
@@ -753,6 +765,7 @@ local function getOut()
 	car.Parent = cars
 	camera.chassis = chassis
 	ears.vehicle, ears.panels = vehicle, panels
+	ears:take(rig.spec.id, ears.crackle / 3)
 	camera:take(rig.spec, visuals.driverX)
 	rig.visuals:hide(false)
 end
@@ -1164,6 +1177,7 @@ crash.onWreck = function()
 	jobs:drop("The load is done for as well")
 	runs:wreck()
 	ears:die()
+	Radio.dip(3.5)
 end
 crash.onNoise = function(strength)
 	ears:crash(strength)
@@ -1287,7 +1301,8 @@ local function ride(dt: number)
 		others:update(dt, traffic.traffic, friend.body, world)
 	end
 	ears.isHorn = friend.state ~= nil and friend.state.horn
-	ears:update(dt, camera.isInside, world:profile(), Sky.time == Sky.NIGHT)
+	ears:update(dt, camera.isInside, world:profile(), Sky.time == Sky.NIGHT, { scene = world:scene(), isUnder = Tunnel.isUnder, visuals = friend.visuals })
+	Radio.update(dt, "road", camera.isInside)
 	extras:update(dt, { world = world, traffic = traffic, visuals = friend.visuals, vehicle = friend.vehicle, chassis = friend.chassis, isInside = camera.isInside, score = runs.score, isLocked = true, isWatching = true })
 	hud:update(friend.vehicle, dt, noTank, nil)
 	partyHud:update(dt, party, friend.body, 0)
@@ -1321,6 +1336,7 @@ function replayFilm()
 		isReady = shoot()
 		if isReady then
 			menu.gui.Enabled = false
+			ears:idle(1)
 			film:start()
 		end
 	end)
@@ -1330,7 +1346,12 @@ function replayFilm()
 end
 
 RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	if isBuilding then
+		return
+	end
 	if film and film.isOn then
+		-- The music comes in with the title, and plays on in the menu.
+		Radio.update(dt, if film:isTitled() then "menu" else "film")
 		local ok, problem = pcall(film.update, film, dt)
 		if not ok then
 			warn(`Slipstream Streets: the opening film stopped. {problem}`)
@@ -1358,6 +1379,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		extras:idle()
 		visuals.isInside = false
 		ears:idle(dt)
+		Radio.update(dt, "menu")
 		if others then
 			others:quiet()
 		end
@@ -1486,7 +1508,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 				nitro:reward(0.12 * charge)
 				rushing:flash(0.6 + 0.4 * charge)
 				camera:jolt(0.12 + 0.12 * charge)
-				Sounds.play("gust", "World", 0.5 + 0.4 * charge, 0.85)
+				Sounds.play("sling", "World", 0.45 + 0.4 * charge, 0.92 + 0.12 * charge)
 			end
 		end
 		vehicle.wake, vehicle.sling = draft.wake, draft.sling
@@ -1500,7 +1522,10 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	if not (world and traffic) then
 		lookAtMe()
 	end
-	ears:update(dt, camera.isInside, if world then world:profile() else nil, Sky.time == Sky.NIGHT)
+	ears:update(dt, camera.isInside, if world then world:profile() else nil, Sky.time == Sky.NIGHT, {
+		scene = if world then (world:scene()) else nil, isUnder = Tunnel.isUnder, visuals = visuals, charge = if draft.lead and not runs:isLocked() then draft.charge else 0,
+	})
+	Radio.update(dt, "road", camera.isInside)
 	rushing:hide(camera.isShowing)
 	rushing:update(if camera.isShowing then 0 else dt, chassis.Position, chassis.AssemblyLinearVelocity, math.max(vehicle.nitro, vehicle.sling * 0.8, vehicle.wake * 0.3), camera.isInside)
 	runs:update(math.min(dt, 0.1), me, vehicle, if traffic then traffic.traffic else nil, payFor(busy))
@@ -1665,6 +1690,7 @@ if isFilmDue and not isInvited and shoot(function(share)
 	Progress.free()
 	Progress.step("Setting the scene", 0.72, 0.985, share)
 end) then
+	isBuilding = false
 	-- Seen is seen, even if they leave in the middle of it.
 	stock:set("intro", Film.version)
 	menu.gui.Enabled = false
@@ -1685,6 +1711,7 @@ else
 	hud:hide(true)
 	runs.board.board.Visible = false
 end
+isBuilding = false
 -- A few frames for the first picture to be drawn behind the loading screen.
 task.delay(0.6, Progress.done)
 if party then

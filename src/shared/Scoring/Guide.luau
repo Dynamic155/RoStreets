@@ -12,7 +12,7 @@ local chapters: { Chapter } = {
 			{ name = "Handbrake", text = "Tap it going into a bend and the back comes round. Then steer the way you slide.", key = "Space", pad = "A", touch = "Drift" },
 			{ name = "Nitrous", text = "Needs a bottle from Customize. It fills up again by itself.", key = "Shift", pad = "B", touch = "Nitro" },
 			{ name = "Look", text = "Behind the car, over the hood, or from the seat.", key = "C", pad = "Y", touch = "View" },
-			{ name = "Horn", text = "It does not move anybody, but it feels good.", key = "F", pad = "L3", touch = "Horn" },
+			{ name = "Horn, radio", text = "The horn moves nobody. The radio has four stations, or none.", key = "F, Z", pad = "L3", touch = "Horn, Radio" },
 		},
 	},
 	{

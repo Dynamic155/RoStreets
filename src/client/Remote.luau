@@ -13,7 +13,9 @@ local Setup = require(Shared.Garage.Setup)
 local Vehicle = require(Shared.Vehicle.Vehicle)
 local Wire = require(Shared.Net.Wire)
 local Mix = require(Shared.Sounds.Mix)
+local Tune = require(Shared.Vehicle.Tune)
 local CarVisuals = require("./CarVisuals")
+local EngineVoice = require("./EngineVoice")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
@@ -25,7 +27,6 @@ local STUCK = 6 -- the same while it is solid
 local OLD = 2.5 -- s without news before the car is taken away
 local LEAD = 0.45 -- s, the most one looks ahead of the last news
 local DOORS = { "DoorLeft", "DoorRight", "Hood", "Boot" }
-local ENGINE = { Mix.on[2], Mix.on[4] }
 
 local Remote = {}
 Remote.__index = Remote
@@ -42,7 +43,7 @@ function Remote.new(member: any, folder: Instance, isLeft: boolean)
 		body = { x = 0, y = 0, z = 0, h = 0, v = 0, vx = 0, vz = 0, a = 0, half = 2.2, width = 1.8, signal = 0, isPlayer = true, serial = member.serial, state = "Drive" },
 		behind = nil :: any, -- their trailer, as traffic sees it
 		pose = { position = vector.zero, right = vector.zero, up = vector.zero, forward = vector.zero, velocity = vector.zero, angularVelocity = vector.zero } :: any,
-		tag = nil :: any, loops = nil :: any, building = 0, isGone = false, isRidden = false, isSliding = false,
+		tag = nil :: any, loops = nil :: any, motor = nil :: any, building = 0, isGone = false, isRidden = false, isSliding = false,
 	}, Remote)
 	self:dress(member)
 	return self
@@ -125,10 +126,9 @@ function Remote.dress(self: any, member: any)
 		self.body.half, self.body.width = spec.shell.z, spec.wide * 2 + 0.04
 		self:label(chassis)
 		self.loops = {}
-		for i, band in ENGINE do
-			self.loops[i] = Sounds.loop(band.name, "World", chassis, 12, 420)
-		end
-		self.loops.horn = Sounds.loop("horn1", "World", chassis, 30, 700)
+		self.motor = EngineVoice.new("World", chassis, 12, 420, true)
+		self.motor:take(spec.id, Tune.of(garage.parts).pops / 3)
+		self.loops.horn = Sounds.loop(self.motor.car.horn, "World", chassis, 30, 700)
 		self.loops.screech = Sounds.loop("screech", "World", chassis, 12, 330)
 	end)
 end
@@ -144,6 +144,10 @@ end
 
 -- Takes the car apart, before another takes its place.
 function Remote.strip(self: any)
+	if self.motor then
+		self.motor:destroy()
+		self.motor = nil
+	end
 	if self.visuals then
 		self.visuals.body:destroy()
 	end
@@ -228,6 +232,7 @@ function Remote.update(self: any, dt: number, now: number, world: any, me: any, 
 			for _, loop in self.loops do
 				loop:set(0)
 			end
+			self.motor:quiet()
 		end
 	end
 	if not isHere then
@@ -317,12 +322,10 @@ function Remote.update(self: any, dt: number, now: number, world: any, me: any, 
 	local dx, dz = self.x - me_.x, self.z - me_.z
 	local away = math.max(math.sqrt(dx * dx + dz * dz), 1)
 	local shift = Mix.doppler(((me_.vx - s.vx) * dx + (me_.vz - s.vz) * dz) / away)
-	local rpm = math.max(s.rpm, 800)
-	local high = math.clamp((rpm - ENGINE[1].rpm) / (ENGINE[2].rpm - ENGINE[1].rpm), 0, 1)
+	local rpm = math.max(s.rpm, 600)
 	local loud = (0.25 + 0.45 * s.throttle) * (if s.out or self.isRidden then 0 else 1)
-	self.loops[1]:set(loud * (1 - high), math.clamp(rpm / ENGINE[1].rpm, 0.4, 2) * shift)
-	self.loops[2]:set(loud * high, math.clamp(rpm / ENGINE[2].rpm, 0.4, 2) * shift)
-	self.loops.horn:set(if s.horn and not self.isRidden then 0.7 else 0, shift)
+	self.motor:set(rpm, s.throttle, loud, shift)
+	self.loops.horn:set(if s.horn and not self.isRidden then 0.7 else 0, shift * self.motor.car.hornSpeed)
 	self.loops.screech:set(if s.sliding then 0.4 else 0, shift)
 end
 

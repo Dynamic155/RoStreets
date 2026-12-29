@@ -12,7 +12,7 @@ Written by `tools/guide.luau` from `src/shared/Scoring/Guide.luau`; change it th
 | **Handbrake** | Space | A | Drift | Tap it going into a bend and the back comes round. Then steer the way you slide. |
 | **Nitrous** | Shift | B | Nitro | Needs a bottle from Customize. It fills up again by itself. |
 | **Look** | C | Y | View | Behind the car, over the hood, or from the seat. |
-| **Horn** | F | L3 | Horn | It does not move anybody, but it feels good. |
+| **Horn, radio** | F, Z | L3 | Horn, Radio | The horn moves nobody. The radio has four stations, or none. |
 
 ## Points
 

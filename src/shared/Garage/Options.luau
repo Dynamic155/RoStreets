@@ -18,6 +18,8 @@ Options.list = {
 	{ id = "quality", name = "Picture", about = "Fast has fewer cars, lamps and drops", start = 0, choices = { { "Automatic", 0 }, { "Best", 1 }, { "Fast", 2 } } },
 	{ id = "sound", name = "Sound", about = "How loud everything is", start = 0.7, choices = { { "Off", 0 }, { "Quiet", 0.4 }, { "Normal", 0.7 }, { "Loud", 1 } } },
 	{ id = "engine", name = "Engine sound", about = "Your engine against the rest", start = 0.8, choices = { { "Off", 0 }, { "Soft", 0.45 }, { "Normal", 0.8 }, { "Loud", 1.2 } } },
+	{ id = "music", name = "Music", about = "The menu theme and the radio", start = 0.7, choices = { { "Off", 0 }, { "Quiet", 0.4 }, { "Normal", 0.7 }, { "Loud", 1 } } },
+	{ id = "station", name = "Radio", about = "What is on in the car. Z changes it while you drive", start = 1, choices = { { "Off", 0 }, { "Night Drive", 1 }, { "Drift FM", 2 }, { "Plush Radio", 3 }, { "Slow Lane", 4 } } },
 	{ id = "mph", name = "Speed in", about = "What the dial reads", start = 0, choices = { { "km/h", 0 }, { "mph", 1 } } },
 	{ id = "shake", name = "Camera shake", about = "Knocks, crashes and nitrous", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
 	{ id = "replay", name = "Crash replay", about = "The big crash once more, slowly", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
@@ -37,7 +39,7 @@ Options.list = {
 Options.pages = {
 	{ name = "Game", ids = { "opens", "traffic", "time", "weather", "mph", "hints", "replay" } },
 	{ name = "Picture", ids = { "accent", "motion", "quality", "rush", "wide", "shake" } },
-	{ name = "Sound", ids = { "sound", "engine" } },
+	{ name = "Sound", ids = { "sound", "engine", "music", "station" } },
 	{ name = "Driving", ids = { "steering", "drift", "traction", "brakes", "rumble" } },
 }
 
