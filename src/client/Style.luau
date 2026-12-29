@@ -1,25 +1,34 @@
 --!strict
--- The look every screen shares. Everything is something that lies about in the workshop: masking tape, paper tags,
--- a job card, a marker pen. Two typefaces, square corners, no glow.
+-- The look every screen shares: dark panels with cut corners, slanted buttons, square letters that lean, and one colour
+-- that says what is chosen. Which colour that is, the player decides in the settings.
 local TweenService = game:GetService("TweenService")
+local Shapes = require("./Shapes")
 
 local Style = {}
 local rgb = Color3.fromRGB
 
-Style.ink = rgb(24, 23, 21)
-Style.paper = rgb(232, 226, 210)
-Style.shade = rgb(198, 190, 170) -- paper in the shade, for lines on it
-Style.tape = rgb(222, 194, 120)
-Style.chalk = rgb(242, 239, 230)
-Style.grey = rgb(166, 161, 150)
-Style.red = rgb(190, 42, 30)
-Style.blue = rgb(48, 116, 196)
+Style.ink = rgb(20, 20, 20) -- asphalt
+Style.panel = rgb(24, 24, 24) -- what lies on it
+Style.metal = rgb(52, 52, 52) -- gunmetal
+Style.line = rgb(104, 103, 98) -- around panels
+Style.chalk = rgb(245, 239, 223) -- ivory
+Style.paper = Style.chalk
+Style.shade = rgb(208, 202, 186) -- ivory in the shade, for lines on it
+Style.grey = rgb(166, 163, 153)
+Style.red = rgb(222, 58, 44) -- only for what is wrong or cannot be undone
+Style.blue = rgb(84, 82, 76) -- quiet writing on ivory
+
+-- The colours to choose from, in the order of the setting. All of them carry dark letters.
+Style.accents = { rgb(217, 246, 74), rgb(255, 128, 200), rgb(96, 200, 255), rgb(255, 166, 64), rgb(186, 158, 255), rgb(255, 112, 98), rgb(92, 232, 170), rgb(255, 255, 250) }
+Style.accent = Style.accents[1]
+Style.tape = Style.accent -- what the accent is called on the road
 
 local TYPE = "rbxasset://fonts/families/TitilliumWeb.json"
-Style.text = Font.new(TYPE, Enum.FontWeight.SemiBold)
-Style.bold = Font.new(TYPE, Enum.FontWeight.Bold)
-Style.black = Font.new(TYPE, Enum.FontWeight.Heavy)
-Style.marker = Font.new("rbxasset://fonts/families/PermanentMarker.json", Enum.FontWeight.Regular)
+local LEANS = Enum.FontStyle.Italic
+Style.text = Font.new(TYPE, Enum.FontWeight.SemiBold, LEANS)
+Style.bold = Font.new(TYPE, Enum.FontWeight.Bold, LEANS)
+Style.black = Style.bold
+Style.marker = Style.bold
 
 type Props = { [string]: any }
 
@@ -62,29 +71,65 @@ function Style.edge(label: Instance, width: number?): UIStroke
 	return Style.make("UIStroke", label, { Color = Style.ink, Thickness = width or 1.5, Transparency = 0.25 })
 end
 
--- A strip of masking tape, torn off at both ends. Goes behind what it marks.
-function Style.strip(parent: Instance, color: Color3, seed: number, props: Props): any
-	local strip = Style.make("Frame", parent, { BackgroundTransparency = 1 })
-	for name, value in props do
-		strip[name] = value
-	end
-	local slices, rng = 7, Random.new(seed)
-	for i = 1, slices do
-		local left, right = rng:NextNumber(0, 9), rng:NextNumber(0, 9)
-		Style.make("Frame", strip, {
-			BackgroundColor3 = color, ZIndex = strip.ZIndex,
-			Position = UDim2.new(0, left, (i - 1) / slices, 0), Size = UDim2.new(1, -left - right, 1 / slices, 1),
-		})
-	end
-	return strip
+-- Thicker letters than the typeface has, for titles.
+function Style.heavy(label: any, width: number?): any
+	Style.make("UIStroke", label, { Color = label.TextColor3, Thickness = width or 1 })
+	return label
 end
 
-function Style.paint(strip: Instance, color: Color3)
-	for _, slice in strip:GetChildren() do
-		if slice:IsA("Frame") then
-			slice.BackgroundColor3 = color
+-- How wide each letter of the typeface is, in hundredths of its size, from the space on. tools: fontTools, advance widths.
+local WIDE = { 22,16,31,56,56,56,64,14,23,24,42,56,18,27,15,47,56,56,56,56,56,56,56,56,56,56,16,18,56,56,56,43,96,55,57,49,60,50,48,57,62,27,28,54,42,79,65,62,55,62,56,50,46,60,56,86,52,50,49,25,48,24,56,48,52,53,53,41,53,48,33,48,51,24,24,47,24,78,51,50,53,53,33,43,33,51,46,76,43,46,41,29,34,29,56 }
+
+-- How much room words take, px. Roblox counts the size of letters with the space above and below them.
+function Style.wide(text: string, size: number): number
+	local sum = 0
+	for i = 1, #text do
+		sum += WIDE[string.byte(text, i) - 31] or 56
+	end
+	return sum / 100 * size * 0.80
+end
+
+-- A slanted bar behind words or a button. Not to be made higher or lower later.
+function Style.strip(parent: Instance, color: Color3, _seed: number?, props: Props): any
+	local size: UDim2 = props.Size
+	local tall = size.Y.Offset
+	if size.Y.Scale > 0 then
+		local around: any = parent
+		tall += (if around:IsA("GuiObject") then around.Size.Y.Offset elseif around:IsA("SurfaceGui") then around.CanvasSize.Y else 0) * size.Y.Scale
+	end
+	return Shapes.slant(parent, color, tall, props)
+end
+
+-- The dark panel behind a card: cut corners and a thin edge.
+function Style.sheet(card: Instance, z: number?)
+	Shapes.panel(card, Style.ink, 20, { Size = UDim2.fromScale(1, 1), ZIndex = z or 1 })
+	Shapes.panel(card, Style.line, 20, { Size = UDim2.fromScale(1, 1), ZIndex = z or 1 }, 1.5)
+end
+
+function Style.paint(shape: Instance, color: Color3)
+	Shapes.paint(shape, color)
+end
+
+local COLORED = { "BackgroundColor3", "TextColor3", "ImageColor3", "ScrollBarImageColor3", "Color", "PlaceholderColor3" }
+
+-- Another accent, 0 for the first. Whatever shows the old one inside root changes at once. Returns whether it is new.
+function Style.setAccent(i: number, root: Instance?): boolean
+	local old, new = Style.accent, Style.accents[i + 1] or Style.accents[1]
+	if new == old then
+		return false
+	end
+	Style.accent, Style.tape = new, new
+	for _, thing: any in if root then root:GetDescendants() else {} do
+		for _, name in COLORED do
+			local ok, color = pcall(function()
+				return thing[name]
+			end)
+			if ok and color == old then
+				thing[name] = new
+			end
 		end
 	end
+	return true
 end
 
 function Style.move(target: Instance, seconds: number, goal: Props, style: Enum.EasingStyle?, way: Enum.EasingDirection?, wait: number?): Tween

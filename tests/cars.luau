@@ -133,18 +133,22 @@ showCar("coupe")
 local seen, lensNow
 menu = load("src/client/Menu").new({ stock = stock, visuals = shown, camera = { hold = function(_, frame, lens) seen, lensNow = frame, lens end }, showCar = showCar, play = function() end })
 menu:open("Main")
-menu:key(Key.Down) menu:key(Key.Return)
-check("the menu leads to the cars", menu.room == "Cars" and menu.screens.Cars.title.Text == "The coupe" and menu.screens.Cars.label.Text == "Work on this one")
+for _ = 1, 3 do menu:key(Key.Down) end menu:key(Key.Return)
+check("the menu leads to the cars", menu.room == "Cars" and menu.screens.Cars.title.Text == "COUPE" and menu.screens.Cars.label.Text == "CUSTOMIZE")
 do
 	local roll = menu.screens.Cars.roll
 	menu.screens.Cars.key(Key.Up)
-	check("the list rolls down to its end", roll.CanvasPosition.Y == (#Cars.list + 1 - 10) * 50, roll.CanvasPosition.Y)
+	local function isSeen() local y = (menu.screens.Cars.list.at - 1) * 70 return y >= roll.CanvasPosition.Y and y + 64 <= roll.CanvasPosition.Y + roll.Size.Y.Offset end
+	check("the list rolls down to its end", roll.CanvasPosition.Y > 0 and isSeen(), roll.CanvasPosition.Y)
+	for _ = 1, 40 do menu.screens.Cars.key(Key.Up) assert(isSeen(), "the chosen car is out of sight") end
+	for _ = 1, 40 do menu.screens.Cars.key(Key.Down) assert(isSeen(), "the chosen car is out of sight") end
+	check("whatever is chosen is always in sight", true)
 	menu.screens.Cars.key(Key.Down)
-	check("and back up again", roll.CanvasPosition.Y == 0 and menu.screens.Cars.title.Text == "The coupe")
+	check("and back up again", roll.CanvasPosition.Y == 0 and menu.screens.Cars.title.Text == "COUPE")
 end
 menu:key(Key.Down)
-for _ = 1, 400 do if rigs.truck and menu.screens.Cars.label.Text:find("Buy") then break end task.wait() end
-check("the pickup rolls in to be looked at", menu.visuals == rigs.truck and menu.screens.Cars.label.Text == "Buy   $12,000" and rigs.coupe.body.folder.Parent == nil, menu.screens.Cars.lines[1].Text)
+for _ = 1, 400 do if rigs.truck and menu.screens.Cars.label.Text:find("BUY") then break end task.wait() end
+check("the pickup rolls in to be looked at", menu.visuals == rigs.truck and menu.screens.Cars.label.Text == "BUY   $12,000" and rigs.coupe.body.folder.Parent == nil, menu.screens.Cars.lines[1].Text)
 menu:key(Key.Return)
 for _ = 1, 100 do if stock.car == "truck" then break end task.wait() end
 task.wait(0.1)
@@ -154,7 +158,7 @@ check("the coupe is as it was", record.garages.coupe.parts.wheels == "wheels.ste
 
 -- ---------------------------------------------------------------- Working on it
 menu:key(Key.Return)
-check("then worked on", menu.room == "Customize" and #menu.screens.Customize.list.entries == 11)
+check("then worked on", menu.room == "Customize" and #menu.screens.Customize.list.rows == 11)
 local truck = rigs.truck
 local function count(group, pattern)
 	local n = 0

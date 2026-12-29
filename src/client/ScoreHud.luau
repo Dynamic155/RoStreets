@@ -27,7 +27,7 @@ function ScoreHud.new(onAgain: () -> (), onGarage: () -> ())
 	Style.edge(total, 2)
 	-- The combo is written on a bit of tape that gets shorter as it runs out.
 	local combo = Style.make("Frame", board, {
-		BackgroundTransparency = 1, AnchorPoint = Vector2.new(side, 0), Position = UDim2.fromOffset(if isTouch then x + w else x, 98), Size = UDim2.fromOffset(150, 38), Rotation = -3, Visible = false,
+		BackgroundTransparency = 1, AnchorPoint = Vector2.new(side, 0), Position = UDim2.fromOffset(if isTouch then x + w else x, 98), Size = UDim2.fromOffset(150, 38), Visible = false,
 	})
 	local grow = Style.make("UIScale", combo, {})
 	local fuse = Style.strip(combo, Style.tape, 4, { Size = UDim2.fromScale(1, 1) })
@@ -45,60 +45,58 @@ function ScoreHud.new(onAgain: () -> (), onGarage: () -> ())
 	local goalBack = Style.make("Frame", goal, { AnchorPoint = Vector2.new(side, 0), Position = UDim2.new(side, 0, 0, 24), Size = UDim2.fromOffset(180, 5), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.35 })
 	local goalFill = Style.make("Frame", goalBack, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.tape, ZIndex = 2 })
 
-	-- The job card, dropped on the desk a little crooked.
+	-- How the run went.
 	local card = Style.make("Frame", gui, {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(PAGE + 72, 640), BackgroundColor3 = Style.paper, Rotation = -1.4, Visible = false,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(PAGE + 72, 640), BackgroundTransparency = 1, Visible = false,
 	})
 	Style.fit(gui, card)
-	-- The sheet under it.
-	Style.make("Frame", card, { ZIndex = 0, Position = UDim2.fromOffset(7, 8), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.shade, Rotation = 1.1 })
-	Style.make("Frame", card, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.paper })
-	local number = Style.words(card, "", 18, Style.text, Style.ink, 36, 30, PAGE, { TextXAlignment = Enum.TextXAlignment.Right })
-	local title = Style.words(card, "", 46, Style.black, Style.ink, 36, 16, 330)
-	Style.make("Frame", card, { Position = UDim2.fromOffset(36, 78), Size = UDim2.fromOffset(PAGE, 4), BackgroundColor3 = Style.ink })
+	Style.sheet(card)
+	local number = Style.words(card, "", 18, Style.text, Style.chalk, 36, 30, PAGE, { TextXAlignment = Enum.TextXAlignment.Right })
+	local title = Style.words(card, "", 46, Style.black, Style.chalk, 36, 16, 330)
+	Style.make("Frame", card, { Position = UDim2.fromOffset(36, 78), Size = UDim2.fromOffset(PAGE, 2), BackgroundColor3 = Style.line })
 	local facts = {}
 	for i, name in { "Distance", "Time", "Top speed", "Best combo" } do
 		local at = 36 + (i - 1) * PAGE / 4
-		Style.words(card, name, 15, Style.text, Style.ink, at, 90, 110, { TextTransparency = 0.35 })
-		facts[i] = Style.words(card, "", 24, Style.bold, Style.ink, at, 106, 110)
+		Style.words(card, name, 15, Style.text, Style.chalk, at, 90, 110, { TextTransparency = 0.35 })
+		facts[i] = Style.words(card, "", 24, Style.bold, Style.chalk, at, 106, 110)
 	end
 	local rows = {}
 	for i, row in ROWS do
 		local y = 143 + i * 26
-		Style.make("Frame", card, { Position = UDim2.fromOffset(36, y - 4), Size = UDim2.fromOffset(PAGE, 1), BackgroundColor3 = Style.shade })
-		Style.words(card, row[2], 19, Style.text, Style.ink, 36, y, 260)
-		rows[i] = { key = row[1], value = Style.words(card, "", 22, Style.marker, Style.blue, 36, y - 1, PAGE, { TextXAlignment = Enum.TextXAlignment.Right }) }
+		Style.make("Frame", card, { Position = UDim2.fromOffset(36, y - 4), Size = UDim2.fromOffset(PAGE, 1), BackgroundColor3 = Style.metal })
+		Style.words(card, row[2], 19, Style.text, Style.chalk, 36, y, 260)
+		rows[i] = { key = row[1], value = Style.words(card, "", 22, Style.marker, Style.accent, 36, y - 1, PAGE, { TextXAlignment = Enum.TextXAlignment.Right }) }
 	end
-	Style.make("Frame", card, { Position = UDim2.fromOffset(36, 348), Size = UDim2.fromOffset(PAGE, 4), BackgroundColor3 = Style.ink })
-	Style.words(card, "Total", 28, Style.black, Style.ink, 36, 364, 160)
-	local sum = Style.words(card, "", 46, Style.black, Style.ink, 36, 350, PAGE, { TextXAlignment = Enum.TextXAlignment.Right })
-	local record = Style.words(card, "", 18, Style.text, Style.ink, 36, 410, PAGE, { TextXAlignment = Enum.TextXAlignment.Right })
-	local balance = Style.words(card, "", 18, Style.text, Style.ink, 36, 432, PAGE, { TextXAlignment = Enum.TextXAlignment.Right })
+	Style.make("Frame", card, { Position = UDim2.fromOffset(36, 348), Size = UDim2.fromOffset(PAGE, 2), BackgroundColor3 = Style.line })
+	Style.words(card, "Total", 28, Style.black, Style.chalk, 36, 364, 160)
+	local sum = Style.words(card, "", 46, Style.black, Style.chalk, 36, 350, PAGE, { TextXAlignment = Enum.TextXAlignment.Right })
+	local record = Style.words(card, "", 18, Style.text, Style.chalk, 36, 410, PAGE, { TextXAlignment = Enum.TextXAlignment.Right })
+	local balance = Style.words(card, "", 18, Style.text, Style.chalk, 36, 432, PAGE, { TextXAlignment = Enum.TextXAlignment.Right })
 	-- Stamped once the money is in.
-	local stamp = Style.make("Frame", card, { BackgroundTransparency = 1, Position = UDim2.fromOffset(38, 414), Size = UDim2.fromOffset(196, 62), Rotation = -7, Visible = false })
-	Style.make("UIStroke", stamp, { Color = Style.red, Thickness = 4, LineJoinMode = Enum.LineJoinMode.Miter })
+	local stamp = Style.make("Frame", card, { BackgroundTransparency = 1, Position = UDim2.fromOffset(38, 414), Size = UDim2.fromOffset(196, 62), Rotation = 0, Visible = false })
+	Style.make("UIStroke", stamp, { Color = Style.accent, Thickness = 3, LineJoinMode = Enum.LineJoinMode.Miter })
 	local press = Style.make("UIScale", stamp, {})
-	local paid = Style.words(stamp, "", 38, Style.black, Style.red, 0, 6, 196, { TextXAlignment = Enum.TextXAlignment.Center })
+	local paid = Style.words(stamp, "", 38, Style.black, Style.accent, 0, 6, 196, { TextXAlignment = Enum.TextXAlignment.Center })
 
 	local again = Style.make("TextButton", card, { Position = UDim2.fromOffset(36, 500), Size = UDim2.fromOffset(PAGE, 66) })
-	local mark = Style.strip(again, Style.ink, 9, { Size = UDim2.fromScale(1, 1) })
-	Style.words(again, "Drive again", 32, Style.black, Style.chalk, 26, 11, 300, { ZIndex = 2 })
-	Style.words(again, if isTouch then "" else "R", 22, Style.bold, Style.tape, 26, 19, PAGE - 52, { ZIndex = 2, TextXAlignment = Enum.TextXAlignment.Right })
+	local mark = Style.strip(again, Style.accent, 9, { Size = UDim2.fromScale(1, 1) })
+	Style.words(again, "Drive again", 32, Style.black, Style.ink, 26, 11, 300, { ZIndex = 2 })
+	Style.words(again, if isTouch then "" else "R", 22, Style.bold, Style.ink, 26, 19, PAGE - 52, { ZIndex = 2, TextXAlignment = Enum.TextXAlignment.Right })
 	again.MouseEnter:Connect(function()
-		Style.paint(mark, Style.red)
+		Style.paint(mark, Style.chalk)
 	end)
 	again.MouseLeave:Connect(function()
-		Style.paint(mark, Style.ink)
+		Style.paint(mark, Style.accent)
 	end)
 	again.Activated:Connect(onAgain)
 	local garage = Style.make("TextButton", card, {
-		Position = UDim2.fromOffset(36, 580), Size = UDim2.fromOffset(200, 34), Text = if isTouch then "Back to garage" else "Back to garage   G", TextSize = 19, TextColor3 = Style.ink, TextXAlignment = LEFT, FontFace = Style.text,
+		Position = UDim2.fromOffset(36, 580), Size = UDim2.fromOffset(200, 34), Text = if isTouch then "Back to garage" else "Back to garage   G", TextSize = 19, TextColor3 = Style.chalk, TextXAlignment = LEFT, FontFace = Style.text,
 	})
 	garage.MouseEnter:Connect(function()
-		garage.TextColor3 = Style.red
+		garage.TextColor3 = Style.accent
 	end)
 	garage.MouseLeave:Connect(function()
-		garage.TextColor3 = Style.ink
+		garage.TextColor3 = Style.chalk
 	end)
 	garage.Activated:Connect(onGarage)
 
@@ -210,9 +208,8 @@ function ScoreHud.show(self: any, score: any, title: string, pay: () -> any)
 		row.value.Text = ""
 	end
 	self.card.Position = UDim2.fromScale(0.5, 1.6)
-	self.card.Rotation = 7
 	self.card.Visible = true
-	Style.move(self.card, 0.5, { Position = UDim2.fromScale(0.5, 0.5), Rotation = -1.4 })
+	Style.move(self.card, 0.5, { Position = UDim2.fromScale(0.5, 0.5) })
 
 	local answer: any, isBack = nil, false
 	task.spawn(function()

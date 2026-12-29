@@ -1,6 +1,6 @@
 # Badges
 
-All 16 work in the game already: they pay cash and are listed under Today > Badges. For them to show up on a player's profile they
+All 16 work in the game already: they pay cash and are listed under Records > Badges. For them to show up on a player's profile they
 have to be created on Roblox too.
 
 1. Publish the game, then open create.roblox.com > Creations > Slipstream Streets > Engagement > Badges > Create a badge.

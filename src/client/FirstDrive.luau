@@ -71,14 +71,14 @@ local STEPS: { Step } = {
 function FirstDrive.new(tell: (string) -> ())
 	local gui = Style.screen("FirstDrive", 6)
 	local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-	local card = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.03), Size = UDim2.fromOffset(470, 92), BackgroundTransparency = 1, Rotation = -0.8 })
+	local card = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.03), Size = UDim2.fromOffset(470, 92), BackgroundTransparency = 1 })
 	Style.fit(gui, card)
 	local back = Style.strip(card, Style.tape, 15, { Size = UDim2.fromScale(1, 1) })
 	local title = Style.words(card, "", 32, Style.marker, Style.ink, 28, 8, 380, { ZIndex = 2 })
 	local note = Style.words(card, "", 19, Style.bold, Style.ink, 28, 48, 420, { ZIndex = 2 })
-	local count = Style.words(card, "", 17, Style.marker, Style.red, 28, 12, 414, { ZIndex = 2, TextXAlignment = Enum.TextXAlignment.Right })
+	local count = Style.words(card, "", 17, Style.marker, Style.ink, 28, 12, 414, { ZIndex = 2, TextXAlignment = Enum.TextXAlignment.Right })
 	local line = Style.make("Frame", card, { Position = UDim2.fromOffset(28, 76), Size = UDim2.fromOffset(414, 5), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.75, ZIndex = 2 })
-	local fill = Style.make("Frame", line, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.red, ZIndex = 3 })
+	local fill = Style.make("Frame", line, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Style.ink, ZIndex = 3 })
 	local skip = Style.make("TextButton", card, { Position = UDim2.fromOffset(372, 94), Size = UDim2.fromOffset(98, 32), Text = "Skip this", TextSize = 17, FontFace = Style.bold })
 	Style.edge(skip)
 	gui.Enabled = false

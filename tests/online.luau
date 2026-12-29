@@ -28,6 +28,7 @@ local Catalog, Cars, Rules = load("src/shared/Garage/Catalog"), load("src/shared
 local records = {}
 fake.preset("src/server/Save", { get = function(p) return records[p] end, change = function(p, edit) if records[p] then edit(records[p]) end end, keep = function() return true end })
 local one, two = line.join(players, 1, "One"), line.join(players, 2, "Two")
+one.WaitForChild = function() return nil end
 for _, p in { one, two } do records[p] = { cash = 0, earned = 0, wins = 0, car = "coupe", garage = Catalog.new("coupe"), plate = "" } end
 records[two].car, records[two].garage = "truck", Catalog.new("truck")
 -- Both have something in tow.

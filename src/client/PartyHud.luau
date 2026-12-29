@@ -43,38 +43,37 @@ function PartyHud.new(onAgain: () -> (), onLobby: () -> ())
 	local note = Style.words(gui, "", 26, Style.marker, Style.chalk, 0, 0, 800, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.17), TextXAlignment = CENTER, Rotation = -1, Visible = false, ZIndex = 20 })
 	Style.edge(note, 2)
 
-	local card = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(PAGE + 72, 560), BackgroundColor3 = Style.paper, Rotation = 1, Visible = false })
+	local card = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(PAGE + 72, 560), BackgroundTransparency = 1, Visible = false })
 	Style.fit(gui, card)
-	Style.make("Frame", card, { ZIndex = 0, Position = UDim2.fromOffset(-7, 8), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.shade, Rotation = -1.3 })
-	Style.make("Frame", card, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.paper })
-	Style.words(card, "How it ended", 44, Style.black, Style.ink, 36, 16, 330)
-	local facts = Style.words(card, "", 19, Style.text, Style.ink, 36, 34, PAGE, { TextXAlignment = RIGHT })
-	Style.make("Frame", card, { Position = UDim2.fromOffset(36, 78), Size = UDim2.fromOffset(PAGE, 4), BackgroundColor3 = Style.ink })
+	Style.sheet(card)
+	Style.words(card, "How it ended", 44, Style.black, Style.chalk, 36, 16, 330)
+	local facts = Style.words(card, "", 19, Style.text, Style.chalk, 36, 34, PAGE, { TextXAlignment = RIGHT })
+	Style.make("Frame", card, { Position = UDim2.fromOffset(36, 78), Size = UDim2.fromOffset(PAGE, 2), BackgroundColor3 = Style.line })
 	local results = {}
 	for i = 1, Rules.MOST do
 		local y = 92 + (i - 1) * 40
 		results[i] = {
-			place = Style.words(card, "", 28, Style.black, Style.red, 36, y, 50),
-			name = Style.words(card, "", 24, Style.bold, Style.ink, 84, y + 2, 200),
-			time = Style.words(card, "", 24, Style.marker, Style.blue, 260, y + 1, 130, { TextXAlignment = RIGHT }),
-			prize = Style.words(card, "", 22, Style.bold, Style.ink, 36, y + 3, PAGE, { TextXAlignment = RIGHT }),
+			place = Style.words(card, "", 28, Style.black, Style.accent, 36, y, 50),
+			name = Style.words(card, "", 24, Style.bold, Style.chalk, 84, y + 2, 200),
+			time = Style.words(card, "", 24, Style.marker, Style.accent, 260, y + 1, 130, { TextXAlignment = RIGHT }),
+			prize = Style.words(card, "", 22, Style.bold, Style.chalk, 36, y + 3, PAGE, { TextXAlignment = RIGHT }),
 		}
-		Style.make("Frame", card, { Position = UDim2.fromOffset(36, y + 37), Size = UDim2.fromOffset(PAGE, 1), BackgroundColor3 = Style.shade })
+		Style.make("Frame", card, { Position = UDim2.fromOffset(36, y + 37), Size = UDim2.fromOffset(PAGE, 1), BackgroundColor3 = Style.metal })
 	end
 	local function button(x: number, w: number, color: Color3, run: () -> ()): (any, TextLabel)
 		local b = Style.make("TextButton", card, { Position = UDim2.fromOffset(x, 464), Size = UDim2.fromOffset(w, 60) })
 		Style.strip(b, color, x, { Size = UDim2.fromScale(1, 1) })
-		local label = Style.words(b, "", 26, Style.black, Style.chalk, 0, 12, w, { ZIndex = 2, TextXAlignment = CENTER })
+		local label = Style.words(b, "", 26, Style.black, if color == Style.accent then Style.ink else Style.chalk, 0, 12, w, { ZIndex = 2, TextXAlignment = CENTER })
 		b.Activated:Connect(function()
 			Sounds.play("click", nil, 0.8)
 			run()
 		end)
 		return b, label
 	end
-	local again, againText = button(36, 228, Style.red, onAgain)
-	local lobby, lobbyText = button(278, 228, Style.ink, onLobby)
+	local again, againText = button(36, 228, Style.accent, onAgain)
+	local lobby, lobbyText = button(278, 228, Style.metal, onLobby)
 	againText.Text = "Race again"
-	local waits = Style.words(card, "The host decides what comes next", 20, Style.marker, Style.blue, 36, 426, PAGE, { TextXAlignment = CENTER })
+	local waits = Style.words(card, "The host decides what comes next", 20, Style.marker, Style.accent, 36, 426, PAGE, { TextXAlignment = CENTER })
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	return setmetatable({
 		gui = gui, board = board, title = title, back = back, fill = fill, rows = rows, count = count, grow = grow, card = card, facts = facts, results = results, again = again, againText = againText, lobby = lobby, lobbyText = lobbyText, waits = waits, note = note, noteFor = 0,
@@ -225,7 +224,7 @@ function PartyHud.show(self: any, party: any)
 		local m = list[i]
 		line.place.Text = if m and m.finished then tostring(i) else ""
 		line.name.Text = if m then m.name else ""
-		line.name.TextColor3 = if m and m.serial == room.me then Style.red else Style.ink
+		line.name.TextColor3 = if m and m.serial == room.me then Style.accent else Style.chalk
 		line.time.Text = if not m then "" elseif m.finished then self:clock(m.finished) else far(self, m.metres)
 		line.prize.Text = if m and m.prize then `+${Style.count(m.prize)}` else ""
 	end

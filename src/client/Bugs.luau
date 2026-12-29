@@ -32,16 +32,15 @@ function Bugs.new(facts: () -> { [string]: any })
 	}, Bugs)
 end
 
--- A sheet of paper in the middle of the screen, over everything else.
+-- A panel in the middle of the screen, over everything else.
 local function sheet(self: any, name: string, title: string): any
 	local gui = Style.screen(name, 45)
 	Style.make("TextButton", gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.45, ZIndex = 0 })
 	local place = Style.corner(gui, 0.5, 0.5, W + 40, H + 40)
-	local paper = Style.make("Frame", place, { Position = UDim2.fromOffset(20, 20), Size = UDim2.fromOffset(W, H), BackgroundColor3 = Style.paper, Active = true })
-	Style.make("Frame", paper, { ZIndex = 0, Position = UDim2.fromOffset(7, 8), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.shade, Rotation = -1 })
-	Style.make("Frame", paper, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.paper })
-	Style.words(paper, title, 40, Style.black, Style.ink, 32, 14, 420)
-	Style.make("Frame", paper, { Position = UDim2.fromOffset(32, 68), Size = UDim2.fromOffset(INNER, 4), BackgroundColor3 = Style.ink })
+	local paper = Style.make("Frame", place, { Position = UDim2.fromOffset(20, 20), Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, Active = true })
+	Style.sheet(paper)
+	Style.words(paper, title, 40, Style.black, Style.chalk, 32, 14, 420)
+	Style.make("Frame", paper, { Position = UDim2.fromOffset(32, 68), Size = UDim2.fromOffset(INNER, 2), BackgroundColor3 = Style.line })
 	gui.Enabled = false
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local on: any = { gui = gui, paper = paper }
@@ -55,10 +54,10 @@ local function sheet(self: any, name: string, title: string): any
 		end)
 		return b
 	end
-	on.close = on.button("Close", W - 32 - 100, 18, 100, Style.ink, function()
+	on.close = on.button("Close", W - 32 - 100, 18, 100, Style.metal, function()
 		self:close()
 	end)
-	on.say = Style.words(paper, "", 21, Style.marker, Style.blue, 32, H - 54, INNER - 170)
+	on.say = Style.words(paper, "", 21, Style.marker, Style.accent, 32, H - 54, INNER - 170)
 	return on
 end
 
@@ -78,11 +77,11 @@ local function buildForm(self: any)
 	local w = (INNER - 20) / 3
 	local function paint()
 		for i, b in on.kinds do
-			b.BackgroundColor3 = if i == self.kind then Style.tape else Style.shade
+			b.BackgroundColor3 = if i == self.kind then Style.accent else Style.grey
 		end
 	end
 	for i, kind in Kinds.list do
-		on.kinds[i] = on.button(kind, 32 + (i - 1) % 3 * (w + 10), 90 + (i - 1) // 3 * 48, w, Style.shade, function()
+		on.kinds[i] = on.button(kind, 32 + (i - 1) % 3 * (w + 10), 90 + (i - 1) // 3 * 48, w, Style.grey, function()
 			self.kind = i
 			paint()
 		end)
@@ -90,22 +89,23 @@ local function buildForm(self: any)
 	end
 	paint()
 	on.box = Style.make("TextBox", on.paper, {
-		Position = UDim2.fromOffset(32, 200), Size = UDim2.fromOffset(INNER, 210), BackgroundTransparency = 0, BackgroundColor3 = Style.chalk, TextColor3 = Style.ink, TextSize = 20, TextWrapped = true, MultiLine = true, ClearTextOnFocus = false,
+		Position = UDim2.fromOffset(32, 200), Size = UDim2.fromOffset(INNER, 210), BackgroundTransparency = 0, BackgroundColor3 = Style.metal, TextColor3 = Style.chalk, TextSize = 20, TextWrapped = true, MultiLine = true, ClearTextOnFocus = false,
 		TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, PlaceholderText = "What did you do, and what happened then?", PlaceholderColor3 = Style.grey,
 	})
 	Style.make("UIPadding", on.box, { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) })
-	on.count = Style.words(on.paper, "", 17, Style.text, Style.ink, 32, 418, INNER, { TextXAlignment = RIGHT })
-	Style.words(on.paper, "Your car, the place on the road and what you play on go along with it.", 17, Style.text, Style.ink, 32, 444, INNER)
+	on.count = Style.words(on.paper, "", 17, Style.text, Style.chalk, 32, 418, INNER, { TextXAlignment = RIGHT })
+	Style.words(on.paper, "Your car, the place on the road and what you play on go along with it.", 17, Style.text, Style.chalk, 32, 444, INNER)
 	local function count()
 		local length = utf8.len(on.box.Text) or 0
 		on.count.Text = `{length} / {Kinds.MOST}`
-		on.count.TextColor3 = if length > Kinds.MOST then Style.red else Style.ink
+		on.count.TextColor3 = if length > Kinds.MOST then Style.red else Style.chalk
 	end
 	on.box:GetPropertyChangedSignal("Text"):Connect(count)
 	count()
-	on.send = on.button("Send", W - 32 - 150, H - 62, 150, Style.red, function()
+	on.send = on.button("Send", W - 32 - 150, H - 62, 150, Style.accent, function()
 		self:send()
 	end)
+	on.send.TextColor3 = Style.ink
 end
 
 function Bugs.send(self: any)
@@ -180,11 +180,11 @@ end
 local function buildPile(self: any)
 	local on = sheet(self, "BugPile", "Bug reports")
 	self.pile = on
-	on.which = Style.words(on.paper, "", 20, Style.marker, Style.blue, 0, 30, W - 150, { TextXAlignment = RIGHT })
-	on.kind = Style.words(on.paper, "", 28, Style.bold, Style.red, 32, 86, INNER)
-	on.who = Style.words(on.paper, "", 18, Style.text, Style.ink, 32, 122, INNER)
-	on.text = Style.words(on.paper, "", 22, Style.text, Style.ink, 32, 162, INNER, { TextWrapped = true, Size = UDim2.fromOffset(INNER, 220), TextYAlignment = Enum.TextYAlignment.Top })
-	on.facts = Style.words(on.paper, "", 17, Style.text, Style.ink, 32, 392, INNER, { TextWrapped = true, Size = UDim2.fromOffset(INNER, 74), TextYAlignment = Enum.TextYAlignment.Top })
+	on.which = Style.words(on.paper, "", 20, Style.marker, Style.accent, 0, 30, W - 150, { TextXAlignment = RIGHT })
+	on.kind = Style.words(on.paper, "", 28, Style.bold, Style.accent, 32, 86, INNER)
+	on.who = Style.words(on.paper, "", 18, Style.text, Style.chalk, 32, 122, INNER)
+	on.text = Style.words(on.paper, "", 22, Style.text, Style.chalk, 32, 162, INNER, { TextWrapped = true, Size = UDim2.fromOffset(INNER, 220), TextYAlignment = Enum.TextYAlignment.Top })
+	on.facts = Style.words(on.paper, "", 17, Style.text, Style.chalk, 32, 392, INNER, { TextWrapped = true, Size = UDim2.fromOffset(INNER, 74), TextYAlignment = Enum.TextYAlignment.Top })
 	local function turn(by: number)
 		return function()
 			if #self.list > 0 then
@@ -193,8 +193,8 @@ local function buildPile(self: any)
 			end
 		end
 	end
-	on.before = on.button("<", 32, H - 62, 60, Style.ink, turn(-1))
-	on.after = on.button(">", 100, H - 62, 60, Style.ink, turn(1))
+	on.before = on.button("<", 32, H - 62, 60, Style.metal, turn(-1))
+	on.after = on.button(">", 100, H - 62, 60, Style.metal, turn(1))
 	on.say.Position = UDim2.fromOffset(178, H - 54)
 	on.drop = on.button("Done, throw away", W - 32 - 190, H - 62, 190, Style.red, function(b: any)
 		local report = self.list[self.at]

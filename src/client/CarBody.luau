@@ -282,6 +282,11 @@ local function build(self: any, entry: any)
 	end
 end
 
+-- What a material looks like on any car, for pictures of parts.
+function CarBody.material(name: string): any
+	return LOOKS[name]
+end
+
 -- Letters on a plate. They have a flat part of their own: the plate itself is bent in a crash, and grows a wide
 -- empty margin while it can be.
 local function write(self: any, plate: any): (BasePart, TextLabel)

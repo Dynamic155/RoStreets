@@ -9,7 +9,7 @@ local Swipe = {}
 
 local IN, OUT = 0.36, 0.40 -- s
 -- The first band is the last to leave.
-local BANDS = { { Style.tape, 0 }, { Style.red, 0.05 }, { Style.ink, 0.10 } }
+local BANDS: { { any } } = { { "accent", 0 }, { "chalk", 0.05 }, { "ink", 0.10 } }
 local gui: ScreenGui? = nil
 local bands: { Frame } = {}
 local note: TextLabel? = nil
@@ -22,7 +22,7 @@ local function build()
 	for i, band in BANDS do
 		-- Wide enough to cover the corners although it leans.
 		bands[i] = Style.make("Frame", screen, {
-			AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromScale(1.7, 1.9), Rotation = 12, BackgroundColor3 = band[1], ZIndex = i,
+			AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromScale(1.7, 1.9), Rotation = 12, BackgroundColor3 = (Style :: any)[band[1]], ZIndex = i,
 		})
 	end
 	note = Style.words(screen, "", 34, Style.marker, Style.chalk, 0, 0, 700, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), TextXAlignment = Enum.TextXAlignment.Center, Rotation = -2, ZIndex = #BANDS + 1 })

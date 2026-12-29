@@ -16,14 +16,13 @@ local gui: any, tag: any, kind: any, name: any, cash: any = nil, nil, nil, nil, 
 
 local function build()
 	gui = Style.screen("News", 40)
-	tag = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -140), Size = UDim2.fromOffset(440, 78), BackgroundColor3 = Style.paper, Rotation = -1 })
+	tag = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -140), Size = UDim2.fromOffset(440, 78), BackgroundTransparency = 1 })
 	Style.fit(gui, tag)
-	Style.make("Frame", tag, { ZIndex = 0, Position = UDim2.fromOffset(5, 6), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.shade, Rotation = 0.8 })
-	Style.make("Frame", tag, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.paper })
-	Style.make("Frame", tag, { Position = UDim2.fromOffset(16, 32), Size = UDim2.fromOffset(14, 14), BackgroundColor3 = Style.ink, Rotation = 45 })
-	kind = Style.words(tag, "", 18, Style.marker, Style.red, 46, 8, 260)
-	name = Style.words(tag, "", 25, Style.black, Style.ink, 46, 32, 290, { TextTruncate = Enum.TextTruncate.AtEnd })
-	cash = Style.words(tag, "", 28, Style.marker, Style.blue, 0, 22, 420, { TextXAlignment = Enum.TextXAlignment.Right })
+	Style.sheet(tag)
+	Style.make("Frame", tag, { Position = UDim2.fromOffset(16, 32), Size = UDim2.fromOffset(14, 14), BackgroundColor3 = Style.accent, Rotation = 45 })
+	kind = Style.words(tag, "", 18, Style.marker, Style.accent, 46, 8, 260)
+	name = Style.words(tag, "", 25, Style.black, Style.chalk, 46, 32, 290, { TextTruncate = Enum.TextTruncate.AtEnd })
+	cash = Style.words(tag, "", 28, Style.marker, Style.accent, 0, 22, 420, { TextXAlignment = Enum.TextXAlignment.Right })
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 

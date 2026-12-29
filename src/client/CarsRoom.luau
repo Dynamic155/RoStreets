@@ -5,48 +5,73 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Cars = require(Shared.Garage.Cars)
 local Tune = require(Shared.Vehicle.Tune)
 local Burst = require("./Burst")
+local Kit = require("./Kit")
+local Shapes = require("./Shapes")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
 local CarsRoom = {}
 
-local Key = Enum.KeyCode
-local W = 440
-local STEP, SHOWN = 50, 10 -- of the list: how high a line is, and how many are in sight
+local PAUSE = 0.2 -- s before the chosen one is fetched
+local STEP = 70 -- px from one car in the list to the next
+local W, TOP = 424, 168 -- of the list
 
--- tools: screen, corner, column and hint of the menu.
+local function short(car: Cars.Car): string
+	return string.upper((string.gsub(car.name, "^The ", "")))
+end
+
+-- tools: screen and corner of the menu.
 function CarsRoom.build(menu: any, tools: any): any
-	local on = tools.screen(menu, "Cars")
-	local side = tools.corner(menu, on, 0, 0, 620, 720)
-	Style.edge(Style.words(side, "Cars", 60, Style.marker, Style.chalk, 58, 24, 400, { Rotation = -2 }), 2)
-	local entries: { any } = {}
-	for i, car in Cars.list do
-		entries[i] = { name = car.name, note = car.note }
-	end
-	table.insert(entries, { name = "Back" })
+	local on = tools.screen(menu, "Cars", { group = "Garage", keys = { { { "^", "v" }, "Choose" }, { { "Q", "E" }, "All / Owned" }, { { "Enter" }, "Select" }, { { "Right mouse" }, "Look around" } }, shade = 0.7 })
+	local side = tools.corner(menu, on, 0, 0, 500, 720)
 	local stock = menu.stock
+	local list: { Cars.Car } = Cars.list -- the ones that are shown
+	local rows: { any } = {}
+	on.rows = rows
 
-	-- The sheet behind the windscreen.
-	local place = tools.corner(menu, on, 1, 1, W + 60, 350)
-	local card = Style.make("Frame", place, { Position = UDim2.fromOffset(20, 20), Size = UDim2.fromOffset(W, 300), BackgroundColor3 = Style.paper, Rotation = 0.8 })
-	local title = Style.words(card, "", 34, Style.black, Style.ink, 26, 14, W - 52)
-	local price = Style.words(card, "", 30, Style.marker, Style.red, W - 206, 18, 180, { TextXAlignment = Enum.TextXAlignment.Right })
-	Style.make("Frame", card, { Position = UDim2.fromOffset(26, 60), Size = UDim2.fromOffset(W - 52, 3), BackgroundColor3 = Style.ink })
+	-- What there is to know about the chosen one, and the button.
+	local place = tools.corner(menu, on, 1, 1, 440, 382)
+	local card = Kit.panel(place, 0, 0, 404, 318)
+	local title = Kit.heading(card, "", 22, 16, 38)
+	local price = Style.words(card, "", 25, Style.bold, Style.accent, 180, 26, 200, { TextXAlignment = Kit.RIGHT, ZIndex = 4 })
+	Kit.rule(card, 22, 70, 360)
+	local power = Style.heavy(Style.words(card, "", 33, Style.bold, Style.chalk, 24, 78, 170, { ZIndex = 4 }), 0.7)
+	local weight = Style.heavy(Style.words(card, "", 33, Style.bold, Style.chalk, 200, 78, 180, { ZIndex = 4 }), 0.7)
+	Style.words(card, "HORSEPOWER", 16, Style.bold, Style.grey, 24, 114, 170, { ZIndex = 4 })
+	Style.words(card, "KILOGRAMS", 16, Style.bold, Style.grey, 200, 114, 170, { ZIndex = 4 })
+	Kit.rule(card, 22, 142, 360)
 	local lines = {}
-	for i = 1, 5 do
-		lines[i] = Style.words(card, "", 18, Style.text, Style.ink, 26, 72 + (i - 1) * 27, W - 52)
+	for i = 1, 4 do
+		lines[i] = Style.words(card, "", 20, Style.text, Style.chalk, 24, 150 + (i - 1) * 25, 360, { ZIndex = 4 })
 	end
-	local button = Style.make("TextButton", card, { Position = UDim2.fromOffset(26, 222), Size = UDim2.fromOffset(W - 52, 56) })
-	local strip = Style.strip(button, Style.red, 27, { Size = UDim2.fromScale(1, 1) })
-	local label = Style.words(button, "", 26, Style.black, Style.chalk, 0, 11, W - 52, { TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 2 })
-	on.label, on.title, on.lines = label, title, lines
+	local take: () -> ()
+	local button = Kit.button(card, "", 22, 258, 360, 46, "main", function()
+		Sounds.play("click", nil, 0.8)
+		take()
+	end)
+	on.label, on.title, on.lines, on.button = button.label, title, lines, button.press
 	local isBusy, isRolling = false, false
 
 	local function chosen(): Cars.Car?
-		return Cars.list[on.list.at]
+		return list[on.list.at]
+	end
+
+	local function priceOf(car: Cars.Car): string
+		return if stock.garages[car.id] then "Yours" elseif car.pass then (if stock:may(car.id) then "For you" elseif car.pass == "vip" then "VIP" else "A secret") else `${Style.count(car.price)}`
+	end
+
+	local function drawList()
+		for i, car in list do
+			local row = rows[i]
+			local isMine = stock.garages[car.id] ~= nil
+			row.price.Text = if isMine then "" else priceOf(car):upper()
+			row.price.TextColor3 = if car.pass or stock.cash >= car.price then Style.accent else Style.grey
+			row.badge.set(if stock.car == car.id then "Current" elseif isMine then "Owned" else "", stock.car == car.id)
+		end
 	end
 
 	function on.refresh()
+		drawList()
 		local car = chosen()
 		place.Visible = car ~= nil
 		if not car then
@@ -55,35 +80,32 @@ function CarsRoom.build(menu: any, tools: any): any
 		local garage = stock.garages[car.id]
 		local parts = if garage then garage.parts else nil
 		local settings = car.settings(parts)
-		title.Text = car.name
-		price.Text = if garage then "yours" elseif car.pass then (if stock:may(car.id) then "for you" elseif car.pass == "vip" then "VIP" else "a secret") else `${Style.count(car.price)}`
-		local text = { `{Tune.horsepower(settings.engine, Tune.of(parts or {}))} hp, {Style.count(settings.mass)} kg` }
-		for _, fact in car.facts do
-			table.insert(text, fact)
-		end
+		title.Text, price.Text = short(car), priceOf(car):upper()
+		power.Text, weight.Text = `{Tune.horsepower(settings.engine, Tune.of(parts or {}))}`, Style.count(settings.mass)
 		for i, line in lines do
-			line.Text = text[i] or ""
+			line.Text = if i <= #car.facts then car.facts[i] elseif i == #car.facts + 1 then `"{car.note}"` else ""
+			line.TextColor3 = if i <= #car.facts then Style.chalk else Style.grey
 		end
-		local isLive = true
+		local text, isLive = "", true
 		if isBusy or isRolling then
-			label.Text, isLive = if isBusy then "One moment" else "Rolling her in", false
+			text, isLive = if isBusy then "One moment" else "Rolling her in", false
 		elseif car.pass and not stock:may(car.id) then
 			-- Comes with something that cannot be had for money, or not for this kind of money.
 			if car.pass == "vip" then
-				label.Text = "Comes with VIP"
+				text = "Comes with VIP"
 			else
-				label.Text, isLive = "Meet the owner first", false
+				text, isLive = "Meet the owner first", false
 			end
 		elseif garage then
-			label.Text = if stock.car == car.id then "Work on this one" else "Take this one"
+			text = if stock.car == car.id then "Customize" else "Select"
 		elseif stock.cash < car.price then
-			label.Text, isLive = `${Style.count(car.price - stock.cash)} short`, false
+			text, isLive = `${Style.count(car.price - stock.cash)} short`, false
 		elseif car.pass then
-			label.Text = "She is yours, take her"
+			text = "Take her, she is yours"
 		else
-			label.Text = `Buy   ${Style.count(car.price)}`
+			text = `Buy   ${Style.count(car.price)}`
 		end
-		Style.paint(strip, if isLive then Style.red else Style.ink)
+		button.set(text, isLive)
 	end
 
 	-- Rolls the chosen one onto the stage. Building it takes a few seconds the first time.
@@ -95,6 +117,11 @@ function CarsRoom.build(menu: any, tools: any): any
 		isRolling = true
 		on.refresh()
 		task.spawn(function()
+			-- Whoever runs down the list does not need every car on the way built.
+			task.wait(PAUSE)
+			if chosen() ~= car or menu.room ~= "Cars" then
+				return
+			end
 			menu.showCar(car.id)
 			if chosen() == car then
 				isRolling = false
@@ -106,13 +133,9 @@ function CarsRoom.build(menu: any, tools: any): any
 		end)
 	end
 
-	local function take()
+	function take()
 		local car = chosen()
-		if not car then
-			menu:go("Main", true)
-			return
-		end
-		if isBusy or isRolling then
+		if not car or isBusy or isRolling then
 			return
 		end
 		local isOwned = stock:has(car.id) :: boolean
@@ -142,69 +165,85 @@ function CarsRoom.build(menu: any, tools: any): any
 			menu.showCar(stock.car)
 		end
 	end
-	button.Activated:Connect(function()
-		Sounds.play("click", nil, 0.8)
-		take()
-	end)
 
-	-- Brings one into sight. With keys the next one shows as well; under a mouse nothing should move that need not.
-	local function show(i: number, spare: number)
-		local first = math.floor(on.roll.CanvasPosition.Y / STEP + 0.5)
-		local new = math.clamp(first, i + spare - SHOWN, i - 1 - spare)
-		new = math.clamp(new, 0, math.max(#entries - SHOWN, 0))
-		if new ~= first then
-			on.roll.CanvasPosition = Vector2.new(0, new * STEP)
-		end
-	end
-	local function choose(i: number, isKey: boolean?)
+	local function choose(i: number)
 		if on.list.choose(i) then
-			if isKey then
-				show(i, 1)
-			end
 			on.refresh()
 			try()
 		end
 	end
-	-- More cars than fit under each other, so the list rolls.
-	local roll = Style.make("ScrollingFrame", side, {
-		Position = UDim2.fromOffset(0, 116), Size = UDim2.fromOffset(620, SHOWN * STEP + 6), CanvasSize = UDim2.fromOffset(0, #entries * STEP + 12), BorderSizePixel = 0, BackgroundTransparency = 1,
-		ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 6, ScrollBarImageColor3 = Style.chalk, ScrollBarImageTransparency = 0.4, VerticalScrollBarPosition = Enum.VerticalScrollBarPosition.Left,
-	})
-	on.roll = roll
-	on.list = tools.column(roll, entries, 6, 33, STEP, choose, function(i)
-		if i > #Cars.list then
-			menu:go("Main", true)
+
+	-- Fills one line of the list.
+	local function fill(row: any, i: number)
+		local car = list[i]
+		Shapes.car(row, car.id, { Position = UDim2.fromOffset(10, 5), Size = UDim2.fromOffset(130, 52), ZIndex = 4 })
+		Style.words(row, short(car), 25, Style.bold, Style.chalk, 154, 6, 230, { ZIndex = 4, TextTruncate = Enum.TextTruncate.AtEnd })
+		rows[i] = {
+			price = Style.words(row, "", 20, Style.bold, Style.accent, 154, 34, 200, { ZIndex = 4 }),
+			badge = Kit.badge(row, { Position = UDim2.fromOffset(152, 36), Size = UDim2.fromOffset(80, 20), ZIndex = 4 }),
+		}
+	end
+
+	local kind = 1
+	local function sort(which: number)
+		kind = which
+		list = {}
+		for _, car in Cars.list do
+			if which == 1 or stock.garages[car.id] then
+				table.insert(list, car)
+			end
+		end
+		if on.list then
+			on.list.roll:Destroy()
+		end
+		table.clear(rows)
+		on.kinds.choose(which)
+		on.list = Kit.list(side, #list, Kit.MARGIN, TOP, W, (if menu.isTouch then 700 else Kit.LOW) - TOP, STEP, fill, choose)
+		on.roll = on.list.roll
+		-- The one that is looked at stays the one that is looked at, if it is among these.
+		local at = 1
+		for i, car in list do
+			if car.id == menu.visuals.spec.id then
+				at = i
+			end
+		end
+		on.list.choose(at, true)
+		on.refresh()
+		if list[at] and list[at].id ~= menu.visuals.spec.id then
+			try()
+		end
+	end
+	on.kinds = Kit.tabs(side, { "All cars", "Owned" }, Kit.MARGIN, 122, W, 36, function(i)
+		if i ~= kind then
+			sort(i)
 		end
 	end)
-	if not menu.isTouch then
-		tools.hint(tools.corner(menu, on, 0, 1, 900, 42), "Up, down: choose     Enter: take it     B: back     Hold right mouse: look around")
-	end
 
 	function on.open()
 		menu:begin()
-		for i, car in Cars.list do
-			if car.id == stock.car then
-				on.list.choose(i, true)
-				show(i, 1)
+		isRolling = false
+		sort(1)
+		-- Straight to the one that somebody is saving for.
+		local wants = menu.wantsCar
+		menu.wantsCar = nil
+		for i, car in list do
+			if car.id == wants then
+				choose(i)
 			end
 		end
-		isRolling = false
-		on.refresh()
 	end
 	function on.close()
 		-- Whatever was only looked at rolls out again.
 		task.spawn(menu.showCar, stock.car)
 	end
 	function on.key(key: Enum.KeyCode)
-		local n = #entries
-		if key == Key.Down or key == Key.S or key == Key.DPadDown then
-			choose(on.list.at % n + 1, true)
-		elseif key == Key.Up or key == Key.W or key == Key.DPadUp then
-			choose((on.list.at - 2) % n + 1, true)
-		elseif key == Key.Return or key == Key.ButtonA or key == Key.Space then
+		local way = Kit.way(key)
+		if way ~= 0 then
+			choose((on.list.at - 1 + way) % #list + 1)
+		elseif Kit.turn(key) ~= 0 then
+			sort(3 - kind)
+		elseif Kit.isTake(key) then
 			task.spawn(take)
-		elseif key == Key.Escape or key == Key.Backspace or key == Key.ButtonB then
-			menu:go("Main", true)
 		end
 	end
 	return on

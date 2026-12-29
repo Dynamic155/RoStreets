@@ -155,12 +155,14 @@ A run begins when the car sets off and ends with a wreck, with R for a new one, 
 
 ## How the garage works
 
-The menus float over seven sets built from plain parts, high above the road. The car in them is the real one, shown on a stage.
+The menus float over sets built from plain parts, high above the road. The car in them is the real one, shown on a stage.
 
 - `Garage/Catalog.luau` is the price list: every part, finish, wrap and colour, and the rules for what may be fitted. A new part needs a model in `tools/car_model.py` and a line here.
 - `Garage/Options.luau` lists the settings.
 - `server/Shop.luau` takes the money and decides, `client/Stock.luau` asks it, `client/Menu.luau` is what the player sees.
-- `client/Garage.luau` builds the rooms, `client/Style.luau` holds the look: masking tape, paper, marker, two typefaces.
+- `client/Garage.luau` builds the rooms, `client/Style.luau` holds the look: colours, typeface and the accent that players choose in the settings.
+- `client/Kit.luau` has the building blocks of every screen (titles, tabs, lists, buttons, the bar with the keys), and `client/Shapes.luau` the slants, cut corners and icons they are cut from. Those come from one small picture, `tools/ui_atlas.py` draws it. The cars and wraps on the cards are from `tools/ui_cars.py` and `tools/ui_wraps.py`. A new wrap needs a line in the last one, or its card shows an icon.
+- Every screen has its own file (`CarsRoom`, `TuneRoom`, `SettingsRoom` and so on). `ABOVE` and `GROUPS` in `Menu.luau` say where Back leads and which screens share a title.
 - `Vehicle/Nitro.luau` is the nitrous tank.
 
 ## How it sounds

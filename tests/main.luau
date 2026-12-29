@@ -67,7 +67,7 @@ for _, class in { "Folder", "Model", "Part" } do roblox.implementMethod(class, "
 local step, frame
 fake.services.RunService = { PreSimulation = { Connect = function() end }, BindToSimulation = function(_, fn) step = fn end, BindToRenderStep = function(_, _, _, fn) frame = fn end }
 fake.services.ContentProvider = { PreloadAsync = function() end }
-local player = { UserId = 1, GetAttribute = function(_, name) return name == "IsAdmin" end }
+local player = { UserId = 1, WaitForChild = function() return nil end, GetAttribute = function(_, name) return name == "IsAdmin" end }
 fake.services.Players = { LocalPlayer = player }
 fake.services.UserInputService = { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = false, InputEnded = { Connect = function() end }, InputBegan = { Connect = function() end }, IsMouseButtonPressed = function() return false end, GetMouseLocation = function() return roblox.Vector2.zero end, GetLastInputType = function() return roblox.Enum.UserInputType.Keyboard end }
 local camera = { CFrame = CFrame.new(), FieldOfView = 70, ViewportSize = roblox.Vector2.new(1280, 720) }

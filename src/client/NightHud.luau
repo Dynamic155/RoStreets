@@ -73,11 +73,10 @@ function NightHud.new(on: any)
 	local top = if isTouch then 120 else 12
 	local board = Style.corner(gui, 0.5, 0, W, top + 170)
 	local holder = Style.make("Frame", board, { BackgroundTransparency = 1, Position = UDim2.fromOffset(4, top + 2), Size = UDim2.fromOffset(100, 110), Rotation = -4, ZIndex = 4 })
-	-- What they say, on a strip of torn paper.
-	local bubble = Style.make("Frame", board, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromOffset(94, top + 40), Size = UDim2.fromOffset(W - 100, 68), Rotation = 0.6, ZIndex = 2 })
-	Style.strip(bubble, Style.shade, 23, { Position = UDim2.fromOffset(4, 5), Size = UDim2.fromScale(1, 1), ZIndex = 1 })
-	Style.strip(bubble, Style.paper, 22, { Size = UDim2.fromScale(1, 1), ZIndex = 2 })
-	local words = Style.words(bubble, "", 22, Style.bold, Style.ink, 30, 5, W - 152, { Size = UDim2.fromOffset(W - 152, 58), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 3 })
+	-- What they say.
+	local bubble = Style.make("Frame", board, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromOffset(94, top + 40), Size = UDim2.fromOffset(W - 100, 68), ZIndex = 2 })
+	Style.strip(bubble, Style.ink, 22, { Size = UDim2.fromScale(1, 1), ZIndex = 2 })
+	local words = Style.words(bubble, "", 22, Style.bold, Style.chalk, 30, 5, W - 152, { Size = UDim2.fromOffset(W - 152, 58), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 3 })
 	local grow = Style.make("UIScale", bubble, {})
 	-- Below: hearts on the left, the way on the right.
 	local low = Style.make("Frame", board, { BackgroundTransparency = 1, Position = UDim2.fromOffset(122, top + 82), Size = UDim2.fromOffset(W - 128, 34) })
@@ -95,60 +94,59 @@ function NightHud.new(on: any)
 	local other = Style.make("Frame", back, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromOffset(15, 15), Rotation = 45, BackgroundColor3 = Style.red, ZIndex = 5, Visible = false })
 
 	-- The card at the end: the same job card as after any other run.
-	local card = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(PAGE + 72, 620), BackgroundColor3 = Style.paper, Rotation = -1.4, Visible = false, ZIndex = 10 })
+	local card = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(PAGE + 72, 620), BackgroundTransparency = 1, Visible = false, ZIndex = 10 })
 	Style.fit(gui, card)
-	Style.make("Frame", card, { ZIndex = 8, Position = UDim2.fromOffset(7, 8), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.shade, Rotation = 1.1 })
-	Style.make("Frame", card, { ZIndex = 9, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.paper })
+	Style.sheet(card, 9)
 	local function rule(y: number, thick: number, color: Color3)
 		Style.make("Frame", card, { Position = UDim2.fromOffset(36, y), Size = UDim2.fromOffset(PAGE, thick), BackgroundColor3 = color, ZIndex = 11 })
 	end
-	local title = Style.words(card, "", 44, Style.black, Style.ink, 36, 18, 330, { ZIndex = 11 })
-	local number = Style.words(card, "", 18, Style.text, Style.ink, 36, 32, PAGE, { TextXAlignment = RIGHT, ZIndex = 11 })
-	rule(78, 4, Style.ink)
+	local title = Style.words(card, "", 44, Style.black, Style.chalk, 36, 18, 330, { ZIndex = 11 })
+	local number = Style.words(card, "", 18, Style.text, Style.chalk, 36, 32, PAGE, { TextXAlignment = RIGHT, ZIndex = 11 })
+	rule(78, 2, Style.line)
 	local stars = {}
 	for i = 1, 3 do
 		local box, paint = star(card, 256 + (i - 2) * 118, if i == 2 then 140 else 146, if i == 2 then 108 else 90, 11)
 		box.Rotation = (i - 2) * 9
 		stars[i] = { box = box, paint = paint, scale = Style.make("UIScale", box, {}) }
 	end
-	local saying = Style.words(card, "", 23, Style.marker, Style.blue, 164, 214, 312, { Size = UDim2.fromOffset(312, 96), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 12 })
+	local saying = Style.words(card, "", 23, Style.marker, Style.accent, 164, 214, 312, { Size = UDim2.fromOffset(312, 96), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 12 })
 	local goals = {}
 	for i = 1, 3 do
 		local y = 334 + (i - 1) * 27
-		rule(y - 3, 1, Style.shade)
-		goals[i] = { text = Style.words(card, "", 19, Style.text, Style.ink, 36, y, 300, { ZIndex = 11 }), mark = Style.words(card, "", 21, Style.marker, Style.red, 36, y - 1, PAGE, { TextXAlignment = RIGHT, ZIndex = 11 }) }
+		rule(y - 3, 1, Style.metal)
+		goals[i] = { text = Style.words(card, "", 19, Style.text, Style.chalk, 36, y, 300, { ZIndex = 11 }), mark = Style.words(card, "", 21, Style.marker, Style.accent, 36, y - 1, PAGE, { TextXAlignment = RIGHT, ZIndex = 11 }) }
 	end
-	rule(416, 4, Style.ink)
-	local stamp = Style.make("Frame", card, { BackgroundTransparency = 1, Position = UDim2.fromOffset(38, 432), Size = UDim2.fromOffset(180, 56), Rotation = -6, Visible = false, ZIndex = 12 })
-	Style.make("UIStroke", stamp, { Color = Style.red, Thickness = 4, LineJoinMode = Enum.LineJoinMode.Miter })
+	rule(416, 2, Style.line)
+	local stamp = Style.make("Frame", card, { BackgroundTransparency = 1, Position = UDim2.fromOffset(38, 432), Size = UDim2.fromOffset(180, 56), Rotation = 0, Visible = false, ZIndex = 12 })
+	Style.make("UIStroke", stamp, { Color = Style.accent, Thickness = 3, LineJoinMode = Enum.LineJoinMode.Miter })
 	local press = Style.make("UIScale", stamp, {})
-	local pay = Style.words(stamp, "", 36, Style.black, Style.red, 0, 5, 180, { TextXAlignment = CENTER, ZIndex = 12 })
-	local note = Style.words(card, "", 18, Style.text, Style.ink, 236, 432, 240, { Size = UDim2.fromOffset(240, 56), TextWrapped = true, TextXAlignment = RIGHT, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 11 })
+	local pay = Style.words(stamp, "", 36, Style.black, Style.accent, 0, 5, 180, { TextXAlignment = CENTER, ZIndex = 12 })
+	local note = Style.words(card, "", 18, Style.text, Style.chalk, 236, 432, 240, { Size = UDim2.fromOffset(240, 56), TextWrapped = true, TextXAlignment = RIGHT, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 11 })
 	local self: any = {}
 	local function press_(what: string)
 		Sounds.play("click")
 		on[what]()
 	end
 	local main = Style.make("TextButton", card, { Position = UDim2.fromOffset(36, 504), Size = UDim2.fromOffset(PAGE, 58), ZIndex = 11 })
-	local strip = Style.strip(main, Style.ink, 9, { Size = UDim2.fromScale(1, 1), ZIndex = 11 })
-	local mainText = Style.words(main, "", 29, Style.black, Style.chalk, 26, 9, 320, { ZIndex = 12 })
-	local mainKey = Style.words(main, "", 21, Style.bold, Style.tape, 26, 16, PAGE - 52, { TextXAlignment = RIGHT, ZIndex = 12 })
+	local strip = Style.strip(main, Style.accent, 9, { Size = UDim2.fromScale(1, 1), ZIndex = 11 })
+	local mainText = Style.words(main, "", 29, Style.black, Style.ink, 26, 9, 320, { ZIndex = 12 })
+	local mainKey = Style.words(main, "", 21, Style.bold, Style.ink, 26, 16, PAGE - 52, { TextXAlignment = RIGHT, ZIndex = 12 })
 	main.MouseEnter:Connect(function()
-		Style.paint(strip, Style.red)
+		Style.paint(strip, Style.chalk)
 	end)
 	main.MouseLeave:Connect(function()
-		Style.paint(strip, Style.ink)
+		Style.paint(strip, Style.accent)
 	end)
 	main.Activated:Connect(function()
 		press_(if self.isLost then "again" else "phone")
 	end)
 	local function link(x: number, align: Enum.TextXAlignment, run: () -> ()): any
-		local label = Style.make("TextButton", card, { Position = UDim2.fromOffset(x, 572), Size = UDim2.fromOffset(200, 34), TextSize = 19, TextColor3 = Style.ink, TextXAlignment = align, ZIndex = 11 })
+		local label = Style.make("TextButton", card, { Position = UDim2.fromOffset(x, 572), Size = UDim2.fromOffset(200, 34), TextSize = 19, TextColor3 = Style.chalk, TextXAlignment = align, ZIndex = 11 })
 		label.MouseEnter:Connect(function()
-			label.TextColor3 = Style.red
+			label.TextColor3 = Style.accent
 		end)
 		label.MouseLeave:Connect(function()
-			label.TextColor3 = Style.ink
+			label.TextColor3 = Style.chalk
 		end)
 		label.Activated:Connect(run)
 		return label
@@ -264,12 +262,12 @@ function NightHud.finish(self: any, job: any, stars: number, goals: { any }, say
 		goal.text.Text, goal.mark.Text = goals[i].text, ""
 	end
 	for _, one in self.stars do
-		one.paint(Style.shade)
+		one.paint(Style.metal)
 		one.scale.Scale = 0.85
 	end
-	self.card.Position, self.card.Rotation = UDim2.fromScale(0.5, 1.6), 7
+	self.card.Position, self.card.Rotation = UDim2.fromScale(0.5, 1.6), 0
 	self.card.Visible, self.gui.Enabled = true, true
-	Style.move(self.card, 0.5, { Position = UDim2.fromScale(0.5, 0.5), Rotation = -1.4 })
+	Style.move(self.card, 0.5, { Position = UDim2.fromScale(0.5, 0.5) })
 	local text: string?, note = nil, ""
 	task.spawn(function()
 		text, note = pay()
@@ -293,7 +291,7 @@ function NightHud.finish(self: any, job: any, stars: number, goals: { any }, say
 			return
 		end
 		goal.mark.Text = if goals[i].isDone then "yes" else "no"
-		goal.mark.TextColor3 = if goals[i].isDone then Style.blue else Style.red
+		goal.mark.TextColor3 = if goals[i].isDone then Style.accent else Style.red
 		Sounds.play("tick", nil, 0.7, 0.95 + math.random() * 0.1)
 		task.wait(0.12)
 	end

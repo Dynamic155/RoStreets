@@ -125,6 +125,7 @@ if ownSeed then
 end
 Progress.step("Looking up your garage", 0.42, 0.46)
 local stock = Stock.new()
+Style.setAccent(stock.settings.accent or 0)
 local nitro = Nitro.new(0)
 local noTank = Nitro.new(0)
 local draft = Draft.new()
@@ -577,6 +578,7 @@ end, chance = {
 -- What the player has set, wherever it matters.
 local function applySettings()
 	local set = stock.settings
+	Style.setAccent(set.accent or 0, Players.LocalPlayer:WaitForChild("PlayerGui"))
 	vehicle.assists = { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
 	hud.isMph, runs.board.isMph, jobs.isMph = set.mph == 1, set.mph == 1, set.mph == 1
 	hud.help.Visible = set.hints == 1 and not UserInputService.TouchEnabled

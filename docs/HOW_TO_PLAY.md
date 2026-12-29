@@ -42,7 +42,7 @@ Written by `tools/guide.luau` from `src/shared/Scoring/Guide.luau`; change it th
 | **A new one** | R | Select | New run | Cashes in what you have and starts with a fresh car. |
 | **Garage** | M | After a run: B | Garage | Cashes in and takes you home. |
 | **In the rain** |  |  |  | A wet road holds about a fifth less. Brake sooner and turn in slower. |
-| **Today** |  |  |  | Three small jobs every day, and badges. Both pay cash. |
+| **Daily jobs** |  |  |  | Three small ones every day, under Missions. Badges are under Records. Both pay cash. |
 
 ## Kinds
 
@@ -60,9 +60,9 @@ Written by `tools/guide.luau` from `src/shared/Scoring/Guide.luau`; change it th
 - **First buy**. An exhaust or an intake. A little more power for little money.
 - **Parts**. Wheels, wings, engine, gearing, nitrous. Some change how she drives, some only how she looks.
 - **Paint and wraps**. Any colour can be mixed. Full-colour liveries are on the Wraps page.
-- **Tuning**. Main menu, Tuning. Brakes, bias, height, springs and gearing, for free, and each car keeps its own.
-- **Cars**. Eight of them. The minivan is the cheapest, the supercar the dream. Each keeps its own parts.
-- **What to save for**. The paper under your cash in the menu says what is next and how much is missing.
+- **Tuning**. Garage, Tuning. Brakes, bias, height, springs and gearing, for free, and each car keeps its own.
+- **Cars**. Sixteen of them. The kei car is the cheapest, the supercar the dream. Each keeps its own parts.
+- **What to save for**. The card under your cash in the main menu says what is next and how much is missing.
 
 ## Trailers
 

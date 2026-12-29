@@ -41,7 +41,7 @@ local chapters: { Chapter } = {
 			{ name = "A new one", text = "Cashes in what you have and starts with a fresh car.", key = "R", pad = "Select", touch = "New run" },
 			{ name = "Garage", text = "Cashes in and takes you home.", key = "M", pad = "After a run: B", touch = "Garage" },
 			{ name = "In the rain", text = "A wet road holds about a fifth less. Brake sooner and turn in slower." },
-			{ name = "Today", text = "Three small jobs every day, and badges. Both pay cash." },
+			{ name = "Daily jobs", text = "Three small ones every day, under Missions. Badges are under Records. Both pay cash." },
 		},
 	},
 	{
@@ -59,9 +59,9 @@ local chapters: { Chapter } = {
 			{ name = "First buy", text = "An exhaust or an intake. A little more power for little money." },
 			{ name = "Parts", text = "Wheels, wings, engine, gearing, nitrous. Some change how she drives, some only how she looks." },
 			{ name = "Paint and wraps", text = "Any colour can be mixed. Full-colour liveries are on the Wraps page." },
-			{ name = "Tuning", text = "Main menu, Tuning. Brakes, bias, height, springs and gearing, for free, and each car keeps its own." },
-			{ name = "Cars", text = "Eight of them. The minivan is the cheapest, the supercar the dream. Each keeps its own parts." },
-			{ name = "What to save for", text = "The paper under your cash in the menu says what is next and how much is missing." },
+			{ name = "Tuning", text = "Garage, Tuning. Brakes, bias, height, springs and gearing, for free, and each car keeps its own." },
+			{ name = "Cars", text = "Sixteen of them. The kei car is the cheapest, the supercar the dream. Each keeps its own parts." },
+			{ name = "What to save for", text = "The card under your cash in the main menu says what is next and how much is missing." },
 		},
 	},
 	{

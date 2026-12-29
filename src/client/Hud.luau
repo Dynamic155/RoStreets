@@ -7,7 +7,8 @@ local Style = require("./Style")
 local Hud = {}
 Hud.__index = Hud
 
-local FONT, WHITE, ACCENT = Style.text, Style.chalk, Style.tape
+local FONT, WHITE = Style.text, Style.chalk
+local NITRO = Color3.fromRGB(84, 176, 255) -- what is in the bottle
 local REDLINE = 0.86 -- share of the revs
 local WIDE = 264
 
@@ -32,7 +33,7 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	local unit = Style.words(dash, "km/h", 20, Style.bold, Style.chalk, x + 206, 92, 70)
 	Style.edge(unit)
 	-- The gear, written on a bit of tape.
-	local plate = Style.strip(dash, Style.tape, 3, { Position = UDim2.fromOffset(x + 206, 46), Size = UDim2.fromOffset(46, 42), Rotation = 4 })
+	local plate = Style.strip(dash, Style.tape, 3, { Position = UDim2.fromOffset(x + 206, 46), Size = UDim2.fromOffset(46, 42) })
 	local gear = Style.words(plate, "1", 30, Style.marker, Style.ink, 0, 2, 46, { TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 2 })
 	local function gauge(y: number, h: number): (Frame, Frame)
 		local back = Style.make("Frame", dash, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(WIDE, h), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.35 })
@@ -41,7 +42,7 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 	local revBack, revs = gauge(136, 12)
 	Style.make("Frame", revBack, { Position = UDim2.fromScale(REDLINE, 0), Size = UDim2.fromScale(1 - REDLINE, 1), BackgroundColor3 = Style.red, BackgroundTransparency = 0.35 })
 	local tank, left = gauge(153, 7)
-	left.BackgroundColor3 = Style.blue
+	left.BackgroundColor3 = NITRO
 	tank.Visible = false
 	-- The boost: a thin line over the revs, there only with something to make it.
 	local blow, blown = gauge(130, 4)
@@ -187,7 +188,7 @@ local function updateTelemetry(self: any, vehicle: any)
 		)
 		local use = if wheel.isGrounded then wheel.slip else 0
 		self.cards[i].use.Size = UDim2.fromOffset(162 * math.clamp(use / 1.5, 0, 1), 6)
-		self.cards[i].use.BackgroundColor3 = if use > 1.3 then Color3.fromRGB(255, 50, 45) elseif use > 0.85 then ACCENT else WHITE
+		self.cards[i].use.BackgroundColor3 = if use > 1.3 then Color3.fromRGB(255, 50, 45) elseif use > 0.85 then Style.accent else WHITE
 	end
 	local settings, v = vehicle.settings, vehicle.speedForward
 	local press = 0.5 * 1.225 * v * math.abs(v)
@@ -228,7 +229,7 @@ function Hud.update(self: any, vehicle: any, dt: number, nitro: any, draft: any?
 		self.tank.Visible = nitro.seconds > 0
 	end
 	self.left.Size = UDim2.fromScale(nitro.left, 1)
-	self.left.BackgroundColor3 = if nitro.wasEmptied then Style.grey elseif nitro.isOpen then Style.chalk else Style.blue
+	self.left.BackgroundColor3 = if nitro.wasEmptied then Style.grey elseif nitro.isOpen then Style.chalk else NITRO
 	local lines = {}
 	if vehicle.assists.steering == 0 then
 		table.insert(lines, "Helpers off")

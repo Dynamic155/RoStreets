@@ -185,14 +185,16 @@ local menu = load("src/client/Menu").new({ stock = stock, visuals = visuals, cam
 menu:open("Main")
 check("the menu opens in the workshop with the car", menu:isOpen() and visuals.stage ~= nil and fake.services.Lighting.ClockTime == 0)
 menu:key(Key.Return)
-check("Play leads to the doors", menu.room == "Play")
-menu:key(Key.Down) menu:key(Key.Return)
+check("Play leads to the kinds of runs", menu.room == "Play" and driven == 0)
+menu:key(Key.B)
+menu:key(Key.Down) menu:key(Key.Down) menu:key(Key.Return)
 check("multiplayer asks who is coming", menu.room == "Rooms" and driven == 0)
 menu:key(Key.Return) task.wait(0.05)
 check("quick join asks the server", asked[1][1] == "quick")
-menu:key(Key.Down) menu:key(Key.Down) menu:key(Key.Return)
-check("a code can be typed", menu.room == "Join")
-local join = menu.screens.Join
+menu:key(Key.Down) menu:key(Key.Down)
+local join = menu.screens.Rooms
+join.box.Text = "BB" join.knock() task.wait(0.05)
+check("a code has five letters", #asked == 1 and join.say.Text == "A code has five letters")
 join.box.Text = "BBBBB" menu:key(Key.Return) task.wait(0.05)
 check("a wrong one is said to be wrong", join.say.Text == "No room has that code", join.say.Text)
 join.box.Text = "KDRGF" menu:key(Key.Return) task.wait(0.05)
@@ -201,7 +203,7 @@ local room = { code = "KDRGF", me = 1, host = 2, isPublic = false, settings = Ru
 party.room = room
 menu:onRoom(room, nil) task.wait(0.05)
 local lobby = menu.screens.Lobby
-check("inside, the board by the door says who and what", menu.room == "Lobby" and lobby.code.Text == "KDRGF" and lobby.names[1].name.Text == "Ann" and lobby.names[1].note.Text == "host" and lobby.rows[1].value.Text == "Free cruise" and lobby.goText.Text == "Wait" and lobby.names[1].does == "ride" and not lobby.names[1].kick.Visible)
+check("inside, the board by the door says who and what", menu.room == "Lobby" and lobby.code.Text == "KDRGF" and lobby.names[1].name.Text == "Ann" and lobby.names[1].note.Text == "host" and lobby.rows[1].value.Text == "Free cruise" and lobby.goText.Text == "WAIT" and lobby.names[1].does == "ride" and not lobby.names[1].kick.Visible)
 local before = #asked
 menu:key(Key.Right) task.wait(0.05)
 check("a guest cannot change the rules", #asked == before)
@@ -210,25 +212,30 @@ check("nor set off", #asked == before and driven == 0)
 lobby.act("ride", room.members[1]) task.wait(0.05)
 check("but may ask for a seat", asked[#asked][1] == "ride" and asked[#asked][2] == 2)
 room.isOn = true menu:onRoom(room, room) menu:key(Key.Return) task.wait(0.05)
-check("and join those who are out", lobby.goText.Text == "Join them" and joined == 1)
+check("and join those who are out", lobby.goText.Text == "JOIN THEM" and joined == 1)
 room.isOn = false
 room.host = 1 menu:onRoom(room, room)
 menu:key(Key.Right) task.wait(0.05)
 check("the host can", asked[#asked][1] == "set" and asked[#asked][2] == "mode" and asked[#asked][3] == "Race")
 room.settings.mode = "Race" menu:onRoom(room, room)
-check("and starts the race", lobby.goText.Text == "Start the race")
+check("and starts the race", lobby.goText.Text == "START THE RACE")
 menu:key(Key.Return) task.wait(0.05)
 check("for everyone", asked[#asked][1] == "start" and driven == 0)
 menu:key(Key.Backspace)
-check("the workshop stays open to those in a room", menu.room == "Main")
-menu:key(Key.Return) menu:key(Key.Down) menu:key(Key.Return)
+check("the workshop stays open to those in a room", menu.room == "Main" and menu.screens.Main.code.label.Text == "KDRGF")
+menu:key(Key.Return)
 check("and the door leads back to it", menu.room == "Lobby")
 party.room = nil menu:onRoom(nil, room) task.wait(0.1)
 check("sent off, one stands outside", menu.room == "Rooms")
 menu:key(Key.Backspace)
-check("back goes one door at a time", menu.room == "Play")
-menu:key(Key.Backspace) menu:key(Key.Down) menu:key(Key.Down) menu:key(Key.Return)
-check("Customize leads to the booth", menu.room == "Customize")
+check("back goes one step up", menu.room == "Main")
+menu:key(Key.Down) menu:key(Key.Return)
+check("Garage begins with the cars", menu.room == "Cars")
+menu:key(Key.Two)
+check("the second tab leads to the booth", menu.room == "Customize")
+menu:key(Key.ButtonR2)
+check("and the third to the tuning", menu.room == "Tuning")
+menu:key(Key.ButtonL2)
 local function frames(n) for _ = 1, n do menu:update(1 / 60) body.damage:update() task.wait() end end
 menu:key(Key.Right) menu:key(Key.Right) menu:key(Key.Right) menu:key(Key.Right)
 frames(20)
@@ -325,10 +332,10 @@ do
 	for pick = 1, #Book.wraps do
 		menu:choose(pick)
 		local shown = false
-		for k, tag in menu.screens.Customize.tags do shown = shown or (tag.frame.Visible and k + menu.screens.Customize.first == pick and tag.name.Text == Book.wraps[pick].name) end
+		for k, tag in menu.screens.Customize.tags do shown = shown or (tag.frame.Visible and k + menu.screens.Customize.first == pick and tag.name.Text == Book.wraps[pick].name:upper()) end
 		assert(shown, "nothing on the counter for wrap " .. pick)
 	end
-	check("a long row of wraps slides along", menu.screens.Customize.first == 14)
+	check("a long row of wraps slides along", menu.screens.Customize.first == #Book.wraps - 7)
 	for i = #Book.wraps, 1, -1 do if Catalog.pictures[Book.wraps[i].id] then table.remove(Book.wraps, i) end end
 	menu:putBack()
 	body:respray(before)
@@ -344,7 +351,7 @@ do
 	Save.get(player).garage.owned["wrap.Dragon"] = true
 	menu:turnTab(1)
 	for i, wrap in Book.wraps do if wrap.id == "wrap.Dragon" then menu:choose(i) end end
-	check("another one keeps the colour", stock.garage.paint.wrap == "wrap.Dragon" and stock.garage.paint.base[1] == 104 and menu.screens.Customize.tabs[2].Visible and menu.screens.Customize.tabs[2].Text == "Colour behind it" and not menu.screens.Customize.tabs[3].Visible)
+	check("another one keeps the colour", stock.garage.paint.wrap == "wrap.Dragon" and stock.garage.paint.base[1] == 104 and menu.screens.Customize.tabs[2] == "Colour behind it" and menu.screens.Customize.tabs[3] == nil)
 	menu:turnTab(2) menu:choose(13) frames(20)
 	check("and takes any other colour", stock.garage.paint.base[1] == 28 and body.damage.options.color:ToHex():lower() == "1c48a0" and stock.garage.paint.body[1] == was.body[1])
 	menu:turnTab(1) menu:choose(1)
@@ -375,7 +382,7 @@ menu:key(Key.Backspace)
 frames(6)
 check("leaving puts everything back", menu.room == "Main" and body.paint.wrap == "wrap.Stripes" and body.paint.finish == "finish.matte")
 menu:go("Shop") frames(10) task.wait(0.3)
-check("the shop opens on the first offer", menu.room == "Shop" and menu.screens.Shop.title.Text == "2x Cash" and menu.screens.Shop.label.Text == "Not on sale yet")
+check("the shop opens on the first offer", menu.room == "Shop" and menu.screens.Shop.title.Text == "2X CASH" and menu.screens.Shop.label.Text == "NOT ON SALE YET")
 menu:key(Key.Down) frames(12) task.wait(0.4)
 check("VIP is shown on the car", body.paint.finish == "finish.candy" and count("WheelA", "wheels_crown") >= 2 and stock.garage.paint.finish == "finish.matte" and body.plate.isGold)
 menu:key(Key.Down) frames(12) task.wait(0.4)
@@ -402,17 +409,25 @@ do
 	visuals.stand = real
 end
 menu:go("Credits") menu:key(Key.B)
-check("B goes back", menu.room == "Main")
-menu:go("Settings") for button, on in pressed do if on.Activated and button == menu.screens.Settings.back then on.Activated() break end end
+check("one step up, to the settings", menu.room == "Settings")
+for button, on in pressed do if on.Activated and button == menu.screens.Settings.back then on.Activated() break end end
 check("and so does the button", menu.room == "Main")
+do
+	local S = load("src/client/Style")
+	local old = S.accent
+	local root = Instance.new("Folder")
+	local label = S.words(root, "x", 20, S.bold, S.accent, 0, 0, 10)
+	check("another accent colours in what is there", S.setAccent(1, root) and S.accent ~= old and label.TextColor3 == S.accent and not S.setAccent(1, root))
+	S.setAccent(0, root)
+	check("and back", label.TextColor3 == old)
+end
 local until_ = os.clock() + 20
 task.wait(0.5)
 while next(stock.waiting) and os.clock() < until_ do task.wait(0.2) end
 task.wait(1.6)
 while next(stock.waiting) and os.clock() < until_ do task.wait(0.2) end
-menu:go("Play") menu:key(Key.Return)
-check("first one is asked what kind of run", menu.room == "Solo" and driven == 0)
-menu:key(Key.Down) menu:key(Key.Down) menu:key(Key.Return)
+menu:go("Play") menu:key(Key.Right)
+menu:key(Key.Return)
 check("and out onto the road", kindOf == "Highway" and driven == 1 and not menu:isOpen() and visuals.stage == nil and fake.services.Lighting.ClockTime == 15.4)
 local record = Save.get(player)
 local differ = 0

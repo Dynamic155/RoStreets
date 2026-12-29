@@ -356,7 +356,7 @@ function Set.window(self: Set, x: number, y: number, z: number, w: number, h: nu
 	return pane
 end
 
--- ---------------------------------------------------------------- The five sets
+-- ---------------------------------------------------------------- The sets
 
 -- Where the camera stands in each: eye and what it looks at, and the angle of the lens. stage: where the car stands.
 type Shot = { eye: Vector3, look: Vector3, fov: number }
@@ -364,19 +364,19 @@ Garage.shots = {
 	Main = { eye = Vector3.new(-1.9, 1.35, 4.5), look = Vector3.new(-0.75, 0.95, -1.2), fov = 50 },
 	Play = { eye = Vector3.new(-2.3, 1.75, 5.9), look = Vector3.new(-0.7, 1.15, -3.0), fov = 50 },
 	Customize = { eye = Vector3.new(4.2, 1.7, 4.6), look = Vector3.new(0, 0.6, 0), fov = 45 },
-	Settings = { eye = Vector3.new(-0.5, 1.62, 2.6), look = Vector3.new(-0.15, 1.18, -1.6), fov = 48 },
-	Credits = { eye = Vector3.new(-0.7, 1.6, 3.2), look = Vector3.new(-0.45, 1.6, -1.8), fov = 48 },
-	Records = { eye = Vector3.new(0.4, 1.6, 2.4), look = Vector3.new(0.75, 1.55, -1.8), fov = 46 },
 	Shop = { eye = Vector3.new(4.2, 1.7, 4.6), look = Vector3.new(0, 0.6, 0), fov = 45 },
 	Cars = { eye = Vector3.new(4.2, 1.7, 4.6), look = Vector3.new(0, 0.6, 0), fov = 45 },
 	Tuning = { eye = Vector3.new(4.2, 1.7, 4.6), look = Vector3.new(0, 0.6, 0), fov = 45 },
 } :: { [string]: Shot }
 -- The rooms where one meets others are by the same doors.
-local BY_THE_DOORS = { "Rooms", "Join", "Lobby", "Solo", "Story" }
+local BY_THE_DOORS = { "Rooms", "Lobby", "Story", "Today" }
 for _, name in BY_THE_DOORS do
 	Garage.shots[name] = Garage.shots.Play
 end
-Garage.shots.Today, Garage.shots.Guide = Garage.shots.Records, Garage.shots.Records
+-- The cards of Play lie along the bottom, so there the car stands above them.
+Garage.shots.Play = { eye = Vector3.new(-2.3, 1.95, 5.9), look = Vector3.new(1.3, -0.85, -3.0), fov = 50 }
+-- And whatever is only read has the car of the main menu beside it.
+local BY_THE_CAR = { "Records", "Settings", "Guide", "Credits" }
 local STAGES: { [string]: { x: number, z: number, turn: number } } = {
 	Main = { x = 1.15, z = -0.75, turn = 201 },
 	Play = { x = 0.7, z = 0.4, turn = 6 },
@@ -393,8 +393,18 @@ local BIG: { [string]: { x: number, z: number, turn: number } } = {
 	Play = { x = 1.0, z = 0.1, turn = 6 },
 }
 
+-- Rooms that are another look at one that is there already.
+local SAME: { [string]: string } = { Shop = "Customize", Cars = "Customize", Tuning = "Customize" }
 for _, name in BY_THE_DOORS do
-	STAGES[name], BIG[name] = STAGES.Play, BIG.Play
+	STAGES[name], BIG[name], SAME[name] = STAGES.Play, BIG.Play, "Play"
+end
+for _, name in BY_THE_CAR do
+	Garage.shots[name], STAGES[name], BIG[name], SAME[name] = Garage.shots.Main, STAGES.Main, BIG.Main, "Main"
+end
+
+-- Whether two rooms are in the same place, so that nothing has to be covered up on the way.
+function Garage.isSame(a: string, b: string): boolean
+	return (SAME[a] or a) == (SAME[b] or b)
 end
 
 local sets: { [string]: Set } = {}
@@ -553,104 +563,18 @@ local builders: { [string]: (Set) -> () } = {
 			end
 		end
 	end,
-	Settings = function(s)
-		-- The office: where the bills are, and the fuse box.
-		s:shell(6, 5.4, 2.9, rgb(98, 82, 64), rgb(158, 150, 126), Mat.Plaster, rgb(96, 84, 62))
-		s:box(1.9, 0.05, 0.80, 0.85, 0.76, -2.15, WOOD, Mat.Wood)
-		for _, x in { 0.12, 1.58 } do
-			s:box(0.42, 0.72, 0.68, x, 0.37, -2.15, rgb(100, 98, 86), Mat.Metal)
-			for i = 0, 2 do
-				s:box(0.36, 0.20, 0.02, x, 0.15 + i * 0.225, -1.80, rgb(116, 114, 100), Mat.Metal)
-				s:box(0.12, 0.018, 0.02, x, 0.20 + i * 0.225, -1.785, rgb(190, 190, 188), Mat.Metal)
-			end
-		end
-		-- An old monitor with something green on it.
-		s:box(0.46, 0.40, 0.42, 1.10, 1.02, -2.25, rgb(188, 180, 158), Mat.SmoothPlastic, -14)
-		local screen = s:box(0.36, 0.28, 0.01, 1.153, 1.03, -2.028, rgb(24, 44, 34), Mat.SmoothPlastic, -14)
-		s:write(screen, Enum.NormalId.Back, "RENT   DUE\nPARTS  DUE\nFUN    PAID", 34, rgb(112, 230, 150), Enum.Font.RobotoMono, { TextXAlignment = Enum.TextXAlignment.Left })
-		s:glow(screen, rgb(110, 230, 150), 1.6, 0.6)
-		s:box(0.44, 0.03, 0.16, 1.02, 0.80, -1.88, rgb(188, 180, 158), Mat.SmoothPlastic, -10)
-		s:rod(0.042, 0.10, 0.45, 0.835, -1.92, "y", rgb(186, 62, 44), Mat.SmoothPlastic)
-		for i = 0, 4 do
-			s:box(0.21, 0.012, 0.30, 0.20 + i * 0.004, 0.792 + i * 0.012, -2.2, rgb(224, 218, 202), Mat.SmoothPlastic, s.rng:NextNumber(-12, 12))
-		end
-		-- The fuse box, open.
-		s:box(0.74, 0.98, 0.10, -1.35, 1.62, -2.64, rgb(118, 122, 118), Mat.Metal)
-		s:box(0.66, 0.90, 0.02, -1.35, 1.62, -2.58, rgb(50, 52, 52), Mat.Metal)
-		s:box(0.72, 0.96, 0.03, -2.04, 1.62, -2.36, rgb(118, 122, 118), Mat.Metal, -62)
-		for row = 0, 4 do
-			for i = 0, 3 do
-				s:box(0.12, 0.11, 0.05, -1.60 + i * 0.165, 1.96 - row * 0.165, -2.56, rgb(28, 28, 30), Mat.SmoothPlastic)
-				local up = s.rng:NextNumber() < 0.8
-				s:box(0.035, 0.045, 0.04, -1.60 + i * 0.165, 1.96 - row * 0.165 + (if up then 0.016 else -0.016), -2.52, if up then rgb(196, 194, 184) else RED, Mat.SmoothPlastic)
-			end
-		end
-		s:rod(0.020, 0.72, -1.50, 2.50, -2.64, "y", STEEL, Mat.Metal)
-		s:rod(0.020, 0.72, -1.25, 2.50, -2.64, "y", STEEL, Mat.Metal)
-		s:paper(0.24, 0.17, -0.72, 1.72, -2.685, "do NOT touch\nthe third one", 34, -4, rgb(236, 214, 120))
-		-- A board full of paper.
-		s:box(1.30, 0.82, 0.03, 1.15, 1.92, -2.68, rgb(168, 122, 78), Mat.Cardboard)
-		for i, text in { "INVOICE\n#0417", "tyres x4\ncash", "ring Sipho\nabout gearbox", "PAID", "Sat 6am\ntouge" } do
-			s:paper(0.20, 0.25, 0.66 + (i - 1) * 0.245, 1.94 + s.rng:NextNumber(-0.14, 0.12), -2.655, text, 28, s.rng:NextNumber(-9, 9), if i % 2 == 0 then rgb(236, 214, 120) else nil)
-		end
-		s:box(0.46, 1.32, 0.56, 2.60, 0.66, -2.30, rgb(92, 98, 86), Mat.Metal)
-		for i = 0, 3 do
-			s:box(0.40, 0.29, 0.02, 2.60, 0.18 + i * 0.32, -2.01, rgb(104, 110, 98), Mat.Metal)
-			s:box(0.13, 0.03, 0.03, 2.60, 0.23 + i * 0.32, -1.99, rgb(190, 190, 188), Mat.Metal)
-		end
-		s:tires(-2.45, -1.1, 2)
-		s:window(-0.10, 2.32, -2.69, 0.9, 0.55, rgb(70, 84, 124))
-		-- A desk lamp does most of the work.
-		s:rod(0.08, 0.02, 1.62, 0.80, -2.30, "y", BLACK, Mat.Metal)
-		s:rod(0.010, 0.42, 1.62, 0.99, -2.24, "y", BLACK, Mat.Metal, 0, 18)
-		local shade = s:rod(0.085, 0.13, 1.60, 1.20, -2.10, "y", GREEN, Mat.Metal, 0, -30)
-		s:glow(shade, WARM, 4.2, 1.5, true)
-		s:tube(-1.2, 2.62, -0.9, 1.3, WARM, 0.75)
-	end,
-	Credits = function(s)
-		-- The wall everyone who worked here ended up on.
-		s:shell(7, 6, 3.4, CONCRETE, BRICK, Mat.Brick)
-		local tag = s:box(3.1, 0.75, 0.01, 1.05, 2.62, -2.985, BRICK, Mat.Brick)
-		tag.Transparency = 1
-		s:write(tag, Enum.NormalId.Back, "SLIPSTREAM STREETS", 240, rgb(236, 230, 214), Enum.Font.PermanentMarker, { TextWrapped = false })
-		local cars = { RED, rgb(228, 118, 166), rgb(226, 224, 218), rgb(28, 72, 160), YELLOW, rgb(40, 40, 42), rgb(24, 74, 50) }
-		for i, note in { "first start", "it drifts!", "traffic day", "bent it again", "new wing", "3 am", "sold (never)" } do
-			local x, y = 0.05 + ((i - 1) % 4) * 0.62 + s.rng:NextNumber(-0.05, 0.05), 1.92 - ((i - 1) // 4) * 0.66 + s.rng:NextNumber(-0.05, 0.05)
-			local roll = s.rng:NextNumber(-8, 8)
-			s:paper(0.42, 0.50, x, y, -2.985, note, 46, roll, rgb(236, 232, 220), { TextYAlignment = Enum.TextYAlignment.Bottom })
-			-- The picture: sky, road and a small car.
-			s:box(0.36, 0.34, 0.006, x, y + 0.05, -2.983, rgb(120 + i * 12, 132, 150 - i * 8), Mat.SmoothPlastic, 0, 0, roll)
-			s:box(0.36, 0.10, 0.007, x, y - 0.07, -2.983, rgb(58, 58, 60), Mat.SmoothPlastic, 0, 0, roll)
-			s:box(0.20, 0.045, 0.009, x, y - 0.025, -2.983, cars[i], Mat.SmoothPlastic, 0, 0, roll)
-			s:box(0.10, 0.035, 0.009, x - 0.01, y + 0.015, -2.983, rgb(30, 32, 36), Mat.SmoothPlastic, 0, 0, roll)
-		end
-		s:bench(1.4, -2.6, 2.6)
-		s:tires(3.05, -2.4, 4)
-		s:drum(-3.0, -2.5, rgb(44, 78, 118))
-		-- A string of bulbs.
-		for i = 0, 12 do
-			local t = i / 12
-			local bulb = s:box(0.045, 0.06, 0.045, -2.6 + 5.6 * t, 3.12 - 0.30 * 4 * t * (1 - t), -2.75, rgb(255, 206, 130), Mat.Neon)
-			bulb.CastShadow = false
-			if i % 4 == 0 then
-				s:glow(bulb, WARM, 3.4, 0.9)
-			end
-		end
-		s:tube(0.6, 3.0, -0.6, 1.8, WARM, 0.8)
-	end,
 }
 
 -- Builds a set the first time it is needed.
 function Garage.open(name: string)
-	-- Some rooms are another look at one that is there already.
-	local same = ({ Shop = "Customize", Cars = "Customize", Tuning = "Customize", Records = "Credits", Today = "Credits", Guide = "Credits", Rooms = "Play", Solo = "Play", Join = "Play", Lobby = "Play", Story = "Play" } :: { [string]: string })[name]
+	local same = SAME[name]
 	if same then
 		Garage.open(same)
 		sets[name] = sets[same]
 		return
 	end
 	if not sets[name] then
-		local index = ({ Main = 0, Play = 1, Customize = 2, Settings = 3, Credits = 4, Hall = 5, Yard = 6 } :: { [string]: number })[name]
+		local index = ({ Main = 0, Play = 1, Customize = 2, Hall = 5, Yard = 6 } :: { [string]: number })[name]
 		local set = newSet(index, name)
 		builders[name](set)
 		set.folder.Parent = workspace
@@ -717,7 +641,7 @@ end
 -- Shared/Garage/Cars; a pickup or a lorry is looked at from further back.
 function Garage.shot(name: string, eye: Vector3?, look: Vector3?, far: number?): (CFrame, number)
 	local set, shot = sets[name], Garage.shots[name]
-	if name == "Main" and (far or 1) > LONG then
+	if (SAME[name] or name) == "Main" and (far or 1) > LONG then
 		eye = if (far or 1) > HUGE then Vector3.new(-2.9, 1.8, 7.6) else Vector3.new(-1.9, 1.5, 6.1)
 	end
 	local from, to = eye or shot.eye, look or shot.look

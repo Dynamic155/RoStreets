@@ -3,47 +3,37 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Guide = require(ReplicatedStorage:WaitForChild("Shared").Scoring.Guide)
+local Kit = require("./Kit")
 local Style = require("./Style")
 
 local GuideRoom = {}
 
-local Key = Enum.KeyCode
-local W, H = 580, 640
-local INNER = W - 64
-local LINES, STEP = 6, 90
-local RIGHT = Enum.TextXAlignment.Right
+local W, LINES = 640, 6
 
--- tools: screen, corner, column and hint of the menu.
+-- tools: screen and corner of the menu.
 function GuideRoom.build(menu: any, tools: any)
-	local on = tools.screen(menu, "Guide")
-	local side = tools.corner(menu, on, 0, 0, 420, 720)
-	Style.edge(Style.words(side, "How to play", 52, Style.marker, Style.chalk, 58, 28, 400, { Rotation = -2 }), 2)
-	local place = tools.corner(menu, on, 0, 0.5, 980, 700)
-	local sheet = Style.make("Frame", place, { Position = UDim2.fromOffset(370, 30), Size = UDim2.fromOffset(W, H), BackgroundColor3 = Style.paper })
-	Style.make("Frame", sheet, { ZIndex = 0, Position = UDim2.fromOffset(7, 8), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.shade, Rotation = -1 })
-	Style.make("Frame", sheet, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.paper })
-	local title = Style.words(sheet, "", 40, Style.black, Style.ink, 32, 14, 400)
-	local page = Style.words(sheet, "", 18, Style.marker, Style.blue, 32, 32, INNER, { TextXAlignment = RIGHT })
-	Style.make("Frame", sheet, { Position = UDim2.fromOffset(32, 68), Size = UDim2.fromOffset(INNER, 4), BackgroundColor3 = Style.ink })
+	local on = tools.screen(menu, "Guide", { title = "How to play", keys = { { { "^", "v" }, "Chapter" }, { { "Enter" }, "Teach me" }, { { "B" }, "Back" } } })
+	local side = tools.corner(menu, on, 0, 0, 940, 720)
+	local step = math.min(46, math.floor(430 / #Guide))
+	Kit.panel(side, Kit.MARGIN, 122, 208, 532)
+	local panel = Kit.panel(side, 264, 122, W, 532)
+	local title = Kit.heading(panel, "", 24, 12, 32)
+	Kit.rule(panel, 24, 56, W - 48)
 	local lines: { any } = {}
 	for i = 1, LINES do
-		local y = 84 + (i - 1) * STEP
+		local y = 62 + (i - 1) * 78
 		lines[i] = {
-			name = Style.words(sheet, "", 22, Style.bold, Style.ink, 32, y, 330),
-			key = Style.words(sheet, "", 22, Style.marker, Style.red, 32, y, INNER, { TextXAlignment = RIGHT }),
-			text = Style.words(sheet, "", 20, Style.text, Style.ink, 32, y + 28, INNER, { TextWrapped = true, Size = UDim2.fromOffset(INNER, 46), TextYAlignment = Enum.TextYAlignment.Top }),
+			name = Style.words(panel, "", 22, Style.bold, Style.chalk, 26, y, 400, { ZIndex = 4 }),
+			key = Style.words(panel, "", 21, Style.bold, Style.accent, 26, y, W - 52, { TextXAlignment = Kit.RIGHT, ZIndex = 4 }),
+			text = Style.words(panel, "", 19, Style.text, Style.grey, 26, y + 26, W - 52, { TextWrapped = true, Size = UDim2.fromOffset(W - 52, 48), TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 4 }),
 		}
 	end
 	on.title, on.lines = title, lines
 
 	local function draw()
 		local chapter = Guide[on.list.at]
-		if not chapter then
-			return
-		end
 		local isPad = UserInputService:GetLastInputType() == Enum.UserInputType.Gamepad1
-		title.Text = chapter.title
-		page.Text = `{on.list.at} of {#Guide}`
+		title.Text = chapter.title:upper()
 		for i, line in lines do
 			local entry = chapter.lines[i]
 			line.name.Text = if entry then entry.name else ""
@@ -64,29 +54,19 @@ function GuideRoom.build(menu: any, tools: any)
 	for i, chapter in Guide do
 		entries[i] = { name = chapter.name }
 	end
-	table.insert(entries, { name = "Teach me", note = "on the road" })
-	on.list = tools.column(side, entries, 116, 32, 50, choose, function(i: number)
-		if i > #Guide then
-			learn()
-		end
-	end)
-	if not menu.isTouch then
-		tools.hint(tools.corner(menu, on, 0, 1, 900, 42), "Arrows: turn the page     B: back")
-	end
+	on.list = Kit.rail(side, entries, Kit.MARGIN + 7, 130, 194, #entries * step, step, choose)
+	-- The driving lesson once more, on the road.
+	Kit.button(side, "Teach me", Kit.MARGIN + 12, 596, 184, 44, "main", learn)
 	function on.open()
 		on.list.choose(1, true)
 		draw()
 	end
 	function on.key(key: Enum.KeyCode)
-		local way = if key == Key.Down or key == Key.S or key == Key.DPadDown or key == Key.Right or key == Key.D or key == Key.DPadRight then 1
-			elseif key == Key.Up or key == Key.W or key == Key.DPadUp or key == Key.Left or key == Key.A or key == Key.DPadLeft then -1
-			else 0
+		local way = Kit.way(key) + Kit.side(key)
 		if way ~= 0 then
-			choose((on.list.at - 1 + way) % #entries + 1)
-		elseif (key == Key.Return or key == Key.Space or key == Key.ButtonA) and on.list.at > #Guide then
+			choose((on.list.at - 1 + way) % #Guide + 1)
+		elseif Kit.isTake(key) then
 			learn()
-		elseif key == Key.Escape or key == Key.Backspace or key == Key.B or key == Key.ButtonB then
-			menu:go("Play", true)
 		end
 	end
 	return on

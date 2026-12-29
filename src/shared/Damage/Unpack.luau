@@ -49,13 +49,22 @@ local function squeezed(from: buffer, i: number, size: number): buffer
 	return to
 end
 
+-- Bytes that were only squeezed. count: how many there are.
+function Unpack.raw(packed: buffer, count: number): buffer
+	return squeezed(packed, 0, count)
+end
+
 -- Red, green, blue and opacity for each of size x size pixels.
 function Unpack.picture(packed: buffer, size: number): buffer
+	return Unpack.open(packed, size * size)
+end
+
+-- The same for any number of them.
+function Unpack.open(packed: buffer, count: number): buffer
 	local colors = table.create(256, 0)
 	for k = 0, 255 do
 		colors[k + 1] = buffer.readu32(packed, k * 4)
 	end
-	local count = size * size
 	local numbers, pixels = squeezed(packed, 1024, count), buffer.create(count * 4)
 	for k = 0, count - 1 do
 		buffer.writeu32(pixels, k * 4, colors[buffer.readu8(numbers, k) + 1])

@@ -24,6 +24,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Look at the new effects.** Wind round the car in a slipstream, light behind it at night, rings, paper at gates, leaves, fireflies and sparks. Too much, too little, and does a phone keep up?
 - [ ] **Meshes and memory.** Crash hard a few times in heavy traffic on a phone. Every dent should show, and the console (F9, or /console) should not fill up with "memory budget" warnings.
 - [ ] **Change the colour behind a livery.** Wraps, Colour behind it, on each of the eight, also with a pearl or metal finish.
+- [ ] **Go through the new menu.** Every screen with the mouse, only with the keys, with a controller, and on a phone. Are there gaps or missing shapes, do the cards in Customize show their parts, and does another menu colour reach everything?
 - [ ] **Turn the dials in Tuning.** Lowest, highest, and brakes all to the rear with anti-lock off.
 - [ ] **Look at the livelier world.** Stalls and signs in town, the skyline by day and at night, bins and boxes that fly, trucks that lose their load. Watch the frame rate, on a phone above all.
 - [ ] **Feel the quicker steering at 150 to 200 km/h.** `BITE` in `src/shared/Vehicle/Vehicle.luau` sets how much (0.6 now, less is calmer).
@@ -37,7 +38,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Balance the money.** Worked out, not yet timed with real players. See `BALANCE.md`.
 - [x] **Numbers about players.** How far new players get, how runs go, where cash comes from and goes. Look under Analytics in the Creator Hub.
 - [x] **Badges.** 16 in the game, with pictures. They still have to be created on Roblox, see `BADGES.md`.
-- [x] **Bug reports.** Main menu > Report a bug, or B on the road. Read them in the admin menu > Bugs.
+- [x] **Bug reports.** Settings > Help > Report a bug, or B on the road. Read them in the admin menu > Bugs.
 - [x] **Meeting the owner.** A badge and an animation for whoever is on the same server as you.
 - [x] **A reason to come back tomorrow.** Three small jobs a day, and a gift that grows for seven days.
 - [x] **Picture quality setting.** Automatic, Best and Fast.

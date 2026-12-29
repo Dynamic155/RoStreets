@@ -7,7 +7,7 @@ local Style = require("./Style")
 local Burst = {}
 
 local MOST = 60
-local COLORS = { Style.tape, Style.red, Style.blue, Style.chalk, Color3.fromRGB(238, 176, 52) }
+local COLORS = { Style.chalk, Color3.fromRGB(255, 112, 98), Color3.fromRGB(84, 176, 255), Style.accents[1], Color3.fromRGB(238, 176, 52) }
 type Scrap = { frame: any, x: number, y: number, vx: number, vy: number, spin: number, turn: number, age: number, lasts: number, wide: number, high: number }
 local scraps: { Scrap } = {}
 local nextOne = 1

@@ -31,6 +31,14 @@ Setup.list = {
 	share("lock", "Steering lock", 80, 130, "How far the front wheels turn"),
 } :: { Dial }
 
+-- The dials, a few at a time: name, icon, and the first and last of the list.
+Setup.groups = {
+	{ name = "Brakes", icon = "wheels", from = 1, to = 3 },
+	{ name = "Suspension", icon = "chassis", from = 4, to = 9 },
+	{ name = "Wheels", icon = "tuning", from = 10, to = 11 },
+	{ name = "Drive", icon = "engine", from = 12, to = 15 },
+}
+
 function Setup.find(id: any): Dial?
 	for _, dial in Setup.list do
 		if dial.id == id then

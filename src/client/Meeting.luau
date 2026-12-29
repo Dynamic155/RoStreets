@@ -100,7 +100,7 @@ function Meeting.play(cash: number)
 	Style.make("Frame", photo, { ZIndex = 0, Position = UDim2.fromOffset(9, 11), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.5, Rotation = 1 })
 	Style.make("Frame", photo, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.paper })
 	local print_ = Style.make("ImageLabel", photo, {
-		ZIndex = 2, Position = UDim2.fromOffset(20, 20), Size = UDim2.fromOffset(300, 300), BackgroundColor3 = Style.blue, BackgroundTransparency = 0,
+		ZIndex = 2, Position = UDim2.fromOffset(20, 20), Size = UDim2.fromOffset(300, 300), BackgroundColor3 = Style.tape, BackgroundTransparency = 0,
 		Image = `rbxthumb://type=AvatarHeadShot&id={Owner.id}&w=420&h=420`, ScaleType = Enum.ScaleType.Crop,
 	})
 	Style.words(photo, Owner.name, 44, Style.marker, Style.ink, 0, 330, 340, { ZIndex = 2, TextXAlignment = CENTER, Rotation = -2 })
@@ -149,7 +149,7 @@ function Meeting.play(cash: number)
 	Sounds.play("buy", nil, 0.8)
 
 	-- And paper comes down like after a race that was won.
-	local colors = { Style.red, Style.tape, Style.blue, Style.chalk }
+	local colors = { Style.red, Style.tape, Color3.fromRGB(84, 176, 255), Style.chalk }
 	for i = 1, if isSkipped then 0 else 46 do
 		local x = rng:NextNumber(0, 1)
 		local bit = Style.make("Frame", over, { ZIndex = 8, Position = UDim2.fromScale(x, -0.06), Size = UDim2.fromOffset(rng:NextInteger(8, 16), rng:NextInteger(12, 24)), BackgroundColor3 = colors[i % #colors + 1], Rotation = rng:NextInteger(0, 360) })

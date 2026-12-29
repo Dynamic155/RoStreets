@@ -153,7 +153,9 @@ def run(name, folder, out, pivots=None, spec=None, *_):
     g.use_nodes = True
     g.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.16, 0.16, 0.165, 1)
     ground.materials.append(g)
-    scene.collection.objects.link(bpy.data.objects.new("g", ground))
+    isCutout = os.environ.get("CUTOUT") is not None  # the car alone, on nothing
+    if not isCutout:
+        scene.collection.objects.link(bpy.data.objects.new("g", ground))
     world = bpy.data.worlds.new("w")
     world.use_nodes = True
     world.node_tree.nodes["Background"].inputs[0].default_value = (0.55, 0.62, 0.72, 1)
@@ -171,7 +173,8 @@ def run(name, folder, out, pivots=None, spec=None, *_):
     scene.cycles.samples = int(os.environ.get("SAMPLES", "10"))
     scene.cycles.use_denoising = True
     scene.render.resolution_x, scene.render.resolution_y = 800, 450
-    scene.view_settings.view_transform = "AgX"
+    scene.view_settings.view_transform = "Standard" if isCutout else "AgX"
+    scene.render.film_transparent = isCutout
 
     def pose(group, angle, axis):
         p = Vector(pivot[group])

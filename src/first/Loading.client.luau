@@ -7,9 +7,9 @@ local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
-local INK, PAPER, TAPE, CHALK, GREY, RED = Color3.fromRGB(24, 23, 21), Color3.fromRGB(232, 226, 210), Color3.fromRGB(222, 194, 120), Color3.fromRGB(242, 239, 230), Color3.fromRGB(166, 161, 150), Color3.fromRGB(190, 42, 30)
-local MARKER = Font.new("rbxasset://fonts/families/PermanentMarker.json", Enum.FontWeight.Regular)
-local BOLD = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Bold)
+local INK, METAL, LIME, CHALK, GREY, RED = Color3.fromRGB(20, 20, 20), Color3.fromRGB(52, 52, 52), Color3.fromRGB(217, 246, 74), Color3.fromRGB(245, 239, 223), Color3.fromRGB(166, 163, 153), Color3.fromRGB(222, 58, 44)
+local TYPE, LEANS = "rbxasset://fonts/families/TitilliumWeb.json", Enum.FontStyle.Italic
+local BOLD, TEXT = Font.new(TYPE, Enum.FontWeight.Bold, LEANS), Font.new(TYPE, Enum.FontWeight.SemiBold, LEANS)
 local SLOW, STUCK = 25, 75 -- s
 local EACH = 4.5 -- s a tip stays
 local TIPS = {
@@ -57,13 +57,15 @@ local function words(text: string, size: number, font: Font, color: Color3, x: n
 	end
 	return label
 end
-words("Slipstream", 84, MARKER, CHALK, 60, 30, { Rotation = -2 })
-words("Streets", 84, MARKER, CHALK, 140, 116, { Rotation = -2 })
-local bar = make("Frame", sheet, { Position = UDim2.fromOffset(60, 262), Size = UDim2.fromOffset(640, 22), BackgroundColor3 = PAPER, BackgroundTransparency = 0.88, Rotation = -0.4 })
-local fill = make("Frame", bar, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = TAPE })
+for i, name in { "SLIPSTREAM", "STREETS" } do
+	-- Thicker letters than the typeface has.
+	make("UIStroke", words(name, 104, BOLD, CHALK, 58, 34 + (i - 1) * 82), { Color = CHALK, Thickness = 3 })
+end
+local bar = make("Frame", sheet, { Position = UDim2.fromOffset(60, 262), Size = UDim2.fromOffset(640, 12), BackgroundColor3 = METAL })
+local fill = make("Frame", bar, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = LIME })
 local doing = words("Opening the workshop", 24, BOLD, CHALK, 60, 294)
-local share = words("0%", 24, BOLD, TAPE, 60, 294, { TextXAlignment = Enum.TextXAlignment.Right })
-local tip = words(TIPS[math.random(#TIPS)], 22, MARKER, GREY, 60, 344, { TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.fromOffset(640, 64) })
+local share = words("0%", 24, BOLD, LIME, 60, 294, { TextXAlignment = Enum.TextXAlignment.Right })
+local tip = words(TIPS[math.random(#TIPS)], 22, TEXT, GREY, 60, 344, { TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.fromOffset(640, 64) })
 
 local function fit()
 	local size = gui.AbsoluteSize

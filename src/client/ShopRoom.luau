@@ -6,13 +6,14 @@ local Catalog = require(Shared.Garage.Catalog)
 local Offers = require(Shared.Garage.Offers)
 local Market = require("./Market")
 local Burst = require("./Burst")
+local Kit = require("./Kit")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
 local ShopRoom = {}
 
-local Key = Enum.KeyCode
-local W = 440
+local W, STEP = 424, 82
+local ICONS: { [string]: string } = { cash = "coins", vip = "crown", glow = "glow", plate = "plate", small = "coins", medium = "coins", large = "coins", chance = "star" }
 local SAMPLE = "SLIDE 86" -- on the plate until one has been written
 
 -- What an offer looks like on the car. trying: parts and paint, as in the booth.
@@ -34,41 +35,42 @@ local function dress(menu: any, key: string)
 	end
 end
 
--- tools: screen, corner, column and hint of the menu.
+-- tools: screen and corner of the menu.
 function ShopRoom.build(menu: any, tools: any)
-	local on = tools.screen(menu, "Shop")
-	local side = tools.corner(menu, on, 0, 0, 620, 720)
-	Style.edge(Style.words(side, "Shop", 60, Style.marker, Style.chalk, 58, 24, 400, { Rotation = -2 }), 2)
-	local entries: { any } = {}
-	for i, key in Offers.order do
-		local offer = Offers.find(key) :: Offers.Offer
-		entries[i] = { name = offer.name, note = offer.note }
-	end
-	table.insert(entries, { name = "Back" })
+	local on = tools.screen(menu, "Shop", { title = "Shop", keys = { { { "Q", "E" }, "Passes / Cash" }, { { "^", "v" }, "Choose" }, { { "Enter" }, "Buy" }, { { "B" }, "Back" } }, shade = 0.7 })
+	local side = tools.corner(menu, on, 0, 0, 500, 720)
 	local stock = menu.stock
+	-- What is kept for good, and what is bought as often as one likes.
+	local kinds: { { string } } = { {}, {} }
+	for _, key in Offers.order do
+		table.insert(kinds[if Offers.passes[key] then 1 else 2], key)
+	end
+	local order, kind = kinds[1], 1
 
-	-- A card with what it does, and one button.
-	local place = tools.corner(menu, on, 1, 1, W + 60, 330)
-	local card = Style.make("Frame", place, { Position = UDim2.fromOffset(20, 20), Size = UDim2.fromOffset(W, 280), BackgroundColor3 = Style.paper, Rotation = 0.8 })
-	local title = Style.words(card, "", 34, Style.black, Style.ink, 26, 14, W - 52)
-	Style.make("Frame", card, { Position = UDim2.fromOffset(26, 60), Size = UDim2.fromOffset(W - 52, 3), BackgroundColor3 = Style.ink })
+	-- What it does, and one button.
+	local place = tools.corner(menu, on, 1, 1, 440, 332)
+	local card = Kit.panel(place, 0, 0, 404, 268)
+	local title = Kit.heading(card, "", 22, 14, 36)
+	Kit.rule(card, 22, 64, 360)
 	local lines = {}
 	for i = 1, 3 do
-		lines[i] = Style.words(card, "", 18, Style.text, Style.ink, 26, 72 + (i - 1) * 27, W - 52)
+		lines[i] = Style.words(card, "", 19, Style.text, Style.chalk, 24, 74 + (i - 1) * 26, 366, { ZIndex = 4 })
 	end
 	local box = Style.make("TextBox", card, {
-		Position = UDim2.fromOffset(26, 132), Size = UDim2.fromOffset(W - 52, 46), BackgroundTransparency = 0, BackgroundColor3 = Style.shade, TextColor3 = Style.ink, FontFace = Style.black, TextSize = 28,
-		ClearTextOnFocus = false, PlaceholderText = "8 letters or digits", Visible = false,
+		Position = UDim2.fromOffset(22, 156), Size = UDim2.fromOffset(360, 42), BackgroundTransparency = 0, BackgroundColor3 = Style.metal, TextColor3 = Style.chalk, FontFace = Style.bold, TextSize = 27,
+		ClearTextOnFocus = false, PlaceholderText = "8 letters or digits", PlaceholderColor3 = Style.grey, Visible = false, ZIndex = 5,
 	})
-	local button = Style.make("TextButton", card, { Position = UDim2.fromOffset(26, 200), Size = UDim2.fromOffset(W - 52, 56) })
-	local strip = Style.strip(button, Style.red, 27, { Size = UDim2.fromScale(1, 1) })
-	local label = Style.words(button, "", 26, Style.black, Style.chalk, 0, 11, W - 52, { TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 2 })
-	on.box, on.label, on.lines, on.title = box, label, lines, title
+	local take: () -> ()
+	local button = Kit.button(card, "", 22, 208, 360, 46, "main", function()
+		Sounds.play("click", nil, 0.8)
+		take()
+	end)
+		on.box, on.label, on.lines, on.title = box, button.label, lines, title
 
 	local busy, message = false, nil :: string?
 
 	local function chosen(): string?
-		return Offers.order[on.list.at]
+		return order[on.list.at]
 	end
 	local function has(key: string): boolean
 		return stock.garage.passes[key] == true
@@ -93,7 +95,7 @@ function ShopRoom.build(menu: any, tools: any)
 			return
 		end
 		local offer = Offers.find(key) :: Offers.Offer
-		title.Text = offer.name
+		title.Text = offer.name:upper()
 		local isPlate = key == "plate" and has(key)
 		for i, line in lines do
 			line.Text = if i == 3 and isPlate then "" else offer.lines[i] or ""
@@ -115,8 +117,10 @@ function ShopRoom.build(menu: any, tools: any)
 		else
 			text, isLive = "Not on sale yet", false
 		end
-		label.Text = text
-		Style.paint(strip, if isLive then Style.red else Style.ink)
+		button.set(text, isLive)
+		for i, row in on.rows do
+			row.set(if Offers.passes[order[i]] and has(order[i]) then "Yours" elseif Market.isOnSale(order[i]) then `R$ {Style.count(Market.price(order[i]))}` else "Soon", has(order[i]) or Market.isOnSale(order[i]))
+		end
 	end
 
 	-- Puts what is chosen on the car, and points the camera at it.
@@ -135,13 +139,9 @@ function ShopRoom.build(menu: any, tools: any)
 		menu:look()
 	end
 
-	local function take()
+	function take()
 		local key = chosen()
-		if not key then
-			menu:go("Main", true)
-			return
-		end
-		if busy or message then
+		if not key or busy or message then
 			return
 		end
 		if Offers.passes[key] and has(key) then
@@ -182,11 +182,6 @@ function ShopRoom.build(menu: any, tools: any)
 		end
 		on.refresh()
 	end
-	button.Activated:Connect(function()
-		Sounds.play("click", nil, 0.8)
-		take()
-	end)
-
 	local function choose(i: number)
 		if on.list.choose(i) then
 			message = nil
@@ -194,21 +189,54 @@ function ShopRoom.build(menu: any, tools: any)
 			try()
 		end
 	end
-	on.list = tools.column(side, entries, 122, 32, 52, choose, function(i)
-		if i > #Offers.order then
-			menu:go("Main", true)
+	local function sort(which: number, isAtOnce: boolean?)
+		kind, order = which, kinds[which]
+		if on.list then
+			on.list.roll:Destroy()
+		end
+		on.rows = {}
+		on.kinds.choose(which)
+		on.list = Kit.list(side, #order, Kit.MARGIN, 176, W, 440, STEP, function(row, i)
+			local offer = Offers.find(order[i]) :: Offers.Offer
+			Kit.icon(row, ICONS[order[i]], 16, 17, 42, Style.accent, { ZIndex = 4 })
+			Style.words(row, offer.name:upper(), 27, Style.bold, Style.chalk, 76, 10, 220, { ZIndex = 4 })
+			Style.words(row, offer.note, 18, Style.text, Style.grey, 76, 43, 250, { ZIndex = 4 })
+			on.rows[i] = Kit.badge(row, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(90, 24), ZIndex = 4 })
+		end, choose)
+		on.list.choose(1, true)
+		message = nil
+		on.refresh()
+		if not isAtOnce then
+			try()
+		end
+	end
+	on.kinds = Kit.tabs(side, { "Passes", "Cash" }, Kit.MARGIN, 124, W, 40, function(i)
+		if i ~= kind then
+			sort(i)
 		end
 	end)
-	if not menu.isTouch then
-		tools.hint(tools.corner(menu, on, 0, 1, 900, 42), "Up, down: choose     Enter: buy     B: back")
+	-- What is being looked at, for the camera.
+	function on.shows(): string?
+		return chosen()
+	end
+	-- Straight to one offer.
+	function on.point(key: string)
+		for which, keys in kinds do
+			local i = table.find(keys, key)
+			if i then
+				sort(which, true)
+				on.list.choose(i, true)
+				on.refresh()
+				try()
+			end
+		end
 	end
 
 	function on.open()
 		menu:begin()
 		box.Text = stock.plate
 		message = nil
-		on.list.choose(if on.list.at > 0 then on.list.at else 1, true)
-		on.refresh()
+		sort(kind, true)
 		try()
 	end
 	function on.close()
@@ -217,15 +245,13 @@ function ShopRoom.build(menu: any, tools: any)
 		menu.visuals.opened = {}
 	end
 	function on.key(key: Enum.KeyCode)
-		local n = #entries
-		if key == Key.Down or key == Key.S or key == Key.DPadDown then
-			choose(on.list.at % n + 1)
-		elseif key == Key.Up or key == Key.W or key == Key.DPadUp then
-			choose((on.list.at - 2) % n + 1)
-		elseif key == Key.Return or key == Key.ButtonA or key == Key.Space then
+		local way = Kit.way(key)
+		if way ~= 0 then
+			choose((on.list.at - 1 + way) % #order + 1)
+		elseif Kit.turn(key) ~= 0 then
+			sort(3 - kind)
+		elseif Kit.isTake(key) then
 			task.spawn(take)
-		elseif key == Key.Escape or key == Key.Backspace or key == Key.ButtonB then
-			menu:go("Main", true)
 		end
 	end
 	Market.onPrice = function()
