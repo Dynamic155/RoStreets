@@ -196,7 +196,7 @@ do
 	while other.traffic.clock - same.held <= 0.85 do show() end
 	far.x, far.z, far.h, far.y = same.x - math.sin(same.h) * (same.half + 1.5), same.z - math.cos(same.h) * (same.half + 1.5), same.h, same.y
 	other:beforePhysics(far, DT)
-	check("whoever hits it has it", not same.isGuest and other.looks[same].hull ~= nil and claims[1] == same.id and #claims == 1, #claims)
+	check("whoever hits it has it", not same.isGuest and other.looks[same].hull ~= nil and table.find(claims, same.id) ~= nil, #claims) -- a car right beside it may be hit as well
 	view.traffic:give(target.id, 2)
 	view:update(DT, time, me, eye, false)
 	check("and the other lets go", target.isGuest and view.looks[target].hull == nil and target.pose ~= nil)
