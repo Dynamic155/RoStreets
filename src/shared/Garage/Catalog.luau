@@ -119,7 +119,7 @@ Catalog.finishes = {
 } :: { Item }
 
 coupe.wraps = {
-	none("No wrap"), item("wrap.Stripes", "Racer girl", 2400, "She saw you brake"), item("wrap.TwoTone", "Graffiti", 2500, "He is always this cheeky"), item("wrap.Project", "Works racing", 1600, "Factory team, no factory"), item("wrap.Camo", "Midnight lights", 1700, "The city, a little blurred"), item("wrap.Slash", "Street slash", 1200, "The sign on the hood says fast"), item("wrap.Sakura", "Sakura", 2500, "Cherry blossom, and somebody who likes it"), item("wrap.Hazard", "Hazard", 3000, "Headphones on, tape everywhere"), item("wrap.Neko", "Neko", 3000, "Nine lives. Mind the traffic anyway"), item("wrap.Samurai", "Street samurai", 3500, "One man, one sword, one red sun"), item("wrap.Dragon", "Midnight dragon", 4000, "It goes all the way round the car"), item("wrap.Butterfly", "Blue butterfly", 4000, "They glow a little at night, or so it seems"), vip("wrap.Royal", "Royal", "Gold leaf and cherry blossom"),
+	none("No wrap"), item("wrap.Stripes", "Racer girl", 2400, "She saw you brake"), item("wrap.TwoTone", "Graffiti", 2500, "He is always this cheeky"), item("wrap.Project", "Works racing", 1600, "Factory team, no factory"), item("wrap.Camo", "Midnight lights", 1700, "The city, a little blurred"), item("wrap.Slash", "Street slash", 1200, "The sign on the hood says fast"), item("wrap.Sakura", "Sakura", 2500, "Cherry blossom, and somebody who likes it"), item("wrap.Hazard", "Hazard", 3000, "Headphones on, tape everywhere"), item("wrap.Neko", "Neko", 3000, "Nine lives. Mind the traffic anyway"), item("wrap.Samurai", "Street samurai", 3500, "One man, one sword, one red sun"), item("wrap.Dragon", "Midnight dragon", 4000, "It goes all the way round the car"), item("wrap.Butterfly", "Blue butterfly", 4000, "They glow a little at night, or so it seems"), item("wrap.CoupeAnime", "Neon ronin", 2800, "He gave up the sword for a gearbox"), item("wrap.CoupeCute", "Bunny club", 2200, "Members get a carrot"), vip("wrap.Royal", "Royal", "Gold leaf and cherry blossom"),
 } :: { Item }
 
 -- What each wrap comes printed in. The same as INKS in tools/livery.py and truck_livery.py.
@@ -146,6 +146,13 @@ Catalog.printed = {
 	["wrap.SedanBlades"] = "SedanBlades", ["wrap.SedanHockey"] = "SedanHockey", ["wrap.SedanStripes"] = "SedanStripes", ["wrap.SedanGold"] = "SedanGold", ["wrap.RoadsterTwoTone"] = "RoadsterTwoTone",
 	["wrap.RoadsterStripes"] = "RoadsterStripes", ["wrap.RoadsterRally"] = "RoadsterRally", ["wrap.RoadsterBlades"] = "RoadsterBlades", ["wrap.RoadsterGold"] = "RoadsterGold", ["wrap.TaxiTwoTone"] = "TaxiTwoTone",
 	["wrap.TaxiStripes"] = "TaxiStripes", ["wrap.TaxiHockey"] = "TaxiHockey", ["wrap.TaxiPanelled"] = "TaxiPanelled", ["wrap.TaxiGold"] = "TaxiGold",
+	["wrap.CoupeAnime"] = "CoupeAnime", ["wrap.CoupeCute"] = "CoupeCute", ["wrap.TruckAnime"] = "TruckAnime", ["wrap.TruckCute"] = "TruckCute", ["wrap.HatchAnime"] = "HatchAnime",
+	["wrap.HatchCute"] = "HatchCute", ["wrap.MuscleAnime"] = "MuscleAnime", ["wrap.MuscleCute"] = "MuscleCute", ["wrap.SuperAnime"] = "SuperAnime", ["wrap.SuperCute"] = "SuperCute",
+	["wrap.OffroadAnime"] = "OffroadAnime", ["wrap.OffroadCute"] = "OffroadCute", ["wrap.VanAnime"] = "VanAnime", ["wrap.VanCute"] = "VanCute", ["wrap.LorryAnime"] = "LorryAnime",
+	["wrap.LorryCute"] = "LorryCute", ["wrap.CruiserAnime"] = "CruiserAnime", ["wrap.CruiserCute"] = "CruiserCute", ["wrap.NeonAnime"] = "NeonAnime", ["wrap.NeonCute"] = "NeonCute",
+	["wrap.KeiAnime"] = "KeiAnime", ["wrap.KeiCute"] = "KeiCute", ["wrap.WagonAnime"] = "WagonAnime", ["wrap.WagonCute"] = "WagonCute", ["wrap.RallyAnime"] = "RallyAnime",
+	["wrap.RallyCute"] = "RallyCute", ["wrap.SedanAnime"] = "SedanAnime", ["wrap.SedanCute"] = "SedanCute", ["wrap.RoadsterAnime"] = "RoadsterAnime", ["wrap.RoadsterCute"] = "RoadsterCute",
+	["wrap.TaxiAnime"] = "TaxiAnime", ["wrap.TaxiCute"] = "TaxiCute",
 } :: { [string]: string }
 
 -- No longer sold, and what it cost. Whoever still had one gets the money back the next time they play, see server/Save.
@@ -236,7 +243,7 @@ truck.pages = {
 	{ id = "cabin", name = "Cabin", slots = { "seats", "harness", "cage", "plush" } }, { id = "engine", name = "Engine", slots = { "charger", "intake", "exhaust", "cooling", "tune" } }, { id = "chassis", name = "Chassis", slots = { "drive", "ride", "nitro" } },
 } :: { Page }
 truck.wraps = {
-	none("No wrap"), item("wrap.TruckBarn", "Rust rooster", 2600, "Up before you"), item("wrap.TruckTwoTone", "Dust devil", 1400, "There is sand in everything"), item("wrap.TruckRetro", "Sunset rows", 1500, "Same stripes as grandpa had"), item("wrap.TruckCamo", "Splinter", 1600, "They will see you anyway"), item("wrap.TruckDesert", "Dune runner", 2700, "No map, no problem"), item("wrap.TruckFlames", "Hellfire", 1500, "Keep the windows shut"), vip("wrap.TruckLowrider", "Candy rose", "Roses, gold and candy paint"),
+	none("No wrap"), item("wrap.TruckBarn", "Rust rooster", 2600, "Up before you"), item("wrap.TruckTwoTone", "Dust devil", 1400, "There is sand in everything"), item("wrap.TruckRetro", "Sunset rows", 1500, "Same stripes as grandpa had"), item("wrap.TruckCamo", "Splinter", 1600, "They will see you anyway"), item("wrap.TruckDesert", "Dune runner", 2700, "No map, no problem"), item("wrap.TruckFlames", "Hellfire", 1500, "Keep the windows shut"), item("wrap.TruckAnime", "Storm rider", 2800, "The weather follows her"), item("wrap.TruckCute", "Little farm", 2200, "Mind the ducklings"), vip("wrap.TruckLowrider", "Candy rose", "Roses, gold and candy paint"),
 } :: { Item }
 truck.unseen = { ["drive.rear"] = true, ["ride.stock"] = true, ["ride.low"] = true, ["ride.lift"] = true, ["load.crates"] = true, ["load.barrels"] = true, ["load.logs"] = true, ["load.rubble"] = true, ["load.mixed"] = true }
 truck.show = { wrap = "wrap.TruckLowrider", wheels = "wheels.saw" }
