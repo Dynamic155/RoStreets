@@ -64,6 +64,7 @@ function SettingsRoom.build(menu: any, tools: any)
 
 	local help: { any } = {
 		{ name = "How to play", about = "Every button and every trick, page by page", icon = "book", run = function() menu:go("Guide") end },
+		{ name = "What's new", about = "What came with the last updates", icon = "calendar", run = function() menu:news() end },
 		{ name = "Watch the intro", about = "The opening film once more, from the start", icon = "arrow", run = function() menu.film() end },
 		{ name = "Report a bug", about = "Something broke? Tell the one who can fix it", icon = "bug", run = function() menu.report() end },
 		{ name = "Credits", about = "Who made this", icon = "person", run = function() menu:go("Credits") end },

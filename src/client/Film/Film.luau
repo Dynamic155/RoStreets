@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Updates = require(Shared.Updates)
 local Cast = require(Shared.Film.Cast)
 local Config = require(Shared.Film.Config)
 local Shots = require(Shared.Film.Shots)
@@ -42,11 +43,11 @@ local function amountFor(): Config.Amount
 	return if isLight then Config.light else Config.full
 end
 
--- Whether it should play by itself. seen: the one this player saw last, from the settings.
+-- Whether it should play by itself. seen: the number of the update this player saw it for last, from the settings.
 function Film.isDue(seen: number): boolean
-	return Config.playsByItself and seen < Config.version
+	return Config.playsByItself and seen < Updates.number
 end
-Film.version = Config.version
+Film.version = Updates.number
 
 -- rig: the player's car, as Main has it: chassis, visuals, vehicle, panels, spec. camera: the ChaseCamera. onEnd: the main
 -- menu is to come up; isCut: at once, because it was skipped. Yields until everything is built. onProgress: 0 to 1.

@@ -13,6 +13,7 @@ local Goal = require(Shared.Scoring.Goal)
 local Modes = require(Shared.Scoring.Modes)
 local Trailers = require(Shared.Garage.Trailers)
 local Tune = require(Shared.Vehicle.Tune)
+local Updates = require(Shared.Updates)
 local Garage = require("./Garage")
 local Market = require("./Market")
 local CarsRoom = require("./CarsRoom")
@@ -26,6 +27,7 @@ local ShopRoom = require("./ShopRoom")
 local Shapes = require("./Shapes")
 local StoryRoom = require("./StoryRoom")
 local TodayRoom = require("./TodayRoom")
+local UpdateCard = require("./UpdateCard")
 local TuneRoom = require("./TuneRoom")
 local Style = require("./Style")
 local Views = require("./Views")
@@ -379,6 +381,7 @@ local function buildMain(self: any)
 	on.code = Kit.badge(on.rows[3].press, { Position = UDim2.fromOffset(238, 14), Size = UDim2.fromOffset(80, 22), ZIndex = 6, Visible = false })
 	-- What stands there.
 	local low = corner(self, on, 1, 1, 420, 130)
+	on.update = UpdateCard.new(corner(self, on, 1, 0, 460, 720), low)
 	Shapes.image(low, "slash", Style.accent, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -304, 0, 6), Size = UDim2.fromOffset(16, 58), ZIndex = 3 })
 	Style.words(low, "CURRENT VEHICLE", 18, Style.bold, Style.chalk, 124, 4, 252, { ZIndex = 3 })
 	on.car = Style.heavy(Style.words(low, "", 36, Style.bold, Style.chalk, 120, 20, 290, { ZIndex = 3 }), 1)
@@ -1195,6 +1198,44 @@ local function enter(self: any, name: string, isNear: boolean?, isJoined: boolea
 	Motion.arrive(on, isNear, isJoined)
 	self:count()
 	self:look(not isNear)
+	if name == "Main" then
+		self:announce()
+	end
+end
+
+-- After a big update the main menu says what is new, once. Whoever is here for the first time has nothing to compare it to.
+-- isAsked: somebody wants to read it again.
+function Menu.announce(self: any, isAsked: boolean?)
+	local stock = self.stock
+	if not isAsked then
+		if (stock.settings.news or 0) >= Updates.number then
+			return
+		elseif self.isNew() then
+			stock:set("news", Updates.number)
+			return
+		end
+	end
+	-- When everything else has come to rest.
+	self.announces = (self.announces or 0) + 1
+	local mine = self.announces
+	task.delay(0.9, function()
+		while Swipe.isBusy do
+			task.wait(0.1)
+		end
+		if self.announces == mine and self.room == "Main" and self.gui.Enabled then
+			self.screens.Main.update:show()
+			if (stock.settings.news or 0) < Updates.number then
+				stock:set("news", Updates.number)
+			end
+		end
+	end)
+end
+
+function Menu.news(self: any)
+	if not Swipe.isBusy then
+		self:go("Main", true)
+		self:announce(true)
+	end
 end
 
 -- Puts the car that is shown where it belongs in this room.
@@ -1341,6 +1382,10 @@ end
 function Menu.key(self: any, key: Enum.KeyCode)
 	local on: any = self.screens[self.room or ""]
 	if not on or Swipe.isBusy or UserInputService:GetFocusedTextBox() then
+		return
+	end
+	if self.room == "Main" and on.update.isOpen and (Kit.isTake(key) or key == Key.B or key == Key.Backspace or key == Key.ButtonB) then
+		on.update:close()
 		return
 	end
 	if key == Key.B or key == Key.Backspace or key == Key.Escape or key == Key.ButtonB then

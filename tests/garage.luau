@@ -184,6 +184,33 @@ local kindOf
 local menu = load("src/client/Menu").new({ stock = stock, visuals = visuals, camera = { hold = function(_, frame) held += 1 end }, settle = function() applied += 1 end, party = party, join = function() joined += 1 end, play = function(kind) driven += 1 kindOf = kind end })
 menu:open("Main")
 check("the menu opens in the workshop with the car", menu:isOpen() and visuals.stage ~= nil and fake.services.Lighting.ClockTime == 0)
+-- What is new, after a big update.
+do
+	local Updates, seen = load("src/shared/Updates"), {}
+	for i, update in Updates.list do
+		assert(#update.lines >= 1 and #update.lines <= 7 and not seen[update.version], update.version)
+		seen[update.version] = true
+		for _, line in update.lines do assert(#line[1] <= 32 and #line[2] <= 62, `{update.version}: {line[2]} is too long for the card`) end
+		if update.number then assert(update.number <= Updates.number and update.number <= 200) end
+	end
+	local card = menu.screens.Main.update
+	check("whoever has not read it is told what is new", (stock.settings.news or 0) == 0 and not card.isOpen)
+	task.wait(1.1)
+	check("once everything stands still", card.isOpen and card.card.Visible and stock.settings.news == Updates.number)
+	card:turn(2) card:turn(1)
+	menu:key(Key.Return)
+	check("Enter puts it away and starts nothing", not card.isOpen and menu.room == "Main")
+	task.wait(0.4)
+	menu:go("Shop") menu:go("Main") task.wait(1.1)
+	check("it comes once", not card.isOpen and not card.card.Visible)
+	menu:go("Settings") menu:news() task.wait(1.1)
+	check("and again when asked for", card.isOpen and menu.room == "Main")
+	menu:key(Key.B) task.wait(0.4)
+	stock.settings.news = 0 menu.isNew = function() return true end
+	menu:go("Shop") menu:go("Main") task.wait(1.1)
+	check("a new player is not told what is new", not card.isOpen and stock.settings.news == Updates.number)
+	menu.isNew = function() return false end
+end
 menu:key(Key.Return)
 check("Play leads to the kinds of runs", menu.room == "Play" and driven == 0)
 menu:key(Key.B)

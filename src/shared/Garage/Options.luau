@@ -6,6 +6,11 @@ local function off(name: string, id: string, about: string): Option
 	return { id = id, name = name, about = about, start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } }
 end
 
+local numbers: { { any } } = {}
+for i = 0, 200 do
+	numbers[i + 1] = { tostring(i), i }
+end
+
 local Options = {}
 
 Options.list = {
@@ -31,8 +36,10 @@ Options.list = {
 	off("Traction control", "traction", "Keeps the rear wheels from spinning"),
 	off("Anti-lock brakes", "brakes", "Lets you steer while braking hard"),
 	{ id = "hints", name = "Key hints", about = "The list of keys while driving", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
-	-- Not in the menu: which opening film this player has seen last. See Film/Config.
-	{ id = "intro", name = "Intro", about = "", start = 0, choices = { { "New", 0 }, { "1", 1 }, { "2", 2 }, { "3", 3 }, { "4", 4 }, { "5", 5 }, { "6", 6 }, { "7", 7 }, { "8", 8 }, { "9", 9 } } },
+	-- Not in the menu: the number of the update whose opening film this player has seen last, and of the one they have
+	-- read about. See Shared/Updates.
+	{ id = "intro", name = "Intro", about = "", start = 0, choices = numbers },
+	{ id = "news", name = "News", about = "", start = 0, choices = numbers },
 } :: { Option }
 
 -- The settings in the menu, page by page.
