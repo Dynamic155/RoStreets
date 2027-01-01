@@ -8,7 +8,9 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Traffic hops forward.** `startChange` carries `s` over as a share of the lane's length, which is up to 0.23 m out.
 - [ ] **Traffic in rooms.** Not measured: `Traffic.hear` may put a friend's car straight into another lane.
 - [ ] **Opening film: road inside the garage.** `Film/Set.luau`, the apron reaches from 19.1 to 25.1 m past the crossing, and the door is at 19.6. Look at the slab under the first garage too.
-- [ ] **Money.** Decide how long things should take, and compare `BALANCE.md` with real players. The tanker pays about $1,400 a minute; repeating a Night Shift job pays 24% of its price; parts and trailers ($53,000) are not counted.
+- [ ] **New car prices, agreed on 1 January 2027.** Twice as long for all cars; pay and part prices stay. Kei 4,000, van 8,000, taxi 10,000, hatch 14,000, roadster 18,000, pickup 20,000, sedan 28,000, off-roader 36,000, muscle 50,000, wagon 60,000, rally 70,000, lorry 90,000, supercar 170,000. Players keep the cars, parts and cash they have.
+- [ ] **Cinematic lighting.** Stronger colours for each time of day, a longer golden hour, beams in rain and fog, and a blurred background in the menu, the garage and the crash moment. Traffic must stay easy to see, and weak phones get less.
+- [ ] **Money.** Compare `BALANCE.md` with real players. The tanker pays about $1,400 a minute; repeating a Night Shift job pays 24% of its price; parts and trailers ($53,000) are not counted.
 
 ## 1. Must work before anybody else plays
 
