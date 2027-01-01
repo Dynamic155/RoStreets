@@ -49,6 +49,7 @@ local Runs = require("./Runs")
 local Sky = require("./Sky")
 local Sounds = require("./Sounds")
 local SpeedEffects = require("./SpeedEffects")
+local Lens = require("./Lens")
 local Motion = require("./Motion")
 local Style = require("./Style")
 local Swipe = require("./Swipe")
@@ -602,6 +603,7 @@ local function applySettings()
 	hud.help.Visible = set.hints == 1 and not UserInputService.TouchEnabled
 	camera.shaking, camera.wide = set.shake, set.wide
 	rushing.amount = set.rush
+	Lens.amount = set.blur
 	Sounds.setVolumes(set.sound, set.engine, set.music)
 	Radio.tune(set.station)
 	extras:settings(set)
@@ -1274,6 +1276,26 @@ local function report(): any
 	}
 end
 
+-- Sharp there, soft behind it.
+local function focus(at: Vector3, radius: number, strength: number)
+	local eye = workspace.CurrentCamera
+	if eye and eye.CFrame:PointToObjectSpace(at).Z < 0 then
+		Lens.look(eye.CFrame.Position, at, radius, strength)
+	end
+end
+
+-- On the road, seen from behind the car. From the driver's seat there is nothing beside the camera but the car.
+local function blur(moving: any, car: BasePart)
+	local eye = workspace.CurrentCamera
+	if camera.isShowing then
+		focus(car.Position, 14, 0.35)
+	elseif eye and not camera.views[camera.view].eye then
+		-- Right up to the tail, or a little less far with something in tow.
+		local gap = (eye.CFrame.Position - car.Position).Magnitude - 10 - (if camera.trailer then camera.trailer.tail / 0.28 else 0)
+		Lens.rush(math.max(gap, 4), car.AssemblyLinearVelocity.Magnitude * 0.28, moving.nitro or 0)
+	end
+end
+
 -- A frame in the seat beside somebody.
 local function ride(dt: number)
 	local friend = rider
@@ -1293,6 +1315,7 @@ local function ride(dt: number)
 	friend.visuals.isInside = camera.isInside
 	camera.trailer = friend.visuals.trailer.spec
 	camera:update(dt)
+	blur(friend.vehicle, friend.chassis)
 	local view = workspace.CurrentCamera
 	if view then
 		traffic:update(dt, workspace:GetServerTimeNow(), friend.body, view.CFrame, world.isNight)
@@ -1345,6 +1368,7 @@ function replayFilm()
 	end
 end
 
+RunService:BindToRenderStep("Lens", Enum.RenderPriority.Camera.Value + 2, Lens.update)
 RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	if isBuilding then
 		return
@@ -1362,10 +1386,12 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	local isParked = menu:isOpen()
 	if Extras.photo.isOn then
 		Extras.photo.update(dt)
+		focus(chassis.Position, 14, 0.3)
 		return
 	end
 	if extras.replay.isOn then
 		extras.replay:update(dt)
+		focus(extras.replay.chassis.Position, 14, 0.5)
 		return
 	end
 	if rider and not isParked then
@@ -1392,6 +1418,9 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		visuals.body.damage:update()
 		visuals.body.damage:update()
 		camera:update(dt)
+		if visuals.showing then
+			focus(visuals.showing.Position, 11, 0.45)
+		end
 		return
 	end
 	if admin and admin.on.nitro then
@@ -1526,6 +1555,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 		scene = if world then (world:scene()) else nil, isUnder = Tunnel.isUnder, visuals = visuals, charge = if draft.lead and not runs:isLocked() then draft.charge else 0,
 	})
 	Radio.update(dt, "road", camera.isInside)
+	blur(vehicle, chassis)
 	rushing:hide(camera.isShowing)
 	rushing:update(if camera.isShowing then 0 else dt, chassis.Position, chassis.AssemblyLinearVelocity, math.max(vehicle.nitro, vehicle.sling * 0.8, vehicle.wake * 0.3), camera.isInside)
 	runs:update(math.min(dt, 0.1), me, vehicle, if traffic then traffic.traffic else nil, payFor(busy))

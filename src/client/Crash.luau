@@ -6,6 +6,7 @@ local Impact = require(Shared.Damage.Impact)
 local Settings = require(Shared.Vehicle.Settings)
 local Units = require(Shared.Units)
 local CarDamage = require("./CarDamage")
+local Lens = require("./Lens")
 local CrashEffects = require("./CrashEffects")
 
 local M = Units.METRES_PER_STUD
@@ -168,6 +169,7 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 	local paint = self.visuals.body.damage.options.color
 	self.effects:crash(at, out, velocity, strength, { paint, paint, BITS[1], BITS[2], BITS[3] })
 	self.camera:jolt(0.25 + strength * 0.75)
+	Lens.kick(strength)
 	self.onNoise(strength, at)
 
 	-- Doors and lids spring open where the metal around them is pushed out of shape. Harder, and the latch is gone.

@@ -14,6 +14,7 @@ local Mods = require(ReplicatedStorage.Shared.Garage.Mods)
 local Setup = require(ReplicatedStorage.Shared.Garage.Setup)
 local Vehicle = require(ReplicatedStorage.Shared.Vehicle.Vehicle)
 local TrailerView = require("./TrailerView")
+local Puffs = require("./Puffs")
 local Underglow = require("./Underglow")
 
 local M = Units.METRES_PER_STUD
@@ -55,7 +56,7 @@ function CarVisuals.new(car: Model, spec: any, vehicle: any, panels: any, garage
 			smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.82), NumberSequenceKeypoint.new(0.12, 0.62), NumberSequenceKeypoint.new(1, 1) })
 			smoke.Color = ColorSequence.new(Color3.fromRGB(215, 215, 218))
 			smoke.LightInfluence = 1
-			smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+			Puffs.smoke(smoke)
 			smoke.Parent = smokePoint
 
 			local inner, outer = Instance.new("Attachment"), Instance.new("Attachment")
@@ -127,7 +128,7 @@ function CarVisuals.new(car: Model, spec: any, vehicle: any, panels: any, garage
 		end
 	end
 	-- Flames from the pipes while the nitrous flows. Where those are depends on the exhaust, see plumb.
-	local flames, flash = {}, Instance.new("PointLight")
+	local flames, cores, flash = {}, {}, Instance.new("PointLight")
 	for _ = 1, 2 do
 		local pipe = Instance.new("Attachment")
 		pipe.Parent = chassis
@@ -142,12 +143,13 @@ function CarVisuals.new(car: Model, spec: any, vehicle: any, panels: any, garage
 		flame.Transparency = NumberSequence.new(0.25, 1)
 		flame.Color = ColorSequence.new(Color3.fromRGB(120, 170, 255), Color3.fromRGB(255, 150, 70))
 		flame.LightEmission = 1
-		flame.Texture = "rbxasset://textures/particles/fire_main.dds"
+		Puffs.flame(flame)
 		flame.Parent = pipe
 		table.insert(flames, flame)
+		table.insert(cores, Puffs.core(pipe))
 		flash.Parent = pipe
 	end
-	flash.Color, flash.Range, flash.Brightness, flash.Enabled = Color3.fromRGB(130, 160, 255), 14, 2.5, false
+	flash.Color, flash.Range, flash.Brightness, flash.Enabled = Color3.fromRGB(130, 160, 255), 18, 2.5, false
 	cabin.Parent = cabinPoint
 
 	local self: any = setmetatable({
@@ -165,6 +167,7 @@ function CarVisuals.new(car: Model, spec: any, vehicle: any, panels: any, garage
 		glows = glows,
 		cabin = cabin,
 		flames = flames,
+		cores = cores, -- the bright middle of each
 		flash = flash,
 		under = Underglow.new(body),
 		plate = { text = "", isGold = false }, -- what is really on the car
@@ -246,8 +249,9 @@ function CarVisuals.tint(self: any, parts: { [string]: string })
 		hot, cool = color(fire[1]) :: Color3, color(fire[2]) :: Color3
 	end
 	self.fireColor = if type(fire) == "table" then hot else nil
-	for _, flame in self.flames do
+	for i, flame in self.flames do
 		flame.Color = ColorSequence.new(hot, cool)
+		self.cores[i].Color = Puffs.heart(hot)
 	end
 	local smoke: any = Mods.smokes[parts.smoke or ""]
 	self.isSmokeRainbow = smoke == Mods.RAINBOW
@@ -274,6 +278,7 @@ local function rainbow(self: any, dt: number)
 		for i, flame in self.flames do
 			local one: Color3, other: Color3 = Color3.fromHSV((self.hue + i * 0.2) % 1, 0.7, 1), Color3.fromHSV((self.hue + i * 0.2 + 0.2) % 1, 0.8, 1)
 			flame.Color = ColorSequence.new(one, other)
+			self.cores[i].Color = Puffs.heart(one)
 		end
 	end
 	if self.isSmokeRainbow then
@@ -348,6 +353,9 @@ function CarVisuals.hide(self: any, isHidden: boolean)
 	if isHidden then
 		for _, flame in self.flames do
 			flame.Enabled = false
+		end
+		for _, core in self.cores do
+			core.Enabled = false
 		end
 		self.flash.Enabled = false
 		for _, w in self.wheels do
@@ -468,7 +476,16 @@ function CarVisuals.update(self: any, dt: number)
 		flame.Enabled = push > 0.2 and not flame:GetAttribute("Spare")
 	end
 	self.bang = math.max(0, self.bang - dt)
-	self.flash.Enabled = push > 0.2 or self.bang > 0
+	local isLit = push > 0.2 or self.bang > 0
+	for i, core in self.cores do
+		core.Enabled = isLit and not self.flames[i]:GetAttribute("Spare")
+	end
+	self.flash.Enabled = isLit
+	if isLit then
+		-- It flickers, on the road as well.
+		self.flicker = (self.flicker or 0) + dt * 22
+		self.flash.Brightness = 2.6 + 1.2 * math.noise(self.flicker, 3)
+	end
 	self.flash.Color = if self.fireColor then self.fireColor elseif self.bang > 0 then Color3.fromRGB(255, 170, 90) else Color3.fromRGB(130, 160, 255)
 	local hubs: { CFrame } = {}
 	for i, w in self.wheels do
@@ -504,10 +521,11 @@ function CarVisuals.update(self: any, dt: number)
 			local dust: Color3 = if isSoft then DUST else self.smokeColor
 			w.smoke.Color = ColorSequence.new(dust)
 		end
+		local thick = THICK * Puffs.share
 		local thrown = if stage or isSoft or not wheel.isGrounded then 0 else self.wet * math.clamp(math.abs(self.vehicle.speedForward) - 9, 0, 40) * 0.9
-		w.smoke.Rate = if thrown > 0 then thrown * THICK + slide * 30 * THICK elseif isSoft then math.clamp(math.abs(self.vehicle.speedForward) * 1.1 - 3, 0, 30) * THICK else slide * 62 * THICK
+		w.smoke.Rate = if thrown > 0 then thrown * thick + slide * 30 * thick elseif isSoft then math.clamp(math.abs(self.vehicle.speedForward) * 1.1 - 3, 0, 30) * thick else slide * 62 * thick
 		if stage and self.demo == "smoke" and wheel.axle.position < 0 then
-			w.smoke.Rate = 26 * THICK
+			w.smoke.Rate = 26 * thick
 		end
 		w.inner.CFrame = ground * CFrame.new(-0.36, 0, 0)
 		w.outer.CFrame = ground * CFrame.new(0.36, 0, 0)

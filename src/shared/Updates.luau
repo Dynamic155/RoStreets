@@ -12,6 +12,12 @@ local Updates = {}
 
 Updates.list = {
 	{
+		version = "1.2.2", name = "Through the lens", lines = {
+			{ "Motion blur", "What rushes past you smears. Off in Settings, Picture" },
+			{ "Your car in focus", "Soft backgrounds in the garage, replays and photos" },
+		},
+	},
+	{
 		version = "1.2.1", name = "Looks and money", lines = {
 			{ "Better light", "Longer golden sunsets and bluer nights" },
 			{ "Softer effects", "New light trails, wind and sparks" },
