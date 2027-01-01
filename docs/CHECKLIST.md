@@ -2,6 +2,14 @@
 
 Written on 27 December 2026. In the order that makes sense: first what can break the game, then what makes people stay, then the nice things. How to do the launch itself, click by click, is in `LAUNCH.md`.
 
+## Issues to fix
+
+- [ ] **Traffic jumps sideways.** A car that makes room slides up to 0.9 m in 0.3 s without turning its nose. `Traffic.move`: `slide` is a flat 3 m/s, and `place` gives the front and the rear the same `dodge`. On Highway (`makeRoom`), and anywhere when driving against traffic (head on in `think`).
+- [ ] **Traffic hops forward.** `startChange` carries `s` over as a share of the lane's length, which is up to 0.23 m out.
+- [ ] **Traffic in rooms.** Not measured: `Traffic.hear` may put a friend's car straight into another lane.
+- [ ] **Opening film: road inside the garage.** `Film/Set.luau`, the apron reaches from 19.1 to 25.1 m past the crossing, and the door is at 19.6. Look at the slab under the first garage too.
+- [ ] **Money.** Decide how long things should take, and compare `BALANCE.md` with real players. The tanker pays about $1,400 a minute; repeating a Night Shift job pays 24% of its price; parts and trailers ($53,000) are not counted.
+
 ## 1. Must work before anybody else plays
 
 - [ ] **Play the newest version in Studio, alone.** All 16 cars, all 7 trailers, a delivery, a crash, the garage and back. The last three updates have only been through automatic tests.
