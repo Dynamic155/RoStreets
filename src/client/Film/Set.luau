@@ -151,18 +151,19 @@ local function land(self: any)
 			part.Reflectance = 0.04
 		end
 	end
-	-- In front of the last garage: what would be the beginning of a side street.
+	-- In front of the last garage: what would be the beginning of a side street. Its asphalt only closes the gap between
+	-- the crossing and the floor of the garage, which begins 0.4 m before the door, and lies a hair lower than both.
 	local cross = track:at(track.corner, 0)
 	local arm = Set.frame(cross.x, -0.1, cross.z, cross.h + math.pi / 2)
-	local apron = block(self, Vector3.new(18.2, 0.2, 6), arm * CFrame.new(0, 0, -(19.1 + 3) / M), rgb(50, 50, 54), Mat.Asphalt)
+	local apron = block(self, Vector3.new(18.2, 0.2, 0.5), arm * CFrame.new(0, -0.01 / M, -19.1 / M), rgb(50, 50, 54), Mat.Asphalt)
 	apron.Name = "Asphalt"
 	self.apron = { apron }
 	for _, side in { -1, 1 } do
 		table.insert(self.apron, block(self, Vector3.new(26, 0.36, 60), arm * CFrame.new(side * (9.1 + 13) / M, 0.08 / M, -(19.1 + 30) / M), rgb(118, 116, 110), Mat.Pavement))
 	end
-	-- The same at the very start, on either side of the first garage.
+	-- The same at the very start, on either side of the first garage and a little lower than its floor.
 	local start = Set.frame(track:at(0, 0).x, -0.1, track:at(0, 0).z, track:at(0, 0).h)
-	block(self, Vector3.new(120, 0.2, 60), start * CFrame.new(0, 0, 30 / M), dark, Mat.Asphalt)
+	block(self, Vector3.new(120, 0.2, 60), start * CFrame.new(0, -0.06 / M, 30 / M), dark, Mat.Asphalt)
 end
 
 -- The last light of the day, low behind the towers.

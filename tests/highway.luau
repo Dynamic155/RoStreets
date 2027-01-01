@@ -116,6 +116,21 @@ local score, passes = Score.new(), Passes.new()
 local me = { x = -7.4, y = 0, z = 12, h = 0, v = 0, vx = 0, vz = 0, half = 2.24, width = 1.78, signal = 0, isPlayer = true }
 local chassis = { AssemblyLinearVelocity = Vector3.zero, CFrame = CFrame.identity, Position = Vector3.zero }
 local node, s, clock = w.root, 12, 0
+-- Nobody slides: whatever moves sideways does it with its nose. was: where everybody was a frame ago.
+local was, sideways, hop, moved = {}, 0, 0, 0
+local function watch()
+	for _, car in view.traffic.cars do
+		local old = was[car]
+		if old and car.state == "Drive" and old.v > 4 then
+			local dx, dz = car.x - old.x, car.z - old.z
+			local sin, cos = math.sin(car.h), math.cos(car.h)
+			sideways = math.max(sideways, math.abs(dx * cos - dz * sin) / DT)
+			hop = math.max(hop, math.abs(dx * sin + dz * cos - (car.v + old.v) / 2 * DT))
+			moved = math.max(moved, math.abs(car.dodge))
+		end
+		was[car] = { x = car.x, z = car.z, h = car.h, v = car.v }
+	end
+end
 local function drive(seconds, speed, lateral, each)
 	for i = 1, seconds * 60 do
 		clock += DT
@@ -131,6 +146,7 @@ local function drive(seconds, speed, lateral, each)
 		chassis.Position, chassis.AssemblyLinearVelocity = chassis.CFrame.Position, Vector3.new(me.vx, 0, -me.vz) / M
 		for _, look in view.looks do if look.hull then pcall(function() look.hull.AssemblyAngularVelocity = Vector3.zero end) end end
 		view:update(DT, clock, me, chassis.CFrame + Vector3.new(0, 8, 0), false)
+		watch()
 		if each then each() end
 	end
 end
@@ -145,6 +161,7 @@ do
 			if side == -now and clock - at < 1.1 then splits += 1 side = 0 else side, at = now, clock end
 		end)
 	end)
+	check("people make room by steering, not by sliding", sideways < 1 and hop < 0.1 and moved > 0.4, string.format("%.2f m/s sideways, a hop of %.3f m, %.2f m aside", sideways, hop, moved))
 	local ours, all = 0, 0
 	for _, car in view.traffic.cars do all += 1 if math.cos(car.h - me.h) > 0.5 then ours += 1 end end
 	print("cars", all, "going our way", ours, "touched in 90 s", touched, "splits", splits)

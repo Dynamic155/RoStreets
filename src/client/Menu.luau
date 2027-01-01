@@ -1223,7 +1223,7 @@ function Menu.announce(self: any, isAsked: boolean?)
 			task.wait(0.1)
 		end
 		if self.announces == mine and self.room == "Main" and self.gui.Enabled then
-			self.screens.Main.update:show()
+			self.screens.Main.update:show(not isAsked)
 			if (stock.settings.news or 0) < Updates.number then
 				stock:set("news", Updates.number)
 			end

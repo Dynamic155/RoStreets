@@ -45,17 +45,17 @@ Trailers.list = {
 	{
 		id = "semi.flat", name = "Container flatbed", price = 9000, note = "One box, twelve metres",
 		mass = 14500, coupling = 1.12, axle = 8.1, tail = 11.6, front = 1.1, width = 2.50, height = 3.85, track = 2.05, wheel = 0.50, middle = 1.95, nose = 0.32, drag = 3.2, brakes = 0.8,
-		what = "a container", pay = 820, isSemi = true, hubs = { -6.85, -8.1, -9.35 },
+		what = "a container", pay = 500, isSemi = true, hubs = { -6.85, -8.1, -9.35 },
 	},
 	{
 		id = "semi.box", name = "Long box", price = 12000, note = "Thirty-three pallets of nobody knows what",
 		mass = 16500, coupling = 1.12, axle = 8.2, tail = 12.0, front = 1.2, width = 2.55, height = 3.98, track = 2.05, wheel = 0.50, middle = 2.05, nose = 0.32, drag = 3.6, brakes = 0.8,
-		what = "thirty-three pallets", pay = 900, isSemi = true, hubs = { -6.95, -8.2, -9.45 },
+		what = "thirty-three pallets", pay = 550, isSemi = true, hubs = { -6.95, -8.2, -9.45 },
 	},
 	{
 		id = "semi.tank", name = "Tanker", price = 16000, note = "Heavy, round and best not dropped",
 		mass = 19500, coupling = 1.12, axle = 7.6, tail = 10.9, front = 1.0, width = 2.50, height = 3.55, track = 2.05, wheel = 0.50, middle = 1.95, nose = 0.32, drag = 3.0, brakes = 0.8,
-		what = "a tank of fuel", pay = 1050, isSemi = true, hubs = { -6.35, -7.6, -8.85 },
+		what = "a tank of fuel", pay = 620, isSemi = true, hubs = { -6.35, -7.6, -8.85 },
 	},
 } :: { Trailer }
 

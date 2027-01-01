@@ -12,6 +12,15 @@ local Updates = {}
 
 Updates.list = {
 	{
+		version = "1.2.1", name = "Looks and money", lines = {
+			{ "Better light", "Longer golden sunsets and bluer nights" },
+			{ "Softer effects", "New light trails, wind and sparks" },
+			{ "Smoother traffic", "Cars steer aside now, they no longer slide" },
+			{ "New car prices", "Most cars cost more. Everything you own stays yours" },
+			{ "Deliveries", "The three biggest trailers pay a little less" },
+		},
+	},
+	{
 		version = "1.2", name = "Night Shift", number = 2, lines = {
 			{ "Night Shift", "Six odd jobs with odd passengers. Look under Missions" },
 			{ "Eight more cars", "Six in the shop, one for VIP, one for meeting the owner" },

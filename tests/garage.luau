@@ -196,7 +196,7 @@ do
 	local card = menu.screens.Main.update
 	check("whoever has not read it is told what is new", (stock.settings.news or 0) == 0 and not card.isOpen)
 	task.wait(1.1)
-	check("once everything stands still", card.isOpen and card.card.Visible and stock.settings.news == Updates.number)
+	check("once everything stands still", card.isOpen and card.card.Visible and stock.settings.news == Updates.number and Updates.list[card.at].number == Updates.number)
 	card:turn(2) card:turn(1)
 	menu:key(Key.Return)
 	check("Enter puts it away and starts nothing", not card.isOpen and menu.room == "Main")
@@ -204,7 +204,7 @@ do
 	menu:go("Shop") menu:go("Main") task.wait(1.1)
 	check("it comes once", not card.isOpen and not card.card.Visible)
 	menu:go("Settings") menu:news() task.wait(1.1)
-	check("and again when asked for", card.isOpen and menu.room == "Main")
+	check("and again when asked for, from the newest", card.at == 1 and card.isOpen and menu.room == "Main")
 	menu:key(Key.B) task.wait(0.4)
 	stock.settings.news = 0 menu.isNew = function() return true end
 	menu:go("Shop") menu:go("Main") task.wait(1.1)
@@ -395,10 +395,11 @@ check("every page, tab and tag can be reached", true)
 menu:turnPage(1) menu:turnTab(6) frames(2)
 menu:choose(15) frames(8)
 check("underglow can be looked at, but not kept", lit[1] == 92 and stock.garage.paint.under[1] == 20)
+Save.get(player).garage.passes.glow = true -- the server knows first, and its answers say so
 stock.garage.passes.glow = true
 menu:choose(13) frames(8)
-check("and kept with the pass", lit[1] == 28 and stock.garage.paint.under[1] == 28)
-stock.garage.passes.glow = nil
+check("and kept with the pass", lit[1] == 28 and stock.garage.paint.under[1] == 28, `{lit[1]} {stock.garage.paint.under[1]}`)
+stock.garage.passes.glow, Save.get(player).garage.passes.glow = nil, nil
 stock:paint(stock.garage.paint)
 menu:turnPage(3) menu:choose(9) task.wait(0.3)
 check("VIP wheels can be tried on", count("WheelA", "wheels_crown") >= 2 and stock.garage.parts.wheels == "wheels.stock")

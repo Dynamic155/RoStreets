@@ -97,12 +97,12 @@ local player = newPlayer(7)
 remote.player = player
 local old = Catalog.new()
 old.owned["wheels.steel"], old.owned.mixer, old.parts.wheels = true, true, "wheels.steel"
-stored.Player_7 = { cash = 13000, garage = { parts = old.parts, paint = old.paint, owned = old.owned } } -- from before there was a second car
+stored.Player_7 = { cash = 21000, garage = { parts = old.parts, paint = old.paint, owned = old.owned } } -- from before there was a second car
 Save.load(player)
 local record = Save.get(player)
 check("an old garage becomes the coupe's", record.car == "coupe" and record.garage == record.garages.coupe and record.garage.parts.wheels == "wheels.steel" and record.garages.truck == nil)
 check("a car that is not owned cannot be driven", remote:InvokeServer("drive", "truck").ok == false and record.car == "coupe")
-check("nor one that does not exist be bought", remote:InvokeServer("buyCar", "tank").ok == false and remote:InvokeServer("buyCar", 5).ok == false and record.cash == 13000)
+check("nor one that does not exist be bought", remote:InvokeServer("buyCar", "tank").ok == false and remote:InvokeServer("buyCar", 5).ok == false and record.cash == 21000)
 
 -- ---------------------------------------------------------------- The cars themselves
 local stock = load("src/client/Stock").new()
@@ -148,7 +148,7 @@ do
 end
 menu:key(Key.Down)
 for _ = 1, 400 do if rigs.truck and menu.screens.Cars.label.Text:find("BUY") then break end task.wait() end
-check("the pickup rolls in to be looked at", menu.visuals == rigs.truck and menu.screens.Cars.label.Text == "BUY   $12,000" and rigs.coupe.body.folder.Parent == nil, menu.screens.Cars.lines[1].Text)
+check("the pickup rolls in to be looked at", menu.visuals == rigs.truck and menu.screens.Cars.label.Text == "BUY   $20,000" and rigs.coupe.body.folder.Parent == nil, menu.screens.Cars.lines[1].Text)
 menu:key(Key.Return)
 for _ = 1, 100 do if stock.car == "truck" then break end task.wait() end
 task.wait(0.1)

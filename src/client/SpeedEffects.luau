@@ -10,7 +10,7 @@ local SpeedEffects = {}
 SpeedEffects.__index = SpeedEffects
 
 local isPhone = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-local STREAKS = if isPhone then 10 else 26
+local STREAKS = if isPhone then 6 else 15
 local FROM, FULL = 24, 68 -- m/s: where it begins and where there is no more
 local EDGES = { { 0, 0, 0.16, 1, 0 }, { 0.84, 0, 0.16, 1, 180 }, { 0, 0, 1, 0.20, 90 }, { 0, 0.80, 1, 0.20, 270 } }
 
@@ -25,7 +25,7 @@ function SpeedEffects.new()
 	local streaks = {}
 	for i = 1, STREAKS do
 		local frame = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.fromRGB(236, 240, 246), BackgroundTransparency = 1 })
-		Style.make("UIGradient", frame, { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.7, 0), NumberSequenceKeypoint.new(1, 0.6) }) })
+		Style.make("UIGradient", frame, { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.6, 0), NumberSequenceKeypoint.new(1, 1) }) })
 		streaks[i] = { frame = frame, at = math.random(), angle = math.random() * 2 * math.pi, pace = 0.8 + math.random() * 0.8, long = 0.5 + math.random() }
 	end
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
@@ -100,9 +100,9 @@ function SpeedEffects.update(self: any, dt: number, at: Vector3, velocity: Vecto
 			-- Never over the middle, where the road is.
 			local out = far * (0.52 + 0.55 * s.at * s.at)
 			s.frame.Position = UDim2.fromOffset(cx + math.cos(s.angle) * out, cy + math.sin(s.angle) * out * 0.8)
-			s.frame.Size = UDim2.fromOffset(screen.Y * (0.05 + 0.20 * s.at) * s.long * (0.6 + shown * 0.6), 1 + 1.6 * s.at)
+			s.frame.Size = UDim2.fromOffset(screen.Y * (0.05 + 0.20 * s.at) * s.long * (0.6 + shown * 0.6), 1 + s.at)
 			s.frame.Rotation = math.deg(math.atan2(math.sin(s.angle) * 0.8, math.cos(s.angle)))
-			s.frame.BackgroundTransparency = 1 - math.sin(s.at * math.pi) * 0.42 * math.min(shown, 1)
+			s.frame.BackgroundTransparency = 1 - math.sin(s.at * math.pi) * 0.26 * math.min(shown, 1)
 		end
 	end
 

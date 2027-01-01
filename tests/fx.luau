@@ -33,20 +33,24 @@ local function flying() local n = 0 for _, s in fx.scraps do if s.age < s.lasts 
 local function on(list) local n = 0 for _, t in list do n += if t.trail.Enabled then 1 else 0 end return n end
 for _, spec in Cars.list do
 	drive(spec, 0.2, {})
-	assert(#fx.wind == 4 and #fx.tails == 2, spec.id)
+	assert(#fx.wind == 4 and #fx.tails == 6, spec.id)
 	for _, t in fx.tails do
 		local p = t.one.Position + Vector3.new(0, 1.5, 0)
 		assert(p.Z * M > spec.shell.z * 0.8 and p.Z * M < spec.shell.z * 1.3 and p.Y * M > 0.35 and p.Y * M < 1.9 and math.abs(p.X) * M < spec.shell.x, `{spec.id} {p * M}`)
 	end
 end
-check("trails sit on every car", #chassis:GetChildren() == 6 * 3, #chassis:GetChildren())
+check("trails sit on every car", #chassis:GetChildren() == 10 * 3, #chassis:GetChildren())
 local coupe = Cars.find("coupe")
 drive(coupe, 1, {})
 check("nothing by day on the highway", flying() == 0 and on(fx.wind) == 0 and on(fx.tails) == 0)
 drive(coupe, 1, { wake = 0.9, lights = true })
-check("wind in somebody's wake, light behind at night", on(fx.wind) == 4 and on(fx.tails) == 2)
+check("wind in somebody's wake, no light behind at 108 km/h", on(fx.wind) == 4 and on(fx.tails) == 0)
+state.v *= 2
+drive(coupe, 1, { wake = 0.9, lights = true })
+check("but there is at 216", on(fx.wind) == 4 and on(fx.tails) == 6)
 drive(coupe, 0.1, { wake = 0.9, lights = true, inside = true })
 check("not in front of the driver's eyes", on(fx.wind) == 0 and on(fx.tails) == 0)
+state.v /= 2
 drive(coupe, 2, { profile = "City" })
 check("leaves fly up in town", flying() >= 3, flying())
 fx:clear()

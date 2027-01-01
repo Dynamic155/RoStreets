@@ -4732,12 +4732,20 @@ return Unpack
 local Clock = {}
 
 Clock.PASSING = 4 -- as a time of day in Options and Rules
-local LIGHT, DARK = 840, 420 -- s from six in the morning to half past six, and the rest
+-- When it is what time, in s: the two hours with the best light go by slowly, the middle of the day faster.
+local TIMES: { { number } } = { { 0, 6 }, { 200, 8 }, { 500, 16 }, { 840, 18.5 }, { 1260, 30 } }
+Clock.ROUND = 1260 -- s
 
 -- The hour of a passing day, 0 to 24.
 function Clock.hour(now: number): number
-	local t = now % (LIGHT + DARK)
-	return if t < LIGHT then 6 + 12.5 * t / LIGHT else (18.5 + 11.5 * (t - LIGHT) / DARK) % 24
+	local t = now % Clock.ROUND
+	for i = 1, #TIMES - 1 do
+		local a, b = TIMES[i], TIMES[i + 1]
+		if t < b[1] then
+			return (a[2] + (b[2] - a[2]) * (t - a[1]) / (b[1] - a[1])) % 24
+		end
+	end
+	return 6
 end
 
 -- Which of the four times of day an hour belongs to: 0 day, 1 sunset, 2 night, 3 morning.
@@ -6722,7 +6730,7 @@ Cars.list = {
 		under = { live = false, box = v(0, 0.192, 0.74), middle = v(0, 0.192, -0.90) },
 	},
 	{
-		id = "truck", name = "The pickup", price = 12000, note = "she carries things",
+		id = "truck", name = "The pickup", price = 20000, note = "she carries things",
 		facts = { "Big V8, long bed, slow to turn", "Barrels, crates, rocks and logs in the back", "Four driven wheels if you want them" },
 		meshes = "TruckMesh",
 		settings = Settings.truck,
@@ -6753,17 +6761,17 @@ Cars.list = {
 type Rest = { id: string, name: string, price: number, note: string, facts: { string }, seats: number, far: number, pass: string? }
 local REST: { Rest } = {
 	{ id = "kei", name = "The kei car", price = 4000, note = "fits in your pocket", facts = { "Tiny, light, and through any gap", "Front-wheel drive, revs like a sewing machine" }, seats = 3, far = 0.88 },
-	{ id = "van", name = "The minivan", price = 6500, note = "seats seven, fears nothing", facts = { "Front-wheel drive, room for friends", "Tows more than you would think" }, seats = 4, far = 1.14 },
-	{ id = "taxi", name = "The old taxi", price = 7500, note = "the meter is running", facts = { "Night Shift pays 20% more in this one", "Soft, heavy, and it knows every street" }, seats = 3, far = 1.12 },
-	{ id = "hatch", name = "The hatch", price = 9000, note = "small, light and up for it", facts = { "Front-wheel drive, revs to 7,600", "Turns in like nothing else" }, seats = 3, far = 0.96 },
-	{ id = "roadster", name = "The roadster", price = 11000, note = "mind your hair", facts = { "No roof, so everybody sees your plushies", "Under a tonne, rear-wheel drive" }, seats = 1, far = 0.96 },
-	{ id = "sedan", name = "The 90s sedan", price = 15000, note = "sideways is a direction", facts = { "Turns its wheels further than any other", "Rear-wheel drive, made to slide" }, seats = 3, far = 1.04 },
-	{ id = "offroad", name = "The off-roader", price = 18000, note = "a box on big wheels", facts = { "Four driven wheels, always", "Rides over what others drive round" }, seats = 3, far = 1.14 },
-	{ id = "muscle", name = "The muscle car", price = 24000, note = "all shoulder and no subtlety", facts = { "Big V8 up front, rear wheels behind it", "Goes sideways if you look at it" }, seats = 2, far = 1.08 },
-	{ id = "wagon", name = "The wagon", price = 28000, note = "groceries, very quickly", facts = { "Looks like the school run, pulls like a muscle car", "Big V8, four driven wheels" }, seats = 3, far = 1.10 },
-	{ id = "rally", name = "The rally hatch", price = 32000, note = "seven left over crest", facts = { "Four driven wheels, always", "Lamp pod, roof scoop and mud flaps as standard" }, seats = 1, far = 1.00 },
-	{ id = "lorry", name = "The lorry", price = 42000, note = "eight gears and a bed", facts = { "Pulls the big trailers", "Eight gears, 135 km/h and no hurry" }, seats = 1, far = 1.75 },
-	{ id = "super", name = "The supercar", price = 80000, note = "low, loud and behind you", facts = { "V8 behind the seats, six gears", "0 to 100 in under four seconds" }, seats = 1, far = 1.02 },
+	{ id = "van", name = "The minivan", price = 8000, note = "seats seven, fears nothing", facts = { "Front-wheel drive, room for friends", "Tows more than you would think" }, seats = 4, far = 1.14 },
+	{ id = "taxi", name = "The old taxi", price = 10000, note = "the meter is running", facts = { "Night Shift pays 20% more in this one", "Soft, heavy, and it knows every street" }, seats = 3, far = 1.12 },
+	{ id = "hatch", name = "The hatch", price = 14000, note = "small, light and up for it", facts = { "Front-wheel drive, revs to 7,600", "Turns in like nothing else" }, seats = 3, far = 0.96 },
+	{ id = "roadster", name = "The roadster", price = 18000, note = "mind your hair", facts = { "No roof, so everybody sees your plushies", "Under a tonne, rear-wheel drive" }, seats = 1, far = 0.96 },
+	{ id = "sedan", name = "The 90s sedan", price = 28000, note = "sideways is a direction", facts = { "Turns its wheels further than any other", "Rear-wheel drive, made to slide" }, seats = 3, far = 1.04 },
+	{ id = "offroad", name = "The off-roader", price = 36000, note = "a box on big wheels", facts = { "Four driven wheels, always", "Rides over what others drive round" }, seats = 3, far = 1.14 },
+	{ id = "muscle", name = "The muscle car", price = 50000, note = "all shoulder and no subtlety", facts = { "Big V8 up front, rear wheels behind it", "Goes sideways if you look at it" }, seats = 2, far = 1.08 },
+	{ id = "wagon", name = "The wagon", price = 60000, note = "groceries, very quickly", facts = { "Looks like the school run, pulls like a muscle car", "Big V8, four driven wheels" }, seats = 3, far = 1.10 },
+	{ id = "rally", name = "The rally hatch", price = 70000, note = "seven left over crest", facts = { "Four driven wheels, always", "Lamp pod, roof scoop and mud flaps as standard" }, seats = 1, far = 1.00 },
+	{ id = "lorry", name = "The lorry", price = 90000, note = "eight gears and a bed", facts = { "Pulls the big trailers", "Eight gears, 135 km/h and no hurry" }, seats = 1, far = 1.75 },
+	{ id = "super", name = "The supercar", price = 170000, note = "low, loud and behind you", facts = { "V8 behind the seats, six gears", "0 to 100 in under four seconds" }, seats = 1, far = 1.02 },
 	{ id = "cruiser", name = "The cruiser", price = 0, pass = "vip", note = "the back seat has a view", facts = { "Five and a half metres, and a chrome cat", "Big V8, quieter than it should be" }, seats = 3, far = 1.24 },
 	{ id = "neon", name = "The concept", price = 0, pass = "met", note = "it is from next Thursday", facts = { "Light in every seam, in your cabin glow", "V8 behind the seats, seven gears" }, seats = 1, far = 1.02 },
 }
@@ -8774,17 +8782,17 @@ Trailers.list = {
 	{
 		id = "semi.flat", name = "Container flatbed", price = 9000, note = "One box, twelve metres",
 		mass = 14500, coupling = 1.12, axle = 8.1, tail = 11.6, front = 1.1, width = 2.50, height = 3.85, track = 2.05, wheel = 0.50, middle = 1.95, nose = 0.32, drag = 3.2, brakes = 0.8,
-		what = "a container", pay = 820, isSemi = true, hubs = { -6.85, -8.1, -9.35 },
+		what = "a container", pay = 500, isSemi = true, hubs = { -6.85, -8.1, -9.35 },
 	},
 	{
 		id = "semi.box", name = "Long box", price = 12000, note = "Thirty-three pallets of nobody knows what",
 		mass = 16500, coupling = 1.12, axle = 8.2, tail = 12.0, front = 1.2, width = 2.55, height = 3.98, track = 2.05, wheel = 0.50, middle = 2.05, nose = 0.32, drag = 3.6, brakes = 0.8,
-		what = "thirty-three pallets", pay = 900, isSemi = true, hubs = { -6.95, -8.2, -9.45 },
+		what = "thirty-three pallets", pay = 550, isSemi = true, hubs = { -6.95, -8.2, -9.45 },
 	},
 	{
 		id = "semi.tank", name = "Tanker", price = 16000, note = "Heavy, round and best not dropped",
 		mass = 19500, coupling = 1.12, axle = 7.6, tail = 10.9, front = 1.0, width = 2.50, height = 3.55, track = 2.05, wheel = 0.50, middle = 1.95, nose = 0.32, drag = 3.0, brakes = 0.8,
-		what = "a tank of fuel", pay = 1050, isSemi = true, hubs = { -6.35, -7.6, -8.85 },
+		what = "a tank of fuel", pay = 620, isSemi = true, hubs = { -6.35, -7.6, -8.85 },
 	},
 } :: { Trailer }
 
@@ -28569,6 +28577,8 @@ export type Car = Body & {
 	rested: number, -- s since the last change
 	dodge: number,
 	dodgeTo: number,
+	dodgeV: number, -- m/s, how fast it moves over right now
+	dodgeFor: number, -- s it stays over after the reason for it has gone
 	around: { body: any, travelled: number, length: number }?,
 	crossing: Crossing?,
 	granted: any, -- the crossing it has been cleared to enter
@@ -29443,8 +29453,13 @@ end
 -- room: m it may take, so that it is done before a crossing.
 local function startChange(self: Traffic, car: Car, target: Lane, room: number)
 	local old = car.lane
-	local s = car.s / old.length * target.length
 	local x, _, z, h = Lanes.at(old, car.s)
+	-- Right beside where it is, or the car would hop a little ahead or back. In a bend the lanes differ in length.
+	local s = car.s / old.length * target.length
+	local beside = Lanes.project(target, x, z)
+	if math.abs(beside - s) < 4 then
+		s = math.clamp(beside, 0, target.length)
+	end
 	local tx, _, tz = Lanes.at(target, s)
 	local off = (x - tx) * math.cos(h) - (z - tz) * math.sin(h) + sideAt(car, 0) - car.dodge
 	car.lane, car.s = target, s
@@ -29596,6 +29611,7 @@ end
 
 -- Somebody comes up between the lanes: move over a little, away from them, and stay in lane until they are past.
 local SEES, ASIDE = 55, 0.6 -- m
+local STAYS = 0.7 -- s
 local function makeRoom(self: Traffic, car: Car)
 	for i = 0, #self.others do
 		local p: Body? = if i == 0 then self.player else self.others[i]
@@ -29603,7 +29619,8 @@ local function makeRoom(self: Traffic, car: Car)
 			continue
 		end
 		local dx, dz, sin, cos = car.x - p.x, car.z - p.z, math.sin(p.h), math.cos(p.h)
-		local ahead, side = dx * sin + dz * cos, dx * cos - dz * sin
+		-- From where it would be if it had not moved over, or it would change its mind as soon as it has.
+		local ahead, side = dx * sin + dz * cos, dx * cos - dz * sin - car.dodge
 		if ahead > -(car.half + p.half + 3) and ahead < SEES and math.abs(side) > 1.1 and math.abs(side) < 3.4 and math.cos(car.h - p.h) > 0.9 then
 			car.dodgeTo = math.sign(side) * ASIDE
 			if car.wish == 0 then
@@ -29645,7 +29662,9 @@ local function think(self: Traffic, car: Car, dt: number)
 	end
 
 	-- Head on: brake, flash and lean away.
+	local over = car.dodgeTo
 	car.dodgeTo = 0
+	car.dodgeFor -= dt
 	local hand = if self.road.leftHand then -1 else 1
 	if body and theirs < -2 and gap / math.max(car.v - theirs, 1) < 4 then
 		car.flash = 0.8
@@ -29658,6 +29677,11 @@ local function think(self: Traffic, car: Car, dt: number)
 		car.dodgeTo = -hand * 3.5
 	elseif self.splits and not car.change and car.dodgeTo == 0 then
 		makeRoom(self, car)
+	end
+	if car.dodgeTo ~= 0 then
+		car.dodgeFor = STAYS
+	elseif car.dodgeFor > 0 and math.abs(over) < 1 and not car.change then
+		car.dodgeTo = over -- not back at once, whoever it was may still be there
 	end
 
 	-- Someone wants to come in.
@@ -29712,6 +29736,8 @@ end
 -- ---------------------------------------------------------------- Moving
 
 local function place(self: Traffic, car: Car)
+	-- The nose points to where it goes, also when it only moves over a little.
+	local lean = math.clamp(car.dodgeV / math.max(car.v, 3), -0.25, 0.25)
 	local function point(ds: number): (number, number, number)
 		local lane, s = car.lane, car.s + ds
 		if s > lane.length and car.route[2] then
@@ -29722,7 +29748,7 @@ local function place(self: Traffic, car: Car)
 			s += lane.length
 		end
 		local x, y, z, h = Lanes.at(lane, s)
-		local side = sideAt(car, ds)
+		local side = sideAt(car, ds) + lean * ds
 		return x + math.cos(h) * side, y, z - math.sin(h) * side
 	end
 	local kind = car.kind
@@ -29774,9 +29800,15 @@ local function move(self: Traffic, car: Car, dt: number)
 			car.around = nil
 		end
 	end
-	-- Sideways only as fast as it rolls.
-	local slide = math.min(car.v * 0.45, 3) * dt
-	car.dodge += math.clamp(car.dodgeTo - car.dodge, -slide, slide)
+	-- Over to the side like somebody who steers: gently off, gently there, and only as fast as it rolls. In a hurry when
+	-- somebody comes the other way.
+	local haste = if car.flash > 0 then 5 else 3.2
+	local most = math.min(car.v * 0.3, 3)
+	car.dodgeV = math.clamp(car.dodgeV + ((car.dodgeTo - car.dodge) * haste - 2 * car.dodgeV) * haste * dt, -most, most)
+	car.dodge += car.dodgeV * dt
+	if math.abs(car.dodgeTo - car.dodge) < 0.004 and math.abs(car.dodgeV) < 0.02 then
+		car.dodge, car.dodgeV = car.dodgeTo, 0
+	end
 	while car.s > car.lane.length do
 		local nextLane: Lane? = car.route[2]
 		if nextLane and not self.road.active[nextLane.node] then
@@ -29807,7 +29839,7 @@ local function make(self: Traffic, lane: Lane, s: number, v: number, kind: Kinds
 	local car: Car = {
 		id = self.nextId, kind = k, driver = Kinds.driver(self.rng, k), tint = self.rng:int(0, 255),
 		state = "Drive", lane = lane, s = s, v = v, a = 0, aim = 0, back = nil, route = { lane }, reach = 0, ending = "Open", turns = {},
-		change = nil, wish = 0, wishFor = 0, isForced = false, rested = self.rng:next() * 4, dodge = 0, dodgeTo = 0, around = nil,
+		change = nil, wish = 0, wishFor = 0, isForced = false, rested = self.rng:next() * 4, dodge = 0, dodgeTo = 0, dodgeV = 0, dodgeFor = 0, around = nil,
 		crossing = nil, granted = nil, hasStopped = false, isStopping = false, waited = 0, ahead = math.huge, hazard = false, flash = 0, isBraking = false,
 		pitch = 0, steer = 0, age = 0, hitAt = 0, loose = 0, thinkIn = self.rng:next() * THINK,
 		x = 0, y = 0, z = 0, h = 0, vx = 0, vz = 0, half = k.length / 2, width = k.width, signal = 0,
@@ -30200,6 +30232,7 @@ local function backInLane(self: Traffic, car: Car): boolean
 	car.back, car.turns, car.route = nil, {}, { best }
 	car.change = { off = bestSide, length = math.max(16, v * 1.6), done = 0 }
 	car.dodge, car.dodgeTo, car.hazard, car.hitAt, car.loose, car.waited, car.wish = 0, 0, false, 0, 0, 0, 0
+	car.dodgeV, car.dodgeFor = 0, 0
 	plan(self, car)
 	return true
 end
@@ -30281,6 +30314,7 @@ function Traffic.recover(self: Traffic, car: Car): boolean
 			car.back, car.turns = nil, {}
 			car.change = { off = side, length = 14, done = 0 }
 			car.dodge, car.dodgeTo, car.hazard, car.hitAt, car.waited = 0, 0, false, 0, 0
+			car.dodgeV, car.dodgeFor = 0, 0
 			plan(self, car)
 			return true
 		end
@@ -30302,7 +30336,7 @@ local function take(self: Traffic, car: Car)
 		if math.abs(car.dodge) > 0.15 then
 			car.change = { off = car.dodge, length = math.max(car.v * 2, 14), done = 0 }
 		end
-		car.dodge, car.dodgeTo = 0, 0
+		car.dodge, car.dodgeTo, car.dodgeV, car.dodgeFor = 0, 0, 0, 0
 		plan(self, car)
 	end
 end
@@ -30410,9 +30444,10 @@ function Traffic.hear(self: Traffic, news: News, owner: number, late: number)
 	elseif car.lane ~= lane then
 		if car.lane.node == lane.node then
 			-- Another lane beside the old one: shown where it was, and over it comes.
-			local _, side = Lanes.project(lane, car.x, car.z)
+			local along, side = Lanes.project(lane, car.x, car.z)
 			car.lane, car.dodge = lane, math.clamp(side, -5, 5)
-			car.s, car.off = s, 0
+			car.s = math.clamp(along, 0, lane.length)
+			car.off = s - car.s
 		elseif car.route[2] == lane then
 			-- They have crossed into the next piece already.
 			car.back = car.lane
@@ -30498,7 +30533,10 @@ local function glide(car: Car, dt: number)
 	end
 	car.off -= step - car.v * dt
 	car.s += step
+	local was = car.dodge
 	car.dodge += (car.dodgeTo - car.dodge) * (1 - math.exp(-4 * dt))
+	local pace = if dt > 0 then math.clamp((car.dodge - was) / dt, -3, 3) else 0
+	car.dodgeV += (pace - car.dodgeV) * (1 - math.exp(-6 * dt))
 	car.flash = math.max(0, car.flash - dt)
 	local crossing = car.crossing
 	if crossing then
@@ -33525,6 +33563,15 @@ export type Update = { version: string, name: string, number: number?, lines: { 
 local Updates = {}
 
 Updates.list = {
+	{
+		version = "1.2.1", name = "Looks and money", lines = {
+			{ "Better light", "Longer golden sunsets and bluer nights" },
+			{ "Softer effects", "New light trails, wind and sparks" },
+			{ "Smoother traffic", "Cars steer aside now, they no longer slide" },
+			{ "New car prices", "Most cars cost more. Everything you own stays yours" },
+			{ "Deliveries", "The three biggest trailers pay a little less" },
+		},
+	},
 	{
 		version = "1.2", name = "Night Shift", number = 2, lines = {
 			{ "Night Shift", "Six odd jobs with odd passengers. Look under Missions" },
@@ -49692,7 +49739,10 @@ function CrashEffects.new()
 	sparks.SpreadAngle = Vector2.new(55, 55)
 	sparks.Acceleration = Vector3.new(0, -60, 0)
 	sparks.Drag = 1.5
-	sparks.Size = NumberSequence.new(0.22, 0.05)
+	-- Long and thin, the way they fly.
+	sparks.Orientation = Enum.ParticleOrientation.VelocityParallel
+	sparks.Size = NumberSequence.new(0.26, 0.06)
+	sparks.Squash = NumberSequence.new(1.8)
 	sparks.EmissionDirection = Enum.NormalId.Front
 
 	local dust = emitter(spot, "rbxasset://textures/particles/smoke_main.dds")
@@ -52638,18 +52688,19 @@ local function land(self: any)
 			part.Reflectance = 0.04
 		end
 	end
-	-- In front of the last garage: what would be the beginning of a side street.
+	-- In front of the last garage: what would be the beginning of a side street. Its asphalt only closes the gap between
+	-- the crossing and the floor of the garage, which begins 0.4 m before the door, and lies a hair lower than both.
 	local cross = track:at(track.corner, 0)
 	local arm = Set.frame(cross.x, -0.1, cross.z, cross.h + math.pi / 2)
-	local apron = block(self, Vector3.new(18.2, 0.2, 6), arm * CFrame.new(0, 0, -(19.1 + 3) / M), rgb(50, 50, 54), Mat.Asphalt)
+	local apron = block(self, Vector3.new(18.2, 0.2, 0.5), arm * CFrame.new(0, -0.01 / M, -19.1 / M), rgb(50, 50, 54), Mat.Asphalt)
 	apron.Name = "Asphalt"
 	self.apron = { apron }
 	for _, side in { -1, 1 } do
 		table.insert(self.apron, block(self, Vector3.new(26, 0.36, 60), arm * CFrame.new(side * (9.1 + 13) / M, 0.08 / M, -(19.1 + 30) / M), rgb(118, 116, 110), Mat.Pavement))
 	end
-	-- The same at the very start, on either side of the first garage.
+	-- The same at the very start, on either side of the first garage and a little lower than its floor.
 	local start = Set.frame(track:at(0, 0).x, -0.1, track:at(0, 0).z, track:at(0, 0).h)
-	block(self, Vector3.new(120, 0.2, 60), start * CFrame.new(0, 0, 30 / M), dark, Mat.Asphalt)
+	block(self, Vector3.new(120, 0.2, 60), start * CFrame.new(0, -0.06 / M, 30 / M), dark, Mat.Asphalt)
 end
 
 -- The last light of the day, low behind the towers.
@@ -53827,6 +53878,8 @@ local LITTER: { [string]: { Color3 } } = {
 	Rural = { rgb(126, 160, 70), rgb(222, 150, 56), rgb(190, 96, 46) },
 	Coast = { rgb(244, 178, 200), rgb(250, 220, 228), rgb(150, 180, 90) },
 }
+local STEPS = 20
+local DRAWN = 42 -- m/s from which the lights are drawn out behind the car, about 150 km/h
 local OUT_OF_SIGHT = CFrame.new(0, -900, 0)
 
 type Scrap = { part: Part, at: Vector3, v: Vector3, turn: CFrame, spin: Vector3, age: number, lasts: number, falls: number, drag: number, sways: number, isGlow: boolean }
@@ -53971,7 +54024,19 @@ end
 
 -- ---------------------------------------------------------------- What hangs on the car
 
-local function trail(chassis: BasePart, a: Vector3, b: Vector3, color: Color3, glow: number): any
+local WIND, LAMP = 1, 2
+-- Narrow where it begins, and nothing where it ends.
+local TAPER = { NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(0.3, 1), NumberSequenceKeypoint.new(1, 0) }), NumberSequence.new(1, 0) }
+
+-- How much of it there is, 0 to 1: wind comes out of nowhere, light is brightest at the lamp.
+local function fade(kind: number, strong: number): NumberSequence
+	if kind == WIND then
+		return NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, 1 - strong), NumberSequenceKeypoint.new(1, 1) })
+	end
+	return NumberSequence.new({ NumberSequenceKeypoint.new(0, 1 - strong), NumberSequenceKeypoint.new(0.35, 1 - strong * 0.35), NumberSequenceKeypoint.new(1, 1) })
+end
+
+local function trail(chassis: BasePart, a: Vector3, b: Vector3, color: Color3, glow: number, kind: number, strength: number): any
 	local one, two = Instance.new("Attachment"), Instance.new("Attachment")
 	one.Position, two.Position = a, b
 	one.Parent, two.Parent = chassis, chassis
@@ -53981,9 +54046,10 @@ local function trail(chassis: BasePart, a: Vector3, b: Vector3, color: Color3, g
 	t.FaceCamera = true
 	t.LightEmission, t.LightInfluence = glow, 1 - glow
 	t.MinLength = 0.3
+	t.WidthScale = TAPER[kind]
 	t.Enabled = false
 	t.Parent = chassis
-	return { trail = t, one = one, two = two }
+	return { trail = t, one = one, two = two, a = a, b = b, kind = kind, strength = strength, phase = math.random() * 6 }
 end
 
 -- Another car, or the first one.
@@ -53998,7 +54064,7 @@ local function dress(self: any, chassis: BasePart, spec: any, origin: CFrame, bo
 	end
 	self.chassis, self.spec = chassis, spec
 	local s, middle = spec.shell / M, spec.middle / M
-	local thin = Vector3.new(0, 0.14, 0)
+	local thin = Vector3.new(0, 0.07, 0)
 	-- Where its lamps are, or about there.
 	local wide, high, back = s.x * 0.74, middle.y * 0.95, -middle.z + s.z * 0.99
 	for _, piece in if body then body.groups.Body else {} do
@@ -54011,10 +54077,14 @@ local function dress(self: any, chassis: BasePart, spec: any, origin: CFrame, bo
 		-- Off the roof, and off the flanks.
 		local roof = origin * Vector3.new(side * s.x * 0.62, middle.y + s.y * 0.96, -middle.z + s.z * 0.12)
 		local flank = origin * Vector3.new(side * (s.x + 0.1), middle.y * 0.95, -middle.z + s.z * 0.55)
-		table.insert(self.wind, trail(chassis, roof, roof + thin, rgb(236, 242, 250), 0.6))
-		table.insert(self.wind, trail(chassis, flank, flank + thin, rgb(236, 242, 250), 0.6))
+		table.insert(self.wind, trail(chassis, roof, roof + thin, rgb(226, 236, 250), 0.4, WIND, 0.42))
+		table.insert(self.wind, trail(chassis, flank, flank + thin, rgb(226, 236, 250), 0.4, WIND, 0.42))
 		local lamp = origin * Vector3.new(side * wide, high, back)
-		table.insert(self.tails, trail(chassis, lamp - thin, lamp + thin * 1.5, rgb(255, 44, 36), 1))
+		-- A bright thread in two that are wider and hardly there, which together have no edge.
+		for _, layer in { { 0.05, 0.55, 255, 120, 96 }, { 0.16, 0.22, 255, 40, 30 }, { 0.34, 0.10, 255, 26, 20 } } do
+			local half = Vector3.new(0, layer[1], 0)
+			table.insert(self.tails, trail(chassis, lamp - half, lamp + half, rgb(layer[3], layer[4], layer[5]), 1, LAMP, layer[2]))
+		end
 	end
 end
 
@@ -54042,23 +54112,27 @@ function Fx.update(self: any, dt: number, now: Now)
 		local isOn = windy > 0.12
 		t.trail.Enabled = isOn
 		if isOn then
-			-- In steps, so that it is not written every frame.
-			local step = math.ceil(math.min(windy, 1) * 4)
+			-- It wavers, so that no line is straight.
+			local clock = os.clock() * 9 + t.phase
+			local sway = Vector3.new(math.sin(clock) * 0.12, math.sin(clock * 1.37) * 0.16, 0)
+			t.one.Position, t.two.Position = t.a + sway, t.b + sway
+			-- In small steps, so that it is not written every frame and nobody sees one.
+			local step = math.ceil(math.min(windy, 1) * STEPS)
 			if t.step ~= step then
 				t.step = step
-				t.trail.Transparency = NumberSequence.new(1 - 0.13 * step, 1)
-				t.trail.Lifetime = 0.12 + 0.05 * step
+				t.trail.Transparency = fade(t.kind, t.strength * step / STEPS)
+				t.trail.Lifetime = 0.12 + 0.2 * step / STEPS
 			end
 		end
 	end
-	local drawn = if now.visuals.headlights and not now.isInside and self.amount > 0 then math.clamp((speed - 20) / 35, 0, 1) + (vehicle.nitro or 0) * 0.5 else 0
+	local drawn = if now.visuals.headlights and not now.isInside and self.amount > 0 then math.clamp((speed - DRAWN) / 25, 0, 1) * 0.7 + (vehicle.nitro or 0) * 0.6 else 0
 	for _, t in self.tails do
-		t.trail.Enabled = drawn > 0.08
-		local step = math.ceil(math.min(drawn, 1) * 4)
+		t.trail.Enabled = drawn > 0.04
+		local step = math.ceil(math.min(drawn, 1) * STEPS)
 		if t.step ~= step then
 			t.step = step
-			t.trail.Transparency = NumberSequence.new(0.75 - 0.1 * step, 1)
-			t.trail.Lifetime = 0.05 + 0.06 * step
+			t.trail.Transparency = fade(t.kind, t.strength * step / STEPS)
+			t.trail.Lifetime = 0.06 + 0.2 * step / STEPS
 		end
 	end
 
@@ -59684,7 +59758,7 @@ function Menu.announce(self: any, isAsked: boolean?)
 			task.wait(0.1)
 		end
 		if self.announces == mine and self.room == "Main" and self.gui.Enabled then
-			self.screens.Main.update:show()
+			self.screens.Main.update:show(not isAsked)
 			if (stock.settings.news or 0) < Updates.number then
 				stock:set("news", Updates.number)
 			end
@@ -65577,38 +65651,38 @@ local LOOKS: { [number]: Look } = {
 		Lighting = { ClockTime = 15.4, Brightness = 3.3, ExposureCompensation = 0, ShadowSoftness = 0.15, Ambient = rgb(36, 39, 46), OutdoorAmbient = rgb(60, 65, 76), ColorShift_Top = rgb(22, 14, 2), EnvironmentDiffuseScale = 0.9, EnvironmentSpecularScale = 1 },
 		Atmosphere = { Density = 0.31, Offset = 0.22, Haze = 0.9, Glare = 0.12, Color = rgb(196, 206, 220), Decay = rgb(112, 122, 140) },
 		BloomEffect = { Intensity = 0.35, Size = 24, Threshold = 2.1 },
-		ColorCorrectionEffect = { Brightness = 0, Contrast = 0.09, Saturation = 0.12, TintColor = rgb(255, 251, 244) },
+		ColorCorrectionEffect = { Brightness = 0, Contrast = 0.13, Saturation = 0.15, TintColor = rgb(255, 250, 241) },
 		SunRaysEffect = { Intensity = 0.035, Spread = 0.45 },
 		Clouds = { Cover = 0.52, Density = 0.62, Color = rgb(245, 247, 250) },
 	},
 	[1] = {
-		Lighting = { ClockTime = 17.45, Brightness = 2.7, ExposureCompensation = 0.05, ShadowSoftness = 0.25, Ambient = rgb(38, 34, 40), OutdoorAmbient = rgb(80, 68, 74), ColorShift_Top = rgb(60, 28, 0), EnvironmentDiffuseScale = 0.8, EnvironmentSpecularScale = 1 },
-		Atmosphere = { Density = 0.35, Offset = 0.15, Haze = 1.9, Glare = 0.5, Color = rgb(228, 180, 146), Decay = rgb(150, 88, 70) },
+		Lighting = { ClockTime = 17.45, Brightness = 2.7, ExposureCompensation = 0.05, ShadowSoftness = 0.25, Ambient = rgb(38, 34, 40), OutdoorAmbient = rgb(70, 66, 88), ColorShift_Top = rgb(78, 36, 4), EnvironmentDiffuseScale = 0.8, EnvironmentSpecularScale = 1 },
+		Atmosphere = { Density = 0.35, Offset = 0.15, Haze = 1.9, Glare = 0.5, Color = rgb(236, 176, 132), Decay = rgb(162, 84, 62) },
 		BloomEffect = { Intensity = 0.55, Size = 30, Threshold = 1.9 },
-		ColorCorrectionEffect = { Brightness = 0, Contrast = 0.10, Saturation = 0.10, TintColor = rgb(255, 240, 224) },
-		SunRaysEffect = { Intensity = 0.09, Spread = 0.8 },
+		ColorCorrectionEffect = { Brightness = 0.01, Contrast = 0.16, Saturation = 0.18, TintColor = rgb(255, 236, 214) },
+		SunRaysEffect = { Intensity = 0.13, Spread = 0.85 },
 		Clouds = { Cover = 0.6, Density = 0.5, Color = rgb(255, 206, 176) },
 	},
 	[2] = {
-		Lighting = { ClockTime = 21.5, Brightness = 1.7, ExposureCompensation = 0.35, ShadowSoftness = 0.3, Ambient = rgb(16, 18, 28), OutdoorAmbient = rgb(42, 48, 70), ColorShift_Top = rgb(0, 0, 0), EnvironmentDiffuseScale = 0.5, EnvironmentSpecularScale = 0.8 },
-		Atmosphere = { Density = 0.32, Offset = 0.05, Haze = 1.2, Glare = 0, Color = rgb(58, 66, 92), Decay = rgb(26, 30, 46) },
+		Lighting = { ClockTime = 21.5, Brightness = 1.7, ExposureCompensation = 0.4, ShadowSoftness = 0.3, Ambient = rgb(15, 18, 31), OutdoorAmbient = rgb(39, 48, 80), ColorShift_Top = rgb(0, 0, 0), EnvironmentDiffuseScale = 0.5, EnvironmentSpecularScale = 0.8 },
+		Atmosphere = { Density = 0.32, Offset = 0.05, Haze = 1.2, Glare = 0, Color = rgb(58, 66, 102), Decay = rgb(28, 30, 54) },
 		BloomEffect = { Intensity = 0.75, Size = 30, Threshold = 1.5 },
-		ColorCorrectionEffect = { Brightness = 0.01, Contrast = 0.10, Saturation = 0.08, TintColor = rgb(236, 241, 255) },
+		ColorCorrectionEffect = { Brightness = 0.01, Contrast = 0.15, Saturation = 0.15, TintColor = rgb(238, 242, 255) },
 		SunRaysEffect = { Intensity = 0, Spread = 0.5 },
 		Clouds = { Cover = 0.36, Density = 0.35, Color = rgb(74, 82, 108) },
 	},
 	[3] = {
-		Lighting = { ClockTime = 7.0, Brightness = 2.5, ExposureCompensation = 0.05, ShadowSoftness = 0.4, Ambient = rgb(38, 42, 50), OutdoorAmbient = rgb(74, 80, 92), ColorShift_Top = rgb(34, 20, 4), EnvironmentDiffuseScale = 0.9, EnvironmentSpecularScale = 1 },
+		Lighting = { ClockTime = 7.0, Brightness = 2.5, ExposureCompensation = 0.05, ShadowSoftness = 0.4, Ambient = rgb(38, 42, 50), OutdoorAmbient = rgb(74, 80, 92), ColorShift_Top = rgb(50, 26, 6), EnvironmentDiffuseScale = 0.9, EnvironmentSpecularScale = 1 },
 		Atmosphere = { Density = 0.38, Offset = 0.1, Haze = 2.1, Glare = 0.35, Color = rgb(214, 214, 214), Decay = rgb(142, 126, 118) },
 		BloomEffect = { Intensity = 0.5, Size = 28, Threshold = 1.9 },
-		ColorCorrectionEffect = { Brightness = 0, Contrast = 0.06, Saturation = 0.06, TintColor = rgb(255, 247, 236) },
-		SunRaysEffect = { Intensity = 0.07, Spread = 0.7 },
+		ColorCorrectionEffect = { Brightness = 0.01, Contrast = 0.11, Saturation = 0.12, TintColor = rgb(255, 244, 229) },
+		SunRaysEffect = { Intensity = 0.10, Spread = 0.75 },
 		Clouds = { Cover = 0.68, Density = 0.42, Color = rgb(250, 236, 226) },
 	},
 }
 
 -- When a passing day looks like which of them; between two hours it goes from one to the other.
-local HOURS: { { number } } = { { 0, 2 }, { 5.3, 2 }, { 6.5, 3 }, { 7.6, 3 }, { 10, 0 }, { 16, 0 }, { 17.3, 1 }, { 17.9, 1 }, { 18.9, 2 }, { 24, 2 } }
+local HOURS: { { number } } = { { 0, 2 }, { 5.3, 2 }, { 6.5, 3 }, { 7.6, 3 }, { 10, 0 }, { 15.8, 0 }, { 16.9, 1 }, { 18, 1 }, { 18.9, 2 }, { 24, 2 } }
 
 -- A sky full of rain: everything from here, shares of what it would be otherwise from there.
 local GREY = { Atmosphere = rgb(150, 158, 168), Decay = rgb(96, 102, 112), Clouds = rgb(118, 124, 134) }
@@ -66298,7 +66372,7 @@ local SpeedEffects = {}
 SpeedEffects.__index = SpeedEffects
 
 local isPhone = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-local STREAKS = if isPhone then 10 else 26
+local STREAKS = if isPhone then 6 else 15
 local FROM, FULL = 24, 68 -- m/s: where it begins and where there is no more
 local EDGES = { { 0, 0, 0.16, 1, 0 }, { 0.84, 0, 0.16, 1, 180 }, { 0, 0, 1, 0.20, 90 }, { 0, 0.80, 1, 0.20, 270 } }
 
@@ -66313,7 +66387,7 @@ function SpeedEffects.new()
 	local streaks = {}
 	for i = 1, STREAKS do
 		local frame = Style.make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.fromRGB(236, 240, 246), BackgroundTransparency = 1 })
-		Style.make("UIGradient", frame, { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.7, 0), NumberSequenceKeypoint.new(1, 0.6) }) })
+		Style.make("UIGradient", frame, { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.6, 0), NumberSequenceKeypoint.new(1, 1) }) })
 		streaks[i] = { frame = frame, at = math.random(), angle = math.random() * 2 * math.pi, pace = 0.8 + math.random() * 0.8, long = 0.5 + math.random() }
 	end
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
@@ -66388,9 +66462,9 @@ function SpeedEffects.update(self: any, dt: number, at: Vector3, velocity: Vecto
 			-- Never over the middle, where the road is.
 			local out = far * (0.52 + 0.55 * s.at * s.at)
 			s.frame.Position = UDim2.fromOffset(cx + math.cos(s.angle) * out, cy + math.sin(s.angle) * out * 0.8)
-			s.frame.Size = UDim2.fromOffset(screen.Y * (0.05 + 0.20 * s.at) * s.long * (0.6 + shown * 0.6), 1 + 1.6 * s.at)
+			s.frame.Size = UDim2.fromOffset(screen.Y * (0.05 + 0.20 * s.at) * s.long * (0.6 + shown * 0.6), 1 + s.at)
 			s.frame.Rotation = math.deg(math.atan2(math.sin(s.angle) * 0.8, math.cos(s.angle)))
-			s.frame.BackgroundTransparency = 1 - math.sin(s.at * math.pi) * 0.42 * math.min(shown, 1)
+			s.frame.BackgroundTransparency = 1 - math.sin(s.at * math.pi) * 0.26 * math.min(shown, 1)
 		end
 	end
 
@@ -69525,8 +69599,16 @@ function UpdateCard.turn(self: any, i: number)
 	self.arrows[2].ImageTransparency = if Updates.list[i - 1] then 0 else 0.75
 end
 
-function UpdateCard.show(self: any)
-	self:turn(1)
+-- isBig: begins with the newest big one rather than the newest.
+function UpdateCard.show(self: any, isBig: boolean?)
+	local first = 1
+	for i, update in Updates.list do
+		if isBig and update.number == Updates.number then
+			first = i
+			break
+		end
+	end
+	self:turn(first)
 	self.isOpen = true
 	self.turns += 1
 	self.card.Visible, self.under.Visible = true, false

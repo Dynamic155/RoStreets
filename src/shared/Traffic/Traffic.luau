@@ -55,6 +55,8 @@ export type Car = Body & {
 	rested: number, -- s since the last change
 	dodge: number,
 	dodgeTo: number,
+	dodgeV: number, -- m/s, how fast it moves over right now
+	dodgeFor: number, -- s it stays over after the reason for it has gone
 	around: { body: any, travelled: number, length: number }?,
 	crossing: Crossing?,
 	granted: any, -- the crossing it has been cleared to enter
@@ -929,8 +931,13 @@ end
 -- room: m it may take, so that it is done before a crossing.
 local function startChange(self: Traffic, car: Car, target: Lane, room: number)
 	local old = car.lane
-	local s = car.s / old.length * target.length
 	local x, _, z, h = Lanes.at(old, car.s)
+	-- Right beside where it is, or the car would hop a little ahead or back. In a bend the lanes differ in length.
+	local s = car.s / old.length * target.length
+	local beside = Lanes.project(target, x, z)
+	if math.abs(beside - s) < 4 then
+		s = math.clamp(beside, 0, target.length)
+	end
 	local tx, _, tz = Lanes.at(target, s)
 	local off = (x - tx) * math.cos(h) - (z - tz) * math.sin(h) + sideAt(car, 0) - car.dodge
 	car.lane, car.s = target, s
@@ -1082,6 +1089,7 @@ end
 
 -- Somebody comes up between the lanes: move over a little, away from them, and stay in lane until they are past.
 local SEES, ASIDE = 55, 0.6 -- m
+local STAYS = 0.7 -- s
 local function makeRoom(self: Traffic, car: Car)
 	for i = 0, #self.others do
 		local p: Body? = if i == 0 then self.player else self.others[i]
@@ -1089,7 +1097,8 @@ local function makeRoom(self: Traffic, car: Car)
 			continue
 		end
 		local dx, dz, sin, cos = car.x - p.x, car.z - p.z, math.sin(p.h), math.cos(p.h)
-		local ahead, side = dx * sin + dz * cos, dx * cos - dz * sin
+		-- From where it would be if it had not moved over, or it would change its mind as soon as it has.
+		local ahead, side = dx * sin + dz * cos, dx * cos - dz * sin - car.dodge
 		if ahead > -(car.half + p.half + 3) and ahead < SEES and math.abs(side) > 1.1 and math.abs(side) < 3.4 and math.cos(car.h - p.h) > 0.9 then
 			car.dodgeTo = math.sign(side) * ASIDE
 			if car.wish == 0 then
@@ -1131,7 +1140,9 @@ local function think(self: Traffic, car: Car, dt: number)
 	end
 
 	-- Head on: brake, flash and lean away.
+	local over = car.dodgeTo
 	car.dodgeTo = 0
+	car.dodgeFor -= dt
 	local hand = if self.road.leftHand then -1 else 1
 	if body and theirs < -2 and gap / math.max(car.v - theirs, 1) < 4 then
 		car.flash = 0.8
@@ -1144,6 +1155,11 @@ local function think(self: Traffic, car: Car, dt: number)
 		car.dodgeTo = -hand * 3.5
 	elseif self.splits and not car.change and car.dodgeTo == 0 then
 		makeRoom(self, car)
+	end
+	if car.dodgeTo ~= 0 then
+		car.dodgeFor = STAYS
+	elseif car.dodgeFor > 0 and math.abs(over) < 1 and not car.change then
+		car.dodgeTo = over -- not back at once, whoever it was may still be there
 	end
 
 	-- Someone wants to come in.
@@ -1198,6 +1214,8 @@ end
 -- ---------------------------------------------------------------- Moving
 
 local function place(self: Traffic, car: Car)
+	-- The nose points to where it goes, also when it only moves over a little.
+	local lean = math.clamp(car.dodgeV / math.max(car.v, 3), -0.25, 0.25)
 	local function point(ds: number): (number, number, number)
 		local lane, s = car.lane, car.s + ds
 		if s > lane.length and car.route[2] then
@@ -1208,7 +1226,7 @@ local function place(self: Traffic, car: Car)
 			s += lane.length
 		end
 		local x, y, z, h = Lanes.at(lane, s)
-		local side = sideAt(car, ds)
+		local side = sideAt(car, ds) + lean * ds
 		return x + math.cos(h) * side, y, z - math.sin(h) * side
 	end
 	local kind = car.kind
@@ -1260,9 +1278,15 @@ local function move(self: Traffic, car: Car, dt: number)
 			car.around = nil
 		end
 	end
-	-- Sideways only as fast as it rolls.
-	local slide = math.min(car.v * 0.45, 3) * dt
-	car.dodge += math.clamp(car.dodgeTo - car.dodge, -slide, slide)
+	-- Over to the side like somebody who steers: gently off, gently there, and only as fast as it rolls. In a hurry when
+	-- somebody comes the other way.
+	local haste = if car.flash > 0 then 5 else 3.2
+	local most = math.min(car.v * 0.3, 3)
+	car.dodgeV = math.clamp(car.dodgeV + ((car.dodgeTo - car.dodge) * haste - 2 * car.dodgeV) * haste * dt, -most, most)
+	car.dodge += car.dodgeV * dt
+	if math.abs(car.dodgeTo - car.dodge) < 0.004 and math.abs(car.dodgeV) < 0.02 then
+		car.dodge, car.dodgeV = car.dodgeTo, 0
+	end
 	while car.s > car.lane.length do
 		local nextLane: Lane? = car.route[2]
 		if nextLane and not self.road.active[nextLane.node] then
@@ -1293,7 +1317,7 @@ local function make(self: Traffic, lane: Lane, s: number, v: number, kind: Kinds
 	local car: Car = {
 		id = self.nextId, kind = k, driver = Kinds.driver(self.rng, k), tint = self.rng:int(0, 255),
 		state = "Drive", lane = lane, s = s, v = v, a = 0, aim = 0, back = nil, route = { lane }, reach = 0, ending = "Open", turns = {},
-		change = nil, wish = 0, wishFor = 0, isForced = false, rested = self.rng:next() * 4, dodge = 0, dodgeTo = 0, around = nil,
+		change = nil, wish = 0, wishFor = 0, isForced = false, rested = self.rng:next() * 4, dodge = 0, dodgeTo = 0, dodgeV = 0, dodgeFor = 0, around = nil,
 		crossing = nil, granted = nil, hasStopped = false, isStopping = false, waited = 0, ahead = math.huge, hazard = false, flash = 0, isBraking = false,
 		pitch = 0, steer = 0, age = 0, hitAt = 0, loose = 0, thinkIn = self.rng:next() * THINK,
 		x = 0, y = 0, z = 0, h = 0, vx = 0, vz = 0, half = k.length / 2, width = k.width, signal = 0,
@@ -1686,6 +1710,7 @@ local function backInLane(self: Traffic, car: Car): boolean
 	car.back, car.turns, car.route = nil, {}, { best }
 	car.change = { off = bestSide, length = math.max(16, v * 1.6), done = 0 }
 	car.dodge, car.dodgeTo, car.hazard, car.hitAt, car.loose, car.waited, car.wish = 0, 0, false, 0, 0, 0, 0
+	car.dodgeV, car.dodgeFor = 0, 0
 	plan(self, car)
 	return true
 end
@@ -1767,6 +1792,7 @@ function Traffic.recover(self: Traffic, car: Car): boolean
 			car.back, car.turns = nil, {}
 			car.change = { off = side, length = 14, done = 0 }
 			car.dodge, car.dodgeTo, car.hazard, car.hitAt, car.waited = 0, 0, false, 0, 0
+			car.dodgeV, car.dodgeFor = 0, 0
 			plan(self, car)
 			return true
 		end
@@ -1788,7 +1814,7 @@ local function take(self: Traffic, car: Car)
 		if math.abs(car.dodge) > 0.15 then
 			car.change = { off = car.dodge, length = math.max(car.v * 2, 14), done = 0 }
 		end
-		car.dodge, car.dodgeTo = 0, 0
+		car.dodge, car.dodgeTo, car.dodgeV, car.dodgeFor = 0, 0, 0, 0
 		plan(self, car)
 	end
 end
@@ -1896,9 +1922,10 @@ function Traffic.hear(self: Traffic, news: News, owner: number, late: number)
 	elseif car.lane ~= lane then
 		if car.lane.node == lane.node then
 			-- Another lane beside the old one: shown where it was, and over it comes.
-			local _, side = Lanes.project(lane, car.x, car.z)
+			local along, side = Lanes.project(lane, car.x, car.z)
 			car.lane, car.dodge = lane, math.clamp(side, -5, 5)
-			car.s, car.off = s, 0
+			car.s = math.clamp(along, 0, lane.length)
+			car.off = s - car.s
 		elseif car.route[2] == lane then
 			-- They have crossed into the next piece already.
 			car.back = car.lane
@@ -1984,7 +2011,10 @@ local function glide(car: Car, dt: number)
 	end
 	car.off -= step - car.v * dt
 	car.s += step
+	local was = car.dodge
 	car.dodge += (car.dodgeTo - car.dodge) * (1 - math.exp(-4 * dt))
+	local pace = if dt > 0 then math.clamp((car.dodge - was) / dt, -3, 3) else 0
+	car.dodgeV += (pace - car.dodgeV) * (1 - math.exp(-6 * dt))
 	car.flash = math.max(0, car.flash - dt)
 	local crossing = car.crossing
 	if crossing then

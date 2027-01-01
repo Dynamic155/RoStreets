@@ -63,8 +63,16 @@ function UpdateCard.turn(self: any, i: number)
 	self.arrows[2].ImageTransparency = if Updates.list[i - 1] then 0 else 0.75
 end
 
-function UpdateCard.show(self: any)
-	self:turn(1)
+-- isBig: begins with the newest big one rather than the newest.
+function UpdateCard.show(self: any, isBig: boolean?)
+	local first = 1
+	for i, update in Updates.list do
+		if isBig and update.number == Updates.number then
+			first = i
+			break
+		end
+	end
+	self:turn(first)
 	self.isOpen = true
 	self.turns += 1
 	self.card.Visible, self.under.Visible = true, false

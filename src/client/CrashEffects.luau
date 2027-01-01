@@ -48,7 +48,10 @@ function CrashEffects.new()
 	sparks.SpreadAngle = Vector2.new(55, 55)
 	sparks.Acceleration = Vector3.new(0, -60, 0)
 	sparks.Drag = 1.5
-	sparks.Size = NumberSequence.new(0.22, 0.05)
+	-- Long and thin, the way they fly.
+	sparks.Orientation = Enum.ParticleOrientation.VelocityParallel
+	sparks.Size = NumberSequence.new(0.26, 0.06)
+	sparks.Squash = NumberSequence.new(1.8)
 	sparks.EmissionDirection = Enum.NormalId.Front
 
 	local dust = emitter(spot, "rbxasset://textures/particles/smoke_main.dds")

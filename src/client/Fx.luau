@@ -20,6 +20,8 @@ local LITTER: { [string]: { Color3 } } = {
 	Rural = { rgb(126, 160, 70), rgb(222, 150, 56), rgb(190, 96, 46) },
 	Coast = { rgb(244, 178, 200), rgb(250, 220, 228), rgb(150, 180, 90) },
 }
+local STEPS = 20
+local DRAWN = 42 -- m/s from which the lights are drawn out behind the car, about 150 km/h
 local OUT_OF_SIGHT = CFrame.new(0, -900, 0)
 
 type Scrap = { part: Part, at: Vector3, v: Vector3, turn: CFrame, spin: Vector3, age: number, lasts: number, falls: number, drag: number, sways: number, isGlow: boolean }
@@ -164,7 +166,19 @@ end
 
 -- ---------------------------------------------------------------- What hangs on the car
 
-local function trail(chassis: BasePart, a: Vector3, b: Vector3, color: Color3, glow: number): any
+local WIND, LAMP = 1, 2
+-- Narrow where it begins, and nothing where it ends.
+local TAPER = { NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(0.3, 1), NumberSequenceKeypoint.new(1, 0) }), NumberSequence.new(1, 0) }
+
+-- How much of it there is, 0 to 1: wind comes out of nowhere, light is brightest at the lamp.
+local function fade(kind: number, strong: number): NumberSequence
+	if kind == WIND then
+		return NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, 1 - strong), NumberSequenceKeypoint.new(1, 1) })
+	end
+	return NumberSequence.new({ NumberSequenceKeypoint.new(0, 1 - strong), NumberSequenceKeypoint.new(0.35, 1 - strong * 0.35), NumberSequenceKeypoint.new(1, 1) })
+end
+
+local function trail(chassis: BasePart, a: Vector3, b: Vector3, color: Color3, glow: number, kind: number, strength: number): any
 	local one, two = Instance.new("Attachment"), Instance.new("Attachment")
 	one.Position, two.Position = a, b
 	one.Parent, two.Parent = chassis, chassis
@@ -174,9 +188,10 @@ local function trail(chassis: BasePart, a: Vector3, b: Vector3, color: Color3, g
 	t.FaceCamera = true
 	t.LightEmission, t.LightInfluence = glow, 1 - glow
 	t.MinLength = 0.3
+	t.WidthScale = TAPER[kind]
 	t.Enabled = false
 	t.Parent = chassis
-	return { trail = t, one = one, two = two }
+	return { trail = t, one = one, two = two, a = a, b = b, kind = kind, strength = strength, phase = math.random() * 6 }
 end
 
 -- Another car, or the first one.
@@ -191,7 +206,7 @@ local function dress(self: any, chassis: BasePart, spec: any, origin: CFrame, bo
 	end
 	self.chassis, self.spec = chassis, spec
 	local s, middle = spec.shell / M, spec.middle / M
-	local thin = Vector3.new(0, 0.14, 0)
+	local thin = Vector3.new(0, 0.07, 0)
 	-- Where its lamps are, or about there.
 	local wide, high, back = s.x * 0.74, middle.y * 0.95, -middle.z + s.z * 0.99
 	for _, piece in if body then body.groups.Body else {} do
@@ -204,10 +219,14 @@ local function dress(self: any, chassis: BasePart, spec: any, origin: CFrame, bo
 		-- Off the roof, and off the flanks.
 		local roof = origin * Vector3.new(side * s.x * 0.62, middle.y + s.y * 0.96, -middle.z + s.z * 0.12)
 		local flank = origin * Vector3.new(side * (s.x + 0.1), middle.y * 0.95, -middle.z + s.z * 0.55)
-		table.insert(self.wind, trail(chassis, roof, roof + thin, rgb(236, 242, 250), 0.6))
-		table.insert(self.wind, trail(chassis, flank, flank + thin, rgb(236, 242, 250), 0.6))
+		table.insert(self.wind, trail(chassis, roof, roof + thin, rgb(226, 236, 250), 0.4, WIND, 0.42))
+		table.insert(self.wind, trail(chassis, flank, flank + thin, rgb(226, 236, 250), 0.4, WIND, 0.42))
 		local lamp = origin * Vector3.new(side * wide, high, back)
-		table.insert(self.tails, trail(chassis, lamp - thin, lamp + thin * 1.5, rgb(255, 44, 36), 1))
+		-- A bright thread in two that are wider and hardly there, which together have no edge.
+		for _, layer in { { 0.05, 0.55, 255, 120, 96 }, { 0.16, 0.22, 255, 40, 30 }, { 0.34, 0.10, 255, 26, 20 } } do
+			local half = Vector3.new(0, layer[1], 0)
+			table.insert(self.tails, trail(chassis, lamp - half, lamp + half, rgb(layer[3], layer[4], layer[5]), 1, LAMP, layer[2]))
+		end
 	end
 end
 
@@ -235,23 +254,27 @@ function Fx.update(self: any, dt: number, now: Now)
 		local isOn = windy > 0.12
 		t.trail.Enabled = isOn
 		if isOn then
-			-- In steps, so that it is not written every frame.
-			local step = math.ceil(math.min(windy, 1) * 4)
+			-- It wavers, so that no line is straight.
+			local clock = os.clock() * 9 + t.phase
+			local sway = Vector3.new(math.sin(clock) * 0.12, math.sin(clock * 1.37) * 0.16, 0)
+			t.one.Position, t.two.Position = t.a + sway, t.b + sway
+			-- In small steps, so that it is not written every frame and nobody sees one.
+			local step = math.ceil(math.min(windy, 1) * STEPS)
 			if t.step ~= step then
 				t.step = step
-				t.trail.Transparency = NumberSequence.new(1 - 0.13 * step, 1)
-				t.trail.Lifetime = 0.12 + 0.05 * step
+				t.trail.Transparency = fade(t.kind, t.strength * step / STEPS)
+				t.trail.Lifetime = 0.12 + 0.2 * step / STEPS
 			end
 		end
 	end
-	local drawn = if now.visuals.headlights and not now.isInside and self.amount > 0 then math.clamp((speed - 20) / 35, 0, 1) + (vehicle.nitro or 0) * 0.5 else 0
+	local drawn = if now.visuals.headlights and not now.isInside and self.amount > 0 then math.clamp((speed - DRAWN) / 25, 0, 1) * 0.7 + (vehicle.nitro or 0) * 0.6 else 0
 	for _, t in self.tails do
-		t.trail.Enabled = drawn > 0.08
-		local step = math.ceil(math.min(drawn, 1) * 4)
+		t.trail.Enabled = drawn > 0.04
+		local step = math.ceil(math.min(drawn, 1) * STEPS)
 		if t.step ~= step then
 			t.step = step
-			t.trail.Transparency = NumberSequence.new(0.75 - 0.1 * step, 1)
-			t.trail.Lifetime = 0.05 + 0.06 * step
+			t.trail.Transparency = fade(t.kind, t.strength * step / STEPS)
+			t.trail.Lifetime = 0.06 + 0.2 * step / STEPS
 		end
 	end
 
