@@ -95,6 +95,9 @@ A room has a code of five letters, up to eight players, and a host who decides a
 ## Kinds of runs
 
 - **Alone** (`Scoring/Modes.luau`, on the road by `client/Modes.luau`): endless; time attack, with a gate every 800 m; and the police chase. `Traffic/Chase.luau` drives the police: they follow the trail the player has left, not a lane, and are knocked about by the same physics as everybody else.
+- **Drift and gymkhana** (`Road/Courses.luau` plans both places, `client/Course.luau` stands in for the road there, `client/CourseBuild.luau` puts them up). The rules are in `Scoring/Drift.luau` and `Scoring/Gymkhana.luau`: two laps for points, or fourteen tasks against the clock.
+- **Other racers** (`Scoring/Racers.luau`, on the road by `client/Racers.luau`, driven by `Story/Rival.luau`): up to two at a time on Endless and Highway. Near one, the horn starts a race to a gate 1.5 to 2.2 km on. The server pays for it with the run, if there was time for it.
+- **The money truck and the runaway** (`Scoring/EventDress.luau` for what they look like, `client/Events.luau` and `client/Blast.luau` for what happens to them).
 - **In a room**, next to cruise, race and team score: last one driving. A wreck is the end, and from the first minute on whoever is furthest behind goes too. `server/Rooms.luau` decides.
 - **The crash moment** (`client/Replay.luau`) keeps the last three seconds of the car and the traffic near it, mends the car, and bends it again at the same moments while the camera watches from the roadside. Only when driving alone.
 
@@ -255,6 +258,8 @@ lune run tests/cars          # buying, changing and taking apart every car
 lune run tests/main          # the main script itself, with every car and with trailers
 lune run tests/jobs          # deliveries: the sums, the server and the screen
 lune run tests/runs          # whole runs, with the screens and the server
+lune run tests/racers        # the racers on the road: meeting one, and a race won and lost
+lune run tests/courses       # the drift track and the yard: how they are laid out, and a run on each
 lune run tests/rooms         # codes, hosts, races, goals, passengers and other servers
 lune run tests/online        # two players on one server, in real time, with the real main script
 lune run tests/damage        # hits felt, metal bent, paint scratched, and a wreck

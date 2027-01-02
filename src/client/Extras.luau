@@ -24,6 +24,7 @@ local Night = require("./Night")
 local Photo = require("./Photo")
 local Pops = require("./Pops")
 local Quality = require("./Quality")
+local Racers = require("./Racers")
 local Rain = require("./Rain")
 local Replay = require("./Replay")
 local Rumble = require("./Rumble")
@@ -56,13 +57,20 @@ function Extras.new(parts: any)
 	self.modes.onGate = function(place: CFrame, half: number)
 		self.fx:cheer(place, half)
 	end
+	self.modes.onCheer = function()
+		self:cheer()
+	end
 	self.smash = Smash.new({ effects = parts.effects, chassis = parts.chassis, onHit = parts.onSmash, onSmash = function(thing: any, at: Vector3)
+		self.modes:smashed(thing.name)
 		local points = parts.runs:smash(thing.worth or 20)
 		if points > 0 then
 			Pops.show(at, `+{math.floor(points + 0.5)}`, if points >= 400 then Style.tape else nil, math.clamp(24 + points / 30, 26, 46))
 		end
 	end })
 	self.events = Events.new({ hud = parts.hud, runs = parts.runs, effects = parts.effects, onSoft = parts.onSoft, onJolt = parts.onJolt })
+	self.racers = Racers.new({ hud = parts.hud, runs = parts.runs, modes = self.modes, cheer = function()
+		self:cheer()
+	end })
 	self.chaos = Chaos.new({ effects = parts.effects, smash = self.smash, onSay = function(text: string)
 		parts.hud:say(text, 2.5)
 	end })
@@ -112,10 +120,12 @@ end
 
 -- Another kind of run, or none. A job of Night Shift is given to self.night after that.
 function Extras.set(self: any, kind: string)
+	self.racers:quit()
 	self.night:quit()
 	self.modes:set(kind)
 end
 function Extras.quit(self: any)
+	self.racers:quit()
 	self.night:quit()
 	self.modes:quit()
 end
@@ -157,6 +167,24 @@ function Extras.want(self: any)
 	local stock = self.stock
 	local goal = Goal.next(stock.garages, stock.garage)
 	self.runs.board.wants = if goal then { name = goal.name, price = goal.price, cash = stock.cash, more = Offers.pay(stock.garage.passes) } else nil
+end
+
+-- The cars that are driven by nobody but are no traffic either, every frame on the road alone. into: the others, as traffic
+-- sees them.
+function Extras.company(self: any, dt: number, now: any, progress: number, isLeft: boolean, isHorn: boolean, into: { any })
+	local isOpen = (self.modes.kind == "Endless" or self.modes.kind == "Highway") and not self.lesson and not self:job()
+	self.racers:update(dt, now.world, now.traffic, now.me, progress, isLeft, not isOpen, self.events.on ~= nil, isHorn)
+	self.racers:bodies(into)
+	local rival = self.night:body()
+	if rival then
+		table.insert(into, rival)
+	end
+end
+function Extras.push(self: any, world: any, gravity: number)
+	self.night:push(world, gravity)
+	if world then
+		self.racers:push(world, gravity)
+	end
 end
 
 -- What is left of the grip, and what the weather pays.
@@ -209,7 +237,7 @@ function Extras.update(self: any, dt: number, now: any)
 			self.smash:update(dt, now.world, now.me, others)
 			self.chaos:update(dt, now.world, now.me, others)
 			-- In a room everybody would have to see the same truck, so there are none there.
-			self.events:update(dt, now.traffic, now.me, chassis, now.isOut or self.lesson ~= nil or self:job() ~= nil or self.modes.kind == "Chase" or self.modes.kind == "Clock")
+			self.events:update(dt, now.traffic, now.me, chassis, now.isOut or self.lesson ~= nil or self:job() ~= nil or self.modes.kind == "Chase" or self.modes.kind == "Clock" or now.world.plan ~= nil or self.racers:isRacing())
 		end
 		self.me = now.me
 		if not now.isWatching then
@@ -246,7 +274,7 @@ function Extras.update(self: any, dt: number, now: any)
 	end
 	Rumble.update(dt, slide, rough, math.abs(vehicle.speedForward), vehicle.nitro)
 	if self.lesson then
-		if now.isLocked or self:job() then
+		if now.isLocked or self:job() or now.world and now.world.plan then
 			self.lesson:hide()
 		else
 			self.lesson:unhide()
@@ -281,6 +309,7 @@ function Extras.shift(self: any, move: Vector3)
 	Pops.shift(move)
 	self.events:shift(move)
 	self.night:shiftWorld(move)
+	self.racers:shift(move)
 	self.fx:shift(move)
 end
 
@@ -292,6 +321,7 @@ function Extras.idle(self: any)
 	Pops.clear()
 	self.fx:clear()
 	self.events:hide()
+	self.racers:quit()
 	self.coach:hide()
 	Rumble.stop()
 	self.wasRaining, self.wasNight = false, nil

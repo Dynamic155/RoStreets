@@ -2,6 +2,7 @@
 -- What an event shows: big letters that swing down over the road ahead, a sign over whoever is to be stopped, and a small
 -- board at the top of the screen with the time and how far it has got.
 local Players = game:GetService("Players")
+local Shapes = require("./Shapes")
 local Style = require("./Style")
 
 local EventHud = {}
@@ -43,12 +44,26 @@ function EventHud.new()
 	Style.edge(away)
 	pin.Parent = folder
 	-- An arrow that turns over it, and a beam that shows from far off where it is.
-	local arrow = ghost("Arrow", Vector3.one * (0.9 / M))
-	arrow.Material, arrow.Color, arrow.Transparency = Enum.Material.Neon, GOLD, 0
+	local arrow = ghost("Arrow", Vector3.one)
+	local way = Style.make("BillboardGui", arrow, { AlwaysOnTop = true, LightInfluence = 0, MaxDistance = 3000, Size = UDim2.fromOffset(44, 44) })
+	Shapes.image(way, "down", GOLD, { Size = UDim2.fromScale(1, 1) })
 	arrow.Parent = folder
-	local beam = ghost("Beam", Vector3.new(60, 0.7, 0.7) / M)
-	beam.Shape = Enum.PartType.Cylinder
-	beam.Material, beam.Color, beam.Transparency = Enum.Material.Neon, GOLD, 0.72
+	-- Two strips of light that fade upwards, rather than a pole.
+	local beam = ghost("Beam", Vector3.one)
+	local foot, top = Instance.new("Attachment"), Instance.new("Attachment")
+	top.Position = Vector3.new(0, 46 / M, 0)
+	foot.Parent, top.Parent = beam, beam
+	local rays = {}
+	for i, wide in { 3.4, 1.1 } do
+		local ray = Instance.new("Beam")
+		ray.Attachment0, ray.Attachment1 = foot, top
+		ray.Width0, ray.Width1 = wide / M * 0.6, wide / M
+		ray.FaceCamera = true
+		ray.Color = ColorSequence.new(GOLD)
+		ray.LightEmission, ray.LightInfluence = 1, 0
+		ray.Parent = beam
+		rays[i] = ray
+	end
 	beam.Parent = folder
 
 	-- On the screen.
@@ -63,7 +78,7 @@ function EventHud.new()
 	local grow = Style.make("UIScale", head, {})
 	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	return setmetatable({
-		folder = folder, wall = wall, title = title, call = call, tape = tape, pin = pin, name = name, late = late, health = health, away = away, arrow = arrow, beam = beam,
+		folder = folder, wall = wall, title = title, call = call, tape = tape, pin = pin, name = name, late = late, health = health, away = away, arrow = arrow, beam = beam, rays = rays, ray = -1,
 		gui = screen, head = head, time = time, fill = fill, grow = grow, age = LASTS, spin = 0, lag = 1, last = 0,
 	}, EventHud)
 end
@@ -109,9 +124,17 @@ function EventHud.mark(self: any, dt: number, at: Vector3?, title: string, share
 	self.lag += (share - self.lag) * (1 - math.exp(-3 * dt))
 	local bob = math.sin(self.spin * 4) * 0.25
 	self.pin.CFrame = CFrame.new(at + Vector3.new(0, 3.2 / M, 0))
-	self.arrow.CFrame = CFrame.new(at + Vector3.new(0, (1.3 + bob) / M, 0)) * CFrame.Angles(0, self.spin * 3, 0) * CFrame.Angles(math.rad(45), 0, math.rad(35.264))
-	self.beam.CFrame = CFrame.new(at + Vector3.new(0, 36 / M, 0)) * CFrame.Angles(0, 0, math.rad(90))
-	self.beam.Transparency = math.clamp(1 - metres / 160, 0.6, 1) -- up close it would only be in the way
+	self.arrow.CFrame = CFrame.new(at + Vector3.new(0, (1.3 + bob) / M, 0))
+	self.beam.CFrame = CFrame.new(at + Vector3.new(0, 1 / M, 0))
+	-- Up close it would only be in the way.
+	local strong = math.floor(math.clamp((metres - 30) / 130, 0, 1) * 10) / 10
+	if strong ~= self.ray then
+		self.ray = strong
+		for i, ray in self.rays do
+			local a = 1 - strong * (if i == 1 then 0.22 else 0.5)
+			ray.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(0.5, 1 - (1 - a) * 0.5), NumberSequenceKeypoint.new(1, 1) })
+		end
+	end
 	self.name.Text = title
 	self.health.Size, self.late.Size = UDim2.fromScale(math.clamp(share, 0, 1), 1), UDim2.fromScale(math.clamp(self.lag, 0, 1), 1)
 	self.away.Text = if isMph then string.format("%d ft", metres * 3.28 // 10 * 10) else string.format("%d m", metres // 5 * 5)

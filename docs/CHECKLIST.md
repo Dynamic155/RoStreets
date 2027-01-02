@@ -13,6 +13,7 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Cinematic lighting.** Done: colours and the golden hour. Also done: blurred background and motion blur (`Lens.luau`). Left: beams. Stronger colours for each time of day, a longer golden hour, beams in rain and fog, and a blurred background in the menu, the garage and the crash moment. Traffic must stay easy to see, and weak phones get less.
 - [ ] **Money.** Compare `BALANCE.md` with real players. The biggest trailers pay less now, at most $620 a km; repeating a Night Shift job pays 24% of its price; parts and trailers ($53,000) are not counted.
 - [x] **Done on 2 January 2027:** no more steam on the road, the mouse is free after a wreck, 24 players a server, manual gearbox, keys that can be changed, tire wear, engine damage, drivers with a temper.
+- [x] **Also done on 2 January 2027:** tire types, gearboxes and steering kits, paid repairs or a free used set, clearer lesson cars, a new money truck and runaway, racers on the road, a drift track, gymkhana.
 
 ## 1. Must work before anybody else plays
 
@@ -28,6 +29,8 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Try time attack, a police chase, last one driving with 2 or 3 people, and the crash replay.** Only tested automatically.
 - [ ] **Look at rain, a passing day, the lesson and photo mode.** All new and only tested automatically.
 - [ ] **Drive the highway.** Lane splits, how much the others move over, and the walls: slide along one, and hit one hard.
+- [ ] **Race somebody.** Endless or Highway, drive for a minute, catch a racer and honk. Are they too fast or too slow, do they get through the traffic, and can you turn off the route by mistake?
+- [ ] **Drift and gymkhana.** Is the track wide enough, are the medals fair (5,000, 14,000 and 26,000 points; 150, 115 and 90 seconds), does a wreck put you back in a good place, and how does it run on a phone?
 - [ ] **Do the events.** Admin menu > Money truck starts one at once. Look at the letters over the road, the bar over the truck, and the money.
 - [ ] **Work the Night Shift.** All six jobs. Are the hearts fair, is Slash too fast or too slow, does his car look right, and can the chats be read on a phone?
 - [ ] **Look at the two new cars and the new parts.** Sit in the cruiser and the concept, open every door, crash them. Try toys, lashes, stickers and tire stripes on a few cars, and coloured lamps, flames, smoke and underglow at night.

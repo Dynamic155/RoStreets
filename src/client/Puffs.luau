@@ -52,6 +52,12 @@ function Puffs.flame(flame: ParticleEmitter)
 	flame.LightEmission = 0.8
 end
 
+-- A soft round light.
+function Puffs.glow(glow: ParticleEmitter)
+	glow.Texture = if Pictures.glow > 0 then `rbxassetid://{Pictures.glow}` else "rbxasset://textures/particles/sparkles_main.dds"
+	glow.LightEmission, glow.LightInfluence = 1, 0
+end
+
 -- White with a breath of the flame's colour.
 function Puffs.heart(color: Color3): ColorSequence
 	return ColorSequence.new(Color3.new(1, 1, 1):Lerp(color, 0.35), color)

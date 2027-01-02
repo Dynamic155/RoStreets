@@ -3,19 +3,22 @@
 -- What there is and what it pays is in Shared/Scoring/Events. Only for whoever drives alone.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Dress: { [string]: any } = require(Shared.Scoring.EventDress) :: any
 local Rules = require(Shared.Scoring.Events)
 local Kinds = require(Shared.Traffic.Kinds)
+local Blast = require("./Blast")
 local EventHud = require("./EventHud")
 local Pops = require("./Pops")
 local Quality = require("./Quality")
 local Sounds = require("./Sounds")
+local Style = require("./Style")
 
 local Events = {}
 Events.__index = Events
 
 local M = 0.28
 local rgb = Color3.fromRGB
-local GOLD, NOTE, DARK, ARMOUR = rgb(255, 206, 74), rgb(118, 176, 112), rgb(38, 46, 42), rgb(58, 74, 64)
+local GOLD, NOTE, DARK = rgb(255, 206, 74), rgb(118, 176, 112), rgb(38, 46, 42)
 local NOTES = 46 -- banknotes in the air at once
 local LOST = 620 -- m, further than that they are gone
 local LEAST = 1.2 -- m/s of a knock that does nothing to them
@@ -29,7 +32,7 @@ function Events.new(parts: any)
 		screen = EventHud.new(), rng = Random.new(),
 		waits = Rules.FIRST_FROM, last = nil :: string?, score = nil :: any,
 		on = nil :: Rules.Event?, left = 0, done = 0, car = nil :: any, view = nil :: any, base = 0, seen = 0, -- the event going on
-		dress = {} :: { { part: Part, offset: CFrame } }, dressed = nil :: string?,
+		dress = {} :: { any }, dressed = nil :: string?, fire = nil :: any, swing = 0, shake = 0, time = 0, leakIn = 0,
 		notes = {} :: { Note }, folder = nil :: Folder?, chink = 0,
 	}, Events)
 end
@@ -53,7 +56,8 @@ local function block(size: Vector3, color: Color3, material: Enum.Material?): Pa
 	return part
 end
 
--- What makes them stand out in traffic.
+-- What makes them stand out in traffic: see Shared/Scoring/EventDress.
+local AXES: { [string]: CFrame } = { Can = CFrame.Angles(0, 0, math.rad(90)), Drum = CFrame.Angles(0, math.rad(90), 0) }
 local function dressUp(self: any, id: string)
 	if self.dressed == id then
 		return
@@ -62,40 +66,65 @@ local function dressUp(self: any, id: string)
 		item.part:Destroy()
 	end
 	self.dress, self.dressed = {}, id
-	local function add(size: Vector3, at: Vector3, color: Color3, material: Enum.Material?, turn: CFrame?)
-		local part = block(size, color, material)
+	for _, bit in Dress[id].bits do
+		local s, at, turn, color = bit.size, bit.at, bit.turn or { 0, 0, 0 }, bit.color
+		local isRound = bit.shape == "Can" or bit.shape == "Roll" or bit.shape == "Drum"
+		local part = block(if isRound then Vector3.new(s[3], s[1], s[2]) else Vector3.new(s[1], s[2], s[3]), rgb(color[1], color[2], color[3]), if bit.material then (Enum.Material :: any)[bit.material] else nil)
+		part.Shape = if isRound then Enum.PartType.Cylinder else Enum.PartType.Block
+		part.CastShadow = s[1] * s[2] > 0.5
+		if bit.shape == "Ball" then
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.Sphere
+			mesh.Parent = part
+		end
+		if bit.text then
+			local gui = Style.make("SurfaceGui", part, { Face = if at[1] > 0 then Enum.NormalId.Right else Enum.NormalId.Left, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud, PixelsPerStud = 24, LightInfluence = 1 })
+			Style.make("TextLabel", gui, { Size = UDim2.fromScale(1, 1), TextScaled = true, Text = bit.text, FontFace = Style.black, TextColor3 = GOLD })
+		end
 		part.Parent = folderOf(self)
-		table.insert(self.dress, { part = part, offset = CFrame.new(at / M) * (turn or CFrame.identity) })
+		table.insert(self.dress, {
+			part = part, kind = bit.part,
+			offset = CFrame.new(Vector3.new(at[1], at[2], at[3]) / M) * CFrame.Angles(math.rad(turn[1]), math.rad(turn[2]), math.rad(turn[3])) * (AXES[bit.shape] or CFrame.identity),
+		})
 	end
-	local neon = Enum.Material.Neon
-	if id == "Money" then
-		for _, side in { -1, 1 } do
-			-- Stripes along the box, and a dollar made of bars.
-			add(Vector3.new(0.05, 0.16, 5.2), Vector3.new(side * 1.21, 3.05, 1.1), GOLD, neon)
-			add(Vector3.new(0.05, 0.16, 5.2), Vector3.new(side * 1.21, 1.15, 1.1), GOLD, neon)
-			for i, y in { 2.6, 2.1, 1.6 } do
-				add(Vector3.new(0.06, 0.13, 0.8), Vector3.new(side * 1.22, y, 1.1), GOLD, neon)
-				if i < 3 then
-					add(Vector3.new(0.06, 0.5, 0.13), Vector3.new(side * 1.22, y - 0.25, 1.1 + side * (if i == 1 then -0.34 else 0.34)), GOLD, neon)
-				end
-			end
-			add(Vector3.new(0.06, 1.35, 0.1), Vector3.new(side * 1.22, 2.1, 1.1), GOLD, neon)
-		end
-		add(Vector3.new(1.9, 0.14, 0.05), Vector3.new(0, 2.95, 3.97), GOLD, neon)
-		add(Vector3.new(1.9, 0.14, 0.05), Vector3.new(0, 1.2, 3.97), GOLD, neon)
-	else
-		add(Vector3.new(0.34, 0.02, 4.4), Vector3.new(0, 1.46, 0.1), rgb(255, 60, 44), neon)
-		for _, side in { -1, 1 } do
-			add(Vector3.new(0.03, 0.08, 3.4), Vector3.new(side * 0.93, 0.34, 0), rgb(255, 60, 44), neon)
-		end
-		add(Vector3.new(1.5, 0.05, 0.3), Vector3.new(0, 1.32, 2.15), DARK)
+end
+
+-- Where a piece is by now: doors swing open as it takes knocks, lamps flash, and the loot comes off in the end.
+local function settle(self: any, item: any, base: CFrame, harm: number)
+	local kind = item.kind
+	local offset = item.offset
+	if kind == "DoorLeft" or kind == "DoorRight" then
+		local at = Dress[self.dressed].doors[kind]
+		local hinge = CFrame.new(Vector3.new(at[1], at[2], at[3]) / M)
+		offset = hinge * CFrame.Angles(0, (if kind == "DoorLeft" then -1 else 1) * self.swing, 0) * hinge:Inverse() * offset
+	elseif kind == "Beacon" then
+		local isLit = self.time * 2.2 % 1 < 0.5
+		item.part.Material = if isLit then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	elseif kind == "Loot" then
+		-- It hops about on the roof.
+		offset += Vector3.new(0, math.abs(math.sin(self.time * 13 + offset.X * 2)) * 0.10 * (0.4 + harm), 0)
 	end
+	item.part.CFrame = base * offset
 end
 
 local function undress(self: any)
 	for _, item in self.dress do
 		item.part.Parent = nil
 	end
+end
+
+-- A banknote: a dark edge, a pale middle and a dollar in it, on both sides.
+local function noteOf(): Part
+	local part = block(Vector3.new(0.62, 0.015, 0.28), NOTE)
+	part.Name = "Note"
+	if Quality.share > 0.6 then
+		for _, face in { Enum.NormalId.Top, Enum.NormalId.Bottom } do
+			local gui = Style.make("SurfaceGui", part, { Face = face, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud, PixelsPerStud = 30, LightInfluence = 1, MaxDistance = 90 })
+			local inner = Style.make("Frame", gui, { Position = UDim2.fromScale(0.06, 0.12), Size = UDim2.fromScale(0.88, 0.76), BackgroundColor3 = rgb(206, 222, 188) })
+			Style.make("TextLabel", inner, { Size = UDim2.fromScale(1, 1), TextScaled = true, Text = "$", FontFace = Style.black, TextColor3 = rgb(58, 104, 62) })
+		end
+	end
+	return part
 end
 
 -- Banknotes out of the back of it. home: they come flying to the player afterwards.
@@ -106,7 +135,7 @@ local function burst(self: any, at: Vector3, count: number, velocity: Vector3, p
 		if #self.notes >= NOTES then
 			note = table.remove(self.notes, 1) :: Note
 		else
-			note = { part = block(Vector3.new(0.62, 0.02, 0.28), NOTE), at = at, move = Vector3.zero, spin = Vector3.zero, turn = Vector3.zero, age = 0, isHome = false }
+			note = { part = noteOf(), at = at, move = Vector3.zero, spin = Vector3.zero, turn = Vector3.zero, age = 0, isHome = false }
 		end
 		note.at = at + Vector3.new(rng:NextNumber(-3, 3), rng:NextNumber(0, 4), rng:NextNumber(-3, 3))
 		note.move = velocity + Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0.5, 1.6), rng:NextNumber(-1, 1)) * power
@@ -155,6 +184,10 @@ local function release(self: any, isWreck: boolean)
 	local car, view = self.car, self.view
 	self.car = nil
 	undress(self)
+	if self.fire then
+		self.fire.stop()
+		self.fire = nil
+	end
 	if car and view then
 		if isWreck and car.state == "Loose" then
 			car.isTarget, car.hazard = false, true
@@ -200,6 +233,7 @@ function Events.begin(self: any, event: Rules.Event, view: any, me: any): boolea
 			return false
 		end
 		self.car, self.view = car, view
+		self.swing, self.shake, self.leakIn = 0, 0, 1
 		dressUp(self, event.id)
 	end
 	self.on, self.left, self.done, self.last = event, event.seconds, 0, event.id
@@ -234,25 +268,47 @@ local function hunt(self: any, dt: number, event: Rules.Event, chassis: BasePart
 			if event.id == "Money" then
 				burst(self, at, 4 + blow, Vector3.new(car.vx, 0, -car.vz) / M * 0.8, 22, true)
 			end
+			self.shake = 1
+			self.effects:sparkle(base.Position + Vector3.new(0, 0.6 / M, 0), Vector3.yAxis, Vector3.new(car.vx, 0, -car.vz) / M, 6 + blow * 2)
 			Pops.show(at, `-{math.ceil(blow / event.goal * 100)}%`, GOLD, 34)
 			self.onJolt(0.3)
 		end
 	end
 	local away = math.sqrt((car.x - me.x) ^ 2 + (car.z - me.z) ^ 2)
 	if base then
+		local harm = math.clamp(self.done / event.goal, 0, 1)
+		local look3D = Dress[event.id]
+		self.time += dt
+		self.shake *= math.exp(-3 * dt)
+		-- The doors fly open at the first good knock and go on banging after that.
+		local open = if harm > 0.15 then 1.1 + 1.2 * harm + math.sin(self.time * 7) * 0.12 + math.sin(self.time * 23) * 0.3 * self.shake else 0
+		self.swing += (open - self.swing) * (1 - math.exp(-6 * dt))
+		self.fire = self.fire or Blast.burning(folderOf(self))
+		self.fire.set(base * CFrame.new(Vector3.new(look3D.fire[1], look3D.fire[2], look3D.fire[3]) / M), harm, dt)
+		-- It leaves a trail of notes, more and more of them.
+		self.leakIn -= dt
+		if self.leakIn <= 0 then
+			local isMoney = event.id == "Money"
+			self.leakIn = (if isMoney then 0.5 else 0.9) - 0.35 * harm
+			if harm > 0.15 or not isMoney then
+				local from = base * (Vector3.new(0, if isMoney then 2 else 1.8, if isMoney then 4.1 else 0.9) / M)
+				burst(self, from, 1 + math.floor(harm * 3), Vector3.new(car.vx, 0, -car.vz) / M * 0.45, 9, false)
+			end
+		end
 		for _, item in self.dress do
-			item.part.CFrame = base * item.offset
+			settle(self, item, base, harm)
 			if not item.part.Parent then
 				item.part.Parent = folderOf(self)
 			end
 		end
-		if look.color ~= DARK then
-			look.color = DARK
+		local paint = rgb(look3D.paint[1], look3D.paint[2], look3D.paint[3])
+		if look.color ~= paint then
+			look.color = paint
 			for _, part in look.paint do
-				part.Color = DARK
+				part.Color = paint
 			end
 			for _, part in look.lights.Cargo or {} do
-				part.Color = ARMOUR -- the box behind the cab
+				part.Color = rgb(look3D.cargo[1], look3D.cargo[2], look3D.cargo[3]) -- the box behind the cab
 			end
 		end
 	end
@@ -260,6 +316,7 @@ local function hunt(self: any, dt: number, event: Rules.Event, chassis: BasePart
 		if base then
 			local at, v = base.Position + Vector3.new(0, 1.5 / M, 0), Vector3.new(car.vx, 0, -car.vz)
 			view:destroyed(car)
+			Blast.at(folderOf(self), at, if event.id == "Money" then 1.25 else 0.9, v / M)
 			self.effects:crash(at, Vector3.yAxis, v / M, 1, { GOLD, NOTE, DARK, rgb(240, 120, 30), rgb(30, 30, 32) })
 			burst(self, at, if event.id == "Money" then NOTES else 16, v / M * 0.7, 46, true)
 			Sounds.play("crash4", "World", 0.9, 0.8)

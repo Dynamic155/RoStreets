@@ -22,7 +22,7 @@ local CLOCK_COSTS = 2.5 -- s a wreck costs against the clock
 local SQUEEZE, SPLITTING = 1.1, 60 / 3.6 -- s between the car on the left and the one on the right, and m/s, for going between them
 local PATIENCE = 20 -- s for a second chance that was paid for to arrive
 
--- parts: hud, camera, restart (puts a fresh car on the road).
+-- parts: hud, camera, restart (puts a fresh car on the road; true: for another run, not the one going on).
 function Runs.new(parts: any)
 	local self: any = setmetatable({
 		hud = parts.hud,
@@ -50,6 +50,8 @@ function Runs.new(parts: any)
 		replay = parts.replay or function() end, -- shows the crash once more; yields
 		kind = Modes.ENDLESS,
 		escapes = 0, -- from the police
+		mark = 0, -- points of a drift run, or the time of gymkhana
+		beaten = {} :: { string }, -- the racers, by their names in Shared/Scoring/Racers
 		isEnded = false, -- by the clock or the police
 		isOffering = false,
 		isBuying = false,
@@ -92,7 +94,7 @@ local function settle(self: any, score: any): any
 	local ok, answer = pcall(function()
 		return self.finish:InvokeServer({
 			total = score.total, metres = score.metres, combo = score.best, drift = score.longest, seconds = score.seconds, top = score.top, misses = score.misses, slings = score.slings,
-			sideways = score.sideways, against = score.against, rain = self.rained, kind = self.kind, escapes = self.escapes, isWreck = self.isWreck, isTest = self.isTest,
+			sideways = score.sideways, against = score.against, rain = self.rained, kind = self.kind, escapes = self.escapes, isWreck = self.isWreck, isTest = self.isTest, beaten = self.beaten, mark = self.mark,
 		})
 	end)
 	if not ok then
@@ -186,7 +188,7 @@ function Runs.wreck(self: any)
 	end
 	self.state = "Over"
 	local score = self.score
-	local penalty = self.penalty() or (if self.kind == Modes.CLOCK or self.kind == Modes.STORY then CLOCK_COSTS else nil)
+	local penalty = self.penalty() or (if self.kind == Modes.CLOCK or self.kind == Modes.STORY or Modes.isCourse(self.kind) then CLOCK_COSTS else nil)
 	if penalty then
 		task.delay(penalty, function()
 			if self.score == score and self.state == "Over" and not self.isEnded and not Swipe.isBusy then
@@ -319,11 +321,12 @@ local function wrapUp(self: any, next_: () -> (), back: boolean?)
 		end)
 	end
 	Swipe.run(function()
-		self.restart()
+		self.restart(true)
 		self.score = Score.new()
 		self.passes:clear()
 		self.isReported, self.isAgainst, self.isRevived = false, false, false
 		self.isWreck, self.isTest, self.rained, self.isEnded, self.escapes = false, false, 0, false, 0
+		self.beaten, self.mark = {}, 0
 		self.card:hide()
 		self.camera:show(false)
 		self.hud:hide(false)
@@ -375,6 +378,7 @@ function Runs.close(self: any)
 	self.passes:clear()
 	self.isReported, self.isAgainst, self.isRevived, self.isWreck, self.isTest = false, false, false, false, false
 	self.rained, self.isEnded, self.escapes = 0, false, 0
+	self.beaten, self.mark = {}, 0
 	self.camera:show(false)
 	self.board:reset()
 	self.state = "Waiting"

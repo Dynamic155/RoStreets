@@ -152,7 +152,7 @@ check("a board says it is on its way", on.sheetBoard.Visible and on.note.Text ==
 task.wait(0.4)
 check("then shows everybody", on.lines[1].name.Text == "Live 7" and on.lines[1].value.Text == "26,100" and on.lines[2].name.Text == "Driver 1130" and on.note.Text == "", on.lines[1].name.Text)
 check("and oneself at the foot", on.myPlace.Text == "1." and on.myValue.Text == "26,100")
-for _ = 1, 6 do on.key(Key.Down) end
+for _ = 1, 7 do on.key(Key.Down) end
 task.wait(0.8)
 check("turning the pages quickly shows the last one", on.title.Text == "DISTANCE" and on.lines[1].value.Text == "9.4 km" and not on.lines[2].row.Visible, on.lines[1].value.Text)
 on.key(Key.Right) on.key(Key.Left)

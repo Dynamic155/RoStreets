@@ -1,11 +1,15 @@
 --!strict
--- Runs with a twist, alone: against the clock from gate to gate, or away from the police. The rules are in
--- Shared/Scoring/Modes and Shared/Traffic/Chase; this gives them the road, the screen and the sound.
+-- Runs with a twist, alone: against the clock from gate to gate, away from the police, or on a course for points or time.
+-- The rules are in Shared/Scoring/Modes, Drift and Gymkhana and in Shared/Traffic/Chase; this gives them the road, the screen and the sound.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Rules = require(Shared.Scoring.Modes)
 local Chase = require(Shared.Traffic.Chase)
+local Courses = require(Shared.Road.Courses)
+local Drift = require(Shared.Scoring.Drift)
+local Gymkhana = require(Shared.Scoring.Gymkhana)
+local CourseHud = require("./CourseHud")
 local ModeHud = require("./ModeHud")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
@@ -29,6 +33,9 @@ function Modes.new(parts: any)
 		score = nil :: any, -- of the run that this belongs to
 		clock = nil :: Rules.Clock?,
 		chase = nil :: any,
+		course = nil :: any, -- the rules of the course that is being driven
+		courseBoard = nil :: any,
+		onCheer = function() end,
 		view = nil :: any,
 		gate = nil :: any,
 		siren = nil :: any,
@@ -48,7 +55,10 @@ function Modes.quit(self: any)
 		self.chase:clear()
 		self.chase = nil
 	end
-	self.clock, self.score = nil, nil
+	self.clock, self.score, self.course = nil, nil, nil
+	if self.courseBoard then
+		self.courseBoard:hide()
+	end
 	if self.gate then
 		self.gate.folder.Parent = nil
 		self.gate.at = -1
@@ -148,6 +158,133 @@ local function beat(self: any, dt: number, world: any, progress: number)
 	self.board:time(clock.left, clock.gates + 1, math.max(goal - clock.far, 0), 1 - (goal - clock.far) / Rules.EVERY, self.runs.board.isMph)
 end
 
+-- ---------------------------------------------------------------- On a course
+
+local MEDAL = { [0] = "No medal", "Bronze", "Silver", "Gold" }
+
+-- Done with it. mark: what goes into the records.
+local function finish(self: any, medal: number, points: number, mark: number, text: string)
+	local runs = self.runs
+	runs.mark = mark
+	if points > 0 then
+		runs.score:bonus(if medal > 0 then MEDAL[medal] else "Finished", points)
+	end
+	runs:over(if medal > 0 then `{MEDAL[medal]}   {text}` else text)
+	if medal > 0 then
+		Sounds.play("buy")
+		self.onCheer()
+	else
+		Sounds.play("bank")
+	end
+	self.courseBoard:hide()
+end
+
+-- How far the car points away from where it goes, degrees.
+local function slideOf(me: any, speed: number): number
+	if speed < 2 then
+		return 0
+	end
+	return math.abs(math.deg((math.atan2(me.vx, me.vz) - me.h + math.pi) % (2 * math.pi) - math.pi))
+end
+
+local function slither(self: any, dt: number, world: any, me: any)
+	local plan, board = world.plan, self.courseBoard
+	self.course = self.course or Drift.new(plan.length, plan.half, plan.corners)
+	local drift = self.course
+	local speed = math.sqrt(me.vx * me.vx + me.vz * me.vz)
+	local s, d = Courses.project(plan, me.x, me.z)
+	if self.runs.state == "Driving" then
+		drift:step(dt, { s = s, d = d, slide = slideOf(me, speed), speed = speed, isOn = math.abs(d) < plan.half + Courses.KERB + 0.6 })
+	end
+	for _, news in drift.news do
+		if news.kind == "Banked" and news.points >= 100 then
+			board:shout(`+{Style.count(news.points)}`)
+			Sounds.play("tick", nil, 0.9, 1.1)
+		elseif news.kind == "Lost" then
+			board:shout("Multiplier lost", Style.red)
+			Sounds.play("no", nil, 0.6)
+		elseif news.kind == "Clip" then
+			board:shout(`Clip   +{Style.count(news.points)}`)
+			Sounds.play("tick", nil, 0.8, 1.35)
+		elseif news.kind == "Lap" and not drift.isOver then
+			board:shout(`Lap   {Style.count(news.points)}`)
+			Sounds.play("bank", nil, 0.8)
+		end
+	end
+	table.clear(drift.news)
+	if drift.isOver then
+		local points = math.floor(drift.total)
+		local medal = Drift.medal(points)
+		finish(self, medal, if medal > 0 then Drift.PAYS[medal] else 0, points, `{Style.count(points)} points`)
+		return
+	end
+	local goal: number? = nil
+	for i = #Drift.MEDALS, 1, -1 do
+		goal = if drift.total < Drift.MEDALS[i] then Drift.MEDALS[i] else goal
+	end
+	board:drift(drift, Drift.LAPS, goal)
+end
+
+local function perform(self: any, dt: number, world: any, me: any)
+	local board = self.courseBoard
+	if not self.course then
+		self.course = Gymkhana.new(world.plan.tasks)
+		world:tidy()
+	end
+	local run = self.course
+	local speed = math.sqrt(me.vx * me.vx + me.vz * me.vz)
+	local isDriving = self.runs.state == "Driving"
+	if isDriving then
+		run:step(dt, { x = me.x, z = me.z, slide = slideOf(me, speed), speed = speed })
+	end
+	for _, news in run.news do
+		if news.kind == "Done" and not run.isOver then
+			board:shout(({ "Nice", "Good", "Clean", "Next" })[run.at % 4 + 1])
+			Sounds.play("bank", nil, 0.8, 0.95 + run.at * 0.02)
+			-- From here it goes on after a wreck.
+			local last = run.tasks[run.at - 1]
+			if last.kind == "Gate" or last.kind == "Slide" then
+				world.safe = { x = last.x, z = last.z, h = last.h }
+			end
+		elseif news.kind == "Cone" then
+			board:shout(`Cone   {news.text}`, Style.red)
+		end
+	end
+	table.clear(run.news)
+	if run.isOver then
+		world:mark(dt, nil, 0)
+		if run.isLate then
+			self.runs:over("Lights out")
+			Sounds.play("no")
+			board:hide()
+		else
+			local seconds = math.floor(run:time() * 10 + 0.5) / 10
+			local medal = Gymkhana.medal(seconds)
+			finish(self, medal, if medal > 0 then Gymkhana.PAYS[medal] else Gymkhana.FINISH, seconds, string.format("%d:%04.1f", seconds // 60, seconds % 60))
+		end
+		return
+	end
+	board:gymkhana(run, not isDriving)
+	local task_ = run:task()
+	world:mark(dt, task_, if task_.kind == "Gate" then 0 else run:share())
+	local away = math.sqrt((task_.x - me.x) ^ 2 + (task_.z - me.z) ^ 2)
+	board:point(dt, Vector3.new(task_.x / M, 0, -task_.z / M), away, self.runs.board.isMph)
+end
+
+-- The car touched something that does not give way.
+function Modes.bump(self: any)
+	if self.kind == Rules.DRIFT and self.course then
+		self.course:lose()
+	end
+end
+
+-- And something that does.
+function Modes.smashed(self: any, name: string)
+	if self.kind == Rules.GYMKHANA and self.course and self.runs.state == "Driving" then
+		self.course:smash(name)
+	end
+end
+
 local SAID: { [string]: string } = {
 	Police = "You have company", Star = "They are sending more",
 }
@@ -208,11 +345,26 @@ function Modes.update(self: any, dt: number, world: any, view: any, me: any, pro
 			self.siren:set(0)
 		end
 		self.board:hide()
+		if self.courseBoard then
+			self.courseBoard:hide()
+		end
 		if self.chase then
 			self.chase.isCaught = true
 			self.chase:step(dt, me)
 		end
 		return
+	elseif Rules.isCourse(self.kind) then
+		if not world.plan then
+			return -- still on the road
+		end
+		self.courseBoard = self.courseBoard or CourseHud.new()
+		if runs.state == "Over" then
+			self:bump() -- a wreck; it goes on in a moment
+		elseif self.kind == Rules.DRIFT then
+			slither(self, dt, world, me)
+		else
+			perform(self, dt, world, me)
+		end
 	elseif self.kind == Rules.CLOCK then
 		if runs.state == "Waiting" then
 			self.board:time(Rules.clock(0).left, 1, Rules.EVERY, 0, runs.board.isMph)

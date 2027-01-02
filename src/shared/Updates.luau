@@ -12,6 +12,17 @@ local Updates = {}
 
 Updates.list = {
 	{
+		version = "1.4", name = "Sideways", number = 4, lines = {
+			{ "Other racers", "They weave through traffic. Catch one, honk, and race" },
+			{ "Drift", "A track of its own, two laps, and points for angle" },
+			{ "Gymkhana", "Cones, donuts and crates, against the clock" },
+			{ "Tires and gearboxes", "Drift, race, drag, rain and trail. See Customize" },
+			{ "Repairs", "Wear stays on the car. Pay, or take a free used set" },
+			{ "A new money truck", "Armoured, and it goes up with a bang. So do runaways" },
+			{ "Clearer lesson", "The cars that show the way are easier to see through" },
+		},
+	},
+	{
 		version = "1.3", name = "Hands on the lever", number = 3, lines = {
 			{ "Manual gearbox", "Change gear yourself. Settings, Driving" },
 			{ "Your own keys", "Every key can be changed. Settings, Keys" },

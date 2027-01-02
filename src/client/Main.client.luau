@@ -13,6 +13,7 @@ local Tune = require(Shared.Vehicle.Tune)
 local Deliveries = require("./Deliveries")
 local Draft = require(Shared.Scoring.Draft)
 local EventRules = require(Shared.Scoring.Events)
+local Modes = require(Shared.Scoring.Modes)
 local Nitro = require(Shared.Vehicle.Nitro)
 local Pedals = require(Shared.Vehicle.Pedals)
 local RobloxBody = require(Shared.RobloxBody)
@@ -31,6 +32,7 @@ local CarSounds = require("./CarSounds")
 local CarVisuals = require("./CarVisuals")
 local ChaseCamera = require("./ChaseCamera")
 local Controls = require("./Controls")
+local Course = require("./Course")
 local Crash = require("./Crash")
 local Extras = require("./Extras")
 local Film = require("./Film/Film")
@@ -48,6 +50,7 @@ local Way = require(Shared.Story.Way)
 local Progress = require("./Progress")
 local Radio = require("./Radio")
 local Runs = require("./Runs")
+local Quiet = require("./Quiet")
 local Sky = require("./Sky")
 local Sounds = require("./Sounds")
 local SpeedEffects = require("./SpeedEffects")
@@ -91,7 +94,8 @@ local function lay(name: string, newSeed: number, isLeft: boolean, serial: numbe
 	if world then
 		world:destroy()
 	end
-	local ok, road = pcall(World.new, newSeed, isLeft, from, only)
+	local isCourse = Modes.isCourse(only)
+	local ok, road = pcall(if isCourse then Course.new :: any else World.new, if isCourse then only else newSeed, isLeft, from, only)
 	if not ok then
 		-- Whatever came over the line was no road. The beginning always is.
 		warn(`Slipstream Streets: {road}`)
@@ -115,7 +119,7 @@ local function lay(name: string, newSeed: number, isLeft: boolean, serial: numbe
 		end
 		task.wait()
 	end
-	traffic = TrafficView.new(road, newSeed, busy, serial)
+	traffic = if isCourse then Quiet.new() else TrafficView.new(road, newSeed, busy, serial)
 	wireTraffic()
 end
 local stock: any = nil
@@ -213,6 +217,9 @@ local function payFor(density: number): number
 	-- So does whatever is still in the bed: up to a fifth for a full load.
 	local view = visuals.cargo
 	local cargo = if view then 1 + 0.2 * view.cargo:left() else 1
+	if traffic and traffic.isQuiet then
+		base = 1
+	end
 	if extras.modes then
 		base *= extras.modes:pay()
 	end
@@ -279,7 +286,7 @@ local function step(dt: number)
 	if party and isOut then
 		party:push(workspace.Gravity)
 	elseif extras then
-		extras.night:push(world, workspace.Gravity)
+		extras:push(world, workspace.Gravity)
 	end
 	if rider or isLost() or Extras.photo.isOn or extras and extras.replay.isOn then
 		return
@@ -421,6 +428,9 @@ local function changeTraffic()
 		return
 	elseif extras:job() then
 		hud:say("Not during a job")
+		return
+	elseif traffic.isQuiet then
+		hud:say("Nobody else drives here")
 		return
 	end
 	local levels = { { 1, "normal" }, { 2, "heavy" }, { 0, "off" }, { 0.45, "light" } }
@@ -575,8 +585,8 @@ function goIndoors()
 	runs.board.board.Visible = false
 end
 crash = Crash.new({ car = rig.spec, vehicle = vehicle, chassis = chassis, visuals = visuals, camera = camera, panels = panels, hud = hud })
-runs = Runs.new({ hud = hud, camera = camera, restart = function()
-	extras.renew()
+runs = Runs.new({ hud = hud, camera = camera, restart = function(isNew: boolean?)
+	extras.renew(isNew)
 end, garage = function()
 	goIndoors()
 end, onLeave = function(): boolean
@@ -1048,12 +1058,13 @@ end, report = function()
 end, learn = function()
 	extras:learn()
 	applySettings()
-end, play = function(kind, job)
+end, play = function(kind: string?, job: string?)
 	extras:set(kind or "Endless")
 	if party and party:isIn() then
 		party:ask("leave")
 	end
 	local isHighway = extras.modes.kind == "Highway"
+	local course = if Modes.isCourse(kind) then kind else nil
 	local shift = if ownSeed and kind == "Story" then Story.find(job) else nil
 	if shift then
 		Swipe.tell("On the way")
@@ -1062,6 +1073,12 @@ end, play = function(kind, job)
 		lay("story", from, ownLeft, nil, nil, nil, nil, nil, shift.road)
 		sit(ownLeft)
 		extras.night:take(shift.id, metres, ownLeft)
+	elseif ownSeed and course then
+		if laid ~= course then
+			Swipe.tell(if course == Modes.DRIFT then "Sweeping the track" else "Setting out the cones")
+			lay(course, ownSeed, ownLeft, nil, nil, nil, nil, nil, course)
+			sit(ownLeft)
+		end
 	elseif ownSeed and laid ~= (if isHighway then "highway" else "own") then
 		Swipe.tell("Laying the road")
 		busy = stock.settings.traffic
@@ -1073,7 +1090,7 @@ end, play = function(kind, job)
 		end
 		sit(ownLeft)
 	end
-	setOff(if ownSeed then nil else workspace:GetAttribute("Spawn") :: CFrame)
+	setOff(if ownSeed then (if course then world:start() else nil) else workspace:GetAttribute("Spawn") :: CFrame)
 end })
 
 extras = Extras.new({ onSoft = function()
@@ -1118,13 +1135,13 @@ end })
 
 -- After a wreck: not the old car swept clean, but another one just like it. Tires, springs, weight and the helpers of the
 -- driver are all as they would be coming out of the garage.
-extras.renew = function()
+extras.renew = function(isNew: boolean?)
 	chassis.Anchored = true
 	local set = stock.settings
 	vehicle.assists = { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
 	wire()
 	fitEngine()
-	reset()
+	reset(if isNew and world and world.plan then world:start() else nil)
 end
 
 -- On the job card: what the run has cost the car.
@@ -1282,6 +1299,7 @@ end
 crash.onBump = function()
 	draft:clear()
 	runs:bump()
+	extras.modes:bump()
 end
 -- Every time there is another road, or another car on it.
 wireTraffic = function()
@@ -1584,10 +1602,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 			local far = world:progress(me.x - world.originX, me.z - world.originZ)
 			extras.modes:update(dt, world, traffic, me, far)
 			extras.night:update(dt, world, traffic, me, far, ears.isHorn)
-			local rival = extras.night:body()
-			if rival then
-				table.insert(others_, rival)
-			end
+			extras:company(dt, { world = world, traffic = traffic, me = me }, far, ownLeft, ears.isHorn, others_)
 		end
 		if ears.isHorn then
 			traffic.traffic:horn(me)

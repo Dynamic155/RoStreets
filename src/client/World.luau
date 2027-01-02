@@ -1009,6 +1009,33 @@ function World.along(self: World, way: number): (CFrame?, number)
 	return nil, 0
 end
 
+-- The stretch that is so many metres along the road, straight on at every turning, and how far into it that is.
+function World.stretch(self: World, way: number): (Route.Piece?, number)
+	local node: Node = self.current
+	local start = 0
+	local up = node.parent
+	while up do
+		start += up.piece.path.length
+		up = up.parent
+	end
+	while way < start do
+		if not node.parent then
+			return nil, 0
+		end
+		node = node.parent :: Node
+		start -= node.piece.path.length
+	end
+	local piece = node.piece
+	for _ = 1, 40 do
+		if way <= start + piece.path.length then
+			return piece, way - start
+		end
+		start += piece.path.length
+		piece = Route.next(piece.exits[1], self.leftHand)
+	end
+	return nil, 0
+end
+
 -- A safe place to put the car: its own lane, near where it is now. back: so many metres before that. lane: counted
 -- from the middle, the first unless told otherwise.
 function World.spawn(self: World, x: number, z: number, back: number?, lane: number?): CFrame

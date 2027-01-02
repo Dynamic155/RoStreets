@@ -49,18 +49,18 @@ local chapters: { Chapter } = {
 			{ name = "Cash", text = "Ten points are a dollar. You get it after a wreck as well." },
 			{ name = "A new one", text = "Cashes in what you have and starts with a fresh car.", key = "R", pad = "Select", touch = "New run" },
 			{ name = "Garage", text = "Cashes in and takes you home.", key = "M", pad = "After a run: B", touch = "Garage" },
-			{ name = "In the rain", text = "A wet road holds about a fifth less. Brake sooner and turn in slower." },
+			{ name = "Other racers", text = "They weave through the traffic too. Catch one, honk, and race to the gate. A win pays cash on the job card.", key = "F", pad = "L3", touch = "Tap the card" },
 			{ name = "Daily jobs", text = "Three small ones every day, under Missions. Badges are under Records. Both pay cash." },
 		},
 	},
 	{
 		name = "Kinds", title = "Kinds of runs", lines = {
 			{ name = "Night Shift", text = "Odd jobs from the phone. Hearts show what the passenger thinks of your driving. Stars bring new callers." },
-			{ name = "Highway", text = "Nothing but highway and traffic. Go between the lanes, people move over a little. Nobody can leave the road." },
-			{ name = "Endless", text = "The road goes on until you wreck. Only this one counts for Best run and Longest run." },
+			{ name = "Endless and Highway", text = "Until you wreck. Now and then a money truck to ram or a runaway to catch. On Highway, go between the lanes." },
 			{ name = "Time attack", text = "A gate every 800 m gives time, less each time. Close passes add a second or two. A wreck costs 2.5 seconds." },
 			{ name = "Police chase", text = "Keep out of sight for 11 seconds to lose them. Standing still beside one ends it. From the third star there are road blocks." },
-			{ name = "Events", text = "On Endless and Highway something turns up now and then: a money truck to ram, a runaway to catch, a minute to wreck things." },
+			{ name = "Drift", text = "Two laps. Angle and speed make points, and a longer chain multiplies them. Touch the corners. A wall costs the multiplier." },
+			{ name = "Gymkhana", text = "One task after the other against the clock. Follow the arrow. Every cone adds two seconds." },
 		},
 	},
 	{

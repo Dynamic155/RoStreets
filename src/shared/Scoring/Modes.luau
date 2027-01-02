@@ -6,13 +6,21 @@ local Modes = {}
 
 Modes.ENDLESS, Modes.CLOCK, Modes.CHASE = "Endless", "Clock", "Chase"
 Modes.HIGHWAY = "Highway"
+Modes.DRIFT, Modes.GYMKHANA = "Drift", "Gymkhana" -- each in a place of its own, see Shared/Road/Courses
 Modes.STORY = "Story" -- a job of Night Shift; those are on the phone and not in the list
 Modes.list = {
 	{ id = Modes.ENDLESS, name = "Endless", note = "until it hurts" },
 	{ id = Modes.HIGHWAY, name = "Highway", note = "split the lanes" },
 	{ id = Modes.CLOCK, name = "Time attack", note = "beat the clock" },
 	{ id = Modes.CHASE, name = "Police chase", note = "do not stop" },
+	{ id = Modes.DRIFT, name = "Drift", note = "two laps, sideways" },
+	{ id = Modes.GYMKHANA, name = "Gymkhana", note = "cones, donuts, crates" },
 } :: { Mode }
+
+-- Whether that is driven on a course rather than on the road.
+function Modes.isCourse(id: any): boolean
+	return id == Modes.DRIFT or id == Modes.GYMKHANA
+end
 
 function Modes.isKnown(id: any): boolean
 	if id == Modes.STORY then

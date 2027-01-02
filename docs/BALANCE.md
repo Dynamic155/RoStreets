@@ -22,4 +22,8 @@ On top of that: $1,000 once for the first drive, up to about $2,500 a day for th
 If the test shows that new players leave before the second car: lower the kei car in `Garage/Cars.luau`, or raise `Rewards.LESSON` in
 `server/Rewards.luau`. Leave the points alone, since the leaderboards count them.
 
+Races against somebody met on the road pay $300 (Pip) to $1,000 (Vesper) each, at most one every 32 seconds and 15 a run, with the run. Losing costs nothing.
+Drift medals are worth $300, $700 and $1,200, gymkhana medals $400, $800 and $1,200 (and $250 for finishing), on top of the points of the run.
+A full set of tires and an engine repair cost a share of the car's price, less for a car that is only a little worn. A used set is free but worn.
+
 Deliveries with the lorry pay $500 to $620 a kilometre, which is about $670 to $830 a minute at 80 km/h, before points.

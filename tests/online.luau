@@ -73,7 +73,7 @@ for name, module in {
 	Deliveries = { new = function() return blank() end },
 	Hud = { new = function() return blank({ help = {}, telemetry = {}, say = function(_, text) table.insert(said, text) end }) end },
 	Runs = { new = function(p) runs = blank({ closed = 0, isBuying = false, isOffering = false, parts = p, state = "Driving", score = score, board = { board = {}, reset = function() end }, isLocked = function() return false end, close = function() runs.closed += 1 end, leave = function() p.restart() p.garage() end }) return runs end },
-	ModeHud = { new = function() return blank() end },  NightHud = { new = function(on) local b = blank() b.on = on return b end }, EventHud = { new = function() return blank({ folder = {}, age = 0 }) end }, Controls = { touch = false, read = function() return keys end },
+	ModeHud = { new = function() return blank() end }, RaceHud = { new = function() return blank() end }, CourseHud = { new = function() return blank() end },  NightHud = { new = function(on) local b = blank() b.on = on return b end }, EventHud = { new = function() return blank({ folder = {}, age = 0 }) end }, Controls = { touch = false, read = function() return keys end, shown = function() return "H" end },
 	Sky = blank({ NIGHT = 2, time = 0, names = { [0] = "Day", "Sunset", "Night", "Morning" } }),
 	SpeedEffects = { new = function() return blank() end }, CarSounds = { new = function(vehicle) return blank({ vehicle = vehicle }) end },
 	PartyHud = { new = function() return blank({ show = function() results += 1 end }) end },
@@ -575,6 +575,28 @@ do
 	menu:drive("Chase")
 	run(1)
 	runs.score = table.clone(runs.score)
+	run(1)
+end
+-- The courses: no road, no traffic, and back again.
+do
+	for _, id in { "Drift", "Gymkhana" } do
+		runs.state = "Driving"
+		keys.forward = 0
+		menu.drive(menu, id)
+		run(0.1)
+		local world = world_()
+		check(`{id}: a place of its own`, world.plan and world.plan.id == id and world:isReady() and seenTraffic().isQuiet and modes.kind == id, world.problem)
+		local start = world:start()
+		check("the car stands at the start of it", (chassis.CFrame.Position - start.Position).Magnitude * 0.28 < 3)
+		keys.forward = 1
+		run(3)
+		check("and drives on it", chassis.AssemblyLinearVelocity.Magnitude * 0.28 > 4 and math.abs(chassis.CFrame.Position.Y * 0.28 - 0.5) < 0.5 and modes.course ~= nil, chassis.AssemblyLinearVelocity.Magnitude * 0.28 * 3.6)
+		keys.forward = 0
+	end
+	menu.drive(menu, "Endless")
+	run(0.1)
+	check("and the road is there again", not world_().plan and not seenTraffic().isQuiet)
+	menu.drive(menu, "Chase")
 	run(1)
 end
 runs.isWreck = true

@@ -10,7 +10,7 @@ local Sounds = require("./Sounds")
 local SOUND: { [string]: string } = {}
 for sound, names in {
 	wood = { "StallA", "StallB", "StallC", "CafeA", "CafeB", "CafeC", "CrateStack", "PalletStack", "Bench", "Fence", "Post", "Scarecrow", "TreeSmall", "TreeBloom", "SmallBoard", "Barrel" },
-	cone = { "Cone", "BoxA", "BoxB", "BoxC", "PaperStandA", "PaperStandB", "PaperStandC", "Bin", "HayRoll", "HayStack", "Bush", "Planter" },
+	cone = { "Cone", "CourseCone", "BoxA", "BoxB", "BoxC", "PaperStandA", "PaperStandB", "PaperStandC", "Bin", "HayRoll", "HayStack", "Bush", "Planter" },
 	splash = { "Hydrant" }, glass = { "BusStop" },
 } :: { [string]: { string } } do
 	for _, name in names do

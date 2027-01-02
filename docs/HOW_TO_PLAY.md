@@ -51,18 +51,18 @@ Written by `tools/guide.luau` from `src/shared/Scoring/Guide.luau`; change it th
 | **Cash** |  |  |  | Ten points are a dollar. You get it after a wreck as well. |
 | **A new one** | R | Select | New run | Cashes in what you have and starts with a fresh car. |
 | **Garage** | M | After a run: B | Garage | Cashes in and takes you home. |
-| **In the rain** |  |  |  | A wet road holds about a fifth less. Brake sooner and turn in slower. |
+| **Other racers** | F | L3 | Tap the card | They weave through the traffic too. Catch one, honk, and race to the gate. A win pays cash on the job card. |
 | **Daily jobs** |  |  |  | Three small ones every day, under Missions. Badges are under Records. Both pay cash. |
 
 ## Kinds
 
 
 - **Night Shift**. Odd jobs from the phone. Hearts show what the passenger thinks of your driving. Stars bring new callers.
-- **Highway**. Nothing but highway and traffic. Go between the lanes, people move over a little. Nobody can leave the road.
-- **Endless**. The road goes on until you wreck. Only this one counts for Best run and Longest run.
+- **Endless and Highway**. Until you wreck. Now and then a money truck to ram or a runaway to catch. On Highway, go between the lanes.
 - **Time attack**. A gate every 800 m gives time, less each time. Close passes add a second or two. A wreck costs 2.5 seconds.
 - **Police chase**. Keep out of sight for 11 seconds to lose them. Standing still beside one ends it. From the third star there are road blocks.
-- **Events**. On Endless and Highway something turns up now and then: a money truck to ram, a runaway to catch, a minute to wreck things.
+- **Drift**. Two laps. Angle and speed make points, and a longer chain multiplies them. Touch the corners. A wall costs the multiplier.
+- **Gymkhana**. One task after the other against the clock. Follow the arrow. Every cone adds two seconds.
 
 ## Garage
 

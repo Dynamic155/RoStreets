@@ -39,12 +39,13 @@ function RecordsRoom.build(menu: any, tools: any)
 	Kit.panel(own, 0, 0, W, 474)
 	local values = {}
 	local half = math.ceil(#Records.stats / 2)
+	local each = math.floor(452 / half)
 	for i, stat in Records.stats do
-		local x, y = 26 + (i - 1) // half * 396, 14 + (i - 1) % half * 50
-		Style.words(own, stat.name, 21, Style.bold, Style.chalk, x, y + 6, 250, { ZIndex = 4 })
-		values[i] = Style.words(own, "", 23, Style.bold, Style.accent, x, y + 5, 372, { TextXAlignment = Kit.RIGHT, ZIndex = 4 })
+		local x, y = 26 + (i - 1) // half * 396, 11 + (i - 1) % half * each
+		Style.words(own, stat.name, 21, Style.bold, Style.chalk, x, y + 4, 250, { ZIndex = 4 })
+		values[i] = Style.words(own, "", 23, Style.bold, Style.accent, x, y + 3, 372, { TextXAlignment = Kit.RIGHT, ZIndex = 4 })
 		if i % half ~= 0 and i < #Records.stats then
-			Kit.rule(own, x, y + 45, 372)
+			Kit.rule(own, x, y + each - 5, 372)
 		end
 	end
 

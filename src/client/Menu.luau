@@ -435,11 +435,11 @@ local function buildMain(self: any)
 end
 
 -- What kind of run: a card for each, and one button.
-local ICONS: { [string]: string } = { Endless = "endless", Highway = "lanes", Clock = "clock", Chase = "police" }
+local ICONS: { [string]: string } = { Endless = "endless", Highway = "lanes", Clock = "clock", Chase = "police", Drift = "wheels", Gymkhana = "checkers" }
 local function buildPlay(self: any)
 	local on = screen(self, "Play", { title = "Play", more = "Choose a run", keys = { { { "<", ">" }, "Choose" }, { { "Enter" }, "Start" }, { { "B" }, "Back" } }, shade = 0.6 })
-	local place = corner(self, on, 0.5, 1, 1180, 400)
-	local W, H, GAP = 266, 196, 14
+	local place = corner(self, on, 0.5, 1, 1180, 440)
+	local W, H, GAP, ROW = 359, 124, 14, 3
 	on.at, on.cards = 0, {}
 	local choose: (number, boolean?) -> ()
 	local function start()
@@ -447,12 +447,12 @@ local function buildPlay(self: any)
 		self:drive(Modes.list[on.at].id)
 	end
 	for i, mode in Modes.list do
-		local card = Style.make("TextButton", place, { Position = UDim2.fromOffset(37 + (i - 1) * (W + GAP), 72), Size = UDim2.fromOffset(W, H), ZIndex = 3 })
+		local card = Style.make("TextButton", place, { Position = UDim2.fromOffset(37 + (i - 1) % ROW * (W + GAP), 62 + (i - 1) // ROW * (H + GAP)), Size = UDim2.fromOffset(W, H), ZIndex = 3 })
 		local fill = Shapes.panel(card, Style.ink, 20, { Size = UDim2.fromScale(1, 1), ZIndex = 3 })
 		local edge = Shapes.panel(card, Style.line, 20, { Size = UDim2.fromScale(1, 1), ZIndex = 3 }, 1.5)
-		local icon = Kit.icon(card, ICONS[mode.id], W / 2 - 42, 18, 84, Style.accent, { ZIndex = 4 })
-		local name = Style.heavy(Style.words(card, mode.name:upper(), 34, Style.bold, Style.chalk, 0, 110, W, { TextXAlignment = Kit.CENTER, ZIndex = 4 }), 0.9)
-		local note = Style.words(card, mode.note, 21, Style.text, Style.grey, 0, 150, W, { TextXAlignment = Kit.CENTER, ZIndex = 4 })
+		local icon = Kit.icon(card, ICONS[mode.id], 24, 26, 72, Style.accent, { ZIndex = 4 })
+		local name = Style.heavy(Style.words(card, mode.name:upper(), 33, Style.bold, Style.chalk, 116, 26, W - 124, { ZIndex = 4 }), 0.9)
+		local note = Style.words(card, mode.note, 21, Style.text, Style.grey, 116, 66, W - 124, { ZIndex = 4 })
 		card.MouseEnter:Connect(function()
 			choose(i)
 		end)
@@ -481,8 +481,8 @@ local function buildPlay(self: any)
 		end
 	end
 	choose(1, true)
-	Kit.button(place, "Start", 877, 284, 266, 50, "main", start)
-	Kit.button(place, "How to play", 37, 288, 200, 42, "quiet", function()
+	Kit.button(place, "Start", 877, 338, 266, 50, "main", start)
+	Kit.button(place, "How to play", 37, 342, 200, 42, "quiet", function()
 		Sounds.play("click")
 		self:go("Guide")
 	end)
@@ -494,7 +494,7 @@ local function buildPlay(self: any)
 		Motion.push(cards, 1)
 	end
 	function on.key(key: Enum.KeyCode)
-		local way = Kit.side(key) + Kit.way(key)
+		local way = Kit.side(key) + Kit.way(key) * ROW
 		if way ~= 0 then
 			choose((on.at - 1 + way) % #Modes.list + 1)
 		elseif Kit.isTake(key) then

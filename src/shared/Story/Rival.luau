@@ -13,12 +13,13 @@ local ASIDE = 5.5 -- m/s, the most it moves sideways
 local LOOK = 110 -- m
 local BESIDE = 2.15 -- m between the middles of two cars that pass each other
 local HALF = 2.3
+local SIDE = 9.5 -- m/s2 they take a bend with
 
 -- pace: m/s when they are level. way: where it stands, m from the beginning of the road. side: which side of the road.
 function Rival.new(first: Route.Piece, leftHand: boolean, pace: number, way: number)
 	return setmetatable({
 		piece = first, nextPiece = Route.next(first.exits[1], leftHand), leftHand = leftHand, s = way, way = way, d = 0, sideways = 0, v = 0, a = 0, pace = pace,
-		x = 0, y = 0, z = 0, h = 0, yaw = 0, isOff = false, lanes = {} :: { number }, thinkIn = 0, aim = 0, blocked = math.huge, blockedV = 0,
+		x = 0, y = 0, z = 0, h = 0, yaw = 0, isOff = false, lanes = {} :: { number }, thinkIn = 0, aim = 0, bend = 99, blocked = math.huge, blockedV = 0,
 	}, Rival)
 end
 export type Rival = typeof(Rival.new(nil :: any, true, 1, 0))
@@ -55,6 +56,37 @@ local function spot(self: Rival, x: number, z: number): (number?, number)
 		return piece.path.length - self.s + s, d
 	end
 	return nil, 0
+end
+
+-- As fast as the bends ahead let anybody go, m/s.
+local function bendOf(self: Rival): number
+	local piece, s = self.piece, self.s
+	local before: number? = nil
+	local most = 99
+	for i = 0, 4 do
+		local at = s + i * 14
+		if at > piece.path.length then
+			if piece == self.nextPiece then
+				break
+			end
+			s -= piece.path.length
+			at -= piece.path.length
+			piece, before = self.nextPiece, nil
+			if at > piece.path.length then
+				break
+			end
+		end
+		local _, _, _, h = Shapes.at(piece.path, at, 0)
+		if before then
+			local turn = math.abs(h - before) / 14 -- rad for every metre
+			if turn > 1e-4 then
+				-- Further away there is still time to brake.
+				most = math.min(most, math.sqrt(SIDE / turn + 2 * STOP * 0.6 * (i - 1) * 14))
+			end
+		end
+		before = h
+	end
+	return most
 end
 
 -- ahead: how far in front of them the player is, m. cars: in traffic, with the player's own among them.
@@ -110,9 +142,10 @@ function Rival.step(self: Rival, dt: number, ahead: number, cars: { any })
 			end
 		end
 		self.aim = best
+		self.bend = bendOf(self)
 	end
 	-- Lets the other one catch up a little, and tries harder from behind.
-	local wanted = self.pace * (1 + math.clamp(ahead / 170, -0.2, 0.2))
+	local wanted = math.min(self.pace * (1 + math.clamp(ahead / 170, -0.2, 0.2)), self.bend)
 	if self.blocked < 60 then
 		wanted = math.min(wanted, math.max(self.blockedV + (self.blocked - 7) * 0.7, 0))
 	end
@@ -150,6 +183,11 @@ function Rival.place(self: Rival, dt: number)
 		self.yaw = turn / dt
 	end
 	self.x, self.y, self.z, self.h = p.x, p.y, p.z, p.heading
+end
+
+-- The stretch after this one, straight on.
+function Rival.after(piece: Route.Piece, leftHand: boolean): Route.Piece
+	return Route.next(piece.exits[1], leftHand)
 end
 
 return Rival

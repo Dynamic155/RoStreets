@@ -301,8 +301,8 @@ function ScoreHud.show(self: any, score: any, title: string, pay: () -> any)
 		return
 	end
 	self.number.Text = string.format("Job card %04d", answer.runs or 1)
-	self.record.Text = if answer.isBest then "Best run yet" elseif answer.kind == "Clock" then string.format("Furthest %.1f km", answer.clock / 1000) elseif answer.kind == "Chase" then `Longest chase {Style.time(answer.chase)}` elseif answer.kind == "Highway" then `Best on the highway {Style.count(answer.highway)}` else `Best run {Style.count(answer.best)}`
-	self.balance.Text = `You have ${Style.count(answer.cash)}` .. (if (answer.more or 1) > 1 then string.format("   paid x%g", answer.more) else "")
+	self.record.Text = if answer.isBest then "Best run yet" elseif answer.kind == "Clock" then string.format("Furthest %.1f km", answer.clock / 1000) elseif answer.kind == "Chase" then `Longest chase {Style.time(answer.chase)}` elseif answer.kind == "Drift" then `Best drift run {Style.count(answer.loop)}` elseif answer.kind == "Gymkhana" then (if answer.yard > 0 then string.format("Best time %d:%04.1f", answer.yard // 60, answer.yard % 60) else "No time yet") elseif answer.kind == "Highway" then `Best on the highway {Style.count(answer.highway)}` else `Best run {Style.count(answer.best)}`
+	self.balance.Text = `You have ${Style.count(answer.cash)}` .. (if (answer.more or 1) > 1 then string.format("   paid x%g", answer.more) else "") .. (if (answer.prizes or 0) > 0 then `   ${Style.count(answer.prizes)} from racing` else "")
 	self.cash.Text = `+${Style.count(answer.earned)}`
 	self.press.Scale = 1.7
 	task.delay(0.1, function()

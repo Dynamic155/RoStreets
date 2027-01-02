@@ -108,6 +108,21 @@ end
 -- ---------------------------------------------------------------- Work, and what fell off a truck
 props.Barrel = { bit("Can", { 0.58, 0.95 }, { 0, 0.475, 0 }, ORANGE, { bit = 1 }), bit("Can", { 0.6, 0.14 }, { 0, 0.68, 0 }, WHITE, { bit = 1 }), bit("Can", { 0.6, 0.14 }, { 0, 0.36, 0 }, WHITE, { bit = 1 }) }
 props.Drum = { bit("Can", { 0.58, 0.88 }, { 0, 0.44, 0 }, BLUE, { bit = 1, material = "Metal" }), bit("Can", { 0.6, 0.05 }, { 0, 0.6, 0 }, STEEL, { bit = 1 }), bit("Can", { 0.6, 0.05 }, { 0, 0.28, 0 }, STEEL, { bit = 1 }) }
+-- A cone of plain parts, for the courses.
+props.CourseCone = {
+	bit("Block", { 0.4, 0.04, 0.4 }, { 0, 0.02, 0 }, DARK, { bit = 1 }), bit("Can", { 0.28, 0.2 }, { 0, 0.14, 0 }, ORANGE, { bit = 1 }), bit("Can", { 0.21, 0.18 }, { 0, 0.33, 0 }, WHITE, { bit = 1 }),
+	bit("Can", { 0.15, 0.18 }, { 0, 0.51, 0 }, ORANGE, { bit = 1 }), bit("Can", { 0.09, 0.12 }, { 0, 0.66, 0 }, ORANGE, { bit = 1 }),
+}
+-- Which way a corner goes, for whoever looks at its front.
+for name, way in { TurnRight = -1, TurnLeft = 1 } :: { [string]: number } do
+	local list = { bit("Block", { 0.07, 1.0, 0.07 }, { -0.5, 0.5, 0 }, STEEL, { bit = 1 }), bit("Block", { 0.07, 1.0, 0.07 }, { 0.5, 0.5, 0 }, STEEL, { bit = 1 }), bit("Block", { 1.9, 0.66, 0.05 }, { 0, 1.15, 0.03 }, DARK, { bit = 1 }) }
+	for i = -1, 1 do
+		for _, up in { -1, 1 } do
+			table.insert(list, bit("Block", { 0.36, 0.11, 0.03 }, { i * 0.58, 1.15 + up * 0.11, 0.06 }, YELLOW, { bit = 1, turn = { 0, 0, -45 * up * way } }))
+		end
+	end
+	props[name] = list
+end
 props.BoxA = { bit("Block", { 0.6, 0.45, 0.5 }, { 0, 0.225, 0 }, CARD, { bit = 1 }), bit("Block", { 0.61, 0.46, 0.08 }, { 0, 0.225, 0 }, CREAM, { bit = 1 }) }
 props.BoxB = { bit("Block", { 0.85, 0.7, 0.7 }, { 0, 0.35, 0 }, { 164, 122, 78 }, { bit = 1 }), bit("Block", { 0.86, 0.71, 0.1 }, { 0, 0.35, 0 }, CREAM, { bit = 1 }) }
 props.BoxC = { bit("Block", { 0.75, 0.6, 0.6 }, { 0, 0.3, 0 }, WOOD, { bit = 1, material = "WoodPlanks" }), bit("Block", { 0.78, 0.09, 0.63 }, { 0, 0.5, 0 }, { 104, 74, 46 }, { bit = 1 }), bit("Block", { 0.78, 0.09, 0.63 }, { 0, 0.1, 0 }, { 104, 74, 46 }, { bit = 1 }) }
@@ -163,6 +178,7 @@ Kit.breaks = {
 	PaperStandA = { wide = 0.25, long = 0.25, weight = 0.008 }, PaperStandB = { wide = 0.25, long = 0.25, weight = 0.008 }, PaperStandC = { wide = 0.25, long = 0.25, weight = 0.008 },
 	CrateStack = { wide = 0.75, long = 0.3, weight = 0.015 }, Mailbox = { wide = 0.2, long = 0.25, weight = 0.006 }, PalletStack = { wide = 0.6, long = 0.5, weight = 0.02 },
 	Barrel = { wide = 0.3, long = 0.3, weight = 0.006 }, Drum = { wide = 0.3, long = 0.3, weight = 0.012 }, BoxA = { wide = 0.3, long = 0.25, weight = 0.002 }, BoxB = { wide = 0.42, long = 0.35, weight = 0.003 }, BoxC = { wide = 0.38, long = 0.3, weight = 0.006 }, ArrowBoard = { wide = 1, long = 0.4, weight = 0.02 },
+	CourseCone = { wide = 0.18, long = 0.18, weight = 0.001 }, TurnRight = { wide = 0.95, long = 0.08, weight = 0.01 }, TurnLeft = { wide = 0.95, long = 0.08, weight = 0.01 },
 	Post = { wide = 0.06, long = 0.06, weight = 0.002 }, HayRoll = { wide = 0.65, long = 0.75, weight = 0.03 }, HayStack = { wide = 1.2, long = 0.6, weight = 0.03 }, Scarecrow = { wide = 0.7, long = 0.15, weight = 0.008 }, SmallBoard = { wide = 0.75, long = 0.1, weight = 0.01 },
 	Cone = { wide = 0.18, long = 0.18, weight = 0.001 }, Bin = { wide = 0.25, long = 0.25, weight = 0.012 }, Hydrant = { wide = 0.15, long = 0.15, weight = 0.02, isWet = true }, Bench = { wide = 0.9, long = 0.3, weight = 0.02 }, Planter = { wide = 0.9, long = 0.4, weight = 0.03 },
 	-- These are seen from afar, and stay up until somebody comes along.

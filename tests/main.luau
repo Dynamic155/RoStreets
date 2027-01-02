@@ -40,7 +40,7 @@ local stand = {
 	end },
 	Hud = { new = function() return blank({ help = {}, telemetry = {}, say = function(_, text) table.insert(said, text) end }) end },
 	Runs = { new = function() return blank({ state = "Driving", board = { board = {}, reset = function() end }, isLocked = function() return false end }) end },
-	ModeHud = { new = function() return blank() end },  NightHud = { new = function(on) local b = blank() b.on = on return b end }, EventHud = { new = function() return blank({ folder = {}, age = 0 }) end }, Controls = { touch = false, read = function() return keys end },
+	ModeHud = { new = function() return blank() end }, RaceHud = { new = function() return blank() end }, CourseHud = { new = function() return blank() end },  NightHud = { new = function(on) local b = blank() b.on = on return b end }, EventHud = { new = function() return blank({ folder = {}, age = 0 }) end }, Controls = { touch = false, read = function() return keys end, shown = function() return "H" end },
 	Sky = blank({ NIGHT = 2, time = 0, names = { [0] = "Day", "Sunset", "Night", "Morning" } }),
 	SpeedEffects = { new = function() return blank() end }, Rain = blank({ rain = 0, outside = 0, wet = 0, grip = function() return 1 end, pay = function() return 1 end }), CarSounds = { new = function(vehicle) return blank({ vehicle = vehicle }) end },
 	Deliveries = { new = function() return blank() end }, PartyHud = { new = function() return blank() end }, Market = blank(), Progress = blank(), World = blank(), TrafficView = blank(), TrafficSounds = blank(), AdminMenu = { new = function() return blank({ on = {}, isAdmin = true }) end }, Radio = blank(),

@@ -4,7 +4,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Offers = require(Shared.Garage.Offers)
+local Drift = require(Shared.Scoring.Drift)
+local Gymkhana = require(Shared.Scoring.Gymkhana)
 local Modes = require(Shared.Scoring.Modes)
+local Racers = require(Shared.Scoring.Racers)
 local Score = require(Shared.Scoring.Score)
 local Save = require("./Save")
 
@@ -47,7 +50,9 @@ function Runs.start()
 		end
 		total = math.min(total, Score.most(seconds))
 		local more = Offers.pay(record.garage.passes)
-		local earned = math.floor(Score.cash(total) * more + 0.001)
+		-- And for the races won on the way, if there was time for so many.
+		local prizes, races = Racers.pay(sent.beaten, seconds, metres)
+		local earned = math.floor((Score.cash(total) + (prizes or 0)) * more + 0.001)
 		if sent.kind == Modes.STORY then
 			return nil -- those are paid for by the job, see Story
 		end
@@ -56,11 +61,20 @@ function Runs.start()
 		-- Only an ordinary run counts for the best and the longest. The others have records of their own.
 		local kind = if Modes.isKnown(sent.kind) then sent.kind else Modes.ENDLESS
 		local isEndless = kind == Modes.ENDLESS
+		-- Points of a drift run, or seconds of gymkhana; 0 when it was not driven to the end.
+		local mark = number(sent.mark, 1e7)
+		if kind == Modes.DRIFT and not Drift.isPlausible(mark, seconds) or kind == Modes.GYMKHANA and not Gymkhana.isPlausible(mark, seconds) then
+			mark = 0
+		end
 		local isBest = false
 		if isTest then
 			isBest = false
 		elseif kind == Modes.CLOCK then
 			isBest = metres > record.clock
+		elseif kind == Modes.DRIFT then
+			isBest = mark > record.loop
+		elseif kind == Modes.GYMKHANA then
+			isBest = mark > 0 and (record.yard == 0 or mark < record.yard)
 		elseif kind == Modes.HIGHWAY then
 			isBest = total > record.highway
 		elseif kind == Modes.CHASE then
@@ -75,6 +89,7 @@ function Runs.start()
 			end
 			r.earned += earned
 			r.runs += 1
+			r.races += races
 			r.metres += metres
 			r.seconds += number(sent.seconds, seconds)
 			r.wrecks += if sent.isWreck == true then 1 else 0
@@ -91,6 +106,10 @@ function Runs.start()
 				r.highway = math.max(r.highway, math.floor(total))
 			elseif kind == Modes.CLOCK then
 				r.clock = math.max(r.clock, metres)
+			elseif kind == Modes.DRIFT then
+				r.loop = math.max(r.loop, math.floor(mark))
+			elseif kind == Modes.GYMKHANA then
+				r.yard = if isBest then mark else r.yard
 			else
 				r.chase = math.max(r.chase, number(sent.seconds, seconds))
 				r.escapes += math.floor(number(sent.escapes, seconds / 20))
@@ -106,7 +125,7 @@ function Runs.start()
 				slings = math.floor(number(sent.slings, seconds)), sideways = number(sent.sideways, seconds), against = number(sent.against, seconds), combo = number(sent.combo, 8), earned = earned,
 			})
 		end
-		return { earned = earned, cash = record.cash, best = record.best, kind = kind, highway = record.highway, clock = record.clock, chase = record.chase, isBest = isBest, runs = record.runs, more = more }
+		return { earned = earned, cash = record.cash, best = record.best, kind = kind, highway = record.highway, clock = record.clock, chase = record.chase, loop = record.loop, yard = record.yard, isBest = isBest, races = races, prizes = math.floor((prizes or 0) * more + 0.001), runs = record.runs, more = more }
 	end
 end
 
