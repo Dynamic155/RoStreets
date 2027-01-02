@@ -53,12 +53,16 @@ Reports.start()
 Rooms.start()
 Runs.onPaid = Rooms.share
 Runs.onRun = Rewards.run
-Rooms.onWin = Rewards.check
+Rooms.onWin = function(player)
+	if _G.Earnaldo then _G.Earnaldo.milestone(player, "Won a race") end
+	Rewards.check(player)
+end
 Jobs.onDone = function(player, earned)
 	local record = Save.get(player)
 	if record then
 		Metrics.cash(player, earned, record.cash, "Gameplay", "Delivery")
 	end
+	if _G.Earnaldo then _G.Earnaldo.milestone(player, "Made a delivery") end
 	Rewards.check(player)
 end
 Story.onDone = function(player, earned, job)
@@ -66,6 +70,7 @@ Story.onDone = function(player, earned, job)
 	if record then
 		Metrics.cash(player, earned, record.cash, "Gameplay", `Night Shift {job}`)
 	end
+	if _G.Earnaldo then _G.Earnaldo.milestone(player, "Did a Night Shift job") end
 	Rewards.check(player)
 end
 Shop.onBuy = function(player, id, price)
@@ -74,6 +79,11 @@ Shop.onBuy = function(player, id, price)
 		local isCar = record.garages[id] ~= nil
 		Metrics.step(player, if isCar then "Bought a car" else "Bought a part")
 		Metrics.cash(player, -price, record.cash, "Shop", id)
+		if isCar then
+			if _G.Earnaldo then _G.Earnaldo.milestone(player, "Bought a car") end
+		else
+			if _G.Earnaldo then _G.Earnaldo.milestone(player, "Bought a part") end
+		end
 	end
 	Rewards.check(player)
 end

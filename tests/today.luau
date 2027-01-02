@@ -129,6 +129,8 @@ Rewards.join(player)
 check("and is given something for coming", record.cash == 1750 and record.streak == 1 and told[1].news[1].kind == "gift" and funnel[1] == "1Joined")
 Rewards.join(player)
 check("once a day", record.cash == 1750)
+local marks = {}
+_G.Earnaldo = { milestone = function(who, name) if who == player then table.insert(marks, name) end end }
 onLesson(player, "Set off") onLesson(player, "Set off") onLesson(player, "nonsense") onLesson(player, 5)
 onLesson(player, "First drive done")
 check("the first drive pays", record.cash == 2750 and record.lesson == 1 and told[#told].news[1].kind == "lesson")
@@ -139,6 +141,8 @@ check("the way of a new player is counted in order", table.concat(funnel, ",") =
 for _, badge in Badges.list do badge.badge = 1000 + #badge.id * 7 + badge.goal end
 Save.change(player, function(r) r.runs, r.misses = 1, 120 end)
 Rewards.run(player, { runs = 1, total = 5, metres = 800, seconds = 60, misses = 0, slings = 0, sideways = 0, against = 0, combo = 2, earned = 0 })
+check("a test service, if there is one, hears of both", table.concat(marks, ",") == "Finished first drive,First run paid", table.concat(marks, ","))
+_G.Earnaldo = nil
 check("badges are handed out with their cash", record.badges.first and record.badges.shave and record.cash == 2750 + 250 + 750, record.cash)
 task.wait(0.1)
 local n = 0 for _ in awarded do n += 1 end

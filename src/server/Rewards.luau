@@ -141,6 +141,9 @@ function Rewards.run(player: Player, happened: { [string]: number })
 	Metrics.count(player, "Run seconds", happened.seconds)
 	if record then
 		Metrics.cash(player, happened.earned, record.cash, "Gameplay", "Run")
+		if record.runs == 1 then
+			if _G.Earnaldo then _G.Earnaldo.milestone(player, "First run paid") end
+		end
 	end
 	Rewards.count(player, happened)
 end
@@ -199,6 +202,8 @@ function Rewards.start()
 			end)
 			if isDone then
 				Metrics.step(player, step)
+				-- For play tests: tells the test service, if its script is in the place. Without it these lines do nothing.
+				if _G.Earnaldo then _G.Earnaldo.milestone(player, "Finished first drive") end
 				hand(player, { { kind = "lesson", name = "You know how it goes", cash = Rewards.LESSON } }, "Gameplay")
 			end
 		elseif seenSteps[player] < 20 then
