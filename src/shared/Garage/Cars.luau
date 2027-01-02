@@ -5,6 +5,7 @@
 local Cargo = require("../Vehicle/Cargo")
 local Settings = require("../Vehicle/Settings")
 local FleetSettings = require("../Vehicle/FleetSettings")
+local Fits = require("./Fits")
 local Fleet = require("./Fleet")
 
 type Parts = { [string]: string }
@@ -159,6 +160,14 @@ for _, one in REST do
 			elseif at.mid then { live = false, box = v(0, at.bottom + 0.12, at.axles[2] + 0.55) }
 			else { live = false, box = v(0, at.bottom + 0.02, at.axles[1] - 0.72), middle = v(0, at.bottom + 0.02, -0.55) },
 	} :: any)
+end
+
+-- Rubber, gearbox and steering are the same goods for every car.
+for _, car in Cars.list do
+	local build = car.settings
+	car.settings = function(parts)
+		return Fits.apply(build(parts), parts)
+	end
 end
 
 function Cars.find(id: any): Car

@@ -26,6 +26,7 @@ local SettingsRoom = require("./SettingsRoom")
 local ShopRoom = require("./ShopRoom")
 local Shapes = require("./Shapes")
 local StoryRoom = require("./StoryRoom")
+local Wear = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Garage.Wear)
 local TodayRoom = require("./TodayRoom")
 local UpdateCard = require("./UpdateCard")
 local TuneRoom = require("./TuneRoom")
@@ -386,7 +387,38 @@ local function buildMain(self: any)
 	Style.words(low, "CURRENT VEHICLE", 18, Style.bold, Style.chalk, 124, 4, 252, { ZIndex = 3 })
 	on.car = Style.heavy(Style.words(low, "", 36, Style.bold, Style.chalk, 120, 20, 290, { ZIndex = 3 }), 1)
 	Style.make("Frame", low, { Position = UDim2.fromOffset(106, 63), Size = UDim2.fromOffset(278, 2), BackgroundColor3 = Style.accent, ZIndex = 3 })
+	-- How she is doing, over her name, and what can be done about it.
+	on.state = Style.words(low, "", 21, Style.bold, Style.tape, 124, -84, 270, { ZIndex = 3 })
+	local function mend(isFree: boolean)
+		if on.isMending then
+			return
+		end
+		on.isMending = true
+		task.spawn(function()
+			local isDone = self.stock:repair(isFree)
+			on.isMending = false
+			Sounds.play(if isDone then "fit" else "no", nil, 0.7)
+			self:count()
+			on.look()
+		end)
+	end
+	on.fix = Kit.button(low, "", 106, -54, 166, 38, "quiet", function()
+		mend(false)
+	end)
+	on.free = Kit.button(low, "Used, free", 280, -54, 124, 38, "quiet", function()
+		mend(true)
+	end)
+	function on.look()
+		local stock = self.stock
+		local tires, engine = stock:repairCost()
+		local cost = tires + engine
+		on.state.Text = Wear.words(stock.garage.wear):upper()
+		on.state.Visible = on.state.Text ~= ""
+		on.fix.press.Visible, on.free.press.Visible = cost > 0, Wear.isPoor(stock.garage.wear)
+		on.fix.set(`Repair ${Style.count(cost)}`, stock.cash >= cost)
+	end
 	function on.open()
+		on.look()
 		on.car.Text = string.upper((string.gsub(Cars.find(self.stock.garage.car).name, "^The ", "")))
 		local room = if self.party then self.party.room else nil
 		on.code.set(if room then room.code else "")

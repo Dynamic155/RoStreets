@@ -50,6 +50,7 @@ export type Gearbox = {
 	finalDrive: number,
 	shiftUpRpm: number,
 	shiftDownRpm: number,
+	cut: number?, -- s without full power between two gears
 }
 
 export type Vehicle = {

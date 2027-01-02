@@ -162,7 +162,7 @@ function Coach.haunt(self: any, dt: number, show: Show?, me: any, place: (number
 	}
 	for i, piece in ghosts do
 		piece.Color = if i > 2 then Style.red else color
-		piece.Transparency = 1 - self.seen * (if i > 2 then 0.95 elseif i == 2 then 0.34 else 0.5)
+		piece.Transparency = 1 - self.seen * (if i > 2 then 0.5 elseif i == 2 then 0.12 else 0.18)
 		piece.CFrame = if self.seen > 0.01 then frame * offsets[i] else OUT_OF_SIGHT
 	end
 end

@@ -106,7 +106,7 @@ function Drive.change(self: Drive, way: number, speed: number): boolean
 		return false
 	end
 	self.gear = to
-	self.cut = if to > 1 then SHIFT_CUT else 0
+	self.cut = if to > 1 then self.gearbox.cut or SHIFT_CUT else 0
 	return true
 end
 
@@ -135,7 +135,7 @@ local function shift(self: Drive, wheels: Wheels, driftIntent: number, dt: numbe
 		self.gear += 1
 		self.shiftTimer = SHIFT_DELAY
 		-- Sideways there is no such pause, or it would end the slide.
-		self.cut = if driftIntent > 0 then 0 else SHIFT_CUT
+		self.cut = if driftIntent > 0 then 0 else self.gearbox.cut or SHIFT_CUT
 	elseif self.gear > 1 and roadRpm < g.shiftDownRpm then
 		self.gear -= 1
 		self.shiftTimer = SHIFT_DELAY

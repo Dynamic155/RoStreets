@@ -7,6 +7,7 @@ local Cars = require(Shared.Garage.Cars)
 local Catalog = require(Shared.Garage.Catalog)
 local Options = require(Shared.Garage.Options)
 local Setup = require(Shared.Garage.Setup)
+local Wear = require(Shared.Garage.Wear)
 local Save = require("./Save")
 
 local Shop = {}
@@ -79,6 +80,32 @@ local actions: { [string]: (Save.Record, any, any) -> boolean } = {
 		record.garage.setup = Setup.read(setup)
 		return true
 	end,
+	-- What the driving has done to a car. id: which one, since it may have been swapped by now.
+	wear = function(record, id, wear)
+		local garage = if type(id) == "string" then record.garages[id] else nil
+		if garage then
+			garage.wear = Wear.more(garage.wear, wear)
+		end
+		return garage ~= nil
+	end,
+	repair = function(record)
+		local garage, car = record.garage, Cars.find(record.car)
+		local tires, engine = Wear.cost(garage.wear, car.price, car.pass ~= nil)
+		if record.cash < tires + engine then
+			return false
+		end
+		record.cash -= tires + engine
+		garage.wear = Wear.read(nil)
+		return true
+	end,
+	-- For whoever has no money, or none to spare.
+	patch = function(record)
+		if not Wear.isPoor(record.garage.wear) then
+			return false
+		end
+		record.garage.wear = Wear.patch(record.garage.wear)
+		return true
+	end,
 	settings = function(record, settings)
 		record.settings = Options.read(settings)
 		return true
@@ -107,8 +134,8 @@ function Shop.start()
 		if not record then
 			return nil
 		end
-		if ok and (action == "buy" or action == "buyCar") then
-			Shop.onBuy(player, a, before - record.cash)
+		if ok and (action == "buy" or action == "buyCar" or action == "repair") then
+			Shop.onBuy(player, if action == "repair" then "repair" else a, before - record.cash)
 		end
 		if action == "buyCar" or action == "drive" then
 			Shop.onDrive(player)

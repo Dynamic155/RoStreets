@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local Burst = require("./Burst")
+local Kit = require("./Kit")
 local Motion = require("./Motion")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
@@ -48,7 +49,7 @@ function ScoreHud.new(onAgain: () -> (), onGarage: () -> ())
 
 	-- How the run went.
 	local card = Style.make("Frame", gui, {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(PAGE + 72, 640), BackgroundTransparency = 1, Visible = false,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(PAGE + 72, 676), BackgroundTransparency = 1, Visible = false,
 	})
 	Style.fit(gui, card)
 	Style.sheet(card)
@@ -100,9 +101,20 @@ function ScoreHud.new(onAgain: () -> (), onGarage: () -> ())
 		garage.TextColor3 = Style.chalk
 	end)
 	garage.Activated:Connect(onGarage)
+	-- What the run has done to the car, and two ways out of it.
+	local state = Style.words(card, "", 17, Style.bold, Style.tape, 36, 620, 220)
+	local board_: any = nil
+	local pay_ = Kit.button(card, "", 236, 576, 240, 36, "quiet", function()
+		board_:mend(false)
+	end, { Visible = false })
+	local free_ = Kit.button(card, "", 236, 620, 240, 32, "quiet", function()
+		board_:mend(true)
+	end, { Visible = false })
 
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-	return setmetatable({
+	board_ = setmetatable({
+		state = state, payFix = pay_, freeFix = free_, isMending = false,
+		offer = nil :: any, onMend = nil :: any, -- from Main: what there is to repair, and doing it
 		gui = gui, board = board, total = total, combo = combo, grow = grow, times = times, fuse = fuse,
 		popups = popups, nextPopup = 1, shown = 0, lastCombo = 1,
 		goal = goal, goalText = goalText, goalFill = goalFill, wants = nil :: any, goalIn = 0,
@@ -110,6 +122,43 @@ function ScoreHud.new(onAgain: () -> (), onGarage: () -> ())
 		report = 0, -- counts reports, so that an old one stops when a new one opens
 		isMph = false,
 	}, ScoreHud)
+	return board_
+end
+
+local function offered(self: any): any
+	local ask: () -> any = self.offer
+	return if self.onMend then ask() else nil
+end
+
+-- What there is to repair, once the money is in. offer: words, cost, canPay, isPoor.
+function ScoreHud.look(self: any)
+	local offer = offered(self)
+	self.state.Text = if offer then offer.words else ""
+	self.payFix.press.Visible = offer ~= nil and offer.cost > 0
+	self.freeFix.press.Visible = offer ~= nil and offer.isPoor
+	if offer then
+		local key = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then "" else "   F"
+		self.payFix.set(`Repair ${Style.count(offer.cost)}{if offer.canPay then key else ""}`, offer.canPay)
+		self.freeFix.set(`Used tires, free{if offer.canPay then "" else key}`, true)
+	end
+end
+
+-- isFree: nil for whichever can be had.
+function ScoreHud.mend(self: any, isFree: boolean?)
+	local offer = offered(self)
+	if not self.card.Visible or not offer or self.isMending then
+		return
+	end
+	local free = if isFree == nil then not offer.canPay and offer.isPoor else isFree
+	if if free then not offer.isPoor else not offer.canPay or offer.cost <= 0 then
+		Sounds.play("no", nil, 0.5)
+		return
+	end
+	self.isMending = true
+	local isDone = self.onMend(free)
+	self.isMending = false
+	Sounds.play(if isDone then "fit" else "no", nil, 0.7)
+	self:look()
 end
 
 local COLORS: { [string]: Color3 } = {
@@ -211,6 +260,7 @@ function ScoreHud.show(self: any, score: any, title: string, pay: () -> any)
 	for _, row in self.rows do
 		row.value.Text = ""
 	end
+	self.state.Text, self.payFix.press.Visible, self.freeFix.press.Visible = "", false, false
 	self.card.Visible = true
 	Motion.land(self.card)
 
@@ -245,6 +295,7 @@ function ScoreHud.show(self: any, score: any, title: string, pay: () -> any)
 	if isOld() then
 		return
 	end
+	self:look()
 	if not answer then
 		self.record.Text = "Could not be paid out"
 		return

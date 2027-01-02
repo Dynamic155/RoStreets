@@ -19,6 +19,8 @@ local RobloxBody = require(Shared.RobloxBody)
 local Banks = require(Shared.Vehicle.Banks)
 local Settings = require(Shared.Vehicle.Settings)
 local Setup = require(Shared.Garage.Setup)
+local Fits = require(Shared.Garage.Fits)
+local Wear = require(Shared.Garage.Wear)
 local Vehicle = require(Shared.Vehicle.Vehicle)
 local Units = require(Shared.Units)
 local Config = require(Shared.Config)
@@ -116,11 +118,12 @@ local function lay(name: string, newSeed: number, isLeft: boolean, serial: numbe
 	traffic = TrafficView.new(road, newSeed, busy, serial)
 	wireTraffic()
 end
+local stock: any = nil
 if ownSeed then
 	ground = function(x: number, z: number): (number, number, number)
 		-- Less of it to hold on to in the wet.
 		local height, grip, rolling = world:ground(x, z)
-		return height, grip * Extras.grip(rolling), rolling
+		return height, Fits.hold(stock.garage.parts.rubber, grip, Extras.grip(rolling)), rolling
 	end
 	lay("own", ownSeed, ownLeft, nil, nil, nil, nil, function(share)
 		Progress.step("Laying the road", 0.10, 0.42, share)
@@ -128,7 +131,7 @@ if ownSeed then
 	World.warm()
 end
 Progress.step("Looking up your garage", 0.42, 0.46)
-local stock = Stock.new()
+stock = Stock.new()
 Style.setAccent(stock.settings.accent or 0)
 -- The opening film, for whoever has not seen it and does not start on the road. It is built after all the rest.
 local film: any = nil
@@ -327,6 +330,29 @@ task.delay(1, function()
 	end)
 end)
 
+-- The gearbox and the wear, for a car that is new or settings that are. With friends everybody's car wears.
+local function fitDriver()
+	local set = stock.settings
+	local wears = set.wear == 1 or isOut
+	vehicle.drive.isManual, vehicle.drive.wears = set.gearbox == 1, wears
+	for _, wheel in vehicle.wheels do
+		wheel.tire.wears = wears
+	end
+	-- It is as worn as it was when it was last parked.
+	local wear = if wears then stock.garage.wear else Wear.read(nil)
+	vehicle.drive.health = 1 - wear.engine
+	for i, axle in vehicle.axles do
+		axle.left.tire.wear, axle.right.tire.wear = if i == 1 then wear.front else wear.rear, if i == 1 then wear.front else wear.rear
+	end
+end
+-- What the car has been through, for the garage to remember.
+local function keepWear()
+	if stock.car ~= rig.spec.id or menu and menu:isOpen() then
+		return
+	end
+	local front, rear = vehicle.axles[1], vehicle.axles[#vehicle.axles]
+	stock:wearOut({ front = math.max(front.left.tire.wear, front.right.tire.wear), rear = math.max(rear.left.tire.wear, rear.right.tire.wear), engine = 1 - vehicle.drive.health })
+end
 local function reset(to: CFrame?)
 	extras.replay:stop() -- it puts the car back where it lay, so before anything else
 	local p = Units.toCar(chassis.CFrame.Position)
@@ -344,7 +370,9 @@ local function reset(to: CFrame?)
 	chassis.AssemblyLinearVelocity = Vector3.zero
 	chassis.AssemblyAngularVelocity = Vector3.zero
 	chassis.CFrame = spawnPoint * CFrame.new(0, vehicle.settings.centerOfMass.y / 0.28 + 0.2, 0)
+	keepWear()
 	vehicle:reset()
+	fitDriver()
 	panels:reset()
 	nitro:refill()
 	draft:clear()
@@ -408,7 +436,7 @@ local function changeTraffic()
 	hud:say(`Traffic {chosen[2]}`)
 end
 local comeIn: () -> ()
-local feelWear: () -> ()
+local feelWear: (number) -> ()
 local replayFilm: () -> ()
 local goIndoors: () -> ()
 local function changeGear(way: number)
@@ -608,15 +636,6 @@ end, chance = {
 } })
 
 -- What the player has set, wherever it matters.
--- The gearbox and the wear, for a car that is new or settings that are. With friends everybody's car wears.
-local function fitDriver()
-	local set = stock.settings
-	local wears = set.wear == 1 or isOut
-	vehicle.drive.isManual, vehicle.drive.wears = set.gearbox == 1, wears
-	for _, wheel in vehicle.wheels do
-		wheel.tire.wears = wears
-	end
-end
 local function applySettings()
 	local set = stock.settings
 	Controls.settings = set
@@ -1108,9 +1127,23 @@ extras.renew = function()
 	reset()
 end
 
+-- On the job card: what the run has cost the car.
+runs.board.offer = function()
+	local tires, engine = stock:repairCost()
+	return { words = Wear.words(stock.garage.wear), cost = tires + engine, canPay = stock.cash >= tires + engine, isPoor = Wear.isPoor(stock.garage.wear) }
+end
+runs.board.onMend = function(isFree: boolean): boolean
+	local isDone = stock:repair(isFree)
+	if isDone then
+		fitDriver()
+		menu:count()
+	end
+	return isDone
+end
+
 -- Says so once when the tires or the engine have had enough.
-local told = { tires = 0, engine = 0 }
-function feelWear()
+local told = { tires = 0, engine = 0, keepIn = 4 }
+function feelWear(dt: number)
 	local worn = 0
 	for _, wheel in vehicle.wheels do
 		worn = math.max(worn, wheel.tire.wear)
@@ -1124,6 +1157,11 @@ function feelWear()
 		hud:say(if tires == 2 then "The tires are bald" else "The tires are wearing down. Less grip", 2.6)
 	end
 	told.tires, told.engine = tires, engine
+	told.keepIn -= dt
+	if told.keepIn <= 0 then
+		told.keepIn = 4
+		keepWear()
+	end
 end
 
 -- Out of it, while others still drive: into the seat beside one of them. round: the one it was about.
@@ -1523,7 +1561,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	if forces then
 		forces:update(vehicle)
 	end
-	feelWear()
+	feelWear(dt)
 	camera:update(dt)
 	local view = workspace.CurrentCamera
 	if world and traffic and view then
@@ -1887,7 +1925,9 @@ UserInputService.InputBegan:Connect(function(input, handled)
 		end
 	elseif runs.state == "Over" then
 		-- Nothing left to do but start again.
-		if input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA or input.KeyCode == Enum.KeyCode.ButtonSelect then
+		if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.ButtonX then
+			task.spawn(runs.board.mend, runs.board)
+		elseif input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA or input.KeyCode == Enum.KeyCode.ButtonSelect then
 			again()
 		elseif input.KeyCode == Enum.KeyCode.G or input.KeyCode == Enum.KeyCode.M or input.KeyCode == Enum.KeyCode.ButtonB then
 			runs:leave()

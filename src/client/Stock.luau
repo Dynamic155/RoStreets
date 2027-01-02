@@ -6,6 +6,7 @@ local Cars = require(Shared.Garage.Cars)
 local Catalog = require(Shared.Garage.Catalog)
 local Options = require(Shared.Garage.Options)
 local Setup = require(Shared.Garage.Setup)
+local Wear = require(Shared.Garage.Wear)
 
 local Stock = {}
 Stock.__index = Stock
@@ -176,6 +177,28 @@ end
 function Stock.tune(self: any, setup: any)
 	self.garage.setup = Setup.read(setup)
 	soon(self, "setup", "setup", self.garage.setup)
+end
+
+-- What the driving has done to this car. Tells the server now and then, and only when there is something to tell.
+function Stock.wearOut(self: any, wear: Wear.Wear)
+	local before = self.garage.wear
+	local now = Wear.more(before, wear)
+	if math.max(now.front - before.front, now.rear - before.rear, now.engine - before.engine) > 0.004 then
+		self.garage.wear = now
+		soon(self, "wear", "wear", self.car, now)
+	end
+end
+
+-- Dollars, for the tires and for the engine.
+function Stock.repairCost(self: any): (number, number)
+	local car = Cars.find(self.car)
+	return Wear.cost(self.garage.wear, car.price, car.pass ~= nil)
+end
+
+-- New tires and a healthy engine, or, for nothing, something that will do. Yields. Returns whether it is done.
+function Stock.repair(self: any, isFree: boolean): boolean
+	settled(self)
+	return self:ask(if isFree then "patch" else "repair") == true
 end
 
 function Stock.set(self: any, id: string, value: number)

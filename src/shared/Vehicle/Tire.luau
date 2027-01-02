@@ -19,6 +19,7 @@ export type Settings = {
 	relaxAlong: number, -- m of rolling before the force has built up
 	relaxAcross: number,
 	rollingResistance: number,
+	wearRate: number?, -- how fast it wears, against an ordinary one
 }
 
 local AMBIENT = 22 -- deg C
@@ -65,7 +66,7 @@ function Tire.update(self: Tire, heat: number, speed: number, dt: number)
 	end
 	if self.wears then
 		-- Hot rubber comes off more easily.
-		self.wear = math.min(1, self.wear + math.max(heat - s.ratedLoad * ROLLS, 0) * dt / (TREAD * s.ratedLoad) * (if self.temperature > 110 then 1.6 else 1))
+		self.wear = math.min(1, self.wear + math.max(heat - s.ratedLoad * ROLLS, 0) * dt / (TREAD * s.ratedLoad) * (if self.temperature > 110 then 1.6 else 1) * (s.wearRate or 1))
 	end
 	local cooling = (self.temperature - AMBIENT) * (16 + 1.1 * speed)
 	self.temperature = math.clamp(self.temperature + (heat - cooling) / HEAT_CAPACITY * dt, AMBIENT, 170)

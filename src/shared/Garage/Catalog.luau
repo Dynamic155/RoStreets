@@ -1,10 +1,12 @@
 --!strict
 -- Everything the garage sells, and what is true of one player's car. No Roblox calls: colours are { r, g, b }.
 local CustomWraps = require("./CustomWraps")
+local Fits = require("./Fits")
 local FleetBooks = require("./FleetBooks")
 local Mods = require("./Mods")
 local Setup = require("./Setup")
 local Trailers = require("./Trailers")
+local Wear = require("./Wear")
 
 export type Item = { id: string, name: string, price: number, note: string?, pass: string? } -- pass: comes with one, instead of a price
 export type Slot = { id: string, name: string, needed: string?, items: { Item } } -- needed: what is on the car if nothing else is
@@ -28,7 +30,7 @@ export type Book = {
 	paint: Paint, -- as it comes
 	items: { [string]: Item }, slotOf: { [string]: string },
 }
-export type Garage = { car: string, parts: { [string]: string }, paint: Paint, owned: { [string]: boolean }, passes: { [string]: boolean }, setup: Setup.Setup? }
+export type Garage = { car: string, parts: { [string]: string }, paint: Paint, owned: { [string]: boolean }, passes: { [string]: boolean }, setup: Setup.Setup?, wear: Wear.Wear }
 
 local Catalog = {}
 
@@ -319,6 +321,7 @@ for id, book in Catalog.books do
 end
 for id, book in Catalog.books do
 	Mods.add(id, book)
+	Fits.add(book)
 end
 -- Liveries of our own, which are pictures on Roblox. By the wrap's id: the number of the picture.
 Catalog.pictures = {} :: { [string]: number }
@@ -383,7 +386,7 @@ function Catalog.new(car: string?): Garage
 	for name, slot in book.slots do
 		parts[name] = slot.needed or ""
 	end
-	return { car = id, parts = parts, paint = copyOf(book.paint), owned = {}, passes = {} }
+	return { car = id, parts = parts, paint = copyOf(book.paint), owned = {}, passes = {}, wear = Wear.read(nil) }
 end
 
 function Catalog.find(garage: Garage, id: string): Item?
@@ -494,6 +497,7 @@ function Catalog.read(saved: any, passes: any, car: string?): Garage
 	end
 	garage.paint = Catalog.paint(garage, saved.paint)
 	garage.setup = Setup.read(saved.setup)
+	garage.wear = Wear.read(saved.wear)
 	return garage
 end
 
