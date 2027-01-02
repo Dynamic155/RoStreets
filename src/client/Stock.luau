@@ -189,10 +189,15 @@ function Stock.wearOut(self: any, wear: Wear.Wear)
 	end
 end
 
+-- What the car has been through, as far as it counts with these settings.
+function Stock.wear(self: any): Wear.Wear
+	return Wear.seen(self.garage.wear, self.settings.harm == 1)
+end
+
 -- Dollars, for the tires and for the engine.
 function Stock.repairCost(self: any): (number, number)
 	local car = Cars.find(self.car)
-	return Wear.cost(self.garage.wear, car.price, car.pass ~= nil)
+	return Wear.cost(self:wear(), car.price, car.pass ~= nil)
 end
 
 -- New tires and a healthy engine, or, for nothing, something that will do. Yields. Returns whether it is done.

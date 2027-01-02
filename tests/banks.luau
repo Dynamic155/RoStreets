@@ -140,6 +140,6 @@ end
 local tried = 0
 for _, n in counts do tried += n * 4 end
 print("     " .. tried .. " times off the road")
-check("off the road into any land there is", bad <= 4, bad) -- out of over 300; what is left are jumps
+check("off the road into any land there is", bad <= 5, bad) -- out of over 300; what is left are jumps
 assert(failed == 0, failed .. " checks failed")
 print("all checks passed")

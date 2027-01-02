@@ -41,6 +41,13 @@ local DRIFT_ANGLE, DRIFT_OPEN, DRIFT_CLOSE = 33, 11, 13 -- deg
 local DRIFT_PULL, DRIFT_CALM = 9, 4.5 -- rad/s2 for a rad off the angle, and for a rad/s
 local DRIFT_MOST = 3.2 -- rad/s2, most it turns the body
 
+-- Counter-steering for those who have only keys: the front wheels look where the car is going, the driver steers around
+-- that, and the body is held back before the slide turns into a spin. It never opens a drift up and never holds one.
+local CATCH_FROM, CATCH_FULL = 6, 16 -- deg of slide
+local CATCH_FOLLOW, CATCH_ASK = 0.85, 0.5 -- of the way the car goes, and of the driver's own steering
+local CATCH_LIMIT, CATCH_ROOM = 40, 9 -- deg the slide may grow to, and how much more or less steering makes of it
+local CATCH_PULL, CATCH_MOST = 9, 5 -- rad/s2 for a rad too far, and at most
+
 export type Axle = {
 	settings: Settings.Axle,
 	isRear: boolean,
@@ -118,6 +125,7 @@ function Vehicle.new(body: Types.Body, settings: Settings.Vehicle, assists: Sett
 		wake = 0, -- 0..1, how sheltered the car is from the air
 		sling = 0, -- 0..1, the push on pulling out of a slipstream
 		driftHold = 0, -- 0..1, how far the drift helper has taken hold
+		caught = 0, -- how much of the steering is the counter-steering helper's
 		counterSteerSide = 1,
 		rearCounterSteered = 0,
 		handbrakeHeld = 0,
@@ -142,6 +150,7 @@ function Vehicle.reset(self: Vehicle)
 	self.speedForward, self.travelSpeed, self.acceleration = 0, 0, 0
 	self.nitro, self.wake, self.sling = 0, 0, 0
 	self.slideAngle, self.driftIntent, self.driftControl, self.driftHold = 0, 0, 0, 0
+	self.caught = 0
 	self.rearCounterSteered, self.handbrakeHeld, self.handbrakeSpeed, self.counterSteerSide = 0, 0, 0, 1
 	self.stability, self.burnoutToRear = 0, 0
 	self.steerLimit:reset()
@@ -219,6 +228,44 @@ local function driftTorque(self: Vehicle, steer: number, velocity: vector, slide
 	end
 	local speed = math.sqrt(velocity.x ^ 2 + velocity.z ^ 2)
 	return way * math.clamp(turn, -DRIFT_MOST, DRIFT_MOST) * self.inertia.y * strength * grounded * inverseLerp(6, 11, speed)
+end
+
+-- Returns the steering with the helper's own in it, and the turning force that stops a spin, N m about the up axis.
+local function catchSlide(self: Vehicle, steer: number, asked: number, handbrake: number, velocity: vector, angularVelocity: vector, rearSlide: number, slideRate: number, upright: number, dt: number): (number, number)
+	local help = self.assists.counter or 0
+	local speed = math.sqrt(velocity.x ^ 2 + velocity.z ^ 2)
+	local grounded = 0
+	for _, wheel in self.wheels do
+		grounded += if wheel.isGrounded then 0.25 else 0
+	end
+	local wanted = if help <= 0 or self.isTowing or grounded < 0.75
+		then 0
+		else help
+			* inverseLerp(3, 6, speed)
+			* inverseLerp(CATCH_FROM, CATCH_FULL, math.max(self.slideAngle, rearSlide))
+			* inverseLerp(125, 100, self.slideAngle) -- too late for it, or rolling backwards on purpose
+			* inverseLerp(0.95, 0.985, upright) -- on a bank there is other trouble
+			* (1 - self.driftHold * self.assists.drift) -- the other helper has it
+	self.caught = moveTowards(self.caught, wanted, 6 * dt)
+	if self.caught <= 0 then
+		return steer, 0
+	end
+	local axle = self.axles[1].settings
+	local front = velocity + vector.cross(angularVelocity, vector.create(0, 0, axle.position) - self.settings.centerOfMass)
+	local lock = math.atan2(math.abs(axle.position - self.settings.turnCenter), self.settings.turningCircle / 2) * DEG
+	local travel = math.atan2(front.x, math.max(front.z, 0.5)) * DEG
+	local mixed = math.clamp(math.clamp(travel / lock, -1, 1) * CATCH_FOLLOW + asked * CATCH_ASK, -1, 1)
+	if self.rollGrip < math.huge then
+		-- A tall one would trip over its own wheels: no more of it than it can stand up to.
+		local most = self.rollGrip * self.body.gravity * self.settings.turningCircle / 2 / math.max(speed * speed, 1)
+		mixed = math.clamp(mixed, -most, most)
+	end
+
+	local way = -signPos(velocity.x) -- the way the slide turns: 1 right
+	local over = self.slideAngle + 0.3 * math.max(0, slideRate) - (CATCH_LIMIT + CATCH_ROOM * asked * way)
+	-- Whoever keeps the handbrake on wants to come round.
+	local pull = math.clamp(over / DEG * CATCH_PULL, 0, CATCH_MOST) * (1 - 0.6 * handbrake)
+	return lerp(steer, mixed, self.caught), -way * pull * self.inertia.y * self.caught * grounded
 end
 
 local function counterSteerShare(self: Vehicle, steer: number, rearCounterSlide: number, velocity: vector, dt: number)
@@ -443,6 +490,9 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 		)
 		steer = fade(steer, limited, steering)
 	end
+	local caughtSteer, catch = catchSlide(self, steer, input.steer, input.handbrake, velocity, angularVelocity, rearSlide, slideRate, state.up.y, dt)
+	steer = caughtSteer
+	driftTurn += catch
 	for _, axle in self.axles do
 		steerAxle(axle, steer, settings.turningCircle / 2, settings.turnCenter)
 		if steering > 0 then
@@ -472,6 +522,8 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 	local drifting = if assists.drift > 0 and not self.hasDrivenFront and input.throttle ~= 0
 		then fade(1, driftDrive(self, math.abs(input.steer) * counterSteer, velocity, slideRate), assists.drift)
 		else 1
+	-- Nor should it when the slide is being caught: the rear needs some of its grip for that.
+	drifting *= lerp(1, 0.4, self.caught * inverseLerp(45, 70, self.slideAngle + 0.15 * math.max(0, slideRate)))
 	local driftGrip = self.driftControl * assists.drift
 
 	-- Stability control: when the rear steps out unasked, ease the engine and brake the outer front wheel.

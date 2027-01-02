@@ -34,6 +34,7 @@ local ChaseCamera = require("./ChaseCamera")
 local Controls = require("./Controls")
 local Course = require("./Course")
 local Crash = require("./Crash")
+local EngineCard = require("./EngineCard")
 local Extras = require("./Extras")
 local Film = require("./Film/Film")
 local ForceLines = require("./ForceLines")
@@ -337,17 +338,17 @@ task.delay(1, function()
 	end)
 end)
 
--- The gearbox and the wear, for a car that is new or settings that are. With friends everybody's car wears.
+-- The gearbox and the wear, for a car that is new or settings that are. With friends everybody's tires wear.
 local function fitDriver()
 	local set = stock.settings
 	local wears = set.wear == 1 or isOut
-	vehicle.drive.isManual, vehicle.drive.wears = set.gearbox == 1, wears
+	vehicle.drive.isManual, vehicle.drive.wears = set.gearbox == 1, set.harm == 1
 	for _, wheel in vehicle.wheels do
 		wheel.tire.wears = wears
 	end
 	-- It is as worn as it was when it was last parked.
 	local wear = if wears then stock.garage.wear else Wear.read(nil)
-	vehicle.drive.health = 1 - wear.engine
+	vehicle.drive.health = 1 - stock:wear().engine
 	for i, axle in vehicle.axles do
 		axle.left.tire.wear, axle.right.tire.wear = if i == 1 then wear.front else wear.rear, if i == 1 then wear.front else wear.rear
 	end
@@ -480,7 +481,9 @@ local actions: { [string]: () -> () } = {
 	helpers = function()
 		-- All off, or back to what the settings say.
 		local set, isOn = stock.settings, vehicle.assists.steering > 0
-		vehicle.assists = if isOn then { steering = 0, traction = 0, drift = 0, brakes = 0 } else { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
+		local all = { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes, counter = set.counter }
+		-- On a course "off" still leaves the one that steers against a spin.
+		vehicle.assists = if not isOn then all elseif traffic and traffic.isQuiet then extras:assists(set) else { steering = 0, traction = 0, drift = 0, brakes = 0, counter = 0 }
 	end,
 	doorLeft = toggle("DoorLeft"),
 	doorRight = toggle("DoorRight"),
@@ -605,6 +608,8 @@ end, replay = function()
 		end)
 		camera:show(true)
 	end
+end, holds = function(go: () -> ()): boolean
+	return extras.holds(go)
 end, isRaining = Extras.isRaining, onPaid = function(cash)
 	stock.cash = cash
 	menu:count()
@@ -652,7 +657,7 @@ local function applySettings()
 	fitDriver()
 	hud:setKeys(Controls, set.gearbox == 1)
 	Style.setAccent(set.accent or 0, Players.LocalPlayer:WaitForChild("PlayerGui"))
-	vehicle.assists = { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
+	vehicle.assists = extras:assists(set)
 	Motion.isCalm, camera.isCalm = set.motion == 0, set.motion == 0
 	hud.isMph, runs.board.isMph, jobs.isMph = set.mph == 1, set.mph == 1, set.mph == 1
 	hud.help.Visible = set.hints == 1 and not UserInputService.TouchEnabled
@@ -1058,6 +1063,8 @@ end, report = function()
 end, learn = function()
 	extras:learn()
 	applySettings()
+end, holds = function(go: () -> ()): boolean
+	return extras.holds(go)
 end, play = function(kind: string?, job: string?)
 	extras:set(kind or "Endless")
 	if party and party:isIn() then
@@ -1090,6 +1097,13 @@ end, play = function(kind: string?, job: string?)
 		end
 		sit(ownLeft)
 	end
+	if course then
+		task.delay(1.2, function()
+			if extras.modes.kind == course and not menu:isOpen() then
+				hud:say(if stock.settings.counter > 0 then "Assists are off here, except counter-steer help" else "Assists are off here", 3.5)
+			end
+		end)
+	end
 	setOff(if ownSeed then (if course then world:start() else nil) else workspace:GetAttribute("Spawn") :: CFrame)
 end })
 
@@ -1103,11 +1117,17 @@ end, onSmash = function(strength: number)
 	Extras.hit(strength * 0.5)
 end, onJob = function(id: string)
 	-- The same job once more, on another road.
-	if not Swipe.isBusy then
+	local function go()
+		if Swipe.isBusy then
+			return
+		end
 		Swipe.run(function()
 			runs:close()
 			menu.play("Story", id)
 		end)
+	end
+	if not extras.holds(go) then
+		go()
 	end
 end, onPhone = function()
 	runs:leave()
@@ -1138,7 +1158,7 @@ end })
 extras.renew = function(isNew: boolean?)
 	chassis.Anchored = true
 	local set = stock.settings
-	vehicle.assists = { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
+	vehicle.assists = extras:assists(set)
 	wire()
 	fitEngine()
 	reset(if isNew and world and world.plan then world:start() else nil)
@@ -1147,8 +1167,26 @@ end
 -- On the job card: what the run has cost the car.
 runs.board.offer = function()
 	local tires, engine = stock:repairCost()
-	return { words = Wear.words(stock.garage.wear), cost = tires + engine, canPay = stock.cash >= tires + engine, isPoor = Wear.isPoor(stock.garage.wear) }
+	return { words = Wear.words(stock:wear()), cost = tires + engine, canPay = stock.cash >= tires + engine, isPoor = Wear.isPoor(stock:wear()) }
 end
+-- Nobody sets off with an engine that is nearly done for without knowing it. Returns whether they are being asked.
+extras.holds = function(go: () -> ()): boolean
+	if extras.engineCard.isOpen then
+		return true
+	end
+	keepWear()
+	local wear = stock:wear()
+	if not ownSeed or not Wear.isIll(wear) then
+		return false
+	end
+	local offer = runs.board.offer()
+	offer.health = 1 - wear.engine
+	extras.engineCard:ask(offer, go)
+	return true
+end
+extras.engineCard = EngineCard.new(function(isFree: boolean): boolean
+	return runs.board.onMend(isFree)
+end)
 runs.board.onMend = function(isFree: boolean): boolean
 	local isDone = stock:repair(isFree)
 	if isDone then
@@ -1889,6 +1927,10 @@ UserInputService.InputBegan:Connect(function(input, handled)
 	end
 	if extras.replay.isOn then
 		extras.replay:stop()
+		return
+	end
+	if extras.engineCard.isOpen then
+		extras.engineCard:key(input.KeyCode)
 		return
 	end
 	if extras.bugs.isOpen then

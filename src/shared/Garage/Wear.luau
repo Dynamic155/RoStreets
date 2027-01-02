@@ -7,7 +7,7 @@ local Wear = {}
 
 Wear.USED = 0.45 -- how worn the tires are that one gets for nothing
 Wear.PATCHED = 0.4 -- and how ill an engine still is that somebody had a quick look at
-local LOW, ILL = 0.6, 0.55 -- from where on that is on offer
+local LOW, ILL = 0.6, 0.45 -- from where on that is on offer; an engine coughs from about there
 local RARE = 110000 -- what a car counts as that cannot be bought for cash
 
 local function share(value: any): number
@@ -17,6 +17,16 @@ end
 function Wear.read(saved: any): Wear
 	local from = if type(saved) == "table" then saved else {}
 	return { front = share(from.front), rear = share(from.rear), engine = share(from.engine) }
+end
+
+-- What counts of it: the engine only does for those who have that switched on.
+function Wear.seen(wear: Wear, hasEngine: boolean): Wear
+	return { front = wear.front, rear = wear.rear, engine = if hasEngine then wear.engine else 0 }
+end
+
+-- Whether nobody should set off like that without being asked.
+function Wear.isIll(wear: Wear): boolean
+	return wear.engine >= ILL
 end
 
 -- Dollars: for the tires, for the engine. price: of the car, 0 if it came with something else.

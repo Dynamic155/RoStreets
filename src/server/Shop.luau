@@ -90,20 +90,23 @@ local actions: { [string]: (Save.Record, any, any) -> boolean } = {
 	end,
 	repair = function(record)
 		local garage, car = record.garage, Cars.find(record.car)
-		local tires, engine = Wear.cost(garage.wear, car.price, car.pass ~= nil)
+		local hasEngine = record.settings.harm == 1
+		local tires, engine = Wear.cost(Wear.seen(garage.wear, hasEngine), car.price, car.pass ~= nil)
 		if record.cash < tires + engine then
 			return false
 		end
 		record.cash -= tires + engine
-		garage.wear = Wear.read(nil)
+		garage.wear = Wear.read({ engine = if hasEngine then 0 else garage.wear.engine })
 		return true
 	end,
 	-- For whoever has no money, or none to spare.
 	patch = function(record)
-		if not Wear.isPoor(record.garage.wear) then
+		local garage, hasEngine = record.garage, record.settings.harm == 1
+		if not Wear.isPoor(Wear.seen(garage.wear, hasEngine)) then
 			return false
 		end
-		record.garage.wear = Wear.patch(record.garage.wear)
+		local now = Wear.patch(garage.wear)
+		garage.wear = Wear.read({ front = now.front, rear = now.rear, engine = if hasEngine then now.engine else garage.wear.engine })
 		return true
 	end,
 	settings = function(record, settings)

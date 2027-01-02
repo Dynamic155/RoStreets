@@ -8,6 +8,7 @@ local Weather = require(Shared.Day.Weather)
 local Goal = require(Shared.Scoring.Goal)
 local Offers = require(Shared.Garage.Offers)
 local Jobs = require(Shared.Story.Jobs)
+local Rules = require(Shared.Scoring.Modes)
 local Owner = require(Shared.Scoring.Owner)
 local Backdrop = require("./Backdrop")
 local Bugs = require("./Bugs")
@@ -160,6 +161,15 @@ function Extras.settings(self: any, set: any)
 	Quality.set(set.quality)
 	Rumble.amount = set.rumble
 	self.fx.amount = set.rush
+end
+
+-- The helpers of the driver, as they are set. On a course they only get in the way: they end every slide. Only the one
+-- that steers against a spin stays.
+function Extras.assists(self: any, set: any): any
+	if Rules.isCourse(self.modes.kind) then
+		return { steering = 0, traction = 0, drift = 0, brakes = 0, counter = set.counter }
+	end
+	return { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes, counter = set.counter }
 end
 
 -- What is being saved for, on the board of the run. Call it whenever cash or cars have changed.

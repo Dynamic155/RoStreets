@@ -56,8 +56,19 @@ local w = Wear.read({ front = 0.8, rear = 1, engine = 0.5 })
 for _, car in Cars.list do local t, e = Wear.cost(w, car.price, car.pass ~= nil) print(car.id, t, e) end
 check("nothing to pay for a car that is fine", select(1, Wear.cost(Wear.read(nil), 9000)) == 0 and Wear.words(Wear.read(nil)) == "")
 local p = Wear.patch(w)
-check("used tires will do for a run", p.front == Wear.USED and p.rear == Wear.USED and p.engine == 0.5 and Wear.isPoor(w) and not Wear.isPoor(p))
+check("used tires will do for a run", p.front == Wear.USED and p.rear == Wear.USED and p.engine == Wear.PATCHED and Wear.isPoor(w) and not Wear.isPoor(p))
 check("driving never mends", Wear.more(w, { front = 0, rear = -4, engine = 0 / 0 }).front == 0.8 and Wear.read({ engine = 0 / 0 }).engine == 0)
 local g = Catalog.read({ wear = { rear = 0.3 } }, {}, "coupe")
 check("it is saved with the car", g.wear.rear == 0.3 and g.wear.front == 0)
+-- The engine counts only for whoever wants that.
+do
+	local Options = require("../src/shared/Garage/Options")
+	check("somebody new has no engine damage", Options.read(nil).harm == 0 and Options.read({}).harm == 0 and Options.read(nil).wear == 1)
+	check("who played before keeps what they had", Options.read({ wear = 1 }).harm == 1 and Options.read({ wear = 0 }).harm == 0 and Options.read({ wear = 1, harm = 0 }).harm == 0)
+	local worn = { front = 0.2, rear = 0.3, engine = 0.9 }
+	check("without it there is nothing to pay or to ask", select(2, Wear.cost(Wear.seen(worn, false), 20000)) == 0 and not Wear.isIll(Wear.seen(worn, false)) and not Wear.isPoor(Wear.seen(worn, false)))
+	check("with it there is, and free help as well", Wear.isIll(Wear.seen(worn, true)) and Wear.isPoor(Wear.seen(worn, true)))
+	check("a quick fix is enough not to be asked again", not Wear.isIll(Wear.patch(worn)))
+	for e = 0, 1, 0.01 do assert(not Wear.isIll({ front = 0, rear = 0, engine = e }) or Wear.isPoor({ front = 0, rear = 0, engine = e })) end
+end
 print("all checks passed")

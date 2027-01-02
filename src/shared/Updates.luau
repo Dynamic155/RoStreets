@@ -12,6 +12,14 @@ local Updates = {}
 
 Updates.list = {
 	{
+		version = "1.4.1", name = "Fewer spins", lines = {
+			{ "Engine damage", "Off for new players. Settings, Driving turns it on" },
+			{ "A broken engine", "You are asked before you set off with one" },
+			{ "Counter-steer help", "New: catches a slide before it becomes a spin" },
+			{ "Drift and gymkhana", "The other assists are off there, so the car slides" },
+		},
+	},
+	{
 		version = "1.4", name = "Sideways", number = 4, lines = {
 			{ "Other racers", "They weave through traffic. Catch one, honk, and race" },
 			{ "Drift", "A track of its own, two laps, and points for angle" },

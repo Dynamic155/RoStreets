@@ -70,7 +70,7 @@ export type Vehicle = {
 	gearbox: Gearbox,
 }
 
-export type Assists = { steering: number, traction: number, drift: number, brakes: number }
+export type Assists = { steering: number, traction: number, drift: number, brakes: number, counter: number? }
 
 local Settings = {}
 
@@ -271,7 +271,7 @@ function Settings.sprungMass(vehicle: Vehicle): number
 end
 
 function Settings.fullAssists(): Assists
-	return { steering = 1, traction = 1, drift = 1, brakes = 1 }
+	return { steering = 1, traction = 1, drift = 1, brakes = 1, counter = 1 }
 end
 
 return Settings

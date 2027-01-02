@@ -47,6 +47,10 @@ function Runs.new(parts: any)
 		staysOut = parts.staysOut or function(): boolean
 			return false
 		end,
+		-- Asks first when the car is in no state to drive, and calls go once the driver is sure.
+		holds = parts.holds or function(_go: () -> ()): boolean
+			return false
+		end,
 		replay = parts.replay or function() end, -- shows the crash once more; yields
 		kind = Modes.ENDLESS,
 		escapes = 0, -- from the police
@@ -264,8 +268,13 @@ function Runs.decline(self: any)
 end
 
 -- The same run goes on with a fresh car. Yields.
-function Runs.carryOn(self: any)
+function Runs.carryOn(self: any, isSure: boolean?)
 	if not self.isOffering or self.isBuying then
+		return
+	end
+	if not isSure and self.holds(function()
+		task.spawn(self.carryOn, self, true)
+	end) then
 		return
 	end
 	local chance, score = self.chance, self.score
@@ -346,11 +355,17 @@ local function wrapUp(self: any, next_: () -> (), back: boolean?)
 end
 
 -- Starts afresh. In a race that puts the car back on the road, for the same price as a wreck.
-function Runs.again(self: any)
+function Runs.again(self: any, isSure: boolean?)
 	if self.penalty() then
 		if self.state == "Driving" then
 			self:wreck()
 		end
+		return
+	end
+	-- After a wreck, or whenever a run is over.
+	if not isSure and self.state == "Over" and not Swipe.isBusy and self.holds(function()
+		self:again(true)
+	end) then
 		return
 	end
 	wrapUp(self, function() end)

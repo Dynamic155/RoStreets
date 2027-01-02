@@ -441,7 +441,7 @@ check("one step up, to the settings", menu.room == "Settings")
 do
 	-- The keys: a page of their own, and each can be another one.
 	local room, Keys = menu.screens.Settings, load("src/shared/Garage/Keys")
-	room.show(5)
+	room.show(6)
 	check("every key is there, and a way back", #room.rows == #Keys.list + 1 and room.rows[1].cap.Text == "W", #room.rows)
 	menu:key(Key.Return)
 	check("it asks for one", room.rows[1].cap.Text == "...")

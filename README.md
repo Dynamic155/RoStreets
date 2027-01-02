@@ -240,6 +240,7 @@ Every sound is our own, made by `tools/sounds.py`, `tools/engines.py` and `tools
 
 ```sh
 luau tests/drive.luau        # 0 to 100, braking, cornering, drift, burnout, hill, ice
+luau -O2 --codegen tests/counter.luau   # slides on keys alone, with and without the counter-steering helper
 luau tests/stress.luau       # kerbs, potholes, hills, landings, sliding into a kerb, steering response
 luau tests/panels.luau       # doors, hood and boot
 luau tests/road.luau         # the road plan: joints, overlaps, repeatability

@@ -103,6 +103,29 @@ runs:wreck()
 runs:again() -- before the report
 task.wait(2.2)
 check("skipping the report pays once and shows none", player.attributes.runs == 3 and not runs.board.card.Visible, player.attributes.runs)
+-- With an engine that is nearly done for.
+do
+	local mended = {}
+	local card = load("src/client/EngineCard").new(function(isFree) table.insert(mended, isFree) return true end)
+	local Key = roblox.Enum.KeyCode
+	local isIll = true
+	runs.holds = function(go)
+		if isIll then card:ask({ cost = 300, canPay = false, isPoor = true, health = 0.2 }, go) end
+		return isIll
+	end
+	drive(3, 30) runs:wreck()
+	local score = runs.score
+	runs:again()
+	check("somebody with a broken engine is asked first", card.isOpen and runs.state == "Over" and runs.score == score)
+	card:key(Key.B)
+	check("and may think again", not card.isOpen and runs.state == "Over" and runs.score == score)
+	runs:again() card:key(Key.E)
+	check("or drive all the same", not card.isOpen and runs.state == "Waiting" and runs.score ~= score and #mended == 0)
+	drive(3, 30) runs:wreck() runs:again() card:key(Key.F) task.wait(1.5)
+	check("without money the free one is what F does", #mended == 1 and mended[1] == true and runs.state == "Waiting" and not card.isOpen)
+	runs.holds = function() return false end
+	task.wait(2.2)
+end
 local inGarage = false
 runs.garage = function() inGarage = true end
 drive(3, 30)

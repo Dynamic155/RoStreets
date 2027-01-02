@@ -31,6 +31,8 @@ Written on 27 December 2026. In the order that makes sense: first what can break
 - [ ] **Drive the highway.** Lane splits, how much the others move over, and the walls: slide along one, and hit one hard.
 - [ ] **Race somebody.** Endless or Highway, drive for a minute, catch a racer and honk. Are they too fast or too slow, do they get through the traffic, and can you turn off the route by mistake?
 - [ ] **Drift and gymkhana.** Is the track wide enough, are the medals fair (5,000, 14,000 and 26,000 points; 150, 115 and 90 seconds), does a wreck put you back in a good place, and how does it run on a phone?
+- [ ] **Feel the counter-steer help.** Settings, Assists. Drift with only the keys, with it on, half and off. `CATCH_LIMIT` in `src/shared/Vehicle/Vehicle.luau` is how far a slide may go (40 degrees).
+- [ ] **Break an engine.** With Engine damage on, crash a few times and press Drive again: the question, the repair and the free fix, also on a phone.
 - [ ] **Do the events.** Admin menu > Money truck starts one at once. Look at the letters over the road, the bar over the truck, and the money.
 - [ ] **Work the Night Shift.** All six jobs. Are the hearts fair, is Slash too fast or too slow, does his car look right, and can the chats be read on a phone?
 - [ ] **Look at the two new cars and the new parts.** Sit in the cruiser and the concept, open every door, crash them. Try toys, lashes, stickers and tire stripes on a few cars, and coloured lamps, flames, smoke and underglow at night.

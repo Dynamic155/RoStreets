@@ -35,9 +35,12 @@ Options.list = {
 	{ id = "wide", name = "Field of view", about = "How much you see beside the car", start = 0, choices = { { "Narrow", -8 }, { "Normal", 0 }, { "Wide", 10 } } },
 	{ id = "rumble", name = "Controller rumble", about = "Feel the road and the knocks in a gamepad", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
 	{ id = "gearbox", name = "Gearbox", about = "Manual: you change gear, and the brake no longer reverses", start = 0, choices = { { "Automatic", 0 }, { "Manual", 1 } } },
-	{ id = "wear", name = "Wear and damage", about = "Tires wear down and the engine can suffer. Always on with friends", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
+	{ id = "wear", name = "Tire wear", about = "Tires wear down and hold less. Always on with friends", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
+	-- Off for whoever is new: a slow car is easily taken for a broken game.
+	{ id = "harm", name = "Engine damage", about = "Hard knocks cost power until you repair the engine", start = 0, choices = { { "Off", 0 }, { "On", 1 } } },
 	off("Steering help", "steering", "Turns no further than the tires can hold"),
 	off("Drift help", "drift", "Holds a slide while you stay on the gas"),
+	off("Counter-steer help", "counter", "Steers against a slide before it turns into a spin"),
 	off("Traction control", "traction", "Keeps the rear wheels from spinning"),
 	off("Anti-lock brakes", "brakes", "Lets you steer while braking hard"),
 	{ id = "hints", name = "Key hints", about = "The list of keys while driving", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
@@ -61,7 +64,8 @@ Options.pages = {
 	{ name = "Game", ids = { "opens", "traffic", "time", "weather", "mph", "hints", "replay" } },
 	{ name = "Picture", ids = { "accent", "motion", "quality", "rush", "blur", "wide", "shake" } },
 	{ name = "Sound", ids = { "sound", "engine", "music", "station" } },
-	{ name = "Driving", ids = { "gearbox", "wear", "steering", "drift", "traction", "brakes", "rumble" } },
+	{ name = "Driving", ids = { "gearbox", "wear", "harm", "rumble" } },
+	{ name = "Assists", ids = { "counter", "drift", "steering", "traction", "brakes" } },
 }
 
 function Options.find(id: string): Option
@@ -84,6 +88,10 @@ function Options.read(saved: any): { [string]: number }
 				out[option.id] = value :: number
 			end
 		end
+	end
+	-- The engine used to go with the tires. Whoever played then keeps what they had.
+	if type(saved) == "table" and saved.harm == nil and (saved.wear == 0 or saved.wear == 1) then
+		out.harm = saved.wear
 	end
 	return out
 end

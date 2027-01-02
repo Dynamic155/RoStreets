@@ -8770,9 +8770,12 @@ Options.list = {
 	{ id = "wide", name = "Field of view", about = "How much you see beside the car", start = 0, choices = { { "Narrow", -8 }, { "Normal", 0 }, { "Wide", 10 } } },
 	{ id = "rumble", name = "Controller rumble", about = "Feel the road and the knocks in a gamepad", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
 	{ id = "gearbox", name = "Gearbox", about = "Manual: you change gear, and the brake no longer reverses", start = 0, choices = { { "Automatic", 0 }, { "Manual", 1 } } },
-	{ id = "wear", name = "Wear and damage", about = "Tires wear down and the engine can suffer. Always on with friends", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
+	{ id = "wear", name = "Tire wear", about = "Tires wear down and hold less. Always on with friends", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
+	-- Off for whoever is new: a slow car is easily taken for a broken game.
+	{ id = "harm", name = "Engine damage", about = "Hard knocks cost power until you repair the engine", start = 0, choices = { { "Off", 0 }, { "On", 1 } } },
 	off("Steering help", "steering", "Turns no further than the tires can hold"),
 	off("Drift help", "drift", "Holds a slide while you stay on the gas"),
+	off("Counter-steer help", "counter", "Steers against a slide before it turns into a spin"),
 	off("Traction control", "traction", "Keeps the rear wheels from spinning"),
 	off("Anti-lock brakes", "brakes", "Lets you steer while braking hard"),
 	{ id = "hints", name = "Key hints", about = "The list of keys while driving", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
@@ -8796,7 +8799,8 @@ Options.pages = {
 	{ name = "Game", ids = { "opens", "traffic", "time", "weather", "mph", "hints", "replay" } },
 	{ name = "Picture", ids = { "accent", "motion", "quality", "rush", "blur", "wide", "shake" } },
 	{ name = "Sound", ids = { "sound", "engine", "music", "station" } },
-	{ name = "Driving", ids = { "gearbox", "wear", "steering", "drift", "traction", "brakes", "rumble" } },
+	{ name = "Driving", ids = { "gearbox", "wear", "harm", "rumble" } },
+	{ name = "Assists", ids = { "counter", "drift", "steering", "traction", "brakes" } },
 }
 
 function Options.find(id: string): Option
@@ -8819,6 +8823,10 @@ function Options.read(saved: any): { [string]: number }
 				out[option.id] = value :: number
 			end
 		end
+	end
+	-- The engine used to go with the tires. Whoever played then keeps what they had.
+	if type(saved) == "table" and saved.harm == nil and (saved.wear == 0 or saved.wear == 1) then
+		out.harm = saved.wear
 	end
 	return out
 end
@@ -9092,7 +9100,7 @@ local Wear = {}
 
 Wear.USED = 0.45 -- how worn the tires are that one gets for nothing
 Wear.PATCHED = 0.4 -- and how ill an engine still is that somebody had a quick look at
-local LOW, ILL = 0.6, 0.55 -- from where on that is on offer
+local LOW, ILL = 0.6, 0.45 -- from where on that is on offer; an engine coughs from about there
 local RARE = 110000 -- what a car counts as that cannot be bought for cash
 
 local function share(value: any): number
@@ -9102,6 +9110,16 @@ end
 function Wear.read(saved: any): Wear
 	local from = if type(saved) == "table" then saved else {}
 	return { front = share(from.front), rear = share(from.rear), engine = share(from.engine) }
+end
+
+-- What counts of it: the engine only does for those who have that switched on.
+function Wear.seen(wear: Wear, hasEngine: boolean): Wear
+	return { front = wear.front, rear = wear.rear, engine = if hasEngine then wear.engine else 0 }
+end
+
+-- Whether nobody should set off like that without being asked.
+function Wear.isIll(wear: Wear): boolean
+	return wear.engine >= ILL
 end
 
 -- Dollars: for the tires, for the engine. price: of the car, 0 if it came with something else.
@@ -35036,6 +35054,14 @@ local Updates = {}
 
 Updates.list = {
 	{
+		version = "1.4.1", name = "Fewer spins", lines = {
+			{ "Engine damage", "Off for new players. Settings, Driving turns it on" },
+			{ "A broken engine", "You are asked before you set off with one" },
+			{ "Counter-steer help", "New: catches a slide before it becomes a spin" },
+			{ "Drift and gymkhana", "The other assists are off there, so the car slides" },
+		},
+	},
+	{
 		version = "1.4", name = "Sideways", number = 4, lines = {
 			{ "Other racers", "They weave through traffic. Catch one, honk, and race" },
 			{ "Drift", "A track of its own, two laps, and points for angle" },
@@ -37867,7 +37893,7 @@ export type Vehicle = {
 	gearbox: Gearbox,
 }
 
-export type Assists = { steering: number, traction: number, drift: number, brakes: number }
+export type Assists = { steering: number, traction: number, drift: number, brakes: number, counter: number? }
 
 local Settings = {}
 
@@ -38068,7 +38094,7 @@ function Settings.sprungMass(vehicle: Vehicle): number
 end
 
 function Settings.fullAssists(): Assists
-	return { steering = 1, traction = 1, drift = 1, brakes = 1 }
+	return { steering = 1, traction = 1, drift = 1, brakes = 1, counter = 1 }
 end
 
 return Settings
@@ -38659,6 +38685,13 @@ local DRIFT_ANGLE, DRIFT_OPEN, DRIFT_CLOSE = 33, 11, 13 -- deg
 local DRIFT_PULL, DRIFT_CALM = 9, 4.5 -- rad/s2 for a rad off the angle, and for a rad/s
 local DRIFT_MOST = 3.2 -- rad/s2, most it turns the body
 
+-- Counter-steering for those who have only keys: the front wheels look where the car is going, the driver steers around
+-- that, and the body is held back before the slide turns into a spin. It never opens a drift up and never holds one.
+local CATCH_FROM, CATCH_FULL = 6, 16 -- deg of slide
+local CATCH_FOLLOW, CATCH_ASK = 0.85, 0.5 -- of the way the car goes, and of the driver's own steering
+local CATCH_LIMIT, CATCH_ROOM = 40, 9 -- deg the slide may grow to, and how much more or less steering makes of it
+local CATCH_PULL, CATCH_MOST = 9, 5 -- rad/s2 for a rad too far, and at most
+
 export type Axle = {
 	settings: Settings.Axle,
 	isRear: boolean,
@@ -38736,6 +38769,7 @@ function Vehicle.new(body: Types.Body, settings: Settings.Vehicle, assists: Sett
 		wake = 0, -- 0..1, how sheltered the car is from the air
 		sling = 0, -- 0..1, the push on pulling out of a slipstream
 		driftHold = 0, -- 0..1, how far the drift helper has taken hold
+		caught = 0, -- how much of the steering is the counter-steering helper's
 		counterSteerSide = 1,
 		rearCounterSteered = 0,
 		handbrakeHeld = 0,
@@ -38760,6 +38794,7 @@ function Vehicle.reset(self: Vehicle)
 	self.speedForward, self.travelSpeed, self.acceleration = 0, 0, 0
 	self.nitro, self.wake, self.sling = 0, 0, 0
 	self.slideAngle, self.driftIntent, self.driftControl, self.driftHold = 0, 0, 0, 0
+	self.caught = 0
 	self.rearCounterSteered, self.handbrakeHeld, self.handbrakeSpeed, self.counterSteerSide = 0, 0, 0, 1
 	self.stability, self.burnoutToRear = 0, 0
 	self.steerLimit:reset()
@@ -38837,6 +38872,44 @@ local function driftTorque(self: Vehicle, steer: number, velocity: vector, slide
 	end
 	local speed = math.sqrt(velocity.x ^ 2 + velocity.z ^ 2)
 	return way * math.clamp(turn, -DRIFT_MOST, DRIFT_MOST) * self.inertia.y * strength * grounded * inverseLerp(6, 11, speed)
+end
+
+-- Returns the steering with the helper's own in it, and the turning force that stops a spin, N m about the up axis.
+local function catchSlide(self: Vehicle, steer: number, asked: number, handbrake: number, velocity: vector, angularVelocity: vector, rearSlide: number, slideRate: number, upright: number, dt: number): (number, number)
+	local help = self.assists.counter or 0
+	local speed = math.sqrt(velocity.x ^ 2 + velocity.z ^ 2)
+	local grounded = 0
+	for _, wheel in self.wheels do
+		grounded += if wheel.isGrounded then 0.25 else 0
+	end
+	local wanted = if help <= 0 or self.isTowing or grounded < 0.75
+		then 0
+		else help
+			* inverseLerp(3, 6, speed)
+			* inverseLerp(CATCH_FROM, CATCH_FULL, math.max(self.slideAngle, rearSlide))
+			* inverseLerp(125, 100, self.slideAngle) -- too late for it, or rolling backwards on purpose
+			* inverseLerp(0.95, 0.985, upright) -- on a bank there is other trouble
+			* (1 - self.driftHold * self.assists.drift) -- the other helper has it
+	self.caught = moveTowards(self.caught, wanted, 6 * dt)
+	if self.caught <= 0 then
+		return steer, 0
+	end
+	local axle = self.axles[1].settings
+	local front = velocity + vector.cross(angularVelocity, vector.create(0, 0, axle.position) - self.settings.centerOfMass)
+	local lock = math.atan2(math.abs(axle.position - self.settings.turnCenter), self.settings.turningCircle / 2) * DEG
+	local travel = math.atan2(front.x, math.max(front.z, 0.5)) * DEG
+	local mixed = math.clamp(math.clamp(travel / lock, -1, 1) * CATCH_FOLLOW + asked * CATCH_ASK, -1, 1)
+	if self.rollGrip < math.huge then
+		-- A tall one would trip over its own wheels: no more of it than it can stand up to.
+		local most = self.rollGrip * self.body.gravity * self.settings.turningCircle / 2 / math.max(speed * speed, 1)
+		mixed = math.clamp(mixed, -most, most)
+	end
+
+	local way = -signPos(velocity.x) -- the way the slide turns: 1 right
+	local over = self.slideAngle + 0.3 * math.max(0, slideRate) - (CATCH_LIMIT + CATCH_ROOM * asked * way)
+	-- Whoever keeps the handbrake on wants to come round.
+	local pull = math.clamp(over / DEG * CATCH_PULL, 0, CATCH_MOST) * (1 - 0.6 * handbrake)
+	return lerp(steer, mixed, self.caught), -way * pull * self.inertia.y * self.caught * grounded
 end
 
 local function counterSteerShare(self: Vehicle, steer: number, rearCounterSlide: number, velocity: vector, dt: number)
@@ -39061,6 +39134,9 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 		)
 		steer = fade(steer, limited, steering)
 	end
+	local caughtSteer, catch = catchSlide(self, steer, input.steer, input.handbrake, velocity, angularVelocity, rearSlide, slideRate, state.up.y, dt)
+	steer = caughtSteer
+	driftTurn += catch
 	for _, axle in self.axles do
 		steerAxle(axle, steer, settings.turningCircle / 2, settings.turnCenter)
 		if steering > 0 then
@@ -39090,6 +39166,8 @@ function Vehicle.simulate(self: Vehicle, dt: number)
 	local drifting = if assists.drift > 0 and not self.hasDrivenFront and input.throttle ~= 0
 		then fade(1, driftDrive(self, math.abs(input.steer) * counterSteer, velocity, slideRate), assists.drift)
 		else 1
+	-- Nor should it when the slide is being caught: the rear needs some of its grip for that.
+	drifting *= lerp(1, 0.4, self.caught * inverseLerp(45, 70, self.slideAngle + 0.15 * math.max(0, slideRate)))
 	local driftGrip = self.driftControl * assists.drift
 
 	-- Stability control: when the rear steps out unasked, ease the engine and brake the outer front wheel.
@@ -43343,20 +43421,23 @@ local actions: { [string]: (Save.Record, any, any) -> boolean } = {
 	end,
 	repair = function(record)
 		local garage, car = record.garage, Cars.find(record.car)
-		local tires, engine = Wear.cost(garage.wear, car.price, car.pass ~= nil)
+		local hasEngine = record.settings.harm == 1
+		local tires, engine = Wear.cost(Wear.seen(garage.wear, hasEngine), car.price, car.pass ~= nil)
 		if record.cash < tires + engine then
 			return false
 		end
 		record.cash -= tires + engine
-		garage.wear = Wear.read(nil)
+		garage.wear = Wear.read({ engine = if hasEngine then 0 else garage.wear.engine })
 		return true
 	end,
 	-- For whoever has no money, or none to spare.
 	patch = function(record)
-		if not Wear.isPoor(record.garage.wear) then
+		local garage, hasEngine = record.garage, record.settings.harm == 1
+		if not Wear.isPoor(Wear.seen(garage.wear, hasEngine)) then
 			return false
 		end
-		record.garage.wear = Wear.patch(record.garage.wear)
+		local now = Wear.patch(garage.wear)
+		garage.wear = Wear.read({ front = now.front, rear = now.rear, engine = if hasEngine then now.engine else garage.wear.engine })
 		return true
 	end,
 	settings = function(record, settings)
@@ -52812,6 +52893,122 @@ return Demo
         </Item>
         <Item class="ModuleScript" referent="2746">
           <Properties>
+            <string name="Name">EngineCard</string>
+            <string name="Source"><![CDATA[--!strict
+-- Asked before somebody sets off with an engine that is nearly done for: what is wrong, and what can be done about it.
+-- Without it a slow, coughing car looks like a game that is broken.
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local Kit = require("./Kit")
+local Motion = require("./Motion")
+local Sounds = require("./Sounds")
+local Style = require("./Style")
+
+local EngineCard = {}
+EngineCard.__index = EngineCard
+
+local Key = Enum.KeyCode
+local W = 460
+local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+-- repair: for money, or for nothing. Yields, and returns whether it is done.
+function EngineCard.new(repair: (boolean) -> boolean)
+	local gui = Style.screen("EngineCard", 20, { Enabled = false })
+	-- Nothing behind it can be pressed meanwhile.
+	local shade = Style.make("TextButton", gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Style.ink, BackgroundTransparency = 0.45, Text = "", AutoButtonColor = false })
+	local card = Style.make("Frame", shade, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W + 60, 424), BackgroundTransparency = 1 })
+	Style.fit(gui, card)
+	Style.sheet(card)
+	Style.words(card, "Drive with this engine?", 36, Style.black, Style.chalk, 30, 16, W)
+	Style.make("Frame", card, { Position = UDim2.fromOffset(30, 70), Size = UDim2.fromOffset(W, 2), BackgroundColor3 = Style.line })
+	local state = Style.words(card, "", 24, Style.bold, Style.tape, 30, 82, W)
+	Style.words(card, "Hard knocks have damaged it. The car will be slow and", 19, Style.text, Style.chalk, 30, 116, W)
+	Style.words(card, "will cough until the engine is repaired.", 19, Style.text, Style.chalk, 30, 140, W)
+	local self: any = nil
+	local pay = Kit.button(card, "", 30, 180, W, 52, "main", function()
+		self:mend(false)
+	end)
+	local free = Kit.button(card, "", 30, 242, W, 46, "quiet", function()
+		self:mend(true)
+	end)
+	Kit.button(card, if isTouch then "Drive anyway" else "Drive anyway   E", 30, 298, W - 170, 46, "quiet", function()
+		self:leave(true)
+	end)
+	Kit.button(card, if isTouch then "Back" else "Back   B", 30 + W - 158, 298, 158, 46, "quiet", function()
+		self:leave(false)
+	end)
+	Style.words(card, "No fun? Turn Engine damage off under Settings, Driving.", 17, Style.text, Style.grey, 30, 366, W)
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	self = setmetatable({ gui = gui, card = card, state = state, pay = pay, free = free, repair = repair, isOpen = false, isBusy = false, go = nil :: (() -> ())?, canPay = false, canPatch = false }, EngineCard)
+	return self
+end
+
+-- offer: cost, canPay, isPoor, health (what is left of the engine, 0 to 1). go: what happens once they are sure.
+function EngineCard.ask(self: any, offer: any, go: () -> ())
+	if self.isOpen then
+		return
+	end
+	self.isOpen, self.go, self.canPay, self.canPatch = true, go, offer.canPay, offer.isPoor
+	self.state.Text = `{math.ceil(offer.health * 100)}% of the engine is left`
+	self.pay.set(`Repair everything ${Style.count(offer.cost)}{if isTouch or not offer.canPay then "" else "   F"}`, offer.canPay)
+	self.free.press.Visible = offer.isPoor
+	self.free.set(`Quick fix, free{if isTouch then "" else "   Q"}`, true)
+	self.gui.Enabled = true
+	Motion.land(self.card)
+	Sounds.play("no", nil, 0.5)
+end
+
+function EngineCard.leave(self: any, isSure: boolean)
+	if not self.isOpen or self.isBusy then
+		return
+	end
+	local go = self.go
+	self.isOpen, self.go = false, nil
+	self.gui.Enabled = false
+	Sounds.play(if isSure then "click" else "back", nil, 0.8)
+	if isSure and go then
+		go()
+	end
+end
+
+-- Repairs it and sets off. Yields.
+function EngineCard.mend(self: any, isFree: boolean)
+	if not self.isOpen or self.isBusy then
+		return
+	elseif if isFree then not self.canPatch else not self.canPay then
+		Sounds.play("no", nil, 0.5)
+		return
+	end
+	self.isBusy = true
+	local isDone = self.repair(isFree)
+	self.isBusy = false
+	Sounds.play(if isDone then "fit" else "no", nil, 0.7)
+	if isDone then
+		self:leave(true)
+	else
+		self.state.Text = "That did not work. Try again"
+	end
+end
+
+function EngineCard.key(self: any, key: Enum.KeyCode)
+	if key == Key.E or key == Key.ButtonX then
+		self:leave(true)
+	elseif key == Key.B or key == Key.Backspace or key == Key.ButtonB then
+		self:leave(false)
+	elseif key == Key.F or key == Key.Return or key == Key.ButtonA then
+		-- Whichever can be had.
+		task.spawn(self.mend, self, not self.canPay and self.canPatch)
+	elseif key == Key.Q or key == Key.ButtonY then
+		task.spawn(self.mend, self, true)
+	end
+end
+
+return EngineCard
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="2747">
+          <Properties>
             <string name="Name">EngineVoice</string>
             <string name="Source"><![CDATA[--!strict
 -- The sound of one engine: a handful of recordings that fade into each other as it turns faster, and into others when the
@@ -52914,7 +53111,7 @@ return EngineVoice
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2747">
+        <Item class="ModuleScript" referent="2748">
           <Properties>
             <string name="Name">EventHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -53088,7 +53285,7 @@ return EventHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2748">
+        <Item class="ModuleScript" referent="2749">
           <Properties>
             <string name="Name">Events</string>
             <string name="Source"><![CDATA[--!strict
@@ -53499,7 +53696,7 @@ return Events
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2749">
+        <Item class="ModuleScript" referent="2750">
           <Properties>
             <string name="Name">Extras</string>
             <string name="Source"><![CDATA[--!strict
@@ -53512,6 +53709,7 @@ local Weather = require(Shared.Day.Weather)
 local Goal = require(Shared.Scoring.Goal)
 local Offers = require(Shared.Garage.Offers)
 local Jobs = require(Shared.Story.Jobs)
+local Rules = require(Shared.Scoring.Modes)
 local Owner = require(Shared.Scoring.Owner)
 local Backdrop = require("./Backdrop")
 local Bugs = require("./Bugs")
@@ -53664,6 +53862,15 @@ function Extras.settings(self: any, set: any)
 	Quality.set(set.quality)
 	Rumble.amount = set.rumble
 	self.fx.amount = set.rush
+end
+
+-- The helpers of the driver, as they are set. On a course they only get in the way: they end every slide. Only the one
+-- that steers against a spin stays.
+function Extras.assists(self: any, set: any): any
+	if Rules.isCourse(self.modes.kind) then
+		return { steering = 0, traction = 0, drift = 0, brakes = 0, counter = set.counter }
+	end
+	return { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes, counter = set.counter }
 end
 
 -- What is being saved for, on the board of the run. Call it whenever cash or cars have changed.
@@ -53860,11 +54067,11 @@ return Extras
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="2750">
+        <Item class="Folder" referent="2751">
           <Properties>
             <string name="Name">Film</string>
           </Properties>
-          <Item class="ModuleScript" referent="2751">
+          <Item class="ModuleScript" referent="2752">
             <Properties>
               <string name="Name">Actors</string>
               <string name="Source"><![CDATA[--!strict
@@ -54169,7 +54376,7 @@ return Actors
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="2752">
+          <Item class="ModuleScript" referent="2753">
             <Properties>
               <string name="Name">Film</string>
               <string name="Source"><![CDATA[--!strict
@@ -54406,7 +54613,7 @@ return Film
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="2753">
+          <Item class="ModuleScript" referent="2754">
             <Properties>
               <string name="Name">Fx</string>
               <string name="Source"><![CDATA[--!strict
@@ -55039,7 +55246,7 @@ return Fx
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="2754">
+          <Item class="ModuleScript" referent="2755">
             <Properties>
               <string name="Name">Light</string>
               <string name="Source"><![CDATA[--!strict
@@ -55134,7 +55341,7 @@ return Light
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="2755">
+          <Item class="ModuleScript" referent="2756">
             <Properties>
               <string name="Name">Set</string>
               <string name="Source"><![CDATA[--!strict
@@ -55539,7 +55746,7 @@ return Set
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="2756">
+          <Item class="ModuleScript" referent="2757">
             <Properties>
               <string name="Name">Sound</string>
               <string name="Source"><![CDATA[--!strict
@@ -55769,7 +55976,7 @@ return Sound
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="2757">
+          <Item class="ModuleScript" referent="2758">
             <Properties>
               <string name="Name">Title</string>
               <string name="Source"><![CDATA[--!strict
@@ -55887,7 +56094,7 @@ return Title
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="2758">
+        <Item class="ModuleScript" referent="2759">
           <Properties>
             <string name="Name">FirstDrive</string>
             <string name="Source"><![CDATA[--!strict
@@ -56353,7 +56560,7 @@ return FirstDrive
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2759">
+        <Item class="ModuleScript" referent="2760">
           <Properties>
             <string name="Name">ForceLines</string>
             <string name="Source"><![CDATA[--!strict
@@ -56458,7 +56665,7 @@ return ForceLines
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2760">
+        <Item class="ModuleScript" referent="2761">
           <Properties>
             <string name="Name">Fx</string>
             <string name="Source"><![CDATA[--!strict
@@ -56880,7 +57087,7 @@ return Fx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2761">
+        <Item class="ModuleScript" referent="2762">
           <Properties>
             <string name="Name">Garage</string>
             <string name="Source"><![CDATA[--!strict
@@ -57592,7 +57799,7 @@ return Garage
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2762">
+        <Item class="ModuleScript" referent="2763">
           <Properties>
             <string name="Name">GuideRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -57673,7 +57880,7 @@ return GuideRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2763">
+        <Item class="ModuleScript" referent="2764">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[--!strict
@@ -58015,7 +58222,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2764">
+        <Item class="ModuleScript" referent="2765">
           <Properties>
             <string name="Name">Kit</string>
             <string name="Source"><![CDATA[--!strict
@@ -58421,7 +58628,7 @@ return Kit
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2765">
+        <Item class="ModuleScript" referent="2766">
           <Properties>
             <string name="Name">Kits</string>
             <string name="Source"><![CDATA[--!strict
@@ -58488,7 +58695,7 @@ return Kits
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2766">
+        <Item class="ModuleScript" referent="2767">
           <Properties>
             <string name="Name">Lamps</string>
             <string name="Source"><![CDATA[--!strict
@@ -58576,7 +58783,7 @@ return Lamps
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2767">
+        <Item class="ModuleScript" referent="2768">
           <Properties>
             <string name="Name">Lens</string>
             <string name="Source"><![CDATA[--!strict
@@ -58659,7 +58866,7 @@ return Lens
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2768">
+        <Item class="ModuleScript" referent="2769">
           <Properties>
             <string name="Name">LobbyRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -59037,7 +59244,7 @@ return LobbyRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2769">
+        <Item class="ModuleScript" referent="2770">
           <Properties>
             <string name="Name">Looks</string>
             <string name="Source"><![CDATA[--!strict
@@ -59135,7 +59342,7 @@ return Looks
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="2770">
+        <Item class="LocalScript" referent="2771">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -59174,6 +59381,7 @@ local ChaseCamera = require("./ChaseCamera")
 local Controls = require("./Controls")
 local Course = require("./Course")
 local Crash = require("./Crash")
+local EngineCard = require("./EngineCard")
 local Extras = require("./Extras")
 local Film = require("./Film/Film")
 local ForceLines = require("./ForceLines")
@@ -59477,17 +59685,17 @@ task.delay(1, function()
 	end)
 end)
 
--- The gearbox and the wear, for a car that is new or settings that are. With friends everybody's car wears.
+-- The gearbox and the wear, for a car that is new or settings that are. With friends everybody's tires wear.
 local function fitDriver()
 	local set = stock.settings
 	local wears = set.wear == 1 or isOut
-	vehicle.drive.isManual, vehicle.drive.wears = set.gearbox == 1, wears
+	vehicle.drive.isManual, vehicle.drive.wears = set.gearbox == 1, set.harm == 1
 	for _, wheel in vehicle.wheels do
 		wheel.tire.wears = wears
 	end
 	-- It is as worn as it was when it was last parked.
 	local wear = if wears then stock.garage.wear else Wear.read(nil)
-	vehicle.drive.health = 1 - wear.engine
+	vehicle.drive.health = 1 - stock:wear().engine
 	for i, axle in vehicle.axles do
 		axle.left.tire.wear, axle.right.tire.wear = if i == 1 then wear.front else wear.rear, if i == 1 then wear.front else wear.rear
 	end
@@ -59620,7 +59828,9 @@ local actions: { [string]: () -> () } = {
 	helpers = function()
 		-- All off, or back to what the settings say.
 		local set, isOn = stock.settings, vehicle.assists.steering > 0
-		vehicle.assists = if isOn then { steering = 0, traction = 0, drift = 0, brakes = 0 } else { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
+		local all = { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes, counter = set.counter }
+		-- On a course "off" still leaves the one that steers against a spin.
+		vehicle.assists = if not isOn then all elseif traffic and traffic.isQuiet then extras:assists(set) else { steering = 0, traction = 0, drift = 0, brakes = 0, counter = 0 }
 	end,
 	doorLeft = toggle("DoorLeft"),
 	doorRight = toggle("DoorRight"),
@@ -59745,6 +59955,8 @@ end, replay = function()
 		end)
 		camera:show(true)
 	end
+end, holds = function(go: () -> ()): boolean
+	return extras.holds(go)
 end, isRaining = Extras.isRaining, onPaid = function(cash)
 	stock.cash = cash
 	menu:count()
@@ -59792,7 +60004,7 @@ local function applySettings()
 	fitDriver()
 	hud:setKeys(Controls, set.gearbox == 1)
 	Style.setAccent(set.accent or 0, Players.LocalPlayer:WaitForChild("PlayerGui"))
-	vehicle.assists = { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
+	vehicle.assists = extras:assists(set)
 	Motion.isCalm, camera.isCalm = set.motion == 0, set.motion == 0
 	hud.isMph, runs.board.isMph, jobs.isMph = set.mph == 1, set.mph == 1, set.mph == 1
 	hud.help.Visible = set.hints == 1 and not UserInputService.TouchEnabled
@@ -60198,6 +60410,8 @@ end, report = function()
 end, learn = function()
 	extras:learn()
 	applySettings()
+end, holds = function(go: () -> ()): boolean
+	return extras.holds(go)
 end, play = function(kind: string?, job: string?)
 	extras:set(kind or "Endless")
 	if party and party:isIn() then
@@ -60230,6 +60444,13 @@ end, play = function(kind: string?, job: string?)
 		end
 		sit(ownLeft)
 	end
+	if course then
+		task.delay(1.2, function()
+			if extras.modes.kind == course and not menu:isOpen() then
+				hud:say(if stock.settings.counter > 0 then "Assists are off here, except counter-steer help" else "Assists are off here", 3.5)
+			end
+		end)
+	end
 	setOff(if ownSeed then (if course then world:start() else nil) else workspace:GetAttribute("Spawn") :: CFrame)
 end })
 
@@ -60243,11 +60464,17 @@ end, onSmash = function(strength: number)
 	Extras.hit(strength * 0.5)
 end, onJob = function(id: string)
 	-- The same job once more, on another road.
-	if not Swipe.isBusy then
+	local function go()
+		if Swipe.isBusy then
+			return
+		end
 		Swipe.run(function()
 			runs:close()
 			menu.play("Story", id)
 		end)
+	end
+	if not extras.holds(go) then
+		go()
 	end
 end, onPhone = function()
 	runs:leave()
@@ -60278,7 +60505,7 @@ end })
 extras.renew = function(isNew: boolean?)
 	chassis.Anchored = true
 	local set = stock.settings
-	vehicle.assists = { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
+	vehicle.assists = extras:assists(set)
 	wire()
 	fitEngine()
 	reset(if isNew and world and world.plan then world:start() else nil)
@@ -60287,8 +60514,26 @@ end
 -- On the job card: what the run has cost the car.
 runs.board.offer = function()
 	local tires, engine = stock:repairCost()
-	return { words = Wear.words(stock.garage.wear), cost = tires + engine, canPay = stock.cash >= tires + engine, isPoor = Wear.isPoor(stock.garage.wear) }
+	return { words = Wear.words(stock:wear()), cost = tires + engine, canPay = stock.cash >= tires + engine, isPoor = Wear.isPoor(stock:wear()) }
 end
+-- Nobody sets off with an engine that is nearly done for without knowing it. Returns whether they are being asked.
+extras.holds = function(go: () -> ()): boolean
+	if extras.engineCard.isOpen then
+		return true
+	end
+	keepWear()
+	local wear = stock:wear()
+	if not ownSeed or not Wear.isIll(wear) then
+		return false
+	end
+	local offer = runs.board.offer()
+	offer.health = 1 - wear.engine
+	extras.engineCard:ask(offer, go)
+	return true
+end
+extras.engineCard = EngineCard.new(function(isFree: boolean): boolean
+	return runs.board.onMend(isFree)
+end)
 runs.board.onMend = function(isFree: boolean): boolean
 	local isDone = stock:repair(isFree)
 	if isDone then
@@ -61031,6 +61276,10 @@ UserInputService.InputBegan:Connect(function(input, handled)
 		extras.replay:stop()
 		return
 	end
+	if extras.engineCard.isOpen then
+		extras.engineCard:key(input.KeyCode)
+		return
+	end
 	if extras.bugs.isOpen then
 		extras.bugs:key(input.KeyCode)
 		return
@@ -61094,7 +61343,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2771">
+        <Item class="ModuleScript" referent="2772">
           <Properties>
             <string name="Name">Market</string>
             <string name="Source"><![CDATA[--!strict
@@ -61175,7 +61424,7 @@ return Market
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2772">
+        <Item class="ModuleScript" referent="2773">
           <Properties>
             <string name="Name">Meeting</string>
             <string name="Source"><![CDATA[--!strict
@@ -61407,7 +61656,7 @@ return Meeting
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2773">
+        <Item class="ModuleScript" referent="2774">
           <Properties>
             <string name="Name">Menu</string>
             <string name="Source"><![CDATA[--!strict
@@ -61530,6 +61779,9 @@ function Menu.new(parts: any)
 		report = parts.report or function() end, -- something is broken
 		isNew = parts.isNew or function(): boolean return false end,
 		film = parts.film or function() end, -- the opening film once more
+		holds = parts.holds or function(_go: () -> ()): boolean
+			return false
+		end, -- asks first when the car is in no state to drive
 		learn = parts.learn or function() end, -- the driving lesson comes with the next drive
 		party = parts.party,
 		join = parts.join or function() end, -- out to the others, who are on the road already
@@ -61824,9 +62076,9 @@ local function buildMain(self: any)
 		local stock = self.stock
 		local tires, engine = stock:repairCost()
 		local cost = tires + engine
-		on.state.Text = Wear.words(stock.garage.wear):upper()
+		on.state.Text = Wear.words(stock:wear()):upper()
 		on.state.Visible = on.state.Text ~= ""
-		on.fix.press.Visible, on.free.press.Visible = cost > 0, Wear.isPoor(stock.garage.wear)
+		on.fix.press.Visible, on.free.press.Visible = cost > 0, Wear.isPoor(stock:wear())
 		on.fix.set(`Repair ${Style.count(cost)}`, stock.cash >= cost)
 	end
 	function on.open()
@@ -62782,6 +63034,16 @@ end
 -- Out through the open door, alone. kind: of run, from Scoring/Modes. job: of Night Shift.
 function Menu.drive(self: any, kind: string?, job: string?)
 	if not Swipe.isBusy then
+		if self.holds(function()
+			self:setOff(kind, job)
+		end) then
+			return
+		end
+		self:setOff(kind, job)
+	end
+end
+function Menu.setOff(self: any, kind: string?, job: string?)
+	if not Swipe.isBusy then
 		Swipe.run(function()
 			self:close()
 			self.play(kind, job)
@@ -62895,7 +63157,7 @@ return Menu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2774">
+        <Item class="ModuleScript" referent="2775">
           <Properties>
             <string name="Name">MeshFactory</string>
             <string name="Source"><![CDATA[--!strict
@@ -63258,7 +63520,7 @@ return MeshFactory
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2775">
+        <Item class="ModuleScript" referent="2776">
           <Properties>
             <string name="Name">ModeHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -63360,7 +63622,7 @@ return ModeHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2776">
+        <Item class="ModuleScript" referent="2777">
           <Properties>
             <string name="Name">Modes</string>
             <string name="Source"><![CDATA[--!strict
@@ -63750,7 +64012,7 @@ return Modes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2777">
+        <Item class="ModuleScript" referent="2778">
           <Properties>
             <string name="Name">Motion</string>
             <string name="Source"><![CDATA[--!strict
@@ -63907,7 +64169,7 @@ return Motion
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2778">
+        <Item class="ModuleScript" referent="2779">
           <Properties>
             <string name="Name">News</string>
             <string name="Source"><![CDATA[--!strict
@@ -63975,7 +64237,7 @@ return News
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2779">
+        <Item class="ModuleScript" referent="2780">
           <Properties>
             <string name="Name">Night</string>
             <string name="Source"><![CDATA[--!strict
@@ -64269,7 +64531,7 @@ return Night
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2780">
+        <Item class="ModuleScript" referent="2781">
           <Properties>
             <string name="Name">NightHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -64598,7 +64860,7 @@ return NightHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2781">
+        <Item class="ModuleScript" referent="2782">
           <Properties>
             <string name="Name">Party</string>
             <string name="Source"><![CDATA[--!strict
@@ -64941,7 +65203,7 @@ return Party
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2782">
+        <Item class="ModuleScript" referent="2783">
           <Properties>
             <string name="Name">PartyHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -65196,7 +65458,7 @@ return PartyHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2783">
+        <Item class="ModuleScript" referent="2784">
           <Properties>
             <string name="Name">Photo</string>
             <string name="Source"><![CDATA[--!strict
@@ -65380,7 +65642,7 @@ return Photo
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2784">
+        <Item class="ModuleScript" referent="2785">
           <Properties>
             <string name="Name">Pictures</string>
             <string name="Source"><![CDATA[--!strict
@@ -65475,7 +65737,7 @@ return Pictures
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2785">
+        <Item class="ModuleScript" referent="2786">
           <Properties>
             <string name="Name">Pops</string>
             <string name="Source"><![CDATA[--!strict
@@ -65556,7 +65818,7 @@ return Pops
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2786">
+        <Item class="ModuleScript" referent="2787">
           <Properties>
             <string name="Name">Portrait</string>
             <string name="Source"><![CDATA[--!strict
@@ -65810,7 +66072,7 @@ return Portrait
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2787">
+        <Item class="ModuleScript" referent="2788">
           <Properties>
             <string name="Name">Progress</string>
             <string name="Source"><![CDATA[--!strict
@@ -65849,7 +66111,7 @@ return Progress
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2788">
+        <Item class="ModuleScript" referent="2789">
           <Properties>
             <string name="Name">Puffs</string>
             <string name="Source"><![CDATA[--!strict
@@ -65942,7 +66204,7 @@ return Puffs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2789">
+        <Item class="ModuleScript" referent="2790">
           <Properties>
             <string name="Name">Quality</string>
             <string name="Source"><![CDATA[--!strict
@@ -66005,7 +66267,7 @@ return Quality
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2790">
+        <Item class="ModuleScript" referent="2791">
           <Properties>
             <string name="Name">Quiet</string>
             <string name="Source"><![CDATA[--!strict
@@ -66035,7 +66297,7 @@ return Quiet
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2791">
+        <Item class="ModuleScript" referent="2792">
           <Properties>
             <string name="Name">RaceHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -66178,7 +66440,7 @@ return RaceHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2792">
+        <Item class="ModuleScript" referent="2793">
           <Properties>
             <string name="Name">Racers</string>
             <string name="Source"><![CDATA[--!strict
@@ -66468,7 +66730,7 @@ return Racers
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2793">
+        <Item class="ModuleScript" referent="2794">
           <Properties>
             <string name="Name">Radio</string>
             <string name="Source"><![CDATA[--!strict
@@ -66649,7 +66911,7 @@ return Radio
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2794">
+        <Item class="ModuleScript" referent="2795">
           <Properties>
             <string name="Name">Rain</string>
             <string name="Source"><![CDATA[--!strict
@@ -66895,7 +67157,7 @@ return Rain
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2795">
+        <Item class="ModuleScript" referent="2796">
           <Properties>
             <string name="Name">RecordsRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -67135,7 +67397,7 @@ return RecordsRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2796">
+        <Item class="ModuleScript" referent="2797">
           <Properties>
             <string name="Name">Remote</string>
             <string name="Source"><![CDATA[--!strict
@@ -67542,7 +67804,7 @@ return Remote
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2797">
+        <Item class="ModuleScript" referent="2798">
           <Properties>
             <string name="Name">Replay</string>
             <string name="Source"><![CDATA[--!strict
@@ -67883,7 +68145,7 @@ return Replay
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2798">
+        <Item class="ModuleScript" referent="2799">
           <Properties>
             <string name="Name">Rumble</string>
             <string name="Source"><![CDATA[--!strict
@@ -67942,7 +68204,7 @@ return Rumble
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2799">
+        <Item class="ModuleScript" referent="2800">
           <Properties>
             <string name="Name">Runs</string>
             <string name="Source"><![CDATA[--!strict
@@ -67992,6 +68254,10 @@ function Runs.new(parts: any)
 		end,
 		-- Whether the wreck must not end in a report: there is more to see in this room.
 		staysOut = parts.staysOut or function(): boolean
+			return false
+		end,
+		-- Asks first when the car is in no state to drive, and calls go once the driver is sure.
+		holds = parts.holds or function(_go: () -> ()): boolean
 			return false
 		end,
 		replay = parts.replay or function() end, -- shows the crash once more; yields
@@ -68211,8 +68477,13 @@ function Runs.decline(self: any)
 end
 
 -- The same run goes on with a fresh car. Yields.
-function Runs.carryOn(self: any)
+function Runs.carryOn(self: any, isSure: boolean?)
 	if not self.isOffering or self.isBuying then
+		return
+	end
+	if not isSure and self.holds(function()
+		task.spawn(self.carryOn, self, true)
+	end) then
 		return
 	end
 	local chance, score = self.chance, self.score
@@ -68293,11 +68564,17 @@ local function wrapUp(self: any, next_: () -> (), back: boolean?)
 end
 
 -- Starts afresh. In a race that puts the car back on the road, for the same price as a wreck.
-function Runs.again(self: any)
+function Runs.again(self: any, isSure: boolean?)
 	if self.penalty() then
 		if self.state == "Driving" then
 			self:wreck()
 		end
+		return
+	end
+	-- After a wreck, or whenever a run is over.
+	if not isSure and self.state == "Over" and not Swipe.isBusy and self.holds(function()
+		self:again(true)
+	end) then
 		return
 	end
 	wrapUp(self, function() end)
@@ -68340,7 +68617,7 @@ return Runs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2800">
+        <Item class="ModuleScript" referent="2801">
           <Properties>
             <string name="Name">ScoreHud</string>
             <string name="Source"><![CDATA[--!strict
@@ -68667,7 +68944,7 @@ return ScoreHud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2801">
+        <Item class="ModuleScript" referent="2802">
           <Properties>
             <string name="Name">SettingsRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -68931,7 +69208,7 @@ return SettingsRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2802">
+        <Item class="ModuleScript" referent="2803">
           <Properties>
             <string name="Name">Shapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -69119,7 +69396,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2803">
+        <Item class="ModuleScript" referent="2804">
           <Properties>
             <string name="Name">ShopRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -69390,7 +69667,7 @@ return ShopRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2804">
+        <Item class="ModuleScript" referent="2805">
           <Properties>
             <string name="Name">Sky</string>
             <string name="Source"><![CDATA[--!strict
@@ -69669,7 +69946,7 @@ return Sky
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2805">
+        <Item class="ModuleScript" referent="2806">
           <Properties>
             <string name="Name">Smash</string>
             <string name="Source"><![CDATA[--!strict
@@ -69897,7 +70174,7 @@ return Smash
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2806">
+        <Item class="ModuleScript" referent="2807">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -70122,7 +70399,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2807">
+        <Item class="ModuleScript" referent="2808">
           <Properties>
             <string name="Name">SpeedEffects</string>
             <string name="Source"><![CDATA[--!strict
@@ -70265,7 +70542,7 @@ return SpeedEffects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2808">
+        <Item class="ModuleScript" referent="2809">
           <Properties>
             <string name="Name">Stock</string>
             <string name="Source"><![CDATA[--!strict
@@ -70459,10 +70736,15 @@ function Stock.wearOut(self: any, wear: Wear.Wear)
 	end
 end
 
+-- What the car has been through, as far as it counts with these settings.
+function Stock.wear(self: any): Wear.Wear
+	return Wear.seen(self.garage.wear, self.settings.harm == 1)
+end
+
 -- Dollars, for the tires and for the engine.
 function Stock.repairCost(self: any): (number, number)
 	local car = Cars.find(self.car)
-	return Wear.cost(self.garage.wear, car.price, car.pass ~= nil)
+	return Wear.cost(self:wear(), car.price, car.pass ~= nil)
 end
 
 -- New tires and a healthy engine, or, for nothing, something that will do. Yields. Returns whether it is done.
@@ -70480,7 +70762,7 @@ return Stock
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2809">
+        <Item class="ModuleScript" referent="2810">
           <Properties>
             <string name="Name">StoryLine</string>
             <string name="Source"><![CDATA[--!strict
@@ -70501,7 +70783,7 @@ return StoryLine
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2810">
+        <Item class="ModuleScript" referent="2811">
           <Properties>
             <string name="Name">StoryRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -70758,7 +71040,7 @@ return StoryRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2811">
+        <Item class="ModuleScript" referent="2812">
           <Properties>
             <string name="Name">Style</string>
             <string name="Source"><![CDATA[--!strict
@@ -70951,7 +71233,7 @@ return Style
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2812">
+        <Item class="ModuleScript" referent="2813">
           <Properties>
             <string name="Name">Suspension</string>
             <string name="Source"><![CDATA[--!strict
@@ -71059,7 +71341,7 @@ return Suspension
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2813">
+        <Item class="ModuleScript" referent="2814">
           <Properties>
             <string name="Name">Swipe</string>
             <string name="Source"><![CDATA[--!strict
@@ -71208,7 +71490,7 @@ return Swipe
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2814">
+        <Item class="ModuleScript" referent="2815">
           <Properties>
             <string name="Name">Thumbs</string>
             <string name="Source"><![CDATA[--!strict
@@ -71349,7 +71631,7 @@ return Thumbs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2815">
+        <Item class="ModuleScript" referent="2816">
           <Properties>
             <string name="Name">TodayRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -71431,7 +71713,7 @@ return TodayRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2816">
+        <Item class="ModuleScript" referent="2817">
           <Properties>
             <string name="Name">TrafficSounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -71625,7 +71907,7 @@ return TrafficSounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2817">
+        <Item class="ModuleScript" referent="2818">
           <Properties>
             <string name="Name">TrafficView</string>
             <string name="Source"><![CDATA[--!strict
@@ -72444,7 +72726,7 @@ return TrafficView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2818">
+        <Item class="ModuleScript" referent="2819">
           <Properties>
             <string name="Name">TrailerView</string>
             <string name="Source"><![CDATA[--!strict
@@ -72739,7 +73021,7 @@ return TrailerView
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2819">
+        <Item class="ModuleScript" referent="2820">
           <Properties>
             <string name="Name">TuneRoom</string>
             <string name="Source"><![CDATA[--!strict
@@ -72965,7 +73247,7 @@ return TuneRoom
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2820">
+        <Item class="ModuleScript" referent="2821">
           <Properties>
             <string name="Name">Tunnel</string>
             <string name="Source"><![CDATA[--!strict
@@ -73010,7 +73292,7 @@ return Tunnel
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2821">
+        <Item class="ModuleScript" referent="2822">
           <Properties>
             <string name="Name">Underbody</string>
             <string name="Source"><![CDATA[--!strict
@@ -73214,7 +73496,7 @@ return Underbody
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2822">
+        <Item class="ModuleScript" referent="2823">
           <Properties>
             <string name="Name">Underglow</string>
             <string name="Source"><![CDATA[--!strict
@@ -73319,7 +73601,7 @@ return Underglow
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2823">
+        <Item class="ModuleScript" referent="2824">
           <Properties>
             <string name="Name">UpdateCard</string>
             <string name="Source"><![CDATA[--!strict
@@ -73435,7 +73717,7 @@ return UpdateCard
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2824">
+        <Item class="ModuleScript" referent="2825">
           <Properties>
             <string name="Name">Views</string>
             <string name="Source"><![CDATA[--!strict
@@ -73527,7 +73809,7 @@ return Views
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2825">
+        <Item class="ModuleScript" referent="2826">
           <Properties>
             <string name="Name">World</string>
             <string name="Source"><![CDATA[--!strict
@@ -74645,7 +74927,7 @@ return World
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="2826">
+        <Item class="ModuleScript" referent="2827">
           <Properties>
             <string name="Name">WrapPictures</string>
             <string name="Source"><![CDATA[--!strict
@@ -74719,7 +75001,7 @@ return WrapPictures
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="2827">
+  <Item class="Workspace" referent="2828">
     <Properties>
       <string name="Name">Workspace</string>
       <token name="UseFixedSimulation">2</token>
@@ -74727,11 +75009,11 @@ return WrapPictures
       <bool name="NeedsPivotMigration">false</bool>
       <bool name="StreamingEnabled">false</bool>
     </Properties>
-    <Item class="Terrain" referent="2828">
+    <Item class="Terrain" referent="2829">
       <Properties>
         <string name="Name">Terrain</string>
       </Properties>
-      <Item class="Clouds" referent="2829">
+      <Item class="Clouds" referent="2830">
         <Properties>
           <string name="Name">Clouds</string>
           <Color3 name="Color">

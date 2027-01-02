@@ -118,6 +118,9 @@ function Menu.new(parts: any)
 		report = parts.report or function() end, -- something is broken
 		isNew = parts.isNew or function(): boolean return false end,
 		film = parts.film or function() end, -- the opening film once more
+		holds = parts.holds or function(_go: () -> ()): boolean
+			return false
+		end, -- asks first when the car is in no state to drive
 		learn = parts.learn or function() end, -- the driving lesson comes with the next drive
 		party = parts.party,
 		join = parts.join or function() end, -- out to the others, who are on the road already
@@ -412,9 +415,9 @@ local function buildMain(self: any)
 		local stock = self.stock
 		local tires, engine = stock:repairCost()
 		local cost = tires + engine
-		on.state.Text = Wear.words(stock.garage.wear):upper()
+		on.state.Text = Wear.words(stock:wear()):upper()
 		on.state.Visible = on.state.Text ~= ""
-		on.fix.press.Visible, on.free.press.Visible = cost > 0, Wear.isPoor(stock.garage.wear)
+		on.fix.press.Visible, on.free.press.Visible = cost > 0, Wear.isPoor(stock:wear())
 		on.fix.set(`Repair ${Style.count(cost)}`, stock.cash >= cost)
 	end
 	function on.open()
@@ -1369,6 +1372,16 @@ end
 
 -- Out through the open door, alone. kind: of run, from Scoring/Modes. job: of Night Shift.
 function Menu.drive(self: any, kind: string?, job: string?)
+	if not Swipe.isBusy then
+		if self.holds(function()
+			self:setOff(kind, job)
+		end) then
+			return
+		end
+		self:setOff(kind, job)
+	end
+end
+function Menu.setOff(self: any, kind: string?, job: string?)
 	if not Swipe.isBusy then
 		Swipe.run(function()
 			self:close()
