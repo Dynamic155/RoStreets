@@ -118,6 +118,11 @@ function ChaseCamera.update(self: any, dt: number)
 		return
 	end
 	camera.CameraType = Enum.CameraType.Scriptable
+	-- The mouse is held only while somebody looks around on the road. After a wreck there are buttons to press.
+	local isLooking = not self.held and not self.isShowing and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+	if not self.held then
+		UserInputService.MouseBehavior = if isLooking then Enum.MouseBehavior.LockCurrentPosition else Enum.MouseBehavior.Default
+	end
 	self.shake *= math.exp(-5 * dt)
 	self.shakeTime += dt * 24
 	local held = self.held
@@ -180,11 +185,9 @@ function ChaseCamera.update(self: any, dt: number)
 	camera.FieldOfView = 67 + self.wide + 21 * math.clamp(speed / 240, 0, 1) ^ 1.25 + 9 * self.lean + 2.5 * self.pull * self.shaking
 
 	-- Hold the right mouse button to look around.
-	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
-		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
+	if isLooking then
 		self.orbit -= UserInputService:GetMouseDelta().X * 0.006
 	else
-		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		self.orbit *= math.exp(-6 * dt)
 	end
 

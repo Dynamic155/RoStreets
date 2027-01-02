@@ -155,7 +155,6 @@ props.Mast = {
 }
 
 -- Names that only say where something comes out of the ground.
-props.Steam = {}
 
 -- What gives way when a car runs into it: these, and some of the modelled things. Nothing here stops anybody.
 Kit.breaks = {

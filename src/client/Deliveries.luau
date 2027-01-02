@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Jobs = require(Shared.Scoring.Jobs)
+local Controls = require("./Controls")
 local Sounds = require("./Sounds")
 local Style = require("./Style")
 
@@ -145,7 +146,7 @@ function Deliveries.update(self: any, dt: number, trailer: any, isDriving: boole
 				if type(offer) == "table" and self.asked == mine and self.state == "Idle" then
 					self.state, self.offer = "Offered", offer
 					self.title.Text = `Take {spec.what} {far(self, offer.metres)}`
-					self.note.Text = `${Style.count(offer.worth)} if nothing breaks   {if self.isTouch then "Tap" else "J"} to take it`
+					self.note.Text = `${Style.count(offer.worth)} if nothing breaks   {if self.isTouch then "Tap" else Controls.shown("job")} to take it`
 					self.back.Visible = false
 				end
 			end)

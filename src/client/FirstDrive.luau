@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Draft = require(Shared.Scoring.Draft)
 local Kinds = require(Shared.Traffic.Kinds)
+local Controls = require("./Controls")
 local Coach = require("./Coach")
 local Demo = require("./Demo")
 local Kit = require("./Kit")
@@ -30,12 +31,13 @@ local PATH = "FirstDrive"
 
 -- The buttons: on the keyboard, on a pad, and what the one on the screen says. down: the keys that count as pressing it.
 type Button = { key: string, pad: string, touch: string, down: { Enum.KeyCode } }
+-- key: its name in Shared/Garage/Keys.
 local BUTTONS: { [string]: Button } = {
-	gas = { key = "W", pad = "RT", touch = "Gas", down = { Key.W, Key.Up } },
-	brake = { key = "S", pad = "LT", touch = "Brake", down = { Key.S, Key.Down } },
-	left = { key = "A", pad = "Stick <", touch = "Left", down = { Key.A, Key.Left } },
-	right = { key = "D", pad = "Stick >", touch = "Right", down = { Key.D, Key.Right } },
-	drift = { key = "Space", pad = "A", touch = "Drift", down = { Key.Space, Key.ButtonA } },
+	gas = { key = "gas", pad = "RT", touch = "Gas", down = { Key.Up } },
+	brake = { key = "brake", pad = "LT", touch = "Brake", down = { Key.Down } },
+	left = { key = "left", pad = "Stick <", touch = "Left", down = { Key.Left } },
+	right = { key = "right", pad = "Stick >", touch = "Right", down = { Key.Right } },
+	drift = { key = "handbrake", pad = "A", touch = "Drift", down = { Key.ButtonA } },
 }
 
 -- What a step may look at. more: what only the real road has; nil in a test.
@@ -250,13 +252,13 @@ local function drawButtons(self: any, step: Step)
 	local x = 0
 	for _, name in step.buttons do
 		local button = BUTTONS[name]
-		local text = if self.isTouch then button.touch elseif isPad then button.pad else button.key
+		local text = if self.isTouch then button.touch elseif isPad then button.pad else Controls.shown(button.key)
 		local wide = math.max(34, Style.wide(text, 19) + 24)
 		local cap = Style.make("Frame", self.caps, { Position = UDim2.fromOffset(x, 0), Size = UDim2.fromOffset(wide, 30), BackgroundColor3 = Style.metal, ZIndex = 4 })
 		Style.make("UICorner", cap, { CornerRadius = UDim.new(0, 6) })
 		local rim = Style.make("UIStroke", cap, { Color = Style.chalk, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
 		local label = Style.words(cap, text, 19, Style.bold, Style.chalk, 0, 0, wide, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 5 })
-		self.buttons[name] = { cap = cap, rim = rim, label = label, x = x, down = button.down }
+		self.buttons[name] = { cap = cap, rim = rim, label = label, x = x, down = button.down, key = button.key }
 		x += wide + 10
 	end
 end
@@ -398,6 +400,7 @@ function FirstDrive.update(self: any, dt: number, speed: number, score: any, wak
 	local wants: { [string]: boolean } = {}
 	for name, button in self.buttons do
 		local isDown = if self.hud and self.isTouch then self.hud.touch[name] == true else false
+		isDown = isDown or Controls.isDown(button.key)
 		for _, key in button.down do
 			isDown = isDown or UserInputService:IsKeyDown(key)
 		end

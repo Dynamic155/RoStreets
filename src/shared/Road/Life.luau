@@ -149,10 +149,6 @@ function Life.build(tools: Tools, piece: Route.Piece, props: { any }, isStart: b
 				end
 			end
 		end
-		for _ = 1, rng:int(0, 2) do
-			local x, y, z = Shapes.at(path, rng:range(from, long - 5), rng:range(-asphalt + 2, asphalt - 2))
-			tools.put("Steam", x, z, 0, nil, y)
-		end
 	else
 		-- Posts along the edge: they show how fast one goes, and where the road turns.
 		for at = 12.5, long - 2, 25 do

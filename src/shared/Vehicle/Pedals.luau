@@ -87,6 +87,7 @@ function Pedals.update(self: Pedals, vehicle: Vehicle.Vehicle, keys: Keys, dt: n
 	input.steer = keys.steer
 	input.handbrake = keys.handbrake
 
+	local drive = vehicle.drive
 	local bothPedals = keys.forward > 0.5 and keys.backward > 0.5
 	if bothPedals and math.abs(speed) < BURNOUT_SPEED then
 		self.isBurnout = true
@@ -99,6 +100,9 @@ function Pedals.update(self: Pedals, vehicle: Vehicle.Vehicle, keys: Keys, dt: n
 	local gas, brake, direction = 0, 0, 1
 	if bothPedals then
 		gas, brake = keys.forward, keys.backward
+	elseif drive.isManual then
+		-- One pedal for the gas, one for the brake, and the lever says which way.
+		gas, brake, direction = keys.forward, keys.backward, if drive.gear < 0 then -1 else 1
 	elseif keys.forward > 0 then
 		if speed < -1 then
 			brake = keys.forward

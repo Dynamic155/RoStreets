@@ -1,7 +1,9 @@
 --!strict
 -- Keyboard, gamepad and touch, read into one set of keys.
 local GuiService = game:GetService("GuiService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local Keys = require(ReplicatedStorage:WaitForChild("Shared").Garage.Keys)
 local Key = Enum.KeyCode
 
 local Controls = {}
@@ -9,13 +11,32 @@ local Controls = {}
 -- Held on-screen buttons, set by the HUD.
 Controls.touch = { left = false, right = false, gas = false, brake = false, handbrake = false, nitro = false } :: { [string]: boolean }
 
-local function down(...: Enum.KeyCode): number
-	for _, key in { ... } do
-		if UserInputService:IsKeyDown(key) then
-			return 1
-		end
-	end
-	return 0
+-- What the player has set, from Shared/Garage/Options: it says which key does what.
+Controls.settings = {} :: { [string]: number }
+
+local byNumber: { [number]: Enum.KeyCode } = {}
+for _, key in Key:GetEnumItems() do
+	byNumber[key.Value] = key
+end
+
+-- Whether the key for this is held, or the one that always does the same.
+function Controls.isDown(id: string, always: Enum.KeyCode?): boolean
+	local key = byNumber[Keys.of(Controls.settings, id)]
+	return key ~= nil and UserInputService:IsKeyDown(key) or always ~= nil and UserInputService:IsKeyDown(always)
+end
+
+-- What a key that was pressed does, by its name in Keys, or nil.
+function Controls.does(key: Enum.KeyCode): string?
+	return Keys.does(Controls.settings, key.Value)
+end
+
+-- What is written on the key for it.
+function Controls.shown(id: string): string
+	return Keys.shown(Controls.settings, id)
+end
+
+local function down(id: string, always: Enum.KeyCode?): number
+	return if Controls.isDown(id, always) then 1 else 0
 end
 
 local function flag(value: boolean): number
@@ -27,11 +48,11 @@ function Controls.read()
 		return { forward = 0, backward = 0, handbrake = 0, steer = 0, nitro = 0, analog = false }
 	end
 	local touch = Controls.touch
-	local forward = math.max(down(Key.W, Key.Up), flag(touch.gas))
-	local backward = math.max(down(Key.S, Key.Down), flag(touch.brake))
-	local handbrake = math.max(down(Key.Space), flag(touch.handbrake))
-	local steer = math.max(down(Key.D, Key.Right), flag(touch.right)) - math.max(down(Key.A, Key.Left), flag(touch.left))
-	local nitro = math.max(down(Key.LeftShift, Key.RightShift), flag(touch.nitro))
+	local forward = math.max(down("gas", Key.Up), flag(touch.gas))
+	local backward = math.max(down("brake", Key.Down), flag(touch.brake))
+	local handbrake = math.max(down("handbrake"), flag(touch.handbrake))
+	local steer = math.max(down("right", Key.Right), flag(touch.right)) - math.max(down("left", Key.Left), flag(touch.left))
+	local nitro = math.max(down("nitro"), flag(touch.nitro))
 	local analog = false
 
 	for _, state in UserInputService:GetGamepadState(Enum.UserInputType.Gamepad1) do

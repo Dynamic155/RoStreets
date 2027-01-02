@@ -25,7 +25,7 @@ for _, isPhone in { false, true } do
 	input.TouchEnabled, input.KeyboardEnabled = isPhone, not isPhone
 	local where = if isPhone then "on a phone" else "on a computer"
 	local touch = { left = false, right = false, gas = false, brake = false, handbrake = false, nitro = false }
-	local hud = load("src/client/Hud").new(touch, { { text = "Horn", run = function() end } })
+	local hud = load("src/client/Hud").new(touch, function() end, { { text = "Horn", run = function() end } })
 	check("it is there " .. where, hud.gui.Enabled)
 	if isPhone then
 		local held = 0

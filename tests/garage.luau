@@ -438,6 +438,21 @@ do
 end
 menu:go("Credits") menu:key(Key.B)
 check("one step up, to the settings", menu.room == "Settings")
+do
+	-- The keys: a page of their own, and each can be another one.
+	local room, Keys = menu.screens.Settings, load("src/shared/Garage/Keys")
+	room.show(5)
+	check("every key is there, and a way back", #room.rows == #Keys.list + 1 and room.rows[1].cap.Text == "W", #room.rows)
+	menu:key(Key.Return)
+	check("it asks for one", room.rows[1].cap.Text == "...")
+	menu:key(Key.B)
+	check("and takes it, even the one that goes back", menu.room == "Settings" and room.rows[1].cap.Text == "B" and stock.settings.key_gas == Key.B.Value and stock.settings.key_bug == Key.W.Value)
+	room.rows[#room.rows].run()
+	check("back to how they came", stock.settings.key_gas == Key.W.Value and room.rows[1].cap.Text == "W")
+	menu:key(Key.Down) menu:key(Key.Return) menu:key(Key.Backspace)
+	check("or leaves it", room.rows[2].cap.Text == "S" and menu.room == "Settings")
+	room.show(1)
+end
 for button, on in pressed do if on.Activated and button == menu.screens.Settings.back then on.Activated() break end end
 check("and so does the button", menu.room == "Main")
 do

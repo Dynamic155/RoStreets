@@ -24,6 +24,9 @@ export type Settings = {
 local AMBIENT = 22 -- deg C
 local HEAT_CAPACITY = 5200 -- J/K of tread
 local ATMOSPHERE = 1.013 -- bar
+local TREAD = 2100 -- J of sliding that wear one off, for every newton it is made to carry
+local ROLLS = 2.2 -- W for every such newton that it takes without wearing: rolling along and ordinary bends
+local BALD = 0.24 -- share of the grip that is gone by then
 
 -- The Magic Formula's shape factor. The stiffness factor follows, so that the peak lies exactly at a slip of 1.
 local C = 1.45
@@ -41,6 +44,8 @@ function Tire.new(settings: Settings)
 		peakSlip = settings.peakSlip,
 		peakAcross = math.tan(math.rad(settings.peakAngle)),
 		rolling = settings.rollingResistance,
+		wear = 0, -- 0 new, 1 worn down
+		wears = true,
 	}, Tire)
 end
 
@@ -48,7 +53,7 @@ export type Tire = typeof(Tire.new(nil :: any))
 
 -- A new one, off the shelf.
 function Tire.reset(self: Tire)
-	self.temperature, self.gas, self.condition = 48, 40, 1
+	self.temperature, self.gas, self.condition, self.wear = 48, 40, 1, 0
 	Tire.update(self, 0, 0, 0)
 end
 
@@ -57,6 +62,10 @@ function Tire.update(self: Tire, heat: number, speed: number, dt: number)
 	local s = self.settings
 	if heat ~= heat then
 		heat = 0 -- one such number would stay in the rubber for good
+	end
+	if self.wears then
+		-- Hot rubber comes off more easily.
+		self.wear = math.min(1, self.wear + math.max(heat - s.ratedLoad * ROLLS, 0) * dt / (TREAD * s.ratedLoad) * (if self.temperature > 110 then 1.6 else 1))
 	end
 	local cooling = (self.temperature - AMBIENT) * (16 + 1.1 * speed)
 	self.temperature = math.clamp(self.temperature + (heat - cooling) / HEAT_CAPACITY * dt, AMBIENT, 170)
@@ -73,7 +82,7 @@ function Tire.update(self: Tire, heat: number, speed: number, dt: number)
 	self.rolling = s.rollingResistance * math.max(p, 0.3) ^ -0.6
 	local cold = math.max(0, 55 - self.temperature) * 0.0015
 	local hot = math.max(0, self.temperature - 110) * 0.0025
-	self.condition = math.max(0.75, 1 - cold - hot) * (1 - 0.3 * (p - 1) ^ 2)
+	self.condition = math.max(0.75, 1 - cold - hot) * (1 - 0.3 * (p - 1) ^ 2) * (1 - BALD * self.wear ^ 1.4)
 end
 
 -- Peak grip under a load. A tire carrying twice the load does not grip quite twice as hard.

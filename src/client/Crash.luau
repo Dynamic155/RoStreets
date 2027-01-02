@@ -83,6 +83,7 @@ function Crash.take(self: any, car: any, vehicle: any, visuals: any, panels: any
 	-- A heavier one takes its knocks a little better.
 	self.toughness = TOUGHNESS * math.sqrt(settings.mass / 1420)
 	self.impact = Impact.new(settings.inertiaBox, settings.centerOfMass, car.shell, car.middle, 0.09)
+	self.isMid = car.smokeAt.z > 0 -- it smokes where the engine is
 	self.mass, self.box = Settings.sprungMass(settings), settings.inertiaBox;
 	(self.smoke.Parent :: Attachment).Position = Vector3.new(car.smokeAt.x, car.smokeAt.y, car.smokeAt.z) / M
 end
@@ -212,6 +213,11 @@ local function take(self: any, hit: Contact, origin: CFrame, velocity: Vector3)
 		wheel.bent = math.clamp(wheel.bent + (if math.abs(hit.push.x) > 0.15 then math.sign(hit.push.x) else math.sign(hit.point.x)) * (hit.speed - 5) * 0.18, -most, most)
 	end
 
+	-- The engine sits at one end of the car, and a blow there reaches it.
+	local toEngine = (hit.point.z - (front.settings.position + rear.settings.position) / 2) * (if self.isMid then -1 else 1)
+	if toEngine > 0.9 then
+		vehicle.drive:hurt(math.max(0, hit.speed - 3.5) / self.toughness * 1.5)
+	end
 	self.harm = math.min(1, self.harm + math.max(0, hit.speed - 2) / self.toughness)
 	if hit.speed > WRECK then
 		self.harm = 1
@@ -291,7 +297,8 @@ function Crash.update(self: any, dt: number)
 		end
 	end
 	damage:update()
-	self.smoke.Rate = if self.isWrecked then 26 elseif self.harm > 0.55 then (self.harm - 0.5) * 24 else 0
+	local ill = math.max(self.harm, 1 - self.vehicle.drive.health)
+	self.smoke.Rate = if self.isWrecked then 26 elseif ill > 0.5 then (ill - 0.45) * 24 else 0
 end
 
 -- A car that has just been moved must not feel that as a crash.

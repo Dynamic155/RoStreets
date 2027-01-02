@@ -196,29 +196,6 @@ local function solid(parent: Instance, frame: CFrame, sx: number, sy: number, sz
 	part.Parent = parent
 end
 
--- Warm air out of a drain on a cold street.
-local function steam(parent: Instance, frame: CFrame)
-	local spot = Instance.new("Part")
-	spot.Name = "Steam"
-	spot.Anchored, spot.Transparency = true, 1
-	spot.CanCollide, spot.CanQuery, spot.CanTouch, spot.CastShadow = false, false, false, false
-	spot.Size = Vector3.new(2, 0.1, 2)
-	spot.CFrame = frame
-	local cloud = Instance.new("ParticleEmitter")
-	cloud.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	cloud.Color = ColorSequence.new(Color3.fromRGB(216, 218, 222))
-	cloud.LightInfluence = 1
-	cloud.EmissionDirection = Enum.NormalId.Top
-	cloud.Speed, cloud.SpreadAngle = NumberRange.new(3, 6), Vector2.new(12, 12)
-	cloud.Lifetime = NumberRange.new(2, 3.4)
-	cloud.Rotation, cloud.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-20, 20)
-	cloud.Size = NumberSequence.new(1.5, 9)
-	cloud.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0.72), NumberSequenceKeypoint.new(1, 1) })
-	cloud.Rate = 7
-	cloud.Parent = spot
-	spot.Parent = parent
-end
-
 -- from: the exit that leads to the first piece, to come in where the others are. Without it, at the very beginning.
 -- only: a road that stays of one kind, with walls that nobody sees along both sides of it.
 function World.new(seed: number, leftHand: boolean, from: Route.Exit?, only: string?)
@@ -428,14 +405,7 @@ local function plan(self: World, node: Node)
 
 	local lamps = 0 -- in a tunnel
 	for _, prop in dressing.props do
-		if prop.name == "Steam" then
-			if not isPhone then
-				table.insert(jobs, function()
-					steam(folder, origin * frameOf(prop.x, prop.y, prop.z, 0))
-				end)
-			end
-			continue
-		elseif Kits.has(prop.name) then
+		if Kits.has(prop.name) then
 			table.insert(jobs, function()
 				local frame, bits = origin * frameOf(prop.x, prop.y, prop.z, prop.heading), {}
 				for _, item in Kits.of(prop.name) do

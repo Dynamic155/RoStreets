@@ -408,46 +408,54 @@ local function changeTraffic()
 	hud:say(`Traffic {chosen[2]}`)
 end
 local comeIn: () -> ()
+local feelWear: () -> ()
 local replayFilm: () -> ()
 local goIndoors: () -> ()
-local actions: { [Enum.KeyCode]: () -> () } = {
-	[Enum.KeyCode.R] = again,
-	[Enum.KeyCode.M] = function()
+local function changeGear(way: number)
+	local drive = vehicle.drive
+	if drive.isManual and not drive:change(way, vehicle.speedForward) then
+		Sounds.play("click", "Engine", 0.5, 0.7) -- the lever does not go in
+	end
+end
+-- By their names in Shared/Garage/Keys, which knows the key for each.
+local actions: { [string]: () -> () } = {
+	again = again,
+	garage = function()
 		comeIn()
 	end,
-	[Enum.KeyCode.C] = function()
+	view = function()
 		camera:next()
 	end,
-	[Enum.KeyCode.L] = function()
+	lights = function()
 		visuals.headlights = not visuals.headlights
 	end,
-	[Enum.KeyCode.Q] = function()
+	signalLeft = function()
 		visuals.left, visuals.right = not (visuals.left and not visuals.right), false
 	end,
-	[Enum.KeyCode.E] = function()
+	signalRight = function()
 		visuals.left, visuals.right = false, not (visuals.right and not visuals.left)
 	end,
-	[Enum.KeyCode.X] = function()
+	hazard = function()
 		local on = not (visuals.left and visuals.right)
 		visuals.left, visuals.right = on, on
 	end,
-	[Enum.KeyCode.T] = function()
+	helpers = function()
 		-- All off, or back to what the settings say.
 		local set, isOn = stock.settings, vehicle.assists.steering > 0
 		vehicle.assists = if isOn then { steering = 0, traction = 0, drift = 0, brakes = 0 } else { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
 	end,
-	[Enum.KeyCode.One] = toggle("DoorLeft"),
-	[Enum.KeyCode.Two] = toggle("DoorRight"),
-	[Enum.KeyCode.Three] = toggle("Hood"),
-	[Enum.KeyCode.Four] = toggle("Boot"),
-	[Enum.KeyCode.V] = changeTraffic,
-	[Enum.KeyCode.J] = function()
+	doorLeft = toggle("DoorLeft"),
+	doorRight = toggle("DoorRight"),
+	hood = toggle("Hood"),
+	boot = toggle("Boot"),
+	traffic = changeTraffic,
+	job = function()
 		jobs:take()
 	end,
-	[Enum.KeyCode.G] = function()
+	telemetry = function()
 		hud:toggleTelemetry()
 	end,
-	[Enum.KeyCode.N] = function()
+	time = function()
 		if isOut then
 			hud:say("The host sets the time of day")
 			return
@@ -461,12 +469,12 @@ local actions: { [Enum.KeyCode]: () -> () } = {
 		visuals.headlights = Sky.time == Sky.NIGHT
 		hud:say(Sky.names[stock.settings.time] .. (if Sky.time == Sky.NIGHT then "   pays x1.1" else ""))
 	end,
-	[Enum.KeyCode.Z] = function()
+	radio = function()
 		if Radio.has() then
 			stock:set("station", Radio.turn())
 		end
 	end,
-	[Enum.KeyCode.O] = function()
+	photo = function()
 		if isOut or runs:isLocked() then
 			hud:say(if isOut then "Not while the others are driving" else "Drive first")
 			return
@@ -477,19 +485,25 @@ local actions: { [Enum.KeyCode]: () -> () } = {
 			rushing:hide(true)
 		end)
 	end,
-	[Enum.KeyCode.B] = function()
+	bug = function()
 		if vehicle.speedForward > 3 and not rider then
 			hud:say("Stop first, then tell us what broke")
 		else
 			extras.bugs:open()
 		end
 	end,
-	[Enum.KeyCode.H] = function()
+	hints = function()
 		hud.help.Visible = not hud.help.Visible
 	end,
+	gearUp = function()
+		changeGear(1)
+	end,
+	gearDown = function()
+		changeGear(-1)
+	end,
 }
-hud = Hud.new(Controls.touch, {
-	{ text = "Lights", run = actions[Enum.KeyCode.L] },
+hud = Hud.new(Controls.touch, changeGear, {
+	{ text = "Lights", run = actions.lights },
 	{ text = "Doors", run = toggle("DoorLeft", "DoorRight") },
 	{ text = "Hood", run = toggle("Hood") },
 	{ text = "Boot", run = toggle("Boot") },
@@ -499,13 +513,13 @@ hud = Hud.new(Controls.touch, {
 			ears.isHorn = false
 		end)
 	end },
-	{ text = "View", run = actions[Enum.KeyCode.C] },
+	{ text = "View", run = actions.view },
 	{ text = "Traffic", run = changeTraffic },
-	{ text = "Radio", run = actions[Enum.KeyCode.Z] },
-	{ text = "Photo", run = actions[Enum.KeyCode.O] },
+	{ text = "Radio", run = actions.radio },
+	{ text = "Photo", run = actions.photo },
 	{ text = "New run", run = again },
-	{ text = "Garage", run = actions[Enum.KeyCode.M] },
-	{ text = "Bug", run = actions[Enum.KeyCode.B] },
+	{ text = "Garage", run = actions.garage },
+	{ text = "Bug", run = actions.bug },
 })
 
 jobs = Deliveries.new({ hud = hud, onPaid = function(cash)
@@ -562,8 +576,8 @@ end, onNear = function(gap, car)
 	Sounds.play(if car and car.kind and car.kind.isBig then "flyby" else "passing", "World", if gap < 0.45 then 0.8 else 0.5, 0.92 + math.random() * 0.2)
 	rushing:flash(if gap < 0.45 then 1 else 0.6)
 	camera:jolt(if gap < 0.45 then 0.24 else 0.15)
-	if others and car and math.random() < 0.55 then
-		others:honk(car)
+	if traffic and car and car.driver then
+		traffic.traffic:spook(car)
 	end
 	extras.modes:near(gap)
 	extras:near(gap, car)
@@ -594,8 +608,20 @@ end, chance = {
 } })
 
 -- What the player has set, wherever it matters.
+-- The gearbox and the wear, for a car that is new or settings that are. With friends everybody's car wears.
+local function fitDriver()
+	local set = stock.settings
+	local wears = set.wear == 1 or isOut
+	vehicle.drive.isManual, vehicle.drive.wears = set.gearbox == 1, wears
+	for _, wheel in vehicle.wheels do
+		wheel.tire.wears = wears
+	end
+end
 local function applySettings()
 	local set = stock.settings
+	Controls.settings = set
+	fitDriver()
+	hud:setKeys(Controls, set.gearbox == 1)
 	Style.setAccent(set.accent or 0, Players.LocalPlayer:WaitForChild("PlayerGui"))
 	vehicle.assists = { steering = set.steering, traction = set.traction, drift = set.drift, brakes = set.brakes }
 	Motion.isCalm, camera.isCalm = set.motion == 0, set.motion == 0
@@ -698,6 +724,7 @@ stock.onPlate = dressCar
 local function fitEngine()
 	local tune = Tune.of(stock.garage.parts)
 	vehicle.drive:fit(tune)
+	fitDriver()
 	ears.crackle = tune.pops
 	ears:take(rig.spec.id, tune.pops / 3)
 	fitNitro()
@@ -1081,6 +1108,24 @@ extras.renew = function()
 	reset()
 end
 
+-- Says so once when the tires or the engine have had enough.
+local told = { tires = 0, engine = 0 }
+function feelWear()
+	local worn = 0
+	for _, wheel in vehicle.wheels do
+		worn = math.max(worn, wheel.tire.wear)
+	end
+	local ill = 1 - vehicle.drive.health
+	local tires = if worn > 0.9 then 2 elseif worn > 0.55 then 1 else 0
+	local engine = if ill > 0.7 then 2 elseif ill > 0.3 then 1 else 0
+	if engine > told.engine then
+		hud:say(if engine == 2 then "The engine is nearly done for" else "The engine took a knock. Less power", 2.6)
+	elseif tires > told.tires then
+		hud:say(if tires == 2 then "The tires are bald" else "The tires are wearing down. Less grip", 2.6)
+	end
+	told.tires, told.engine = tires, engine
+end
+
 -- Out of it, while others still drive: into the seat beside one of them. round: the one it was about.
 local function lookOn(round: number)
 	while Swipe.isBusy or isTending do
@@ -1210,6 +1255,11 @@ wireTraffic = function()
 		extras.replay:dent(...)
 	end
 	traffic.massPerKg = chassis.Mass / Settings.sprungMass(vehicle.settings)
+	traffic.traffic.onHonk = function(car, seconds)
+		if others then
+			others:honk(car, seconds)
+		end
+	end
 	traffic.onHit = function(other, _, color)
 		extras.events:hit(other)
 		crash:meet(color)
@@ -1473,6 +1523,7 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 	if forces then
 		forces:update(vehicle)
 	end
+	feelWear()
 	camera:update(dt)
 	local view = workspace.CurrentCamera
 	if world and traffic and view then
@@ -1499,6 +1550,9 @@ RunService:BindToRenderStep("Drive", Enum.RenderPriority.Camera.Value + 1, funct
 			if rival then
 				table.insert(others_, rival)
 			end
+		end
+		if ears.isHorn then
+			traffic.traffic:horn(me)
 		end
 		traffic:update(dt, workspace:GetServerTimeNow(), me, view.CFrame, world.isNight)
 		if not isOut and not runs:isLocked() or extras.replay.hitAt then
@@ -1749,17 +1803,22 @@ if party then
 	task.spawn(tend)
 end
 
-actions[Enum.KeyCode.ButtonY] = actions[Enum.KeyCode.C]
-actions[Enum.KeyCode.ButtonR3] = actions[Enum.KeyCode.J]
-actions[Enum.KeyCode.ButtonSelect] = again
-actions[Enum.KeyCode.ButtonX] = actions[Enum.KeyCode.O]
-actions[Enum.KeyCode.DPadUp] = actions[Enum.KeyCode.L]
-actions[Enum.KeyCode.DPadDown] = toggle("DoorLeft", "DoorRight")
-actions[Enum.KeyCode.DPadLeft] = actions[Enum.KeyCode.Q]
-actions[Enum.KeyCode.DPadRight] = actions[Enum.KeyCode.E]
+-- The same on a gamepad, where nothing can be changed.
+local onPad: { [Enum.KeyCode]: () -> () } = {
+	[Enum.KeyCode.ButtonY] = actions.view,
+	[Enum.KeyCode.ButtonR3] = actions.job,
+	[Enum.KeyCode.ButtonSelect] = again,
+	[Enum.KeyCode.ButtonX] = actions.photo,
+	[Enum.KeyCode.ButtonR1] = actions.gearUp,
+	[Enum.KeyCode.ButtonL1] = actions.gearDown,
+	[Enum.KeyCode.DPadUp] = actions.lights,
+	[Enum.KeyCode.DPadDown] = toggle("DoorLeft", "DoorRight"),
+	[Enum.KeyCode.DPadLeft] = actions.signalLeft,
+	[Enum.KeyCode.DPadRight] = actions.signalRight,
+}
 
 local function isHorn(key: Enum.KeyCode): boolean
-	return key == Enum.KeyCode.F or key == Enum.KeyCode.ButtonL3
+	return key == Enum.KeyCode.ButtonL3 or Controls.does(key) == "horn"
 end
 UserInputService.InputEnded:Connect(function(input)
 	if isHorn(input.KeyCode) then
@@ -1806,11 +1865,12 @@ UserInputService.InputBegan:Connect(function(input, handled)
 	end
 	if rider then
 		-- A passenger looks about, and can ask to be let out.
-		if input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.ButtonY then
+		local id = Controls.does(input.KeyCode)
+		if id == "view" or input.KeyCode == Enum.KeyCode.ButtonY then
 			camera:next()
-		elseif input.KeyCode == Enum.KeyCode.M then
+		elseif id == "garage" then
 			comeIn()
-		elseif input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.ButtonSelect then
+		elseif id == "again" or input.KeyCode == Enum.KeyCode.ButtonSelect then
 			again()
 		end
 		return
@@ -1818,7 +1878,7 @@ UserInputService.InputBegan:Connect(function(input, handled)
 	if not handled and extras.night:key(input.KeyCode) then
 		return
 	end
-	local action = actions[input.KeyCode]
+	local action = onPad[input.KeyCode] or actions[Controls.does(input.KeyCode) or ""]
 	if runs.isOffering then
 		if input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.ButtonA then
 			task.spawn(runs.carryOn, runs)

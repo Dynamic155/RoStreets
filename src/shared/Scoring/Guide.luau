@@ -12,7 +12,16 @@ local chapters: { Chapter } = {
 			{ name = "Handbrake", text = "Tap it going into a bend and the back comes round. Then steer the way you slide.", key = "Space", pad = "A", touch = "Drift" },
 			{ name = "Nitrous", text = "Needs a bottle from Customize. It fills up again by itself.", key = "Shift", pad = "B", touch = "Nitro" },
 			{ name = "Look", text = "Behind the car, over the hood, or from the seat.", key = "C", pad = "Y", touch = "View" },
-			{ name = "Horn, radio", text = "The horn moves nobody. The radio has four stations, or none.", key = "F, Z", pad = "L3", touch = "Horn, Radio" },
+			{ name = "Horn, radio", text = "Most slow drivers move over when you honk. The radio has four stations, or none.", key = "F, Z", pad = "L3", touch = "Horn, Radio" },
+		},
+	},
+	{
+		name = "Your car", title = "Looking after it", lines = {
+			{ name = "Gears", text = "Choose Manual in Settings, Driving. Going too fast for a lower gear, the box says no.", key = "I K", pad = "R1 L1", touch = "Gear +, Gear -" },
+			{ name = "Tires", text = "Sliding and spinning wheels wear them down, and worn ones hold less. Hot ones go faster." },
+			{ name = "Engine", text = "Hard knocks where it sits cost power, and so does staying on the limiter. In the end it coughs." },
+			{ name = "A new run", text = "Starts with new tires and a healthy engine. So does a second chance." },
+			{ name = "Your own keys", text = "Settings, Keys. The ones in this book are how they come." },
 		},
 	},
 	{

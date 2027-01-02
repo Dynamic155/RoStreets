@@ -17,15 +17,19 @@ local NITRO = Color3.fromRGB(84, 176, 255) -- what is in the bottle
 local REDLINE = 0.86 -- share of the revs
 local WIDE = 264
 
-local HELP = {
-	{ "W S", "gas, brake" }, { "A D", "steer" }, { "Space", "handbrake, drift" }, { "Shift", "nitrous" }, { "Tuck in", "follow close, then pull out for a slingshot" }, { "C", "camera" }, { "L", "lights" }, { "Q E X", "signals" }, { "F", "horn" }, { "Z", "radio" }, { "N", "time of day" }, { "O", "photo mode" }, { "1 2 3 4", "doors, hood, boot" }, { "J", "take a delivery, with a trailer" }, { "R", "new run" }, { "B", "report a bug" }, { "M", "garage" }, { "H", "hide this" },
+-- The keys by their names in Shared/Garage/Keys, or "=" and a word as it is.
+local HELP: { { any } } = {
+	{ { "gas", "brake" }, "gas, brake" }, { { "left", "right" }, "steer" }, { { "handbrake" }, "handbrake, drift" }, { { "nitro" }, "nitrous" }, { { "gearUp", "gearDown" }, "gears, with a manual box" },
+	{ { "=Tuck in" }, "follow close, then pull out for a slingshot" }, { { "view" }, "camera" }, { { "lights" }, "lights" }, { { "signalLeft", "signalRight", "hazard" }, "signals" },
+	{ { "horn" }, "horn. Slow ones move over" }, { { "radio" }, "radio" }, { { "time" }, "time of day" }, { { "photo" }, "photo mode" }, { { "doorLeft", "doorRight", "hood", "boot" }, "doors, hood, boot" },
+	{ { "job" }, "take a delivery, with a trailer" }, { { "again" }, "new run" }, { { "bug" }, "report a bug" }, { { "garage" }, "garage" }, { { "hints" }, "hide this" },
 }
 
 local function label(parent: Instance, text: string, size: number, font: Font, position: UDim2, box: UDim2): TextLabel
 	return Style.make("TextLabel", parent, { FontFace = font, Text = text, TextSize = size, Position = position, Size = box })
 end
 
-function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: () -> () } })
+function Hud.new(touch: { [string]: boolean }, changeGear: (number) -> (), buttons: { { text: string, run: () -> () } })
 	local gui = Style.screen("DriveHud", 1)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
@@ -58,12 +62,16 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 
 	local side = Style.corner(gui, 0, 1, 420, 320)
 	local help = Style.make("Frame", side, { BackgroundTransparency = 1, Position = UDim2.fromOffset(40, 320 - 30 - #HELP * 23), Size = UDim2.fromOffset(360, #HELP * 23), Visible = not isTouch })
+	local helpLines = {}
 	for i, line in HELP do
-		Style.edge(Style.words(help, line[1], 17, Style.black, Style.chalk, 0, (i - 1) * 23, 80))
+		local cap = Style.words(help, "", 17, Style.black, Style.chalk, 0, (i - 1) * 23, 80)
+		Style.edge(cap)
 		Style.edge(Style.words(help, line[2], 17, Style.text, Style.chalk, 84, (i - 1) * 23, 330))
+		helpLines[i] = cap
 	end
 
 	local pads, padBy = {}, {}
+	local shifters = {} -- on a phone, for those who change gear themselves
 	if isTouch then
 		local function pad(text: string, name: string, px: number, fromRight: boolean, y: number): TextButton
 			local b = Style.make("TextButton", gui, {
@@ -105,6 +113,16 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 		pad("Gas", "gas", 24, true, 28)
 		pad("Brake", "brake", 124, true, 28)
 		pad("Drift", "handbrake", 24, true, 128)
+		for i, way in { 1, -1 } do
+			local b = Style.make("TextButton", gui, {
+				Text = if way > 0 then "Gear +" else "Gear -", FontFace = Style.black, TextSize = 18, BackgroundColor3 = Style.ink, BackgroundTransparency = 0.45, AnchorPoint = Vector2.new(1, 1),
+				Position = UDim2.new(1, -224, 1, if i == 1 then -76 else -28), Size = UDim2.fromOffset(76, 40), Visible = false,
+			})
+			b.Activated:Connect(function()
+				changeGear(way)
+			end)
+			table.insert(shifters, b)
+		end
 		tank:SetAttribute("Button", true)
 		local push = pad("Nitro", "nitro", 124, true, 128)
 		push.Visible = false
@@ -162,7 +180,7 @@ function Hud.new(touch: { [string]: boolean }, buttons: { { text: string, run: (
 		padBy = padBy, wants = nil :: { [string]: boolean }?, -- buttons that somebody should find now
 		touch = touch, pads = pads, -- the buttons held on a phone, and what they look like
 		gui = gui, message = message, edge = edge, messageFor = 0, telemetry = telemetry, cards = cards, bodyText = bodyText,
-		speed = speed, unit = unit, gear = gear, plate = plate, revs = revs, tank = tank, left = left, blow = blow, blown = blown, status = status, help = help, isMph = false,
+		speed = speed, unit = unit, gear = gear, plate = plate, revs = revs, tank = tank, left = left, blow = blow, blown = blown, status = status, help = help, helpLines = helpLines, shifters = shifters, isMph = false,
 	}, Hud)
 end
 
@@ -185,6 +203,20 @@ function Hud.hide(self: any, isHidden: boolean)
 	end
 end
 
+-- Writes the keys as they are set on the list. controls: client/Controls.
+function Hud.setKeys(self: any, controls: any, isManual: boolean)
+	for i, line in HELP do
+		local names = {}
+		for _, id in line[1] do
+			table.insert(names, if #id > 1 and id:sub(1, 1) == "=" then id:sub(2) else controls.shown(id))
+		end
+		self.helpLines[i].Text = table.concat(names, " ")
+	end
+	for _, button in self.shifters do
+		button.Visible = isManual
+	end
+end
+
 function Hud.toggleTelemetry(self: any)
 	self.telemetry.Visible = not self.telemetry.Visible
 end
@@ -195,9 +227,9 @@ local function updateTelemetry(self: any, vehicle: any)
 	for i, wheel in vehicle.wheels do
 		local tire = wheel.tire
 		self.cards[i].text.Text = string.format(
-			"%s\nLoad  %.1f kN\nSlip  %d %%   Angle  %.1f°\n%.2f bar   %d °C\nStrut  %d mm",
+			"%s\nLoad  %.1f kN\nSlip  %d %%   Angle  %.1f°\n%.2f bar   %d °C\nStrut  %d mm   Wear  %d %%",
 			NAMES[i], wheel.load / 1000, math.round(wheel.slipRatio * 100), wheel.slipAngle,
-			tire.pressure, tire.temperature, math.round((wheel.axle.longest - wheel.springLength) * 1000)
+			tire.pressure, tire.temperature, math.round((wheel.axle.longest - wheel.springLength) * 1000), math.round(tire.wear * 100)
 		)
 		local use = if wheel.isGrounded then wheel.slip else 0
 		self.cards[i].use.Size = UDim2.fromOffset(162 * math.clamp(use / 1.5, 0, 1), 6)
@@ -265,7 +297,9 @@ function Hud.update(self: any, vehicle: any, dt: number, nitro: any, draft: any?
 	end
 	local share = math.clamp(drive.rpm / drive.engine.maxRpm, 0, 1)
 	self.revs.Size = UDim2.fromScale(share, 1)
-	self.revs.BackgroundColor3 = if share > REDLINE then Style.red else Style.chalk
+	-- Time to shift: it blinks for whoever has to do that.
+	local isCalling = drive.isManual and share > 0.94 and self.time * 9 % 1 < 0.5
+	self.revs.BackgroundColor3 = if isCalling then Style.tape elseif share > REDLINE then Style.red else Style.chalk
 	self.blow.Visible = drive.charger ~= nil
 	self.blown.Size = UDim2.fromScale(drive.boost, 1)
 	if self.tank.Visible ~= (nitro.seconds > 0) then
@@ -274,6 +308,16 @@ function Hud.update(self: any, vehicle: any, dt: number, nitro: any, draft: any?
 	self.left.Size = UDim2.fromScale(nitro.left, 1)
 	self.left.BackgroundColor3 = if nitro.wasEmptied then Style.grey elseif nitro.isOpen then Style.chalk else NITRO
 	local lines = {}
+	local worn = 0
+	for _, wheel in vehicle.wheels do
+		worn = math.max(worn, wheel.tire.wear)
+	end
+	if worn > 0.3 then
+		table.insert(lines, `Tires {math.ceil((1 - worn) * 100)}%`)
+	end
+	if drive.health < 0.97 then
+		table.insert(lines, `Engine {math.ceil(drive.health * 100)}%`)
+	end
 	if vehicle.assists.steering == 0 then
 		table.insert(lines, "Helpers off")
 	end

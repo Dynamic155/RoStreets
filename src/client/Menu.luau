@@ -1384,6 +1384,9 @@ function Menu.key(self: any, key: Enum.KeyCode)
 	if not on or Swipe.isBusy or UserInputService:GetFocusedTextBox() then
 		return
 	end
+	if on.takes and on.takes(key) then
+		return -- it was waiting for a key
+	end
 	if self.room == "Main" and on.update.isOpen and (Kit.isTake(key) or key == Key.B or key == Key.Backspace or key == Key.ButtonB) then
 		on.update:close()
 		return

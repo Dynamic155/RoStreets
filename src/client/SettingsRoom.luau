@@ -2,6 +2,7 @@
 -- The settings, a few on each tab, and the help. What they are is in Shared/Garage/Options.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Options = require(ReplicatedStorage:WaitForChild("Shared").Garage.Options)
+local Keys = require(ReplicatedStorage.Shared.Garage.Keys)
 local Kit = require("./Kit")
 local Motion = require("./Motion")
 local Shapes = require("./Shapes")
@@ -11,6 +12,7 @@ local Style = require("./Style")
 local SettingsRoom = {}
 
 local W, STEP, TOP = 720, 66, 180
+local COLUMNS, LINE = 3, 48 -- of the page with the keys
 
 -- tools: screen and corner of the menu.
 function SettingsRoom.build(menu: any, tools: any)
@@ -21,15 +23,24 @@ function SettingsRoom.build(menu: any, tools: any)
 	for i, page in Options.pages do
 		names[i] = page.name
 	end
+	local keysAt = 0
+	if not menu.isTouch then
+		table.insert(names, "Keys")
+		keysAt = #names
+	end
 	table.insert(names, "Help")
 	on.page, on.at, on.rows = 0, 1, {}
+	local waiting: any = nil -- the key that is being changed
 	local body: any = nil
 
 	local function draw()
 		for _, row in on.rows do
 			if row.option then
 				local value = stock.settings[row.option.id]
-				if row.value then
+				if row.cap then
+					row.cap.Text = if waiting == row then "..." else Keys.shown(stock.settings, row.action)
+					row.cap.TextColor3 = if waiting == row then Style.chalk else Style.accent
+				elseif row.value then
 					row.value.Text = Options.shown(row.option, value):upper()
 				end
 				for i, swatch in row.swatches or {} do
@@ -57,7 +68,7 @@ function SettingsRoom.build(menu: any, tools: any)
 	end
 	local function change(i: number, way: number)
 		local row = on.rows[i]
-		if row and row.option then
+		if row and row.option and not row.action then
 			put(row.option, Options.step(row.option, stock.settings[row.option.id], way))
 		end
 	end
@@ -71,6 +82,12 @@ function SettingsRoom.build(menu: any, tools: any)
 	}
 	local function take(i: number)
 		local row: any = on.rows[i]
+		if row and row.action then
+			waiting = row
+			Sounds.play("click")
+			draw()
+			return
+		end
 		local run: (() -> ())? = if row then row.run else nil
 		if run then
 			Sounds.play("click")
@@ -78,6 +95,46 @@ function SettingsRoom.build(menu: any, tools: any)
 		else
 			change(i, 1)
 		end
+	end
+
+	-- Every key on one page, in three columns, and the way back to how they came.
+	local function keysPage()
+		local each = (W - 10 * (COLUMNS - 1)) / COLUMNS
+		local many = math.ceil((#Keys.list + 1) / COLUMNS)
+		on.many = many
+		for i = 1, #Keys.list + 1 do
+			local action: any = Keys.list[i]
+			local column, line = (i - 1) // many, (i - 1) % many
+			local press = Style.make("TextButton", body, { Position = UDim2.fromOffset(column * (each + 10), line * LINE), Size = UDim2.fromOffset(each, LINE - 6), ZIndex = 3 })
+			local back = Shapes.panel(press, Style.panel, 7, { Size = UDim2.fromScale(1, 1), ZIndex = 3 })
+			local edge = Shapes.panel(press, Style.metal, 7, { Size = UDim2.fromScale(1, 1), ZIndex = 3 }, 1.5)
+			local row: any = { press = press, back = back, edge = edge }
+			Style.words(press, if action then action.name else "Reset all", 18, Style.bold, if action then Style.chalk else Style.accent, 12, 9, each - 24, { ZIndex = 4 })
+			if action then
+				row.option, row.action = Options.find(Keys.setting(action.id)), action.id
+				row.cap = Style.words(press, "", 18, Style.bold, Style.accent, 12, 9, each - 24, { TextXAlignment = Kit.RIGHT, ZIndex = 4 })
+			else
+				row.run = function()
+					for _, one in Keys.list do
+						stock:set(Keys.setting(one.id), one.key)
+					end
+					menu.settle()
+					draw()
+				end
+			end
+			on.rows[i] = row
+			press.MouseEnter:Connect(function()
+				if not waiting then
+					point(i)
+				end
+			end)
+			press.Activated:Connect(function()
+				point(i)
+				take(i)
+			end)
+		end
+		draw()
+		point(1)
 	end
 
 	local function show(page: number)
@@ -89,6 +146,11 @@ function SettingsRoom.build(menu: any, tools: any)
 		on.tabs.choose(page)
 		body = Style.make("Frame", side, { BackgroundTransparency = 1, Position = UDim2.fromOffset(Kit.MARGIN, TOP), Size = UDim2.fromOffset(W, 480) })
 		table.clear(on.rows)
+		waiting = nil
+		if page == keysAt then
+			keysPage()
+			return
+		end
 		local ids: { any } = if Options.pages[page] then Options.pages[page].ids else help
 		for i, id in ids do
 			local option: any = if type(id) == "string" then Options.find(id) else nil
@@ -147,12 +209,39 @@ function SettingsRoom.build(menu: any, tools: any)
 	on.show = show
 	on.tabs = Kit.tabs(side, names, Kit.MARGIN, 124, W, 40, show)
 
+	-- The next key goes to whatever is waiting for one. Backspace leaves it as it was.
+	function on.takes(key: Enum.KeyCode): boolean
+		local row = waiting
+		if not row then
+			return false
+		end
+		if key.Value == 0 then
+			return true
+		end
+		if key ~= Enum.KeyCode.Backspace and key ~= Enum.KeyCode.Return and key ~= Enum.KeyCode.Escape then
+			local changed = Keys.give(stock.settings, row.action, key.Value)
+			if not changed then
+				Sounds.play("back")
+				return true -- not that one; it goes on waiting
+			end
+			for id, value in changed do
+				stock:set(id, value)
+			end
+			menu.settle()
+			Sounds.play("click", nil, 0.9)
+		end
+		waiting = nil
+		draw()
+		return true
+	end
 	function on.open()
 		show(if on.page > 0 then on.page else 1)
 	end
 	function on.key(key: Enum.KeyCode)
 		local way, aside = Kit.way(key), Kit.side(key)
-		if way ~= 0 then
+		if aside ~= 0 and on.page == keysAt then
+			point(math.clamp(on.at + aside * on.many, 1, #on.rows))
+		elseif way ~= 0 then
 			point((on.at - 1 + way) % #on.rows + 1)
 			Sounds.play("hover", nil, 0.7)
 		elseif aside ~= 0 then

@@ -12,7 +12,17 @@ Written by `tools/guide.luau` from `src/shared/Scoring/Guide.luau`; change it th
 | **Handbrake** | Space | A | Drift | Tap it going into a bend and the back comes round. Then steer the way you slide. |
 | **Nitrous** | Shift | B | Nitro | Needs a bottle from Customize. It fills up again by itself. |
 | **Look** | C | Y | View | Behind the car, over the hood, or from the seat. |
-| **Horn, radio** | F, Z | L3 | Horn, Radio | The horn moves nobody. The radio has four stations, or none. |
+| **Horn, radio** | F, Z | L3 | Horn, Radio | Most slow drivers move over when you honk. The radio has four stations, or none. |
+
+## Your car
+
+| | Keyboard | Gamepad | Phone | |
+|---|---|---|---|---|
+| **Gears** | I K | R1 L1 | Gear +, Gear - | Choose Manual in Settings, Driving. Going too fast for a lower gear, the box says no. |
+| **Tires** |  |  |  | Sliding and spinning wheels wear them down, and worn ones hold less. Hot ones go faster. |
+| **Engine** |  |  |  | Hard knocks where it sits cost power, and so does staying on the limiter. In the end it coughs. |
+| **A new run** |  |  |  | Starts with new tires and a healthy engine. So does a second chance. |
+| **Your own keys** |  |  |  | Settings, Keys. The ones in this book are how they come. |
 
 ## Points
 

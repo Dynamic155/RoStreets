@@ -58,6 +58,7 @@ export type Driver = {
 	bend: number, -- m/s2 sideways they accept
 	nerve: number, -- 0..1, how small a gap they take
 	keen: number, -- m/s2 to be gained before a lane change is worth it
+	mood: string, -- Calm, Nervous, Pushy or Slow
 }
 
 function Kinds.pick(rng: Rng.Rng, profile: string): Kind
@@ -81,7 +82,8 @@ function Kinds.driver(rng: Rng.Rng, k: Kind): Driver
 	if k.isBig then
 		mood = mood * 0.4 - 0.2
 	end
-	return {
+	local driver: Driver = {
+		mood = "Calm",
 		hurry = 1 + mood * 0.24,
 		headway = 1.35 - mood * 0.5,
 		pull = k.pull * (0.62 + 0.22 * mood),
@@ -90,6 +92,32 @@ function Kinds.driver(rng: Rng.Rng, k: Kind): Driver
 		nerve = 0.5 + 0.5 * mood,
 		keen = 0.35 - 0.2 * mood,
 	}
+	-- And some have a way about them that others notice.
+	local pick = rng:next()
+	if pick < 0.15 then
+		-- Brakes early, leaves a lot of room and jumps at everything.
+		driver.mood = "Nervous"
+		driver.headway *= 1.45
+		driver.hurry *= 0.94
+		driver.brake *= 0.8
+		driver.nerve *= 0.4
+	elseif pick < 0.31 and not k.isBig then
+		-- Sits on the bumper of whoever is in the way, and flashes.
+		driver.mood = "Pushy"
+		driver.headway = math.max(driver.headway * 0.5, 0.55)
+		driver.hurry = math.min(driver.hurry * 1.14, 1.32)
+		driver.pull *= 1.2
+		driver.brake *= 1.25
+		driver.nerve = math.min(1, driver.nerve + 0.3)
+		driver.keen *= 0.5
+	elseif pick < 0.42 then
+		-- Has all day, and has it in whatever lane they happen to be.
+		driver.mood = "Slow"
+		driver.hurry = math.min(driver.hurry, 1) * 0.78
+		driver.pull *= 0.8
+		driver.keen += 0.9
+	end
+	return driver
 end
 
 return Kinds

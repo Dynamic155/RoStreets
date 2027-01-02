@@ -256,6 +256,32 @@ expect("passed a player parked in a street", total.city, 25, 1e4)
 expect("passed one parked on a two-lane road", total.rural, 12, 1e4)
 expect("passed one parked on the highway", total.highway, 150, 1e4)
 expect("overtook a slow player on the highway", total.slow, 15, 1e4)
+-- Somebody in a hurry behind the others, with a hand on the horn.
+local asked, moved, heard, hitThen = 0, 0, 0, 0
+for seed = 1, 4 do
+	local drive, last, asks, done = reckless(27), 0, {}, {}
+	local o = withPlayer(seed, 3, straight("Highway"), function(p, road, traffic, time)
+		traffic.onHonk = function() heard += 1 end
+		if time - last > 1.5 and p.v > 5 then
+			last = time
+			local before = {}
+			for _, c in traffic.cars do before[c] = c.yields end
+			traffic:horn(p)
+			for _, c in traffic.cars do
+				if c.yields > 6.9 and (before[c] or 0) < 6.9 then asks[c] = asks[c] or c.lane.index end
+			end
+		end
+		for c, lane in asks do done[c] = done[c] or c.lane.index ~= lane or nil end
+		return drive(p, road, traffic)
+	end)
+	for _ in asks do asked += 1 end
+	for _ in done do moved += 1 end
+	hitThen += o.hits
+end
+expect("drivers who heard the horn", asked, 4, 1e4)
+expect("  and moved over, of those", moved / math.max(asked, 1), 0.55, 1)
+expect("somebody honked back or got a fright", heard, 1, 1e4)
+expect("hit by a player in such a hurry", hitThen, 0, 4)
 expect("ran into any of those", total.hits, 0, 0)
 expect("hit a player who ran every red light", total.reckless, 0, 4)
 assert(passed, "some checks failed")

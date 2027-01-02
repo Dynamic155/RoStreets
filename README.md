@@ -118,6 +118,8 @@ The car is its own chassis, not a Roblox constraint car and not a box on four ra
 - **Tires** build force from slip ratio and slip angle together. Heavier load brings less grip per kilo. Sliding heats them, heat raises the pressure, and pressure changes stiffness and grip.
 - **Banks:** ground too steep to drive on is a wall to the body and nothing to the wheels (`Vehicle/Banks.luau`), so the side of a mountain stops the car.
 - **Body** gets its weight transfer from the springs. Air drag, downforce front and rear, and anti-roll bars act on it.
+- **Gearbox:** by itself, or by hand (`Drive.change`). It refuses a gear that would over-rev the engine.
+- **Wear:** sliding wears the tread (`Tire.wear`), and knocks and the limiter take the engine's health (`Drive.health`), which costs grip and power. A fresh car is whole again.
 - **Engine parts** (`Vehicle/Tune.luau`) add torque and revs, make the gears longer to suit, and bring boost with its own lag.
 - **Assists** (T turns them off): anti-lock brakes, traction control, stability control, a steering limit and an active rear differential that helps the car turn in.
 
@@ -131,6 +133,7 @@ Every car has a driver with their own patience, hurry and nerve, who looks ahead
 - **Following:** drivers match the car in front, slow for bends and limits, and change lanes to overtake or to reach a turn. Trucks keep to the slow lane.
 - **Crossings:** they stop for red, wait in the middle to turn across oncoming cars, and give way at stop signs.
 - **You:** they brake for you, pull out round you when you stand still, make room when you indicate, and flash and lean away when you come head on.
+- **Temper:** some are nervous, pushy or slow (`Kinds.driver`). They honk, flash, take fright, slow down to look at a wreck, and move over for a horn.
 - **Hits:** a car follows its lane until something is about to touch it. Then it becomes a real physics object with its own weight. After a light touch the driver carries on.
 
 `Config.traffic` sets how busy the road is when the game starts.

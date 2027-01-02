@@ -66,6 +66,11 @@ export type Car = Body & {
 	ahead: number, -- m to whatever is in front
 	hazard: boolean,
 	flash: number, -- s left of flashing the headlights
+	-- How it takes the others.
+	scared: number, -- s it still brakes from fright
+	yields: number, -- s in which it wants out of somebody's way
+	cross: number, -- s it has been stuck behind somebody slow, for those who mind
+	behind: any, -- who was in front of it when it last looked
 	isBraking: boolean,
 	pitch: number,
 	steer: number, -- radians, for show
@@ -129,6 +134,8 @@ function Traffic.new(road: Road, seed: number, serial: number?)
 		listed = {} :: { [Lane]: boolean },
 		wrecks = {} :: { Car },
 		player = nil :: Body?,
+		onHonk = nil :: ((car: Car, seconds: number) -> ())?,
+		hornAt = -1, -- of the clock, when somebody last listened to the player's horn
 		onRemove = nil :: ((car: Car) -> ())?,
 	}, Traffic)
 end
@@ -1004,6 +1011,14 @@ local function changeLanes(self: Traffic, car: Car, dt: number, now: number)
 		if car.wish ~= way then
 			car.wish, car.wishFor = way, 0
 		end
+	elseif car.wish == 0 and car.yields > 0 then
+		-- Out of the way, to the outside if that is free.
+		for _, side in { 1, -1 } do
+			if way ~= -side and isFree(self, car, side) then
+				car.wish, car.wishFor, car.yields = side, 0.5, 0
+				break
+			end
+		end
 	elseif car.wish == 0 and car.rested > 4 then
 		local best = car.driver.keen
 		for _, side in { -1, 1 } do
@@ -1015,7 +1030,7 @@ local function changeLanes(self: Traffic, car: Car, dt: number, now: number)
 				local gain = mine - now + 0.4 * loss
 				if lane.profile ~= "City" then
 					-- Keep to the outside unless overtaking. Someone close behind is a good reason to.
-					local bias = if car.kind.isBig then 1 else 0.22
+					local bias = if car.kind.isBig then 1 elseif car.driver.mood == "Slow" then 0 else 0.22
 					local _, _, behind, chaser = around(self, car, lane, car.s)
 					if chaser and behind < 25 and chaser.v > car.v + 1 then
 						bias += 0.9
@@ -1109,6 +1124,112 @@ local function makeRoom(self: Traffic, car: Car)
 	end
 end
 
+local function honk(self: Traffic, car: Car, seconds: number)
+	local tell = self.onHonk
+	if tell then
+		tell(car, seconds)
+	end
+end
+
+-- Something came too close, and every kind of driver takes that in their own way.
+function Traffic.spook(self: Traffic, car: Car)
+	if car.isGuest or car.state ~= "Drive" or car.around then
+		return
+	end
+	local mood = car.driver.mood
+	if mood == "Nervous" then
+		car.scared = 0.9
+		honk(self, car, 0.9)
+	elseif mood == "Pushy" then
+		car.flash = 1.2
+		honk(self, car, 0.5)
+	elseif self.rng:chance(0.35) then
+		car.scared = 0.35
+		honk(self, car, 0.35)
+	end
+end
+
+local HEARS = 45 -- m
+-- The player leans on the horn: whoever is in front of them gets out of the way, if they can and care to.
+function Traffic.horn(self: Traffic, body: Body)
+	if self.clock - self.hornAt < 0.7 then
+		return
+	end
+	self.hornAt = self.clock
+	local sin, cos = math.sin(body.h), math.cos(body.h)
+	local first: Car?, least = nil, HEARS
+	for _, car in self.cars do
+		if car.isGuest or car.state ~= "Drive" or math.abs(car.y - body.y) > 3 then
+			continue
+		end
+		local dx, dz = car.x - body.x, car.z - body.z
+		local ahead, side = dx * sin + dz * cos, math.abs(dx * cos - dz * sin)
+		if ahead > 0 and ahead < least and side < 2 and math.cos(car.h - body.h) > 0.8 then
+			first, least = car, ahead
+		end
+	end
+	local car = first
+	if not car then
+		return
+	end
+	local mood = car.driver.mood
+	if mood == "Pushy" and self.rng:chance(0.45) then
+		-- Does not like being told. A touch of the brakes, for the lamps.
+		car.scared = if least > 10 then 0.3 else 0
+		honk(self, car, 0.4)
+	elseif mood ~= "Slow" or self.rng:chance(0.5) then
+		car.yields = 7
+	end
+end
+
+-- Whoever passes a wreck has a look, and the next one behind them has to brake.
+local LOOKS = 42 -- m
+local function gawks(self: Traffic, car: Car): boolean
+	for _, wreck in self.wrecks do
+		local dx, dz = wreck.x - car.x, wreck.z - car.z
+		if dx * dx + dz * dz < LOOKS * LOOKS and math.abs(wreck.y - car.y) < 3 then
+			local ahead = dx * math.sin(car.h) + dz * math.cos(car.h)
+			if ahead > -2 and wreck.loose > 1 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- What the others do to how fast it wants to go, and the push that fright calls for.
+local function feel(self: Traffic, car: Car, body: any, gap: number, theirs: number, wanted: number, dt: number): (number, number)
+	local mood = car.driver.mood
+	car.scared, car.yields = math.max(0, car.scared - dt), math.max(0, car.yields - dt)
+	if #self.wrecks > 0 and car.v > 6 and gawks(self, car) then
+		wanted *= if mood == "Nervous" then 0.5 elseif mood == "Pushy" then 0.8 else 0.65
+	end
+	local isNew = body ~= car.behind
+	car.behind = body
+	if isNew and body and body.isPlayer and car.v > 9 and gap > 0 and gap < car.v * 0.42 and theirs > 4 then
+		self:spook(car) -- cut in right in front of it
+	end
+	-- Stuck behind somebody slow.
+	if mood == "Pushy" and body and theirs > 3 and gap < 9 + car.v * 0.7 and theirs < wanted * 0.85 then
+		car.cross += dt
+		if car.cross > 2.5 then
+			car.cross = -3 - self.rng:next() * 3
+			car.flash = 0.9
+			if body.isPlayer and self.rng:chance(0.4) then
+				honk(self, car, 0.3)
+			elseif body.driver and not body.isGuest then
+				body.yields = 6
+			end
+		end
+	elseif car.cross > 0 then
+		car.cross = 0
+	end
+	if car.yields > 0 then
+		wanted *= if car.lane.inner or car.lane.outer then 1.1 else 0.72
+	end
+	return wanted, if car.scared > 0 and car.v > 3 then (if mood == "Nervous" then -4.5 else -2.4) else math.huge
+end
+
 local function think(self: Traffic, car: Car, dt: number)
 	plan(self, car)
 	local wanted, push = pace(car)
@@ -1124,15 +1245,19 @@ local function think(self: Traffic, car: Car, dt: number)
 		body, gap, theirs = block, blockGap, blockSpeed
 	end
 	car.ahead = gap
+	local fright
+	wanted, fright = feel(self, car, body, gap, theirs, wanted, dt)
 	local isObstacle = body and (body.state == "Loose" or body.hazard or (body.isPlayer and body.v < 0.5))
 	if car.around then
-		wanted = math.min(wanted, 9)
+		-- Slowly until it is clear of it on the side, also those in a hurry.
+		wanted = math.min(wanted, if math.abs(car.dodge) < 2.3 then 3 else 9)
 	end
 	local now = pedal(car, wanted, gap, theirs)
 	if isObstacle and theirs < 1 and not car.around then
 		-- Leaves room to steer out past it.
 		now = math.min(now, if gap > 10 then stopAt(car, gap - 9.5) else pedal(car, wanted, gap - 6, theirs))
 	end
+	now = math.min(now, fright)
 
 	if body and body.around and math.cos(body.h - car.h) < 0 then
 		-- Someone on their way past an obstacle needs space to get back.
@@ -1155,6 +1280,9 @@ local function think(self: Traffic, car: Car, dt: number)
 		car.dodgeTo = -hand * 3.5
 	elseif self.splits and not car.change and car.dodgeTo == 0 then
 		makeRoom(self, car)
+	end
+	if car.yields > 0 and car.dodgeTo == 0 and not car.change and not car.lane.isCross and not (car.lane.inner or car.lane.outer) then
+		car.dodgeTo = hand * 0.8 -- no other lane: to the edge, and a little slower
 	end
 	if car.dodgeTo ~= 0 then
 		car.dodgeFor = STAYS
@@ -1281,7 +1409,7 @@ local function move(self: Traffic, car: Car, dt: number)
 	-- Over to the side like somebody who steers: gently off, gently there, and only as fast as it rolls. In a hurry when
 	-- somebody comes the other way.
 	local haste = if car.flash > 0 then 5 else 3.2
-	local most = math.min(car.v * 0.3, 3)
+	local most = math.min(car.v * (if car.around then 0.45 else 0.3), 3)
 	car.dodgeV = math.clamp(car.dodgeV + ((car.dodgeTo - car.dodge) * haste - 2 * car.dodgeV) * haste * dt, -most, most)
 	car.dodge += car.dodgeV * dt
 	if math.abs(car.dodgeTo - car.dodge) < 0.004 and math.abs(car.dodgeV) < 0.02 then
@@ -1319,6 +1447,7 @@ local function make(self: Traffic, lane: Lane, s: number, v: number, kind: Kinds
 		state = "Drive", lane = lane, s = s, v = v, a = 0, aim = 0, back = nil, route = { lane }, reach = 0, ending = "Open", turns = {},
 		change = nil, wish = 0, wishFor = 0, isForced = false, rested = self.rng:next() * 4, dodge = 0, dodgeTo = 0, dodgeV = 0, dodgeFor = 0, around = nil,
 		crossing = nil, granted = nil, hasStopped = false, isStopping = false, waited = 0, ahead = math.huge, hazard = false, flash = 0, isBraking = false,
+		scared = 0, yields = 0, cross = 0, behind = nil,
 		pitch = 0, steer = 0, age = 0, hitAt = 0, loose = 0, thinkIn = self.rng:next() * THINK,
 		x = 0, y = 0, z = 0, h = 0, vx = 0, vz = 0, half = k.length / 2, width = k.width, signal = 0,
 		isGuest = false, owner = self.serial, seen = 0, held = self.clock, off = 0, pose = nil,
@@ -1485,7 +1614,7 @@ local function populate(self: Traffic, eye: Eye)
 		end
 		local isDone = car.state == "Gone" or not road.active[car.lane.node] or math.min(d, nearest) > self.far + 60
 			or ((car.state == "Loose" or car.hazard) and (d > 220 or isHidden(eye, car.x, car.z, 45)) and car.age > 3 and not isWatched)
-			or (car.waited > 90 and isHidden(eye, car.x, car.z, 60) and not isWatched)
+			or (car.waited > 40 and isHidden(eye, car.x, car.z, 60) and not isWatched)
 		if isDone then
 			drop(self, i)
 		end

@@ -12,9 +12,14 @@ local Updates = {}
 
 Updates.list = {
 	{
-		version = "1.2.2", name = "Through the lens", lines = {
-			{ "Motion blur", "What rushes past you smears. Off in Settings, Picture" },
-			{ "Your car in focus", "Soft backgrounds in the garage, replays and photos" },
+		version = "1.3", name = "Hands on the lever", number = 3, lines = {
+			{ "Manual gearbox", "Change gear yourself. Settings, Driving" },
+			{ "Your own keys", "Every key can be changed. Settings, Keys" },
+			{ "Tire wear", "Drifts cost rubber, and worn tires hold less" },
+			{ "Engine damage", "Knocks cost power. Mind the limiter too" },
+			{ "Drivers with a temper", "Nervous, pushy and slow ones. Try your horn" },
+			{ "Fire and smoke", "New nitrous flames and tire smoke" },
+			{ "Motion blur", "What rushes past smears. Off in Settings, Picture" },
 		},
 	},
 	{

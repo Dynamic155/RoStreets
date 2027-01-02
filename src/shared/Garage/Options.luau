@@ -1,5 +1,7 @@
 --!strict
 -- The settings a player can change, and what each may be. No Roblox calls.
+local Keys = require("./Keys")
+
 export type Option = { id: string, name: string, about: string, start: number, choices: { { any } } } -- { shown, value }
 
 local function off(name: string, id: string, about: string): Option
@@ -24,7 +26,7 @@ Options.list = {
 	{ id = "sound", name = "Sound", about = "How loud everything is", start = 0.7, choices = { { "Off", 0 }, { "Quiet", 0.4 }, { "Normal", 0.7 }, { "Loud", 1 } } },
 	{ id = "engine", name = "Engine sound", about = "Your engine against the rest", start = 0.8, choices = { { "Off", 0 }, { "Soft", 0.45 }, { "Normal", 0.8 }, { "Loud", 1.2 } } },
 	{ id = "music", name = "Music", about = "The menu theme and the radio", start = 0.7, choices = { { "Off", 0 }, { "Quiet", 0.4 }, { "Normal", 0.7 }, { "Loud", 1 } } },
-	{ id = "station", name = "Radio", about = "What is on in the car. Z changes it while you drive", start = 1, choices = { { "Off", 0 }, { "Night Drive", 1 }, { "Drift FM", 2 }, { "Plush Radio", 3 }, { "Slow Lane", 4 } } },
+	{ id = "station", name = "Radio", about = "What is on in the car. It has a key of its own too", start = 1, choices = { { "Off", 0 }, { "Night Drive", 1 }, { "Drift FM", 2 }, { "Plush Radio", 3 }, { "Slow Lane", 4 } } },
 	{ id = "mph", name = "Speed in", about = "What the dial reads", start = 0, choices = { { "km/h", 0 }, { "mph", 1 } } },
 	{ id = "shake", name = "Camera shake", about = "Knocks, crashes and nitrous", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
 	{ id = "replay", name = "Crash replay", about = "The big crash once more, slowly", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
@@ -32,6 +34,8 @@ Options.list = {
 	{ id = "blur", name = "Motion blur", about = "What rushes past you smears. The road ahead stays sharp", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
 	{ id = "wide", name = "Field of view", about = "How much you see beside the car", start = 0, choices = { { "Narrow", -8 }, { "Normal", 0 }, { "Wide", 10 } } },
 	{ id = "rumble", name = "Controller rumble", about = "Feel the road and the knocks in a gamepad", start = 1, choices = { { "Off", 0 }, { "Half", 0.5 }, { "Full", 1 } } },
+	{ id = "gearbox", name = "Gearbox", about = "Manual: you change gear, and the brake no longer reverses", start = 0, choices = { { "Automatic", 0 }, { "Manual", 1 } } },
+	{ id = "wear", name = "Wear and damage", about = "Tires wear down and the engine can suffer. Always on with friends", start = 1, choices = { { "Off", 0 }, { "On", 1 } } },
 	off("Steering help", "steering", "Turns no further than the tires can hold"),
 	off("Drift help", "drift", "Holds a slide while you stay on the gas"),
 	off("Traction control", "traction", "Keeps the rear wheels from spinning"),
@@ -43,12 +47,21 @@ Options.list = {
 	{ id = "news", name = "News", about = "", start = 0, choices = numbers },
 } :: { Option }
 
+-- The keys are saved like any other setting. They have a page of their own, see client/SettingsRoom.
+local every: { { any } } = {}
+for key, name in Keys.names do
+	table.insert(every, { name, key })
+end
+for _, action in Keys.list do
+	table.insert(Options.list, { id = Keys.setting(action.id), name = action.name, about = "", start = action.key, choices = every })
+end
+
 -- The settings in the menu, page by page.
 Options.pages = {
 	{ name = "Game", ids = { "opens", "traffic", "time", "weather", "mph", "hints", "replay" } },
 	{ name = "Picture", ids = { "accent", "motion", "quality", "rush", "blur", "wide", "shake" } },
 	{ name = "Sound", ids = { "sound", "engine", "music", "station" } },
-	{ name = "Driving", ids = { "steering", "drift", "traction", "brakes", "rumble" } },
+	{ name = "Driving", ids = { "gearbox", "wear", "steering", "drift", "traction", "brakes", "rumble" } },
 }
 
 function Options.find(id: string): Option

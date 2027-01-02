@@ -142,6 +142,14 @@ local function updateEngine(self: any, dt: number)
 		load *= if isCut then 0.25 else 1
 		rpm *= if isCut then 0.985 else 1
 	end
+	if drive.isMissing and not self.isDead then
+		-- A sick engine misses a beat, and the next one goes off in the pipe.
+		load *= 0.15
+		rpm *= 0.96
+		if self.pops == 0 and math.random() < dt * 5 then
+			self.pops, self.popIn = 1, 0.02
+		end
+	end
 	-- Quiet when it idles, loud when it works.
 	local engine = vehicle.settings.engine
 	local idle = engine.idleRpm or 900
