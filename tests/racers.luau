@@ -106,6 +106,14 @@ for _, only in { "Highway", false } do
 	local stays = 0
 	drive(10, 30, function() stays += if racers.screen.isOffering then DT else 0 return false end)
 	check("they stay for a while", stays > 4, stays)
+	-- Spun round at speed: going backwards.
+	local was = racers.cars[1]
+	for _ = 1, 30 do
+		me.v = -35
+		racers:update(DT, w, view, me, w:progress(me.x - w.originX, me.z - w.originZ), true, false, false, false)
+	end
+	me.v = 30
+	check("somebody who slides backwards upsets nobody", racers.cars[1] == was and was.rival.pace >= 15, was and was.rival.pace)
 	if not racers.near then drive(40, 30, function() return racers.near ~= nil end) end
 	horn = true drive(0.1, 30) horn = false
 	check("a honk, and it is on", racers:isRacing() and not racers.screen.isOffering)

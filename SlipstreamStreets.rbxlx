@@ -66662,7 +66662,9 @@ function Racers.update(self: any, dt: number, world: any, view: any, me: any, pr
 			rival.pace = top * 1.1 -- off to somewhere else
 		else
 			-- Plays along: catches up, or lets itself be caught, and then stays beside or just ahead.
-			rival.pace = math.clamp(me.v + math.clamp((ahead + 6) * 0.15, -0.38 * me.v, 11), 15, math.max(top * 1.1, if ahead > 15 then me.v + 7 else 0))
+			-- Whoever has spun round is going backwards, so never less than nothing.
+			local theirs = math.max(me.v, 0)
+			rival.pace = math.clamp(theirs + math.clamp((ahead + 6) * 0.15, -0.38 * theirs, 11), 15, math.max(top * 1.1, if ahead > 15 then theirs + 7 else 0))
 		end
 		local cars = table.clone(view.traffic.cars)
 		table.insert(cars, me)
